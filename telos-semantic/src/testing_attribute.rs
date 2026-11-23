@@ -677,7 +677,7 @@ pub fn build_registration_product(
                             callable.clone(),
                             owner.module,
                             source,
-                            "`@example` metadata is malformed",
+                            "`hypothesis.@example(...)` metadata is malformed",
                         ),
                     },
                     TestingRegistrationKeyKind::PropertyStrategy => {
@@ -830,7 +830,7 @@ pub fn build_registration_product(
                         first_range: None,
                         first_label: None,
                         code: DiagnosticCode::TestingIllegalPropertyTarget,
-                        message: "`@example` may only be attached to a `@property` declaration".to_string(),
+                        message: "`hypothesis.@example(...)` may only be attached to a `@property` declaration".to_string(),
                     });
                 } else if accepted[entry_index].parameter_count > 1 {
                     let valid_tuple = matches!(
@@ -848,7 +848,7 @@ pub fn build_registration_product(
                             policy.module,
                             policy.source,
                             &format!(
-                                "`@example` for a {}-parameter `@property` must provide a tuple of {} elements",
+                                "`hypothesis.@example(...)` for a {}-parameter `@property` must provide a tuple of {} elements",
                                 accepted[entry_index].parameter_count, accepted[entry_index].parameter_count
                             ),
                         );

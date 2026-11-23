@@ -629,7 +629,8 @@ pub struct TestArgs {
     /// Run only integration test targets (excluding synthesized unit-test variants).
     #[arg(long, conflicts_with_all = ["lib", "test", "bin"])]
     pub tests: bool,
-    /// Select which test lane to run.
+    /// Select which test lane to run. Runtime-only selectors narrow `all` to
+    /// the runtime lane; they are rejected with an explicit `--lane source`.
     #[arg(long, value_enum, default_value_t = TestLaneArg::All)]
     pub lane: TestLaneArg,
     /// Build the test targets without running them.
@@ -666,7 +667,7 @@ pub struct TestArgs {
     #[arg(long = "changed", conflicts_with_all = ["list", "catalog", "no_run"])]
     pub changed: bool,
     /// Run deterministic partition `INDEX/TOTAL` (`1 <= INDEX <= TOTAL`) of selected tests.
-    #[arg(long = "shard", value_name = "INDEX/TOTAL", conflicts_with = "catalog")]
+    #[arg(long = "shard", value_name = "INDEX/TOTAL", conflicts_with_all = ["catalog", "list"])]
     pub shard: Option<String>,
 }
 
@@ -4932,6 +4933,7 @@ struct WorkspaceTestRequest<'a> {
     changed: bool,
     shard: Option<crate::test_plan::TestShardSpec>,
     timeout: Option<std::time::Duration>,
+    operation_label: &'a str,
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -5088,7 +5090,7 @@ impl TestRunSummary {
             let outcome = builder.run(&RootRequest { action, target })?;
             let Some(artifact) = outcome.artifact else { continue };
             if request.no_run {
-                println!("built test `{name}` -> {}", artifact.display());
+                println!("built {} target `{name}` -> {}", request.operation_label, artifact.display());
                 continue;
             }
             if request.catalog {
@@ -5123,7 +5125,7 @@ impl TestRunSummary {
                 }
                 if let Err(error) = run_program(toolchain, &artifact, &outcome.dependency_artifacts, None, host_variables) {
                     self.crashed += 1;
-                    println!("  CRASH listing test target `{name}`: {error}");
+                    println!("  CRASH listing {} target `{name}`: {error}", request.operation_label);
                 }
                 continue;
             }
@@ -5164,15 +5166,15 @@ impl TestRunSummary {
                         && let Some(current_hex) = artifact_hex.as_deref()
                         && self.state.passed_artifacts.get(&name).map(String::as_str) == Some(current_hex)
                     {
-                        println!("running test target `{name}`");
+                        println!("running {} target `{name}`", request.operation_label);
                         println!("  {name}: unchanged (skipped by --changed)");
                         continue;
                     }
-                    println!("running test target `{name}`");
+                    println!("running {} target `{name}`", request.operation_label);
                     if execution.entries.len() != total {
-                        println!("  plan: {} of {total} catalog tests selected", execution.entries.len());
+                        println!("  plan: {} of {total} catalog entries selected", execution.entries.len());
                     }
-                    if execution.entries.is_empty() && (request.only_failed_ids.is_some() || request.shard.is_some()) {
+                    if execution.entries.is_empty() {
                         println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
                         continue;
                     }
@@ -5219,7 +5221,10 @@ impl TestRunSummary {
                     }
                     if let Err(error) = &run {
                         self.crashed += 1;
-                        println!("  CRASH test target `{name}` stopped before reporting every selected V2 entry: {error}");
+                        println!(
+                            "  CRASH {} target `{name}` stopped before reporting every selected V2 entry: {error}",
+                            request.operation_label
+                        );
                     }
                     let target_failed = report.failed.len() + report.abnormal.len();
                     let is_partial = !request.ids.is_empty()
@@ -5255,7 +5260,7 @@ impl TestRunSummary {
                 }
                 V2DirectPlan::Absent if is_unit => {
                     if explicit_unit {
-                        println!("running test target `{name}`");
+                        println!("running {} target `{name}`", request.operation_label);
                         println!("  {name}: 0 passed, 0 failed, 0 skipped, 0 filtered out");
                     }
                     continue;
@@ -5263,12 +5268,12 @@ impl TestRunSummary {
                 V2DirectPlan::Absent => {}
             }
 
-            println!("running test target `{name}`");
+            println!("running {} target `{name}`", request.operation_label);
             // Legacy V1 compatibility lane for targets without a V2 test catalog.
             if let Some(plan) = plan_catalog_tests(&name, &artifact, &target_request, toolchain)? {
                 if !plan.deselected.is_empty() {
                     println!(
-                        "  plan: {} of {} catalog tests selected",
+                        "  plan: {} of {} catalog entries selected",
                         plan.selected.len(),
                         plan.selected.len() + plan.deselected.len()
                     );
@@ -5301,11 +5306,14 @@ impl TestRunSummary {
             match run {
                 Err(error) => {
                     self.crashed += 1;
-                    println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+                    println!("  CRASH {} target `{name}` stopped before reporting every case: {error}", request.operation_label);
                 }
                 Ok(()) if records.is_empty() && request.filter.is_none() => {
                     self.crashed += 1;
-                    println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+                    println!(
+                        "  CRASH {} target `{name}` reported no cases; does its entry call `Harness.run`?",
+                        request.operation_label
+                    );
                 }
                 Ok(()) => {}
             }
@@ -5335,7 +5343,7 @@ impl TestRunSummary {
             (0, 0)
         };
         if !request.no_run && !has_runtime && passed == 0 && failed == 0 {
-            println!("no test targets in {package_name}");
+            println!("no {} targets in {package_name}", request.operation_label);
         }
         self.passed += passed;
         self.failed += failed;
@@ -5354,12 +5362,6 @@ impl TestRunSummary {
             state,
             state_dir,
         } = self;
-        if !no_run
-            && validate_ids
-            && let Some(dir) = state_dir.as_deref()
-        {
-            state.save(dir);
-        }
         if !no_run && validate_ids && !requested_ids.is_empty() {
             for id in requested_ids {
                 if !matched_ids.contains(&id.to_ascii_lowercase()) {
@@ -5371,6 +5373,12 @@ impl TestRunSummary {
                     return Err(ArchonError::Run(crate::test_plan::PlanError::UnknownId(id.clone()).to_string()));
                 }
             }
+        }
+        if !no_run
+            && validate_ids
+            && let Some(dir) = state_dir.as_deref()
+        {
+            state.save(dir);
         }
         if failed > 0 || crashed > 0 {
             return Err(ArchonError::TestsFailed { failed, crashed });
@@ -5479,6 +5487,16 @@ fn print_test_catalog(
 
 /// Builds and runs the chosen test lanes using the same procedure for each package.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
+    if let Some(name) = args.common.example.as_deref() {
+        return Err(ArchonError::Run(format!(
+            "`archon test --example {name}` selects a package [[example]] target; use `archon run --example {name}`, or `archon test --kind example [FILTER]` for executable @example registrations"
+        )));
+    }
+    if let Some(name) = args.common.bench.as_deref() {
+        return Err(ArchonError::Run(format!(
+            "`archon test --bench {name}` selects a package [[bench]] target; use `archon bench --bench {name}`, or `archon test --kind bench [FILTER]` for @bench registrations"
+        )));
+    }
     run_test_command(args, &DEFAULT_TEST_REGISTRATION_KINDS, true, "test")
 }
 
@@ -5488,6 +5506,46 @@ fn run_test_command(
     allow_legacy: bool,
     result_label: &str,
 ) -> Result<(), ArchonError> {
+    let filter = args.filter.as_deref().or(args.filter_flag.as_deref());
+    if args.changed
+        && (filter.is_some()
+            || !args.ids.is_empty()
+            || !args.tags.is_empty()
+            || !args.kinds.is_empty()
+            || args.replay.is_some()
+            || args.failed
+            || args.shard.is_some())
+    {
+        return Err(ArchonError::Run(
+            "`--changed` is a target-level full-suite selector and cannot be combined with case-level filters, ids, tags, kinds, replay, --failed, or --shard"
+                .to_string(),
+        ));
+    }
+
+    let runtime_only_selection = args.lib
+        || args.tests
+        || args.common.bin.is_some()
+        || args.common.test.is_some()
+        || args.catalog
+        || !args.ids.is_empty()
+        || !args.tags.is_empty()
+        || !args.kinds.is_empty()
+        || args.replay.is_some()
+        || args.failed
+        || args.changed
+        || args.shard.is_some()
+        || args.seed.is_some();
+    let lane = match (args.lane, runtime_only_selection) {
+        (TestLaneArg::Source, true) => {
+            return Err(ArchonError::Run(
+                "`--lane source` cannot be combined with runtime target/catalog selectors; use `--lane runtime` or remove the runtime-only selector"
+                    .to_string(),
+            ));
+        }
+        (TestLaneArg::All, true) => TestLaneArg::Runtime,
+        (lane, _) => lane,
+    };
+
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
     let mut ids = args.ids.clone();
@@ -5503,6 +5561,14 @@ fn run_test_command(
         }
     }
     let kinds = args.kinds.iter().copied().map(TestKindArg::to_catalog_kind).collect::<Vec<_>>();
+    if args.replay.is_some()
+        && !kinds.is_empty()
+        && !kinds.contains(&telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property)
+    {
+        return Err(ArchonError::Run(
+            "`--replay` identifies a property registration and cannot be combined with a --kind selection that excludes `property`".to_string(),
+        ));
+    }
     let shard = args
         .shard
         .as_deref()
@@ -5516,12 +5582,12 @@ fn run_test_command(
     let state = TestStateStore::load(&state_dir);
     let failed_ids_filter = args.failed.then(|| state.failed_ids.clone());
     let request = WorkspaceTestRequest {
-        lane: args.lane,
+        lane,
         lib: args.lib,
         bin: args.common.bin.as_deref(),
         tests: args.tests,
         target: args.common.test.as_deref(),
-        filter: args.filter.as_deref().or(args.filter_flag.as_deref()),
+        filter,
         no_run: args.no_run,
         seed: args.seed,
         list: args.list,
@@ -5536,6 +5602,7 @@ fn run_test_command(
         changed: args.changed,
         shard,
         timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
+        operation_label: result_label,
     };
     let mut summary = TestRunSummary {
         state,
@@ -5648,108 +5715,98 @@ fn run_test_command(
 }
 
 /// `archon bench`: runs standalone `@bench` registrations through the same
-/// catalog/planner as tests. Declared `[[bench]]` targets remain package
-/// targets and are run separately for compatibility.
+/// static catalog/planner as `archon test`.
+///
+/// A manifest `[[bench]]` is a package executable target, not a registration.
+/// It is entered only when explicitly selected with `--bench <name>`; bare
+/// `archon bench` never discovers or runs manifest bench targets.
 fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
-    if args.common.bench.is_none() {
-        let registration_args = TestArgs {
-            common: args.common.clone(),
-            filter: args.filter.clone(),
-            filter_flag: args.filter_flag.clone(),
-            lib: args.lib,
-            tests: args.tests,
-            lane: TestLaneArg::Runtime,
-            no_run: false,
-            seed: None,
-            timeout: args.timeout,
-            list: false,
-            catalog: false,
-            ids: Vec::new(),
-            tags: Vec::new(),
-            kinds: vec![TestKindArg::Bench],
-            replay: None,
-            failed: false,
-            changed: false,
-            shard: None,
-        };
-        run_test_command(&registration_args, &[], false, "bench")?;
+    if let Some(name) = args.common.example.as_deref() {
+        return Err(ArchonError::Run(format!(
+            "`archon bench --example {name}` selects a package [[example]] target; use `archon run --example {name}` instead"
+        )));
     }
 
-    // A positional filter and unit/integration selectors apply to registrations,
-    // never to package `[[bench]]` targets. Use `--bench <name>` for a target.
-    if args.common.bench.is_none()
-        && (args.filter.is_some()
-            || args.filter_flag.is_some()
-            || args.lib
-            || args.tests
-            || args.common.bin.is_some()
-            || args.common.test.is_some())
-    {
-        return Ok(());
-    }
-
-    let common = &args.common;
-    let session = Session::open(common)?;
-    let manifest = session.manifest();
-    let targets = match &common.bench {
-        Some(name) => vec![target::select_named_target(manifest, TargetKind::Bench, name)?],
-        None => manifest
-            .benches
-            .iter()
-            .map(|declared| target::select_named_target(manifest, TargetKind::Bench, &declared.name))
-            .collect::<Result<Vec<_>, _>>()?,
-    };
-    if targets.is_empty() {
-        println!("no bench targets in {}", manifest.package.name);
-        return Ok(());
-    }
-    let mut builder = session.builder();
-    for target in targets {
-        let target_name = target.id.name.clone();
-        println!("running bench `{target_name}`");
+    if let Some(name) = args.common.bench.as_deref() {
+        let session = Session::open(&args.common)?;
+        let target = target::select_named_target(session.manifest(), TargetKind::Bench, name)?;
+        println!("running bench target `{name}`");
+        let mut builder = session.builder();
         let outcome = builder.run(&RootRequest {
             action: BuildAction::Bench,
             target,
         })?;
-        if let Some(artifact) = &outcome.artifact {
-            let bench_kinds = [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench];
-            let bench_request = WorkspaceTestRequest {
-                lane: TestLaneArg::Runtime,
-                lib: false,
-                bin: None,
-                tests: false,
-                target: Some(&target_name),
-                filter: None,
-                no_run: false,
-                seed: None,
-                list: false,
-                catalog: false,
-                ids: &[],
-                tags: &[],
-                kinds: &bench_kinds,
-                default_kinds: &[],
-                allow_legacy: false,
-                replay: None,
-                only_failed_ids: None,
-                changed: false,
-                shard: None,
-                timeout: None,
-            };
-            let mut shard_cursor = 0usize;
-            if let V2DirectPlan::Ready { loaded, execution, total } = prepare_v2_direct_plan(
-                &target_name,
-                artifact,
-                &outcome.dependency_artifacts,
-                &bench_request,
-                false,
-                &mut shard_cursor,
-                &session.toolchain,
-            )? && total > 0
-            {
+        let Some(artifact) = &outcome.artifact else {
+            return Ok(());
+        };
+
+        let bench_kinds = [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench];
+        let filter = args.filter.as_deref().or(args.filter_flag.as_deref());
+        let bench_request = WorkspaceTestRequest {
+            lane: TestLaneArg::Runtime,
+            lib: false,
+            bin: None,
+            tests: false,
+            target: Some(name),
+            filter,
+            no_run: false,
+            seed: None,
+            list: false,
+            catalog: false,
+            ids: &[],
+            tags: &[],
+            kinds: &bench_kinds,
+            default_kinds: &[],
+            allow_legacy: false,
+            replay: None,
+            only_failed_ids: None,
+            changed: false,
+            shard: None,
+            timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
+            operation_label: "bench",
+        };
+        let mut shard_cursor = 0usize;
+        match prepare_v2_direct_plan(
+            name,
+            artifact,
+            &outcome.dependency_artifacts,
+            &bench_request,
+            false,
+            &mut shard_cursor,
+            &session.toolchain,
+        )? {
+            V2DirectPlan::Ready { loaded, execution, total } => {
+                let has_bench_registration = loaded.test_catalog_v2().is_some_and(|catalog| {
+                    catalog
+                        .registrations
+                        .iter()
+                        .any(|entry| entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench)
+                });
+                if !has_bench_registration {
+                    if filter.is_some() {
+                        println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
+                        return Ok(());
+                    }
+                    run_program(
+                        &session.toolchain,
+                        artifact,
+                        &outcome.dependency_artifacts,
+                        None,
+                        Default::default(),
+                    )?;
+                    return Ok(());
+                }
+                if execution.entries.is_empty() {
+                    println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
+                    return Ok(());
+                }
+                if execution.entries.len() != total {
+                    println!("  plan: {} of {total} catalog entries selected", execution.entries.len());
+                }
                 let mut host_variables = std::collections::BTreeMap::new();
-                host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{target_name}"));
+                host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{name}"));
                 let supervised = run_v2_direct_target(
-                    &target_name,
+                    name,
                     artifact,
                     &outcome.dependency_artifacts,
                     &session.toolchain,
@@ -5757,24 +5814,64 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                     &execution,
                     0,
                     &host_variables,
-                    None,
+                    bench_request.timeout,
                 );
-                let report = TargetReport::aggregate(&target_name, &supervised.records, None);
+                let report = TargetReport::aggregate(name, &supervised.records, None);
                 if let Err(error) = supervised.run {
-                    return Err(ArchonError::Run(format!("bench `{target_name}` crashed: {error}")));
+                    return Err(ArchonError::Run(format!("bench target `{name}` crashed: {error}")));
                 }
-                if !report.failed.is_empty() || !report.abnormal.is_empty() {
-                    return Err(ArchonError::TestsFailed {
-                        failed: report.failed.len() + report.abnormal.len(),
-                        crashed: 0,
-                    });
+                let failed = report.failed.len() + report.abnormal.len();
+                println!(
+                    "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+                    report.passed,
+                    failed,
+                    report.skipped.len(),
+                    total.saturating_sub(execution.entries.len())
+                );
+                if failed > 0 {
+                    return Err(ArchonError::TestsFailed { failed, crashed: 0 });
                 }
-            } else {
-                run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
+                return Ok(());
+            }
+            V2DirectPlan::Absent => {
+                if filter.is_some() {
+                    return Err(ArchonError::Run(format!(
+                        "bench target `{name}` has no V2 registration catalog; a registration filter cannot be applied to its legacy executable"
+                    )));
+                }
+                run_program(
+                    &session.toolchain,
+                    artifact,
+                    &outcome.dependency_artifacts,
+                    None,
+                    Default::default(),
+                )?;
+                return Ok(());
             }
         }
     }
-    Ok(())
+
+    let registration_args = TestArgs {
+        common: args.common.clone(),
+        filter: args.filter.clone(),
+        filter_flag: args.filter_flag.clone(),
+        lib: args.lib,
+        tests: args.tests,
+        lane: TestLaneArg::Runtime,
+        no_run: false,
+        seed: None,
+        timeout: args.timeout,
+        list: false,
+        catalog: false,
+        ids: Vec::new(),
+        tags: Vec::new(),
+        kinds: vec![TestKindArg::Bench],
+        replay: None,
+        failed: false,
+        changed: false,
+        shard: None,
+    };
+    run_test_command(&registration_args, &[], false, "bench")
 }
 
 #[cfg(test)]

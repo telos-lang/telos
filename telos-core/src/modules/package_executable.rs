@@ -361,7 +361,7 @@ fn freeze_full_package(
     if let Some(bytes) = rebound_test_catalog_v2_bytes {
         builder.add_section(
             SectionKind::TestCatalogV2,
-            telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3,
+            telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V4,
             SectionFlags::empty(),
             bytes,
         );

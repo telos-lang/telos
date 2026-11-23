@@ -421,8 +421,14 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
         super::plan::RequestedTarget::Binary(name) | super::plan::RequestedTarget::BinaryUnit(name) => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::BinaryUnit(name.0.clone())
         }
-        super::plan::RequestedTarget::Test(name) | super::plan::RequestedTarget::Example(name) | super::plan::RequestedTarget::Bench(name) => {
+        super::plan::RequestedTarget::Test(name) => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Integration(name.0.clone())
+        }
+        super::plan::RequestedTarget::Example(name) => {
+            telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Example(name.0.clone())
+        }
+        super::plan::RequestedTarget::Bench(name) => {
+            telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Bench(name.0.clone())
         }
     });
     Ok(ResolvedPackageGraph {

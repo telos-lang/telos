@@ -99,8 +99,8 @@ pub struct TestPlanV2 {
 }
 
 impl TestPlanV2 {
-    /// Selects V2 entries using explicit stable test ids or a stable textual
-    /// identity filter.
+    /// Selects V2 entries by intersecting explicit stable test ids with the
+    /// stable textual identity filter.
     pub fn build(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
         Self::build_with_selectors(catalog, target, filter, ids, &[], &[])
     }
@@ -228,9 +228,9 @@ impl TestPlanV2 {
 impl TestPlan {
     /// Selects catalog entries of `target`.
     ///
-    /// With `ids` (full lowercase hex test ids) exactly those entries run and the
-    /// name filter is ignored. Otherwise an entry runs when `filter` is absent, the
-    /// target name contains it, or `<target>::<display name>` does.
+    /// Explicit ids and the textual name filter are independent restrictions:
+    /// when both are present an entry must satisfy both. The textual filter
+    /// matches the target name or `<target>::<display name>`.
     pub fn build(catalog: &TestCatalogSectionV1, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
         let by_id: BTreeMap<String, &TestCatalogEntryV1> = catalog.tests.iter().map(|test| (test.test_id.to_hex(), test)).collect();
         let wanted: Option<Vec<&TestCatalogEntryV1>> = if ids.is_empty() {
@@ -244,11 +244,17 @@ impl TestPlan {
         };
         let (mut selected, mut deselected) = (Vec::new(), Vec::new());
         for test in &catalog.tests {
-            let chosen = match &wanted {
+            let id_selected = match &wanted {
                 Some(wanted) => wanted.iter().any(|entry| entry.entry == test.entry),
-                None => filter.is_none_or(|filter| target.contains(filter) || format!("{target}::{}", test.display_name).contains(filter)),
+                None => true,
             };
-            if chosen { selected.push(test.clone()) } else { deselected.push(test.clone()) }
+            let filter_selected =
+                filter.is_none_or(|filter| target.contains(filter) || format!("{target}::{}", test.display_name).contains(filter));
+            if id_selected && filter_selected {
+                selected.push(test.clone());
+            } else {
+                deselected.push(test.clone());
+            }
         }
         Ok(Self { selected, deselected })
     }
@@ -318,11 +324,12 @@ mod tests {
     }
 
     #[test]
-    fn explicit_ids_win_over_the_filter_and_unknown_ids_are_rejected() {
+    fn explicit_ids_intersect_the_filter_and_unknown_ids_are_rejected() {
         let catalog = catalog();
         let gamma = catalog.tests[2].test_id.to_hex();
         let plan = TestPlan::build(&catalog, "runtime", Some("alpha"), std::slice::from_ref(&gamma)).unwrap();
-        assert_eq!(names(&plan.selected), ["Checks::gamma"]);
+        assert!(plan.selected.is_empty());
+        assert_eq!(names(&plan.deselected), ["Checks::alpha", "Checks::beta", "Checks::gamma"]);
         assert_eq!(
             TestPlan::build(&catalog, "runtime", None, &["00".repeat(16)]),
             Err(PlanError::UnknownId("00".repeat(16)))

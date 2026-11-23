@@ -14,6 +14,10 @@ use crate::limits::ValidationLimits;
 pub const TEST_CATALOG_V2_SCHEMA_V1: u32 = 1;
 pub const TEST_CATALOG_V2_SCHEMA_V2: u32 = 2;
 pub const TEST_CATALOG_V2_SCHEMA_V3: u32 = 3;
+/// Adds the standalone executable `Example` registration kind and distinct
+/// package-example/package-benchmark target roles while retaining the V3
+/// artifact identity and policy layout.
+pub const TEST_CATALOG_V2_SCHEMA_V4: u32 = 4;
 const MAX_FIELD_BYTES: usize = 4096;
 const MAX_TAGS_PER_TEST: usize = 256;
 
@@ -76,6 +80,8 @@ pub enum TestTargetRoleV2 {
     LibraryUnit,
     BinaryUnit(String),
     Integration(String),
+    Example(String),
+    Bench(String),
 }
 
 impl TestTargetRoleV2 {
@@ -92,6 +98,16 @@ impl TestTargetRoleV2 {
                 h.write_u32(name.len() as u32);
                 h.write(name.as_bytes());
             }
+            Self::Example(name) => {
+                h.write_u8(3);
+                h.write_u32(name.len() as u32);
+                h.write(name.as_bytes());
+            }
+            Self::Bench(name) => {
+                h.write_u8(4);
+                h.write_u32(name.len() as u32);
+                h.write(name.as_bytes());
+            }
         }
     }
 
@@ -100,6 +116,8 @@ impl TestTargetRoleV2 {
             Self::LibraryUnit => "lib".to_string(),
             Self::BinaryUnit(name) => format!("bin:{name}"),
             Self::Integration(name) => format!("test:{name}"),
+            Self::Example(name) => format!("example:{name}"),
+            Self::Bench(name) => format!("bench:{name}"),
         }
     }
 }
@@ -347,7 +365,7 @@ impl TestCatalogSectionV2 {
             })
             .collect();
         Self {
-            schema_version: TEST_CATALOG_V2_SCHEMA_V3,
+            schema_version: TEST_CATALOG_V2_SCHEMA_V4,
             target,
             artifact_identity,
             registrations,
@@ -367,7 +385,7 @@ impl TestCatalogSectionV2 {
             })
             .collect();
         Self {
-            schema_version: TEST_CATALOG_V2_SCHEMA_V3,
+            schema_version: TEST_CATALOG_V2_SCHEMA_V4,
             target: self.target.clone(),
             artifact_identity,
             registrations,
@@ -375,9 +393,22 @@ impl TestCatalogSectionV2 {
     }
 
     pub fn validate(&self, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        if self.schema_version < TEST_CATALOG_V2_SCHEMA_V4
+            && matches!(&self.target.role, TestTargetRoleV2::Example(_) | TestTargetRoleV2::Bench(_))
+        {
+            return Err(
+                ValidationError::ReferentialIntegrity(
+                    "test catalog v2 example/bench target roles require schema v4 or newer".into(),
+                )
+                .into(),
+            );
+        }
         match &self.target.role {
             TestTargetRoleV2::LibraryUnit => {}
-            TestTargetRoleV2::BinaryUnit(name) | TestTargetRoleV2::Integration(name) => {
+            TestTargetRoleV2::BinaryUnit(name)
+            | TestTargetRoleV2::Integration(name)
+            | TestTargetRoleV2::Example(name)
+            | TestTargetRoleV2::Bench(name) => {
                 if name.is_empty() || name.len() > MAX_FIELD_BYTES {
                     return Err(ValidationError::ReferentialIntegrity("test catalog v2 target name is empty or too long".into()).into());
                 }
@@ -391,6 +422,35 @@ impl TestCatalogSectionV2 {
         let mut test_ids = std::collections::BTreeSet::new();
         let mut entry_ids = std::collections::BTreeSet::new();
         for row in &self.registrations {
+            if row.kind == TestRegistrationKindV2::Example && self.schema_version < TEST_CATALOG_V2_SCHEMA_V4 {
+                return Err(
+                    ValidationError::ReferentialIntegrity(
+                        "test catalog v2 Example registrations require schema v4 or newer".into(),
+                    )
+                    .into(),
+                );
+            }
+            match row.kind {
+                TestRegistrationKindV2::Test | TestRegistrationKindV2::Example | TestRegistrationKindV2::Bench
+                    if row.parameter_count != 0 =>
+                {
+                    return Err(
+                        ValidationError::ReferentialIntegrity(
+                            "test catalog v2 test/example/bench registrations must be nullary".into(),
+                        )
+                        .into(),
+                    );
+                }
+                TestRegistrationKindV2::Property if row.parameter_count == 0 => {
+                    return Err(
+                        ValidationError::ReferentialIntegrity(
+                            "test catalog v2 property registrations must declare at least one generated parameter".into(),
+                        )
+                        .into(),
+                    );
+                }
+                _ => {}
+            }
             let key = (&row.module, &row.owner, &row.selector, row.occurrence, row.kind, row.parameter_count);
             if previous.as_ref().is_some_and(|before| before >= &key) {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 is not in canonical order".into()).into());
@@ -457,7 +517,7 @@ impl TestCatalogSectionV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(TEST_CATALOG_V2_SCHEMA_V3);
+        out.write_u32(TEST_CATALOG_V2_SCHEMA_V4);
         out.write_fixed(&self.target.package_digest);
         match &self.target.role {
             TestTargetRoleV2::LibraryUnit => out.write_u8(0),
@@ -467,6 +527,14 @@ impl TestCatalogSectionV2 {
             }
             TestTargetRoleV2::Integration(name) => {
                 out.write_u8(2);
+                out.write_str(name);
+            }
+            TestTargetRoleV2::Example(name) => {
+                out.write_u8(3);
+                out.write_str(name);
+            }
+            TestTargetRoleV2::Bench(name) => {
+                out.write_u8(4);
                 out.write_str(name);
             }
         }
@@ -491,7 +559,11 @@ impl TestCatalogSectionV2 {
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let mut input = BinaryReader::new(bytes);
         let schema = input.read_u32()?;
-        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 && schema != TEST_CATALOG_V2_SCHEMA_V3 {
+        if schema != TEST_CATALOG_V2_SCHEMA_V1
+            && schema != TEST_CATALOG_V2_SCHEMA_V2
+            && schema != TEST_CATALOG_V2_SCHEMA_V3
+            && schema != TEST_CATALOG_V2_SCHEMA_V4
+        {
             return Err(ValidationError::ReferentialIntegrity(format!("unsupported test catalog v2 schema {schema}")).into());
         }
         let package_digest = input.read_fixed::<32>()?;
@@ -500,6 +572,8 @@ impl TestCatalogSectionV2 {
                 0 => TestTargetRoleV2::LibraryUnit,
                 1 => TestTargetRoleV2::BinaryUnit(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
                 2 => TestTargetRoleV2::Integration(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
+                3 if schema >= TEST_CATALOG_V2_SCHEMA_V4 => TestTargetRoleV2::Example(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
+                4 if schema >= TEST_CATALOG_V2_SCHEMA_V4 => TestTargetRoleV2::Bench(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
                 other => {
                     return Err(crate::CodecError::InvalidTag {
                         type_name: "TestTargetRoleV2",
@@ -531,7 +605,7 @@ impl TestCatalogSectionV2 {
                     0 => TestRegistrationKindV2::Test,
                     1 => TestRegistrationKindV2::Property,
                     2 => TestRegistrationKindV2::Bench,
-                    3 => TestRegistrationKindV2::Example,
+                    3 if schema >= TEST_CATALOG_V2_SCHEMA_V4 => TestRegistrationKindV2::Example,
                     other => {
                         return Err(crate::CodecError::InvalidTag {
                             type_name: "TestRegistrationKindV2",

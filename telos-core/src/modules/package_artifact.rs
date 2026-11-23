@@ -19,7 +19,7 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19;
 use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
 use telos_compiler_artifact::test_catalog_v2::{
-    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V3, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
+    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V4, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
     TestTargetIdentityV2, TestTargetRoleV2,
 };
 use telos_modules::compiler_artifact::project_package_module_world_v8;
@@ -560,7 +560,7 @@ fn build_container(
         builder.add_section(SectionKind::TestCatalog, TEST_CATALOG_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
     if let Some(bytes) = projection.test_catalog_v2_bytes {
-        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V3, SectionFlags::empty(), bytes);
+        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V4, SectionFlags::empty(), bytes);
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
