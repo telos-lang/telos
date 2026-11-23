@@ -4197,10 +4197,13 @@ fn invoke_v2_entry_in_vm(
     let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
     let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loaded.execute_direct_test_entry(vm, prepared)));
     let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
+    let protocol_error = handle.protocol_errors().into_iter().next();
 
     let status = if timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
         CaseStatus::TimedOut(detail)
+    } else if let Some(error) = protocol_error {
+        CaseStatus::Crashed(format!("test event protocol failure: {error}"))
     } else {
         match attempt {
             Ok(Ok(_)) => CaseStatus::Pass,
@@ -4353,36 +4356,70 @@ fn run_v2_entry_subprocess(
         }
         buf
     });
-    let stderr_thread = std::thread::spawn(move || -> (Vec<EventRecord>, Vec<String>) {
+    let saw_start_live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_start_reader = std::sync::Arc::clone(&saw_start_live);
+    let stderr_thread = std::thread::spawn(move || -> (Vec<EventRecord>, Vec<String>, Vec<String>) {
+        use std::sync::atomic::Ordering;
+
         let mut events = Vec::new();
         let mut lines = Vec::new();
+        let mut protocol_errors = Vec::new();
         if let Some(err) = stderr {
             let reader = BufReader::new(err);
-            for line in reader.lines().map_while(Result::ok) {
-                if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_EVENT_PREFIX)
-                    && let Some(event) = crate::harness::parse_event(payload)
-                {
-                    events.push(event);
+            for line in reader.lines() {
+                let line = match line {
+                    Ok(line) => line,
+                    Err(error) => {
+                        protocol_errors.push(format!("failed reading subprocess event stream: {error}"));
+                        break;
+                    }
+                };
+                if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_EVENT_PREFIX) {
+                    match crate::harness::parse_event(payload) {
+                        Some(event) => {
+                            if event.kind == EventKind::TestStarted {
+                                saw_start_reader.store(true, Ordering::Release);
+                            }
+                            events.push(event);
+                        }
+                        None => protocol_errors.push("malformed subprocess test-event payload".to_string()),
+                    }
                 } else {
                     lines.push(line);
                 }
             }
         }
-        (events, lines)
+        (events, lines, protocol_errors)
     });
 
-    let started_at = std::time::Instant::now();
-    let mut timed_out = false;
+    let worker_started_at = std::time::Instant::now();
+    let mut body_started_at = None;
+    let mut body_timed_out = false;
+    let mut startup_timed_out = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
-                if let Some(limit) = effective_timeout
-                    && started_at.elapsed() >= limit
-                {
-                    timed_out = true;
-                    let _ = child.kill();
-                    break child.wait().map_err(|error| format!("failed waiting for timed out subprocess: {error}"))?;
+                use std::sync::atomic::Ordering;
+
+                if body_started_at.is_none() && saw_start_live.load(Ordering::Acquire) {
+                    body_started_at = Some(std::time::Instant::now());
+                }
+                if let Some(limit) = effective_timeout {
+                    let expired = match body_started_at {
+                        Some(started) => {
+                            body_timed_out = started.elapsed() >= limit;
+                            body_timed_out
+                        }
+                        None => {
+                            startup_timed_out = worker_started_at.elapsed() >= limit;
+                            startup_timed_out
+                        }
+                    };
+                    if expired {
+                        let _ = child.kill();
+                        break child.wait().map_err(|error| format!("failed waiting for timed out subprocess: {error}"))?;
+                    }
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
@@ -4396,12 +4433,21 @@ fn run_v2_entry_subprocess(
         let _ = out.write_all(&stdout_bytes);
         let _ = out.flush();
     }
-    let (events, stderr_lines) = stderr_thread.join().unwrap_or_default();
+    let (events, stderr_lines, protocol_errors) = stderr_thread.join().unwrap_or_default();
 
     let suite = entry.module.clone();
     let case = format!("{}::{}", entry.owner, entry.selector);
     let saw_start = events.iter().any(|event| event.kind == EventKind::TestStarted);
-    if timed_out {
+    if !protocol_errors.is_empty() {
+        return Err(format!("test event protocol failure: {}", protocol_errors.join("; ")));
+    }
+    if startup_timed_out {
+        let detail = effective_timeout
+            .map(|limit| format!("subprocess did not emit TestStarted within {}s", limit.as_secs_f64()))
+            .unwrap_or_else(|| "subprocess timed out before TestStarted".into());
+        return Err(detail);
+    }
+    if body_timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
         return Ok(vec![CaseRecord {
             suite,
@@ -4725,6 +4771,15 @@ fn run_target_supervised(
             )
         }));
         let timed_out = watchdog.is_some_and(Watchdog::finish);
+        let protocol_errors = handle.protocol_errors();
+        if !protocol_errors.is_empty() {
+            records.extend(handle.records());
+            return SupervisedTarget {
+                records,
+                run: Err(format!("test event protocol failure: {}", protocol_errors.join("; "))),
+                restarts,
+            };
+        }
         let failure = match attempt {
             Ok(Ok(())) => None,
             Ok(Err(ProgramFailure::Load(error))) => {

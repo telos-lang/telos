@@ -251,6 +251,7 @@ struct Captured {
     pending: Vec<u8>,
     records: Vec<CaseRecord>,
     events: Vec<EventRecord>,
+    protocol_errors: Vec<String>,
 }
 
 /// Read side of a [`HarnessSink`], usable after the sink moved into a VM.
@@ -269,6 +270,12 @@ impl HarnessHandle {
     /// Structured events received so far, in arrival order.
     pub fn events(&self) -> Vec<EventRecord> {
         self.captured.lock().expect("harness capture").events.clone()
+    }
+
+    /// Structured-channel decoding failures. A malformed event is a protocol
+    /// failure, never ordinary target output and never an implicit pass.
+    pub fn protocol_errors(&self) -> Vec<String> {
+        self.captured.lock().expect("harness capture").protocol_errors.clone()
     }
 }
 
@@ -311,9 +318,15 @@ impl HostEventSink for EventChannel {
         if channel != EVENT_CHANNEL {
             return;
         }
-        // A malformed payload is dropped, never counted as a result.
-        if let Some(event) = parse_event(payload) {
-            self.record(event);
+        match parse_event(payload) {
+            Some(event) => self.record(event),
+            None => {
+                self.captured
+                    .lock()
+                    .expect("harness capture")
+                    .protocol_errors
+                    .push("malformed test-event payload".to_string());
+            }
         }
     }
 }
@@ -513,6 +526,7 @@ mod tests {
         channel.emit("other", &event("passed", "s", "ignored", 1, ""));
         channel.emit(EVENT_CHANNEL, "garbage");
         assert_eq!(handle.events().len(), 2);
+        assert_eq!(handle.protocol_errors(), ["malformed test-event payload"]);
         let records = handle.records();
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].status, CaseStatus::Crashed("Panic".into()));
