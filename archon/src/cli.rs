@@ -639,9 +639,10 @@ pub struct TestArgs {
     /// Root seed handed to runtime test targets as `ARCHON_TEST_SEED`.
     #[arg(long, value_name = "SEED")]
     pub seed: Option<i64>,
-    /// Per-case time limit in seconds for runtime tests; `0` disables it.
-    #[arg(long, value_name = "SECS", default_value_t = 120)]
-    pub timeout: u64,
+    /// Per-case time limit in seconds for runtime tests; defaults to 120 and
+    /// `0` disables it. Supplying this option selects the runtime lane.
+    #[arg(long, value_name = "SECS")]
+    pub timeout: Option<u64>,
     /// List runtime test cases (`<suite>::<case>`, one per line) without running them.
     #[arg(long, conflicts_with = "no_run")]
     pub list: bool,
@@ -5534,7 +5535,8 @@ fn run_test_command(
         || args.failed
         || args.changed
         || args.shard.is_some()
-        || args.seed.is_some();
+        || args.seed.is_some()
+        || args.timeout.is_some();
     let lane = match (args.lane, runtime_only_selection) {
         (TestLaneArg::Source, true) => {
             return Err(ArchonError::Run(
@@ -5546,6 +5548,7 @@ fn run_test_command(
         (lane, _) => lane,
     };
 
+    let timeout_seconds = args.timeout.unwrap_or(120);
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
     let mut ids = args.ids.clone();
@@ -5601,7 +5604,7 @@ fn run_test_command(
         only_failed_ids: failed_ids_filter.as_ref(),
         changed: args.changed,
         shard,
-        timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
+        timeout: (timeout_seconds > 0).then(|| std::time::Duration::from_secs(timeout_seconds)),
         operation_label: result_label,
     };
     let mut summary = TestRunSummary {
@@ -5860,7 +5863,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
         lane: TestLaneArg::Runtime,
         no_run: false,
         seed: None,
-        timeout: args.timeout,
+        timeout: Some(args.timeout),
         list: false,
         catalog: false,
         ids: Vec::new(),
