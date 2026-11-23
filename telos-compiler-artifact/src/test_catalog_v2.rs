@@ -7,7 +7,9 @@
 //! common policies (`@tag`, `@timeout`, `@isolate`, `@skip`).
 
 use crate::codec::{BinaryReader, BinaryWriter};
-use crate::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_TEST_ARTIFACT_IDENTITY, DOMAIN_TEST_ENTRY_ID, DOMAIN_TEST_ID, DOMAIN_TEST_ID_V2};
+use crate::digest::{
+    ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE_TEST_ID, DOMAIN_TEST_ARTIFACT_IDENTITY, DOMAIN_TEST_ENTRY_ID, DOMAIN_TEST_ID, DOMAIN_TEST_ID_V2,
+};
 use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 
@@ -190,6 +192,30 @@ impl StableTestId {
             h.write(part.as_bytes());
         }
         let digest: ArtifactDigest = h.finalize();
+        let mut id = [0; 16];
+        id.copy_from_slice(&digest.as_bytes()[..16]);
+        Self(id)
+    }
+
+    /// Stable logical identity for one package-relative source/toolchain fixture.
+    ///
+    /// This deliberately shares the opaque TestId type with runtime
+    /// registrations while using a separate hash domain, so the two lanes can
+    /// participate in common history/sharding without ever colliding.
+    pub fn derive_source(package: &str, version: &str, path: &[String]) -> Self {
+        let package_digest = crate::identity::TeloscPackageIdentity::Package {
+            package: package.into(),
+            version: version.into(),
+        }
+        .digest();
+        let mut h = ArtifactHasher::new_domain(DOMAIN_SOURCE_TEST_ID);
+        h.write(package_digest.as_bytes());
+        h.write_u32(u32::try_from(path.len()).expect("source test path depth fits u32"));
+        for component in path {
+            h.write_u32(u32::try_from(component.len()).expect("source test path component length fits u32"));
+            h.write(component.as_bytes());
+        }
+        let digest = h.finalize();
         let mut id = [0; 16];
         id.copy_from_slice(&digest.as_bytes()[..16]);
         Self(id)
@@ -834,6 +860,32 @@ mod tests {
         assert_eq!(rebound.registrations[0].test_id, old_test);
         assert_ne!(rebound.registrations[0].entry_id, old_entry);
         assert!(rebound.validate(&ValidationLimits::default()).is_ok());
+    }
+
+    #[test]
+    fn source_test_id_is_stable_and_lane_separated() {
+        let path = vec!["types".to_string(), "return-mismatch".to_string()];
+        let first = StableTestId::derive_source("parse", "0.1.0", &path);
+        assert_eq!(first, StableTestId::derive_source("parse", "0.1.0", &path));
+        assert_ne!(first, StableTestId::derive_source("parse", "0.1.1", &path));
+        assert_ne!(
+            first,
+            StableTestId::derive_source("parse", "0.1.0", &["types".into(), "other".into()])
+        );
+
+        let runtime_target = TestTargetIdentityV2 {
+            package_digest: *crate::identity::TeloscPackageIdentity::Package {
+                package: "parse".into(),
+                version: "0.1.0".into(),
+            }
+            .digest()
+            .as_bytes(),
+            role: TestTargetRoleV2::Integration("types".into()),
+        };
+        assert_ne!(
+            first,
+            StableTestId::derive(&runtime_target, TestRegistrationKindV2::Test, "source", "types", "return-mismatch")
+        );
     }
 
     #[test]

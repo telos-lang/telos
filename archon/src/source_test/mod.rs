@@ -11,17 +11,26 @@ use fixture::{DiscoveredFixture, SourceDiscoveryError, discover_fixtures};
 use matcher::{Mismatch, match_fixture};
 use materialize::materialize_fixture;
 use outcome::{SourceFixtureResult, SourceOutcome};
+use std::collections::BTreeSet;
 use std::path::Path;
+
+#[derive(Clone, Debug, Default)]
+pub struct SourceLaneReport {
+    pub passed: usize,
+    pub failed: usize,
+    pub records: Vec<crate::harness::CaseRecord>,
+}
 
 /// Runs all discovered source fixtures for a package that match `filter`,
 /// returning typed `SourceFixtureResult`s from the compiler's structured diagnostics.
 pub fn run_source_fixtures(
     package_name: &str,
+    package_version: &str,
     package_root: &Path,
     toolchain: &Toolchain,
     filter: Option<&str>,
 ) -> Result<Vec<SourceFixtureResult>, SourceDiscoveryError> {
-    let discovered = discover_fixtures(package_name, package_root)?;
+    let discovered = discover_fixtures(package_name, package_version, package_root)?;
     Ok(run_discovered_fixtures(&discovered, toolchain, filter))
 }
 
@@ -29,10 +38,11 @@ pub fn run_source_fixtures(
 /// without compiling or running anything.
 pub fn plan_source_fixtures(
     package_name: &str,
+    package_version: &str,
     package_root: &Path,
     filter: Option<&str>,
 ) -> Result<Vec<TestIdentity>, SourceDiscoveryError> {
-    Ok(discover_fixtures(package_name, package_root)?
+    Ok(discover_fixtures(package_name, package_version, package_root)?
         .iter()
         .map(|fix| fix.test_id.identity())
         .filter(|identity| identity.selected_by(filter))
@@ -72,42 +82,69 @@ pub fn run_discovered_fixtures(discovered: &[DiscoveredFixture], toolchain: &Too
     results
 }
 
-/// Runs the source lane for `archon test` and returns `(passed, failed)`.
+/// Runs the source lane under the same history/filter/shard ordering used by
+/// runtime V2 planning. Source fixtures currently have no tag/runtime-kind
+/// policy, but they do carry the same opaque StableTestId domain.
+#[allow(clippy::too_many_arguments)]
 pub fn run_source_lane(
     package_name: &str,
+    package_version: &str,
     package_root: &Path,
     toolchain: &Toolchain,
     filter: Option<&str>,
+    only_failed_ids: Option<&BTreeSet<String>>,
+    shard: Option<crate::test_plan::TestShardSpec>,
+    shard_cursor: &mut usize,
     no_run: bool,
-) -> Result<(usize, usize), SourceDiscoveryError> {
-    let discovered = discover_fixtures(package_name, package_root)?;
+) -> Result<SourceLaneReport, SourceDiscoveryError> {
+    let discovered = discover_fixtures(package_name, package_version, package_root)?;
     if discovered.is_empty() || no_run {
-        return Ok((0, 0));
+        return Ok(SourceLaneReport::default());
     }
 
-    let results = run_discovered_fixtures(&discovered, toolchain, filter);
+    let mut selected = Vec::new();
+    for fixture in &discovered {
+        let id = fixture.test_id.stable_id.to_hex();
+        let failed_selected = only_failed_ids.is_none_or(|failed| failed.contains(&id));
+        let filter_selected = fixture.test_id.identity().selected_by(filter);
+        let pre_shard = failed_selected && filter_selected;
+        let shard_selected = if pre_shard {
+            let included = shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
+            *shard_cursor += 1;
+            included
+        } else {
+            false
+        };
+        if pre_shard && shard_selected {
+            selected.push(fixture.clone());
+        }
+    }
+
+    let results = run_discovered_fixtures(&selected, toolchain, None);
     let filtered_out = discovered.len().saturating_sub(results.len());
     println!("running source fixtures for `{package_name}`");
 
-    let mut passed = 0usize;
-    let mut failed = 0usize;
+    let mut report = SourceLaneReport::default();
     for res in &results {
         let record = res.to_case_record();
         match &record.status {
             crate::harness::CaseStatus::Pass => {
-                passed += 1;
+                report.passed += 1;
             }
             crate::harness::CaseStatus::Fail(msg) => {
-                failed += 1;
+                report.failed += 1;
                 println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);
             }
             crate::harness::CaseStatus::Skip(_) => {}
-            // Source fixtures only produce pass or fail; abnormal statuses come from the event channel.
             crate::harness::CaseStatus::TimedOut(_) | crate::harness::CaseStatus::Crashed(_) | crate::harness::CaseStatus::Cancelled(_) => {
-                failed += 1;
+                report.failed += 1;
             }
         }
+        report.records.push(record);
     }
-    println!("  source: {passed} passed, {failed} failed, 0 skipped, {filtered_out} filtered out");
-    Ok((passed, failed))
+    println!(
+        "  source: {} passed, {} failed, 0 skipped, {filtered_out} filtered out",
+        report.passed, report.failed
+    );
+    Ok(report)
 }

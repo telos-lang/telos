@@ -15,6 +15,8 @@ pub const DOMAIN_SECTION: &str = "telos.telosc.v1.section";
 pub const DOMAIN_TEST_ID: &str = "telos.telosc.test-id.v1";
 /// Domain for stable logical runtime test identities (V2).
 pub const DOMAIN_TEST_ID_V2: &str = "telos.telosc.test-id.v2";
+/// Domain for stable logical source/toolchain fixture identities.
+pub const DOMAIN_SOURCE_TEST_ID: &str = "telos.telosc.source-test-id.v1";
 /// Domain for artifact-bound executable test entry identities.
 pub const DOMAIN_TEST_ENTRY_ID: &str = "telos.telosc.test-entry-id.v1";
 /// Domain for test catalog build-generation identities.

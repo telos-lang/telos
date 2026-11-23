@@ -5579,9 +5579,10 @@ impl TestRunSummary {
         }
 
         let package_name = manifest.package.name.spelling();
+        let package_version = manifest.package.version.to_string();
         if request.list {
             if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-                for identity in crate::source_test::plan_source_fixtures(package_name, package_root, request.filter)
+                for identity in crate::source_test::plan_source_fixtures(package_name, &package_version, package_root, request.filter)
                     .map_err(|error| ArchonError::Run(error.to_string()))?
                 {
                     println!("{}", identity.filter_name());
@@ -5589,17 +5590,35 @@ impl TestRunSummary {
             }
             return Ok(());
         }
-        let (passed, failed) = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-            crate::source_test::run_source_lane(package_name, package_root, toolchain, request.filter, request.no_run)
-                .map_err(|error| ArchonError::Run(error.to_string()))?
+        let source = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+            crate::source_test::run_source_lane(
+                package_name,
+                &package_version,
+                package_root,
+                toolchain,
+                request.filter,
+                request.only_failed_ids,
+                request.shard,
+                &mut self.shard_cursor,
+                request.no_run,
+            )
+            .map_err(|error| ArchonError::Run(error.to_string()))?
         } else {
-            (0, 0)
+            crate::source_test::SourceLaneReport::default()
         };
-        if !request.no_run && !has_runtime && passed == 0 && failed == 0 {
+        for record in &source.records {
+            let Some(test_id) = record.test_id.as_ref() else { continue };
+            if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
+                self.state.failed_ids.remove(test_id);
+            } else {
+                self.state.failed_ids.insert(test_id.clone());
+            }
+        }
+        if !request.no_run && !has_runtime && source.passed == 0 && source.failed == 0 {
             println!("no {} targets in {package_name}", request.operation_label);
         }
-        self.passed += passed;
-        self.failed += failed;
+        self.passed += source.passed;
+        self.failed += source.failed;
         Ok(())
     }
 
@@ -5784,9 +5803,7 @@ fn run_test_command(
         || !args.tags.is_empty()
         || !args.kinds.is_empty()
         || args.replay.is_some()
-        || args.failed
         || args.changed
-        || args.shard.is_some()
         || args.seed.is_some()
         || args.timeout.is_some();
     let lane = match (args.lane, runtime_only_selection) {

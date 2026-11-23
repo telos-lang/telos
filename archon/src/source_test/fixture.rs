@@ -1,5 +1,6 @@
 use super::marker::{MarkerPosition, parse_marked_source};
 use crate::test_identity::TestIdentity;
+use telos_compiler_artifact::test_catalog_v2::StableTestId;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -92,9 +93,19 @@ pub struct ValidatedFixture {
 pub struct SourceTestId {
     pub package: String,
     pub path: Vec<String>,
+    pub stable_id: StableTestId,
 }
 
 impl SourceTestId {
+    pub fn new(package: &str, version: &str, path: Vec<String>) -> Self {
+        let stable_id = StableTestId::derive_source(package, version, &path);
+        Self {
+            package: package.to_string(),
+            path,
+            stable_id,
+        }
+    }
+
     /// Lane-neutral identity this fixture normalizes into.
     pub fn identity(&self) -> TestIdentity {
         TestIdentity::source(&self.package, self.path.clone())
@@ -145,7 +156,7 @@ pub struct DiscoveredFixture {
 /// Discovery failures are infrastructure errors. They are not converted into an
 /// empty fixture set, because doing so could make an unreadable test tree look
 /// like a successful run with zero tests.
-pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
+pub fn discover_fixtures(package_name: &str, package_version: &str, package_root: &Path) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
     let source_root = package_root.join("tests").join("source");
     let mut fixture_dirs = Vec::new();
     collect_fixture_dirs(&source_root, &mut fixture_dirs)?;
@@ -156,10 +167,7 @@ pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Result<Vec<
         .map(|dir| {
             let rel = dir.strip_prefix(&source_root).unwrap_or(&dir);
             let path_segments: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-            let test_id = SourceTestId {
-                package: package_name.to_string(),
-                path: path_segments,
-            };
+            let test_id = SourceTestId::new(package_name, package_version, path_segments);
             let validated = load_and_validate_fixture(&dir);
             DiscoveredFixture { test_id, root: dir, validated }
         })
@@ -346,6 +354,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stable_identity_changes_only_with_logical_package_or_fixture_path() {
+        let a = SourceTestId::new("pkg", "1.0.0", vec!["group".into(), "case".into()]);
+        let same = SourceTestId::new("pkg", "1.0.0", vec!["group".into(), "case".into()]);
+        let version = SourceTestId::new("pkg", "1.0.1", vec!["group".into(), "case".into()]);
+        let path = SourceTestId::new("pkg", "1.0.0", vec!["group".into(), "other".into()]);
+        assert_eq!(a.stable_id, same.stable_id);
+        assert_ne!(a.stable_id, version.stable_id);
+        assert_ne!(a.stable_id, path.stable_id);
+    }
+
+    #[test]
     fn rejects_unknown_fields_and_unsupported_assert() {
         let dir = tempfile::tempdir().expect("tempdir");
         let fix = dir.path().join("tests/source/grp/bad_key");
@@ -353,12 +372,12 @@ mod tests {
         std::fs::write(fix.join("src/main.telos"), "const x = 1\n").unwrap();
         std::fs::write(fix.join("fixture.toml"), "mode = \"pass\"\nbogus = 1\n").unwrap();
 
-        let discovered = discover_fixtures("pkg", dir.path()).unwrap();
+        let discovered = discover_fixtures("pkg", "0.1.0", dir.path()).unwrap();
         assert_eq!(discovered.len(), 1);
         assert!(discovered[0].validated.is_err());
 
         std::fs::write(fix.join("fixture.toml"), "mode = \"pass\"\n[[assert]]\nkind = \"x\"\n").unwrap();
-        let discovered = discover_fixtures("pkg", dir.path()).unwrap();
+        let discovered = discover_fixtures("pkg", "0.1.0", dir.path()).unwrap();
         assert!(discovered[0].validated.as_ref().unwrap_err().contains("not yet supported"));
     }
 
@@ -370,17 +389,17 @@ mod tests {
         std::fs::write(fix.join("src/a.telos"), "/*@m*/const a = 1\n").unwrap();
         std::fs::write(fix.join("src/b.telos"), "/*@m*/const b = 2\n").unwrap();
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"m\"\n").unwrap();
-        let d = discover_fixtures("pkg", dir.path()).unwrap();
+        let d = discover_fixtures("pkg", "0.1.0", dir.path()).unwrap();
         assert!(d[0].validated.as_ref().unwrap_err().contains("ambiguous"));
 
         // Qualifying with file#marker resolves ambiguity.
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"a.telos#m\"\n").unwrap();
-        let d2 = discover_fixtures("pkg", dir.path()).unwrap();
+        let d2 = discover_fixtures("pkg", "0.1.0", dir.path()).unwrap();
         assert!(d2[0].validated.is_ok());
 
         // Unknown marker fails validation.
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"missing\"\n").unwrap();
-        let d3 = discover_fixtures("pkg", dir.path()).unwrap();
+        let d3 = discover_fixtures("pkg", "0.1.0", dir.path()).unwrap();
         assert!(d3[0].validated.as_ref().unwrap_err().contains("unknown marker"));
     }
 }

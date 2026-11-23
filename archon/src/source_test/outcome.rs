@@ -74,7 +74,7 @@ impl SourceFixtureResult {
             }
         };
         CaseRecord {
-            test_id: None,
+            test_id: Some(self.test_id.stable_id.to_hex()),
             suite: self.test_id.suite_name(),
             case: self.test_id.case_name(),
             status,
