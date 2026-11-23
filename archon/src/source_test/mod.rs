@@ -7,7 +7,7 @@ pub mod outcome;
 
 use crate::test_identity::TestIdentity;
 use crate::toolchain::Toolchain;
-use fixture::{DiscoveredFixture, discover_fixtures};
+use fixture::{DiscoveredFixture, SourceDiscoveryError, discover_fixtures};
 use matcher::{Mismatch, match_fixture};
 use materialize::materialize_fixture;
 use outcome::{SourceFixtureResult, SourceOutcome};
@@ -15,19 +15,28 @@ use std::path::Path;
 
 /// Runs all discovered source fixtures for a package that match `filter`,
 /// returning typed `SourceFixtureResult`s from the compiler's structured diagnostics.
-pub fn run_source_fixtures(package_name: &str, package_root: &Path, toolchain: &Toolchain, filter: Option<&str>) -> Vec<SourceFixtureResult> {
-    let discovered = discover_fixtures(package_name, package_root);
-    run_discovered_fixtures(&discovered, toolchain, filter)
+pub fn run_source_fixtures(
+    package_name: &str,
+    package_root: &Path,
+    toolchain: &Toolchain,
+    filter: Option<&str>,
+) -> Result<Vec<SourceFixtureResult>, SourceDiscoveryError> {
+    let discovered = discover_fixtures(package_name, package_root)?;
+    Ok(run_discovered_fixtures(&discovered, toolchain, filter))
 }
 
 /// Plans the source lane: identities of the fixtures `filter` selects, in run order,
 /// without compiling or running anything.
-pub fn plan_source_fixtures(package_name: &str, package_root: &Path, filter: Option<&str>) -> Vec<TestIdentity> {
-    discover_fixtures(package_name, package_root)
+pub fn plan_source_fixtures(
+    package_name: &str,
+    package_root: &Path,
+    filter: Option<&str>,
+) -> Result<Vec<TestIdentity>, SourceDiscoveryError> {
+    Ok(discover_fixtures(package_name, package_root)?
         .iter()
         .map(|fix| fix.test_id.identity())
         .filter(|identity| identity.selected_by(filter))
-        .collect()
+        .collect())
 }
 
 /// Executes a pre-discovered list of source fixtures.
@@ -64,10 +73,16 @@ pub fn run_discovered_fixtures(discovered: &[DiscoveredFixture], toolchain: &Too
 }
 
 /// Runs the source lane for `archon test` and returns `(passed, failed)`.
-pub fn run_source_lane(package_name: &str, package_root: &Path, toolchain: &Toolchain, filter: Option<&str>, no_run: bool) -> (usize, usize) {
-    let discovered = discover_fixtures(package_name, package_root);
+pub fn run_source_lane(
+    package_name: &str,
+    package_root: &Path,
+    toolchain: &Toolchain,
+    filter: Option<&str>,
+    no_run: bool,
+) -> Result<(usize, usize), SourceDiscoveryError> {
+    let discovered = discover_fixtures(package_name, package_root)?;
     if discovered.is_empty() || no_run {
-        return (0, 0);
+        return Ok((0, 0));
     }
 
     let results = run_discovered_fixtures(&discovered, toolchain, filter);
@@ -94,5 +109,5 @@ pub fn run_source_lane(package_name: &str, package_root: &Path, toolchain: &Tool
         }
     }
     println!("  source: {passed} passed, {failed} failed, 0 skipped, {filtered_out} filtered out");
-    (passed, failed)
+    Ok((passed, failed))
 }

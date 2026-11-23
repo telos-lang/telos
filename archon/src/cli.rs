@@ -5384,7 +5384,9 @@ impl TestRunSummary {
         let package_name = manifest.package.name.spelling();
         if request.list {
             if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-                for identity in crate::source_test::plan_source_fixtures(package_name, package_root, request.filter) {
+                for identity in crate::source_test::plan_source_fixtures(package_name, package_root, request.filter)
+                    .map_err(|error| ArchonError::Run(error.to_string()))?
+                {
                     println!("{}", identity.filter_name());
                 }
             }
@@ -5392,6 +5394,7 @@ impl TestRunSummary {
         }
         let (passed, failed) = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
             crate::source_test::run_source_lane(package_name, package_root, toolchain, request.filter, request.no_run)
+                .map_err(|error| ArchonError::Run(error.to_string()))?
         } else {
             (0, 0)
         };

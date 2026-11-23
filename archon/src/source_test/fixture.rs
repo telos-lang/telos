@@ -116,6 +116,22 @@ impl SourceTestId {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum SourceDiscoveryError {
+    #[error("cannot read source fixture directory `{path}`: {source}")]
+    ReadDirectory {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot inspect source fixture entry `{path}`: {source}")]
+    InspectEntry {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
 /// A discovered source fixture prior to any compiler invocation.
 #[derive(Clone, Debug)]
 pub struct DiscoveredFixture {
@@ -125,17 +141,17 @@ pub struct DiscoveredFixture {
 }
 
 /// Discovers all `<package_root>/tests/source/**/fixture.toml` fixtures without invoking the compiler.
-pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Vec<DiscoveredFixture> {
+///
+/// Discovery failures are infrastructure errors. They are not converted into an
+/// empty fixture set, because doing so could make an unreadable test tree look
+/// like a successful run with zero tests.
+pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
     let source_root = package_root.join("tests").join("source");
-    if !source_root.is_dir() {
-        return Vec::new();
-    }
-
     let mut fixture_dirs = Vec::new();
-    collect_fixture_dirs(&source_root, &mut fixture_dirs);
+    collect_fixture_dirs(&source_root, &mut fixture_dirs)?;
     fixture_dirs.sort();
 
-    fixture_dirs
+    Ok(fixture_dirs
         .into_iter()
         .map(|dir| {
             let rel = dir.strip_prefix(&source_root).unwrap_or(&dir);
@@ -147,34 +163,71 @@ pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Vec<Discove
             let validated = load_and_validate_fixture(&dir);
             DiscoveredFixture { test_id, root: dir, validated }
         })
-        .collect()
+        .collect())
 }
 
-fn collect_fixture_dirs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+fn collect_fixture_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), SourceDiscoveryError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(source) => {
+            return Err(SourceDiscoveryError::ReadDirectory {
+                path: dir.to_path_buf(),
+                source,
+            });
+        }
     };
-    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|entry| entry.path())).collect();
-    paths.sort();
-    if dir.join("fixture.toml").is_file() {
-        out.push(dir.to_path_buf());
-        return;
-    }
-    for path in paths {
-        if path.is_dir() {
-            collect_fixture_dirs(&path, out);
+
+    match std::fs::metadata(dir.join("fixture.toml")) {
+        Ok(metadata) if metadata.is_file() => {
+            out.push(dir.to_path_buf());
+            return Ok(());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => {
+            return Err(SourceDiscoveryError::InspectEntry {
+                path: dir.join("fixture.toml"),
+                source,
+            });
         }
     }
+
+    let mut child_dirs = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| SourceDiscoveryError::ReadDirectory {
+            path: dir.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(|source| SourceDiscoveryError::InspectEntry {
+            path: path.clone(),
+            source,
+        })?;
+        if kind.is_dir() {
+            child_dirs.push(path);
+        }
+    }
+    child_dirs.sort();
+    for path in child_dirs {
+        collect_fixture_dirs(&path, out)?;
+    }
+    Ok(())
 }
 
 fn collect_files(root: &Path, current: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
     let entries = std::fs::read_dir(current).map_err(|e| format!("cannot read {}: {e}", current.display()))?;
-    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|entry| entry.path())).collect();
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("cannot read directory entry in {}: {e}", current.display()))?;
+        paths.push(entry.path());
+    }
     paths.sort();
     for path in paths {
-        if path.is_dir() {
+        let metadata = std::fs::metadata(&path).map_err(|e| format!("cannot inspect {}: {e}", path.display()))?;
+        if metadata.is_dir() {
             collect_files(root, &path, out)?;
-        } else if path.is_file() {
+        } else if metadata.is_file() {
             let rel = path
                 .strip_prefix(root)
                 .map_err(|e| format!("strip prefix: {e}"))?
@@ -300,12 +353,12 @@ mod tests {
         std::fs::write(fix.join("src/main.telos"), "const x = 1\n").unwrap();
         std::fs::write(fix.join("fixture.toml"), "mode = \"pass\"\nbogus = 1\n").unwrap();
 
-        let discovered = discover_fixtures("pkg", dir.path());
+        let discovered = discover_fixtures("pkg", dir.path()).unwrap();
         assert_eq!(discovered.len(), 1);
         assert!(discovered[0].validated.is_err());
 
         std::fs::write(fix.join("fixture.toml"), "mode = \"pass\"\n[[assert]]\nkind = \"x\"\n").unwrap();
-        let discovered = discover_fixtures("pkg", dir.path());
+        let discovered = discover_fixtures("pkg", dir.path()).unwrap();
         assert!(discovered[0].validated.as_ref().unwrap_err().contains("not yet supported"));
     }
 
@@ -317,17 +370,17 @@ mod tests {
         std::fs::write(fix.join("src/a.telos"), "/*@m*/const a = 1\n").unwrap();
         std::fs::write(fix.join("src/b.telos"), "/*@m*/const b = 2\n").unwrap();
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"m\"\n").unwrap();
-        let d = discover_fixtures("pkg", dir.path());
+        let d = discover_fixtures("pkg", dir.path()).unwrap();
         assert!(d[0].validated.as_ref().unwrap_err().contains("ambiguous"));
 
         // Qualifying with file#marker resolves ambiguity.
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"a.telos#m\"\n").unwrap();
-        let d2 = discover_fixtures("pkg", dir.path());
+        let d2 = discover_fixtures("pkg", dir.path()).unwrap();
         assert!(d2[0].validated.is_ok());
 
         // Unknown marker fails validation.
         std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"missing\"\n").unwrap();
-        let d3 = discover_fixtures("pkg", dir.path());
+        let d3 = discover_fixtures("pkg", dir.path()).unwrap();
         assert!(d3[0].validated.as_ref().unwrap_err().contains("unknown marker"));
     }
 }
