@@ -337,9 +337,11 @@ fn project_test_catalog_v2_section(image: &PackageCompilerImage) -> Result<Optio
                 telos_semantic::identity::encode_source_callable_selector(&entry.callable.selector, entry.callable.local),
                 entry.occurrence,
                 entry.parameter_count as u32,
+                entry.policy.tags.iter().map(|tag| tag.to_string()).collect::<Vec<_>>(),
+                entry.policy.timeout_nanoseconds,
             )
         });
-    let section = TestCatalogSectionV2::from_entries(package_identity_digest(image)?, entries);
+    let section = TestCatalogSectionV2::from_entries_with_policy(package_identity_digest(image)?, entries);
     if section.registrations.is_empty() {
         Ok(None)
     } else {

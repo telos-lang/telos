@@ -10,7 +10,9 @@ use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 
 pub const TEST_CATALOG_V2_SCHEMA_V1: u32 = 1;
+pub const TEST_CATALOG_V2_SCHEMA_V2: u32 = 2;
 const MAX_FIELD_BYTES: usize = 4096;
+const MAX_TAGS_PER_TEST: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
@@ -53,6 +55,8 @@ pub struct TestCatalogEntryV2 {
     pub selector: String,
     pub occurrence: u32,
     pub parameter_count: u32,
+    pub tags: Vec<String>,
+    pub timeout_nanoseconds: Option<u64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -71,19 +75,37 @@ impl TestCatalogSectionV2 {
     }
 
     pub fn from_entries(package_digest: [u8; 32], entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32)>) -> Self {
+        Self::from_entries_with_policy(
+            package_digest,
+            entries.into_iter().map(|(kind, module, owner, selector, occurrence, parameter_count)| {
+                (kind, module, owner, selector, occurrence, parameter_count, Vec::new(), None)
+            }),
+        )
+    }
+
+    pub fn from_entries_with_policy(
+        package_digest: [u8; 32],
+        entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32, Vec<String>, Option<u64>)>,
+    ) -> Self {
         let mut rows: Vec<_> = entries.into_iter().collect();
         rows.sort_by(|a, b| (&a.1, &a.2, &a.3, a.4, a.0, a.5).cmp(&(&b.1, &b.2, &b.3, b.4, b.0, b.5)));
         rows.dedup();
         let registrations = rows
             .into_iter()
-            .map(|(kind, module, owner, selector, occurrence, parameter_count)| TestCatalogEntryV2 {
-                registration_id: RegistrationIdV2::derive(&package_digest, kind, &module, &owner, &selector, occurrence),
-                kind,
-                module,
-                owner,
-                selector,
-                occurrence,
-                parameter_count,
+            .map(|(kind, module, owner, selector, occurrence, parameter_count, mut tags, timeout_nanoseconds)| {
+                tags.sort();
+                tags.dedup();
+                TestCatalogEntryV2 {
+                    registration_id: RegistrationIdV2::derive(&package_digest, kind, &module, &owner, &selector, occurrence),
+                    kind,
+                    module,
+                    owner,
+                    selector,
+                    occurrence,
+                    parameter_count,
+                    tags,
+                    timeout_nanoseconds,
+                }
             })
             .collect();
         Self { package_digest, registrations }
@@ -108,6 +130,18 @@ impl TestCatalogSectionV2 {
             if RegistrationIdV2::derive(&self.package_digest, row.kind, &row.module, &row.owner, &row.selector, row.occurrence) != row.registration_id {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged registration id".into()).into());
             }
+            if row.tags.len() > MAX_TAGS_PER_TEST {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the tag limit for one registration".into()).into());
+            }
+            if row.tags.iter().any(|tag| tag.is_empty() || tag.len() > MAX_FIELD_BYTES) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries an invalid tag".into()).into());
+            }
+            if row.tags.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 tags are not in canonical order".into()).into());
+            }
+            if row.timeout_nanoseconds == Some(0) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 timeout must be positive".into()).into());
+            }
         }
         Ok(())
     }
@@ -122,7 +156,7 @@ impl TestCatalogSectionV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(TEST_CATALOG_V2_SCHEMA_V1);
+        out.write_u32(TEST_CATALOG_V2_SCHEMA_V2);
         out.write_fixed(&self.package_digest);
         out.write_vec(&self.registrations, |out, row| {
             out.write_fixed(&row.registration_id.0);
@@ -132,6 +166,8 @@ impl TestCatalogSectionV2 {
             out.write_str(&row.selector);
             out.write_u32(row.occurrence);
             out.write_u32(row.parameter_count);
+            out.write_vec(&row.tags, |out, tag| out.write_str(tag));
+            out.write_optional(row.timeout_nanoseconds.as_ref(), |out, timeout| out.write_u64(*timeout));
         });
         Ok(out.into_vec())
     }
@@ -139,7 +175,7 @@ impl TestCatalogSectionV2 {
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let mut input = BinaryReader::new(bytes);
         let schema = input.read_u32()?;
-        if schema != TEST_CATALOG_V2_SCHEMA_V1 {
+        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 {
             return Err(ValidationError::ReferentialIntegrity(format!("unsupported test catalog v2 schema {schema}")).into());
         }
         let package_digest = input.read_fixed::<32>()?;
@@ -162,6 +198,18 @@ impl TestCatalogSectionV2 {
                 selector: input.read_str(MAX_FIELD_BYTES)?.to_owned(),
                 occurrence: input.read_u32()?,
                 parameter_count: input.read_u32()?,
+                tags: if schema >= TEST_CATALOG_V2_SCHEMA_V2 {
+                    input.read_vec(MAX_TAGS_PER_TEST, "test catalog v2 tags", |input| {
+                        Ok(input.read_str(MAX_FIELD_BYTES)?.to_owned())
+                    })?
+                } else {
+                    Vec::new()
+                },
+                timeout_nanoseconds: if schema >= TEST_CATALOG_V2_SCHEMA_V2 {
+                    input.read_optional(|input| input.read_u64())?
+                } else {
+                    None
+                },
             })
         })?;
         let section = Self { package_digest, registrations };

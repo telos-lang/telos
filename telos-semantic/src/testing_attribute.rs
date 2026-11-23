@@ -65,7 +65,10 @@ pub fn import_catalog_product(
             key: None,
             metadata: None,
             parameter_count: row.parameter_count as usize,
-            policy: EffectiveTestPolicy::default(),
+            policy: EffectiveTestPolicy {
+                tags: row.tags.iter().cloned().map(Into::into).collect::<Vec<Box<str>>>().into(),
+                timeout_nanoseconds: row.timeout_nanoseconds,
+            },
         });
     }
     Ok(TestRegistrationProduct { entries: entries.into(), issues: Arc::from([]) })
