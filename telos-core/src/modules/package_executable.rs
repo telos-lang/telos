@@ -833,8 +833,9 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
 pub enum DirectTestReceiverMode {
     /// Receiverless source callable; the VM supplies the owning module object.
     ModuleFunction,
-    /// Declaration-owned callable; a library/runtime adapter must supply a receiver.
-    Explicit,
+    /// Declaration-owned callable; construct a fresh receiver with the
+    /// declaration class's ordinary zero-argument `call()` semantics.
+    ZeroArgumentDeclaration,
 }
 
 /// Artifact-local execution descriptor for one V2 test registration.
@@ -980,7 +981,8 @@ impl LoadedPackageArtifact {
         let receiver_mode = if callable.is_module_function() {
             DirectTestReceiverMode::ModuleFunction
         } else {
-            DirectTestReceiverMode::Explicit
+            callable.owner.try_declaration()?;
+            DirectTestReceiverMode::ZeroArgumentDeclaration
         };
         Some(ResolvedDirectTestEntry {
             registration_id: entry.registration_id,

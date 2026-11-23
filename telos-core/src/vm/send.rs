@@ -2737,6 +2737,22 @@ impl VM {
         self.invoke_method_object_with_conformance_environment(method_id, receiver, args, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
     }
 
+    /// Constructs one declaration-owned receiver through the class's ordinary
+    /// zero-argument public `call()` semantics.
+    ///
+    /// This intentionally performs normal dispatch for construction only. The
+    /// test callable itself is still entered through `invoke_callable` using
+    /// its canonical identity, so receiver setup does not reintroduce selector
+    /// rediscovery of the registered test method.
+    pub fn construct_declaration_receiver(
+        &mut self,
+        declaration: &telos_semantic::identity::DeclarationId,
+    ) -> VmDriveResult<Value> {
+        let class = self.resolve_declaration_class(declaration)?;
+        let call = self.get_or_intern("call()");
+        self.send_dynamic(Value::obj(class), call, &[])
+    }
+
     /// Invokes an already-materialized source callable without selector lookup.
     ///
     /// The callable identity is the authority for the method object. Receiverless

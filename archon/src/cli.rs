@@ -4058,7 +4058,6 @@ fn prepare_v2_direct_plan(
         .map_err(|error| ArchonError::Run(error.to_string()))?;
     let total = plan.selected.len() + plan.deselected.len();
     let mut entries = Vec::with_capacity(plan.selected.len());
-    let mut needs_legacy_receiver = false;
     for entry in plan.selected {
         let resolved = loaded.resolve_direct_test_catalog_entry(&entry).ok_or_else(|| {
             ArchonError::Run(format!(
@@ -4078,18 +4077,7 @@ fn prepare_v2_direct_plan(
                 entry.module, entry.owner, entry.selector, resolved.parameter_count
             )));
         }
-        if resolved.receiver_mode == telos_core::modules::DirectTestReceiverMode::Explicit {
-            needs_legacy_receiver = true;
-        }
         entries.push((entry, resolved));
-    }
-    if needs_legacy_receiver {
-        if request.ids.is_empty() && request.tags.is_empty() {
-            return Ok(V2DirectPlan::LegacyFallback);
-        }
-        return Err(ArchonError::Run(
-            "the selected V2 plan contains a declaration-owned test; id/tag selection cannot fall back to reflective execution before direct receiver adapters are installed".into(),
-        ));
     }
     Ok(V2DirectPlan::Ready { loaded, entries, total })
 }
@@ -4109,6 +4097,17 @@ fn run_v2_direct_target(
         .unwrap_or_else(|| format!("archon:{target}"));
 
     for (entry, resolved) in entries {
+        // Static skip is a planned terminal outcome. It acquires no VM,
+        // receiver, context, or test-scoped resources.
+        if let Some(reason) = &entry.skip_reason {
+            records.push(crate::harness::CaseRecord {
+                suite: entry.module.clone(),
+                case: format!("{}::{}", entry.owner, entry.selector),
+                status: CaseStatus::Skip(reason.clone()),
+            });
+            continue;
+        }
+
         let mut vm = match toolchain.universe.new_vm() {
             Ok(vm) => vm,
             Err(error) => {
@@ -4162,7 +4161,20 @@ fn run_v2_direct_target(
             (None, None) => None,
         };
         let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
-        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vm.invoke_callable(&resolved.callable, None, &[])));
+        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> telos_core::error::VmDriveResult<telos_core::value::Value> {
+            let receiver = match resolved.receiver_mode {
+                telos_core::modules::DirectTestReceiverMode::ModuleFunction => None,
+                telos_core::modules::DirectTestReceiverMode::ZeroArgumentDeclaration => {
+                    let declaration = resolved.callable.owner.try_declaration().ok_or_else(|| {
+                        telos_core::error::RuntimeError::Message(
+                            "direct declaration test entry has no declaration owner".to_string()
+                        )
+                    })?;
+                    Some(vm.construct_declaration_receiver(declaration)?)
+                }
+            };
+            vm.invoke_callable(&resolved.callable, receiver, &[])
+        }));
         let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
 
         let status = if timed_out {
@@ -4557,7 +4569,13 @@ impl TestRunSummary {
                 }
                 continue;
             }
-            match prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, request, toolchain)? {
+            let authored_compatibility_target = manifest.tests.iter().any(|declared| declared.name == name);
+            let direct_plan = if authored_compatibility_target && request.ids.is_empty() && request.tags.is_empty() {
+                V2DirectPlan::LegacyFallback
+            } else {
+                prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, request, toolchain)?
+            };
+            match direct_plan {
                 V2DirectPlan::Ready { loaded, entries, total } => {
                     println!("running test target `{name}`");
                     if entries.len() != total {

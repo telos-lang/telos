@@ -1,12 +1,14 @@
-from testkit import FailureDetail, Harness, Suite, TestCatalog, TestOutcome, test
+from testkit import FailureDetail, Harness, Suite, TestCatalog, TestOutcome, skip, test
 from testkit_tests.support.check import Check
 
 let ran = List<String>()
 
 class Sample {
+  @skip("reflection-discovery fixture; executed dynamically by this suite")
   @test
   passes() -> Unit { ran.append("passes") }
 
+  @skip("reflection-discovery fixture; executed dynamically by this suite")
   @test
   fails() -> Unit { throw Error("sample failure") }
 
