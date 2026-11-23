@@ -19,6 +19,7 @@ pub struct SourceLaneReport {
     pub passed: usize,
     pub failed: usize,
     pub records: Vec<crate::harness::CaseRecord>,
+    pub matched_ids: BTreeSet<String>,
 }
 
 /// Runs all discovered source fixtures for a package that match `filter`,
@@ -46,6 +47,20 @@ pub fn plan_source_fixtures(
         .iter()
         .map(|fix| fix.test_id.identity())
         .filter(|identity| identity.selected_by(filter))
+        .collect())
+}
+
+/// Static source-fixture catalog used by archon test --catalog.
+pub fn catalog_source_fixtures(
+    package_name: &str,
+    package_version: &str,
+    package_root: &Path,
+    filter: Option<&str>,
+) -> Result<Vec<fixture::SourceTestId>, SourceDiscoveryError> {
+    Ok(discover_fixtures(package_name, package_version, package_root)?
+        .into_iter()
+        .map(|fixture| fixture.test_id)
+        .filter(|id| id.identity().selected_by(filter))
         .collect())
 }
 
@@ -92,6 +107,7 @@ pub fn run_source_lane(
     package_root: &Path,
     toolchain: &Toolchain,
     filter: Option<&str>,
+    ids: &[String],
     only_failed_ids: Option<&BTreeSet<String>>,
     shard: Option<crate::test_plan::TestShardSpec>,
     shard_cursor: &mut usize,
@@ -103,19 +119,22 @@ pub fn run_source_lane(
     }
 
     let mut selected = Vec::new();
+    let mut matched_ids = BTreeSet::new();
     for fixture in &discovered {
         let id = fixture.test_id.stable_id.to_hex();
-        let failed_selected = only_failed_ids.is_none_or(|failed| failed.contains(&id));
+        if ids.iter().any(|requested| requested.eq_ignore_ascii_case(&id)) {
+            matched_ids.insert(id.clone());
+        }
         let filter_selected = fixture.test_id.identity().selected_by(filter);
-        let pre_shard = failed_selected && filter_selected;
-        let shard_selected = if pre_shard {
-            let included = shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
-            *shard_cursor += 1;
-            included
-        } else {
-            false
-        };
-        if pre_shard && shard_selected {
+        if crate::test_plan::common_case_selected(
+            &id,
+            ids,
+            only_failed_ids,
+            filter_selected,
+            true,
+            shard,
+            shard_cursor,
+        ) {
             selected.push(fixture.clone());
         }
     }
@@ -124,7 +143,10 @@ pub fn run_source_lane(
     let filtered_out = discovered.len().saturating_sub(results.len());
     println!("running source fixtures for `{package_name}`");
 
-    let mut report = SourceLaneReport::default();
+    let mut report = SourceLaneReport {
+        matched_ids,
+        ..SourceLaneReport::default()
+    };
     for res in &results {
         let record = res.to_case_record();
         match &record.status {

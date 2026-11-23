@@ -5590,6 +5590,16 @@ impl TestRunSummary {
             }
             return Ok(());
         }
+        if request.catalog {
+            if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+                for id in crate::source_test::catalog_source_fixtures(package_name, &package_version, package_root, request.filter)
+                    .map_err(|error| ArchonError::Run(error.to_string()))?
+                {
+                    println!("{}  {}  source", id.filter_name(), id.stable_id.to_hex());
+                }
+            }
+            return Ok(());
+        }
         let source = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
             crate::source_test::run_source_lane(
                 package_name,
@@ -5597,6 +5607,7 @@ impl TestRunSummary {
                 package_root,
                 toolchain,
                 request.filter,
+                request.ids,
                 request.only_failed_ids,
                 request.shard,
                 &mut self.shard_cursor,
@@ -5606,6 +5617,7 @@ impl TestRunSummary {
         } else {
             crate::source_test::SourceLaneReport::default()
         };
+        self.matched_ids.extend(source.matched_ids.iter().cloned());
         for record in &source.records {
             let Some(test_id) = record.test_id.as_ref() else { continue };
             if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
@@ -5794,12 +5806,30 @@ fn run_test_command(
         ));
     }
 
+    if args.no_run
+        && (filter.is_some()
+            || !args.ids.is_empty()
+            || !args.tags.is_empty()
+            || !args.kinds.is_empty()
+            || args.shard.is_some()
+            || args.seed.is_some()
+            || args.timeout.is_some())
+    {
+        return Err(ArchonError::Run(
+            "--no-run builds targets only and cannot be combined with case-level filters/ids/tags/kinds/shards or execution-only seed/timeout policy"
+                .to_string(),
+        ));
+    }
+    if (args.list || args.catalog) && (args.seed.is_some() || args.timeout.is_some()) {
+        return Err(ArchonError::Run(
+            "--list/--catalog are static inspection modes and cannot be combined with --seed or --timeout".to_string(),
+        ));
+    }
+
     let runtime_only_selection = args.lib
         || args.tests
         || args.common.bin.is_some()
         || args.common.test.is_some()
-        || args.catalog
-        || !args.ids.is_empty()
         || !args.tags.is_empty()
         || !args.kinds.is_empty()
         || args.replay.is_some()
@@ -5983,7 +6013,7 @@ fn run_test_command(
         }
     }
 
-    summary.finish(args.no_run, !args.list && !args.catalog, &ids, result_label)
+    summary.finish(args.no_run || args.list || args.catalog, !args.list && !args.catalog, &ids, result_label)
 }
 
 /// `archon bench`: runs standalone `@bench` registrations through the same

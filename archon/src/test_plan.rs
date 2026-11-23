@@ -74,6 +74,31 @@ pub struct TestPlanOptions<'a> {
     pub shard: Option<TestShardSpec>,
 }
 
+/// Applies the lane-neutral case selectors in their canonical order:
+/// explicit id -> previous-failure history -> text filter -> shard. Callers
+/// supply `metadata_selected` for lane-specific static selectors such as
+/// runtime tag/kind constraints. The shard cursor advances only for entries
+/// surviving every earlier restriction.
+pub(crate) fn common_case_selected(
+    test_id_hex: &str,
+    ids: &[String],
+    only_failed_ids: Option<&std::collections::BTreeSet<String>>,
+    filter_selected: bool,
+    metadata_selected: bool,
+    shard: Option<TestShardSpec>,
+    shard_cursor: &mut usize,
+) -> bool {
+    let id_selected = ids.is_empty() || ids.iter().any(|id| id.eq_ignore_ascii_case(test_id_hex));
+    let failed_selected = only_failed_ids.is_none_or(|failed| failed.contains(test_id_hex));
+    let pre_shard = metadata_selected && id_selected && failed_selected && filter_selected;
+    if !pre_shard {
+        return false;
+    }
+    let selected = shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
+    *shard_cursor += 1;
+    selected
+}
+
 /// The catalog entries to run and to skip for one target.
 #[derive(Debug, Eq, PartialEq)]
 pub struct TestPlan {
@@ -157,42 +182,32 @@ impl TestPlanV2 {
             .iter()
             .map(|entry| (entry.test_id.to_hex(), entry))
             .collect();
-        let wanted = if options.ids.is_empty() {
-            None
-        } else {
-            Some(
-                options
-                    .ids
-                    .iter()
-                    .map(|id| by_id.get(&id.to_ascii_lowercase()).copied().ok_or_else(|| PlanError::UnknownId(id.clone())))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
-        };
+        if !options.ids.is_empty() {
+            for id in options.ids {
+                if !by_id.contains_key(&id.to_ascii_lowercase()) {
+                    return Err(PlanError::UnknownId(id.clone()));
+                }
+            }
+        }
         let mut selected = Vec::new();
         let mut deselected = Vec::new();
         for entry in &catalog.registrations {
             let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
-            let id_selected = match &wanted {
-                Some(wanted) => wanted.iter().any(|candidate| candidate.test_id == entry.test_id),
-                None => true,
-            };
             let tags_selected = options.tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
             let kind_selected = options.kinds.is_empty() || options.kinds.contains(&entry.kind);
-            let failed_selected = options
-                .only_failed_ids
-                .is_none_or(|failed| failed.contains(&entry.test_id.to_hex()));
             let filter_selected = options
                 .filter
                 .is_none_or(|filter| target.contains(filter) || identity.contains(filter));
-            let pre_shard = id_selected && tags_selected && kind_selected && failed_selected && filter_selected;
-            let shard_selected = if pre_shard {
-                let included = options.shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
-                *shard_cursor += 1;
-                included
-            } else {
-                false
-            };
-            if pre_shard && shard_selected {
+            let selected_by_common = common_case_selected(
+                &entry.test_id.to_hex(),
+                options.ids,
+                options.only_failed_ids,
+                filter_selected,
+                tags_selected && kind_selected,
+                options.shard,
+                shard_cursor,
+            );
+            if selected_by_common {
                 selected.push(entry.clone());
             } else {
                 deselected.push(entry.clone());
