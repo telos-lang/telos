@@ -11,6 +11,7 @@ use crate::limits::ValidationLimits;
 
 pub const TEST_CATALOG_V2_SCHEMA_V1: u32 = 1;
 pub const TEST_CATALOG_V2_SCHEMA_V2: u32 = 2;
+pub const TEST_CATALOG_V2_SCHEMA_V3: u32 = 3;
 const MAX_FIELD_BYTES: usize = 4096;
 const MAX_TAGS_PER_TEST: usize = 256;
 
@@ -57,6 +58,7 @@ pub struct TestCatalogEntryV2 {
     pub parameter_count: u32,
     pub tags: Vec<String>,
     pub timeout_nanoseconds: Option<u64>,
+    pub skip_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -78,21 +80,21 @@ impl TestCatalogSectionV2 {
         Self::from_entries_with_policy(
             package_digest,
             entries.into_iter().map(|(kind, module, owner, selector, occurrence, parameter_count)| {
-                (kind, module, owner, selector, occurrence, parameter_count, Vec::new(), None)
+                (kind, module, owner, selector, occurrence, parameter_count, Vec::new(), None, None)
             }),
         )
     }
 
     pub fn from_entries_with_policy(
         package_digest: [u8; 32],
-        entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32, Vec<String>, Option<u64>)>,
+        entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32, Vec<String>, Option<u64>, Option<String>)>,
     ) -> Self {
         let mut rows: Vec<_> = entries.into_iter().collect();
         rows.sort_by(|a, b| (&a.1, &a.2, &a.3, a.4, a.0, a.5).cmp(&(&b.1, &b.2, &b.3, b.4, b.0, b.5)));
         rows.dedup();
         let registrations = rows
             .into_iter()
-            .map(|(kind, module, owner, selector, occurrence, parameter_count, mut tags, timeout_nanoseconds)| {
+            .map(|(kind, module, owner, selector, occurrence, parameter_count, mut tags, timeout_nanoseconds, skip_reason)| {
                 tags.sort();
                 tags.dedup();
                 TestCatalogEntryV2 {
@@ -105,6 +107,7 @@ impl TestCatalogSectionV2 {
                     parameter_count,
                     tags,
                     timeout_nanoseconds,
+                    skip_reason,
                 }
             })
             .collect();
@@ -142,6 +145,9 @@ impl TestCatalogSectionV2 {
             if row.timeout_nanoseconds == Some(0) {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 timeout must be positive".into()).into());
             }
+            if row.skip_reason.as_ref().is_some_and(|reason| reason.is_empty() || reason.len() > MAX_FIELD_BYTES) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries an invalid skip reason".into()).into());
+            }
         }
         Ok(())
     }
@@ -156,7 +162,7 @@ impl TestCatalogSectionV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(TEST_CATALOG_V2_SCHEMA_V2);
+        out.write_u32(TEST_CATALOG_V2_SCHEMA_V3);
         out.write_fixed(&self.package_digest);
         out.write_vec(&self.registrations, |out, row| {
             out.write_fixed(&row.registration_id.0);
@@ -168,6 +174,7 @@ impl TestCatalogSectionV2 {
             out.write_u32(row.parameter_count);
             out.write_vec(&row.tags, |out, tag| out.write_str(tag));
             out.write_optional(row.timeout_nanoseconds.as_ref(), |out, timeout| out.write_u64(*timeout));
+            out.write_optional(row.skip_reason.as_ref(), |out, reason| out.write_str(reason));
         });
         Ok(out.into_vec())
     }
@@ -175,7 +182,7 @@ impl TestCatalogSectionV2 {
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let mut input = BinaryReader::new(bytes);
         let schema = input.read_u32()?;
-        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 {
+        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 && schema != TEST_CATALOG_V2_SCHEMA_V3 {
             return Err(ValidationError::ReferentialIntegrity(format!("unsupported test catalog v2 schema {schema}")).into());
         }
         let package_digest = input.read_fixed::<32>()?;
@@ -207,6 +214,11 @@ impl TestCatalogSectionV2 {
                 },
                 timeout_nanoseconds: if schema >= TEST_CATALOG_V2_SCHEMA_V2 {
                     input.read_optional(|input| input.read_u64())?
+                } else {
+                    None
+                },
+                skip_reason: if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                    input.read_optional(|input| Ok(input.read_str(MAX_FIELD_BYTES)?.to_owned()))?
                 } else {
                     None
                 },

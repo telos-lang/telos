@@ -339,6 +339,7 @@ fn project_test_catalog_v2_section(image: &PackageCompilerImage) -> Result<Optio
                 entry.parameter_count as u32,
                 entry.policy.tags.iter().map(|tag| tag.to_string()).collect::<Vec<_>>(),
                 entry.policy.timeout_nanoseconds,
+                entry.policy.skip_reason.as_ref().map(|reason| reason.to_string()),
             )
         });
     let section = TestCatalogSectionV2::from_entries_with_policy(package_identity_digest(image)?, entries);
