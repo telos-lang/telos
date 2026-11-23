@@ -324,11 +324,11 @@ fn freeze_full_package(
     };
 
     let existing_test_catalog_v2 = view.get_section(SectionKind::TestCatalogV2);
-    let rebound_test_catalog_v2_bytes = if let Some(bytes) = existing_test_catalog_v2 {
+    let rebound_test_catalog_v2 = if let Some(bytes) = existing_test_catalog_v2 {
         let catalog = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::decode(bytes, limits)?;
         let executable_digest = ArtifactDigest::digest_domain("telos.telosc.v1.executable", staged.payload());
         let rebound = catalog.with_artifact_identity(catalog.artifact_identity.with_executable(&executable_digest));
-        Some(rebound.encode()?)
+        Some((rebound.schema_version, rebound.encode()?))
     } else {
         None
     };
@@ -338,8 +338,13 @@ fn freeze_full_package(
     if merged_attributes_bytes.is_some() {
         header.capabilities |= HeaderCapabilities::ATTRIBUTE_PUBLICATION;
     }
-    if rebound_test_catalog_v2_bytes.is_some() {
+    if rebound_test_catalog_v2
+        .as_ref()
+        .is_some_and(|(schema, _)| *schema >= telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
+    {
         header.capabilities |= HeaderCapabilities::DIRECT_ENTRIES_V2;
+    } else {
+        header.capabilities.remove(HeaderCapabilities::DIRECT_ENTRIES_V2);
     }
     header.artifact_digest = ArtifactDigest::ZERO;
     let added_sections = 1u32 + u32::from(merged_attributes_bytes.is_some() && existing_attributes.is_none());
@@ -352,19 +357,14 @@ fn freeze_full_package(
         if entry.kind == SectionKind::Attributes && merged_attributes_bytes.is_some() {
             continue;
         }
-        if entry.kind == SectionKind::TestCatalogV2 && rebound_test_catalog_v2_bytes.is_some() {
+        if entry.kind == SectionKind::TestCatalogV2 && rebound_test_catalog_v2.is_some() {
             continue;
         }
         let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
     }
-    if let Some(bytes) = rebound_test_catalog_v2_bytes {
-        builder.add_section(
-            SectionKind::TestCatalogV2,
-            telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V4,
-            SectionFlags::empty(),
-            bytes,
-        );
+    if let Some((schema, bytes)) = rebound_test_catalog_v2 {
+        builder.add_section(SectionKind::TestCatalogV2, schema, SectionFlags::empty(), bytes);
     }
     let final_attributes_bytes = if let Some(bytes) = merged_attributes_bytes {
         let len = bytes.len();

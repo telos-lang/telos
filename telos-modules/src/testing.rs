@@ -71,7 +71,23 @@ impl Manifest {
                 target: bin.clone(),
             });
         }
-        let world = self.effective_tests_world()?;
+        // Unit-test variants do not require an integration-test development
+        // world. Materialize the effective world only when an explicit target
+        // exists or automatic discovery has a conventional integration root.
+        // In particular, a package with only unit tests (or tests/source
+        // fixtures) must not fail because an unused derived tests namespace
+        // would collide.
+        let discovery_root = self
+            .development_world(DevelopmentKind::Tests)
+            .map(|world| package_root.join(&world.path))
+            .unwrap_or_else(|| package_root.join("tests"));
+        let needs_integration_world =
+            !self.tests.is_empty() || (self.package.autotests && has_integration_root_candidate(&discovery_root)?);
+        let world = if needs_integration_world {
+            self.effective_tests_world()?
+        } else {
+            None
+        };
         let mut targets = self
             .tests
             .iter()
@@ -155,6 +171,40 @@ impl Manifest {
     }
 }
 
+fn has_integration_root_candidate(root: &Path) -> Result<bool, ManifestError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(ManifestError::Invalid {
+                field: "tests.path".into(),
+                reason: error.to_string(),
+            });
+        }
+    };
+    for entry in entries {
+        let entry = entry.map_err(|error| ManifestError::Invalid {
+            field: "tests.path".into(),
+            reason: error.to_string(),
+        })?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "source" || name == ".telos" {
+            continue;
+        }
+        let kind = entry.file_type().map_err(|error| ManifestError::Invalid {
+            field: "tests.path".into(),
+            reason: error.to_string(),
+        })?;
+        if kind.is_file() && name.ends_with(SOURCE_SUFFIX) {
+            return Ok(true);
+        }
+        if kind.is_dir() && entry.path().join(".telos").is_file() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn discover_roots(root: &Path, namespace: &ModuleComponent) -> Result<Vec<Target>, ManifestError> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,
@@ -211,6 +261,21 @@ fn discover_roots(root: &Path, namespace: &ModuleComponent) -> Result<Vec<Target
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn topology_does_not_materialize_unused_default_test_world() {
+        let scratch = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(scratch.path().join("tests/source/case")).expect("source fixture dir");
+
+        let manifest = Manifest::parse(
+            "[package]\nname = \"alpha\"\nnamespace = \"alpha\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\nalpha_tests = { path = \"../unused\" }\n",
+        )
+        .expect("manifest");
+        let topology = manifest.test_topology(scratch.path()).expect("unit-only topology must not validate unused derived test namespace");
+        assert!(topology.tests_world.is_none());
+        assert!(topology.integration_targets.is_empty());
+        assert_eq!(topology.unit_variants.len(), 1);
+    }
 
     #[test]
     fn topology_synthesizes_unit_variants_and_keeps_them_when_autotests_disabled() {

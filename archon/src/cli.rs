@@ -4484,6 +4484,26 @@ fn prepare_v2_direct_plan(
                 "target `{target}` has no V2 test catalog; --kind requires typed static test metadata"
             )));
         }
+        if request.only_failed_ids.is_some() {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --failed requires stable static test identities"
+            )));
+        }
+        if request.changed {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --changed requires artifact-bound V2 target identity"
+            )));
+        }
+        if request.shard.is_some() {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --shard requires deterministic V2 catalog ordering"
+            )));
+        }
+        if request.replay.is_some() {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --replay requires a V2 property registration"
+            )));
+        }
         return Ok(V2DirectPlan::Absent);
     }
     let Some(catalog) = loaded.test_catalog_v2() else {
@@ -4946,17 +4966,44 @@ struct TestStateStore {
 impl TestStateStore {
     fn load(state_dir: &Path) -> Self {
         let path = state_dir.join("state-v1.json");
-        let Ok(bytes) = std::fs::read(&path) else {
-            return Self::default();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(error) => {
+                eprintln!("warning: cannot read test state {}: {error}", path.display());
+                return Self::default();
+            }
         };
-        serde_json::from_slice(&bytes).unwrap_or_default()
+        match serde_json::from_slice(&bytes) {
+            Ok(state) => state,
+            Err(error) => {
+                eprintln!("warning: ignoring corrupt test state {}: {error}", path.display());
+                Self::default()
+            }
+        }
     }
 
     fn save(&self, state_dir: &Path) {
-        if std::fs::create_dir_all(state_dir).is_ok()
-            && let Ok(bytes) = serde_json::to_vec_pretty(self)
-        {
-            let _ = std::fs::write(state_dir.join("state-v1.json"), bytes);
+        if let Err(error) = std::fs::create_dir_all(state_dir) {
+            eprintln!("warning: cannot create test state directory {}: {error}", state_dir.display());
+            return;
+        }
+        let bytes = match serde_json::to_vec_pretty(self) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("warning: cannot serialize test state: {error}");
+                return;
+            }
+        };
+        let path = state_dir.join("state-v1.json");
+        let tmp = state_dir.join("state-v1.json.tmp");
+        if let Err(error) = std::fs::write(&tmp, bytes) {
+            eprintln!("warning: cannot write test state {}: {error}", tmp.display());
+            return;
+        }
+        if let Err(error) = std::fs::rename(&tmp, &path) {
+            let _ = std::fs::remove_file(&tmp);
+            eprintln!("warning: cannot atomically publish test state {}: {error}", path.display());
         }
     }
 }
@@ -4986,6 +5033,10 @@ impl WorkspaceTestRequest<'_> {
             })
             .unwrap_or(Ok(false))
     }
+}
+
+fn test_state_target_key(manifest: &Manifest, target_label: &str) -> String {
+    format!("{}@{}::{target_label}", manifest.package.name, manifest.package.version)
 }
 
 fn test_target_label(target: &target::SelectedBuildTarget) -> String {
@@ -5163,9 +5214,10 @@ impl TestRunSummary {
                     let artifact_hex = loaded
                         .test_catalog_v2()
                         .map(|catalog| catalog.artifact_identity.to_hex());
+                    let state_target = test_state_target_key(manifest, &name);
                     if request.changed
                         && let Some(current_hex) = artifact_hex.as_deref()
-                        && self.state.passed_artifacts.get(&name).map(String::as_str) == Some(current_hex)
+                        && self.state.passed_artifacts.get(&state_target).map(String::as_str) == Some(current_hex)
                     {
                         println!("running {} target `{name}`", request.operation_label);
                         println!("  {name}: unchanged (skipped by --changed)");
@@ -5237,7 +5289,7 @@ impl TestRunSummary {
                         || request.replay.is_some();
                     if let Some(current_hex) = artifact_hex {
                         if target_failed == 0 && run.is_ok() && !is_partial {
-                            self.state.passed_artifacts.insert(name.clone(), current_hex);
+                            self.state.passed_artifacts.insert(state_target, current_hex);
                         } else if target_failed > 0 || run.is_err() {
                             self.state.passed_artifacts.remove(&name);
                         }

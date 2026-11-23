@@ -372,9 +372,17 @@ impl TestCatalogSectionV2 {
         }
     }
 
-    /// Returns an equivalent catalog rebound to a new `artifact_identity`, keeping
-    /// every `StableTestId` intact while regenerating each `TestEntryId`.
+    /// Returns an equivalent catalog rebound to a new `artifact_identity`.
+    ///
+    /// V3+ catalogs carry an explicit artifact-local entry identity. Rebinding
+    /// therefore preserves the logical TestId and rotates TestEntryId. V1/V2
+    /// predate that split: their single package-bound registration id is both
+    /// logical and executable identity, so rebinding must preserve the legacy
+    /// schema and bytes rather than silently upgrading them.
     pub fn with_artifact_identity(&self, artifact_identity: ArtifactIdentity) -> Self {
+        if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3 {
+            return self.clone();
+        }
         let registrations = self
             .registrations
             .iter()
@@ -385,7 +393,7 @@ impl TestCatalogSectionV2 {
             })
             .collect();
         Self {
-            schema_version: TEST_CATALOG_V2_SCHEMA_V4,
+            schema_version: self.schema_version,
             target: self.target.clone(),
             artifact_identity,
             registrations,
@@ -393,6 +401,17 @@ impl TestCatalogSectionV2 {
     }
 
     pub fn validate(&self, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3
+            && (!matches!(&self.target.role, TestTargetRoleV2::Integration(name) if name == "default")
+                || self.artifact_identity != ArtifactIdentity(self.target.package_digest))
+        {
+            return Err(
+                ValidationError::ReferentialIntegrity(
+                    "test catalog v2 legacy schemas require the implicit default integration target and package-bound artifact identity".into(),
+                )
+                .into(),
+            );
+        }
         if self.schema_version < TEST_CATALOG_V2_SCHEMA_V4
             && matches!(&self.target.role, TestTargetRoleV2::Example(_) | TestTargetRoleV2::Bench(_))
         {
@@ -486,6 +505,26 @@ impl TestCatalogSectionV2 {
                     return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged legacy registration id".into()).into());
                 }
             }
+            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V2
+                && (!row.tags.is_empty() || row.timeout_nanoseconds.is_some())
+            {
+                return Err(
+                    ValidationError::ReferentialIntegrity(
+                        "test catalog v2 schema v1 cannot carry tags or timeout policy".into(),
+                    )
+                    .into(),
+                );
+            }
+            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3
+                && (row.isolation.is_some() || row.skip_reason.is_some())
+            {
+                return Err(
+                    ValidationError::ReferentialIntegrity(
+                        "test catalog v2 schemas before v3 cannot carry isolation or skip policy".into(),
+                    )
+                    .into(),
+                );
+            }
             if row.tags.len() > MAX_TAGS_PER_TEST {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the tag limit for one registration".into()).into());
             }
@@ -516,42 +555,53 @@ impl TestCatalogSectionV2 {
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
+        let schema = self.schema_version;
         let mut out = BinaryWriter::new();
-        out.write_u32(TEST_CATALOG_V2_SCHEMA_V4);
+        out.write_u32(schema);
         out.write_fixed(&self.target.package_digest);
-        match &self.target.role {
-            TestTargetRoleV2::LibraryUnit => out.write_u8(0),
-            TestTargetRoleV2::BinaryUnit(name) => {
-                out.write_u8(1);
-                out.write_str(name);
+        if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+            match &self.target.role {
+                TestTargetRoleV2::LibraryUnit => out.write_u8(0),
+                TestTargetRoleV2::BinaryUnit(name) => {
+                    out.write_u8(1);
+                    out.write_str(name);
+                }
+                TestTargetRoleV2::Integration(name) => {
+                    out.write_u8(2);
+                    out.write_str(name);
+                }
+                TestTargetRoleV2::Example(name) => {
+                    out.write_u8(3);
+                    out.write_str(name);
+                }
+                TestTargetRoleV2::Bench(name) => {
+                    out.write_u8(4);
+                    out.write_str(name);
+                }
             }
-            TestTargetRoleV2::Integration(name) => {
-                out.write_u8(2);
-                out.write_str(name);
-            }
-            TestTargetRoleV2::Example(name) => {
-                out.write_u8(3);
-                out.write_str(name);
-            }
-            TestTargetRoleV2::Bench(name) => {
-                out.write_u8(4);
-                out.write_str(name);
-            }
+            out.write_fixed(&self.artifact_identity.0);
         }
-        out.write_fixed(&self.artifact_identity.0);
         out.write_vec(&self.registrations, |out, row| {
-            out.write_fixed(&row.test_id.0);
-            out.write_fixed(&row.entry_id.0);
+            if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                out.write_fixed(&row.test_id.0);
+                out.write_fixed(&row.entry_id.0);
+            } else {
+                out.write_fixed(&row.test_id.0);
+            }
             out.write_u8(row.kind as u8);
             out.write_str(&row.module);
             out.write_str(&row.owner);
             out.write_str(&row.selector);
             out.write_u32(row.occurrence);
             out.write_u32(row.parameter_count);
-            out.write_vec(&row.tags, |out, tag| out.write_str(tag));
-            out.write_optional(row.timeout_nanoseconds.as_ref(), |out, timeout| out.write_u64(*timeout));
-            out.write_optional(row.isolation.as_ref(), |out, isolation| out.write_u8(*isolation as u8));
-            out.write_optional(row.skip_reason.as_ref(), |out, reason| out.write_str(reason));
+            if schema >= TEST_CATALOG_V2_SCHEMA_V2 {
+                out.write_vec(&row.tags, |out, tag| out.write_str(tag));
+                out.write_optional(row.timeout_nanoseconds.as_ref(), |out, timeout| out.write_u64(*timeout));
+            }
+            if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                out.write_optional(row.isolation.as_ref(), |out, isolation| out.write_u8(*isolation as u8));
+                out.write_optional(row.skip_reason.as_ref(), |out, reason| out.write_str(reason));
+            }
         });
         Ok(out.into_vec())
     }
@@ -706,6 +756,84 @@ mod tests {
         let bytes = section.encode().unwrap();
         assert_eq!(TestCatalogSectionV2::decode(&bytes, &ValidationLimits::default()).unwrap(), section);
         assert_eq!(bytes, section.encode().unwrap());
+    }
+
+    #[test]
+    fn legacy_schemas_roundtrip_without_silent_upgrade() {
+        for schema in [TEST_CATALOG_V2_SCHEMA_V1, TEST_CATALOG_V2_SCHEMA_V2] {
+            let package = [7; 32];
+            let legacy = derive_legacy_registration_id(
+                &package,
+                TestRegistrationKindV2::Test,
+                "m",
+                "M",
+                "t()",
+                0,
+            );
+            let section = TestCatalogSectionV2 {
+                schema_version: schema,
+                target: TestTargetIdentityV2 {
+                    package_digest: package,
+                    role: TestTargetRoleV2::Integration("default".into()),
+                },
+                artifact_identity: ArtifactIdentity(package),
+                registrations: vec![TestCatalogEntryV2 {
+                    test_id: StableTestId(legacy),
+                    entry_id: TestEntryId(legacy),
+                    kind: TestRegistrationKindV2::Test,
+                    module: "m".into(),
+                    owner: "M".into(),
+                    selector: "t()".into(),
+                    occurrence: 0,
+                    parameter_count: 0,
+                    tags: Vec::new(),
+                    timeout_nanoseconds: None,
+                    isolation: None,
+                    skip_reason: None,
+                }],
+            };
+            let bytes = section.encode().unwrap();
+            let decoded = TestCatalogSectionV2::decode(&bytes, &ValidationLimits::default()).unwrap();
+            assert_eq!(decoded.schema_version, schema);
+            assert_eq!(decoded, section);
+            assert_eq!(
+                section.with_artifact_identity(ArtifactIdentity([9; 32])),
+                section,
+                "legacy schemas have no independent artifact-local entry identity"
+            );
+        }
+    }
+
+    #[test]
+    fn v3_rebind_preserves_schema_and_stable_test_id() {
+        let target = TestTargetIdentityV2 {
+            package_digest: [8; 32],
+            role: TestTargetRoleV2::Integration("runtime".into()),
+        };
+        let mut section = TestCatalogSectionV2::from_target_entries(
+            target,
+            ArtifactIdentity([9; 32]),
+            [TestCatalogEntryInputV2 {
+                kind: TestRegistrationKindV2::Test,
+                module: "m".into(),
+                owner: "M".into(),
+                selector: "t()".into(),
+                occurrence: 0,
+                parameter_count: 0,
+                tags: Vec::new(),
+                timeout_nanoseconds: None,
+                isolation: None,
+                skip_reason: None,
+            }],
+        );
+        section.schema_version = TEST_CATALOG_V2_SCHEMA_V3;
+        let old_test = section.registrations[0].test_id;
+        let old_entry = section.registrations[0].entry_id;
+        let rebound = section.with_artifact_identity(ArtifactIdentity([10; 32]));
+        assert_eq!(rebound.schema_version, TEST_CATALOG_V2_SCHEMA_V3);
+        assert_eq!(rebound.registrations[0].test_id, old_test);
+        assert_ne!(rebound.registrations[0].entry_id, old_entry);
+        assert!(rebound.validate(&ValidationLimits::default()).is_ok());
     }
 
     #[test]
