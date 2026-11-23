@@ -111,6 +111,55 @@ pub const EXAMPLE_ATTRIBUTE_NAME: &str = "example";
 pub const BENCH_ATTRIBUTE_NAME: &str = "bench";
 pub const PROPERTY_ATTRIBUTE_NAME: &str = "property";
 
+/// Project identities authorized to supply compiler-known testing registrations.
+///
+/// The declaration path is not authority by itself: source packages can legally
+/// contain modules and declarations with the same spelling as testkit or
+/// Hypothesis. Source semantic analysis resolves the actual package projects
+/// once and requires both that project identity and the expected declaration
+/// path/name.
+#[derive(Clone, Debug, Default)]
+pub struct TestingPackageAuthority {
+    testkit_projects: BTreeSet<telos_modules::ProjectIdentity>,
+    hypothesis_projects: BTreeSet<telos_modules::ProjectIdentity>,
+}
+
+impl TestingPackageAuthority {
+    pub fn from_projects(projects: &telos_modules::ProjectUniverse) -> Self {
+        let mut authority = Self::default();
+        for project in projects.projects() {
+            let project_id = telos_modules::ProjectIdentity::Resolved(project.id);
+            if project.name == "testkit" && project.namespace.as_str() == "testkit" {
+                authority.testkit_projects.insert(project_id);
+            }
+            if project.name == "hypothesis" && project.namespace.as_str() == "hypothesis" {
+                authority.hypothesis_projects.insert(project_id);
+            }
+        }
+        authority
+    }
+
+    fn owns_testkit(&self, declaration: &DeclarationId) -> bool {
+        self.testkit_projects.contains(&declaration.module.project)
+    }
+
+    fn owns_hypothesis(&self, declaration: &DeclarationId) -> bool {
+        self.hypothesis_projects.contains(&declaration.module.project)
+    }
+
+    fn testkit_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
+        self.owns_testkit(declaration)
+            && declaration_path(declaration) == module
+            && declaration.name.as_ref() == name
+    }
+
+    fn hypothesis_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
+        self.owns_hypothesis(declaration)
+            && declaration_path(declaration) == module
+            && declaration.name.as_ref() == name
+    }
+}
+
 /// Project-relative module of testkit that declares the `test` marker.
 const TEST_MARKER_MODULE: &str = "registration";
 const PROPERTY_MARKER_MODULE: &str = "property/property";
@@ -137,6 +186,72 @@ pub fn is_bench_marker(declaration: &DeclarationId) -> bool {
 pub fn is_property_marker(declaration: &DeclarationId) -> bool {
     let components = declaration.module.path.components();
     declaration.name.as_ref() == "property" && components.iter().map(|component| component.as_str()).collect::<Vec<_>>().join("/") == PROPERTY_MARKER_MODULE
+}
+
+pub fn is_test_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
+    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME)
+}
+
+pub fn is_example_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
+    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, EXAMPLE_ATTRIBUTE_NAME)
+}
+
+pub fn is_bench_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
+    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, BENCH_ATTRIBUTE_NAME)
+}
+
+pub fn is_property_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
+    authority.hypothesis_declaration(declaration, PROPERTY_MARKER_MODULE, PROPERTY_ATTRIBUTE_NAME)
+}
+
+#[cfg(test)]
+mod testing_authority_tests {
+    use super::*;
+    use telos_modules::{ModuleComponent, ModulePath, ProjectIdentity, ResolvedProjectId};
+
+    fn declaration(project: ProjectIdentity, module: &str, name: &str) -> DeclarationId {
+        let path = ModulePath::from_components(
+            module
+                .split('/')
+                .map(|component| ModuleComponent::from_identifier(component).expect("valid test component"))
+                .collect::<Vec<_>>(),
+        );
+        DeclarationId::new(ModuleId { project, path }, name.into())
+    }
+
+    #[test]
+    fn project_identity_is_required_for_testing_marker_authority() {
+        let trusted = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(101));
+        let shadow = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(102));
+        let authority = TestingPackageAuthority {
+            testkit_projects: [trusted].into_iter().collect(),
+            hypothesis_projects: BTreeSet::new(),
+        };
+
+        let canonical = declaration(trusted, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
+        let spoof = declaration(shadow, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
+
+        assert!(is_test_marker(&spoof), "compatibility spelling recognizer demonstrates why project authority is required");
+        assert!(is_test_marker_authorized(&authority, &canonical));
+        assert!(!is_test_marker_authorized(&authority, &spoof));
+    }
+
+    #[test]
+    fn project_identity_is_required_for_hypothesis_authority() {
+        let trusted = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(201));
+        let shadow = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(202));
+        let authority = TestingPackageAuthority {
+            testkit_projects: BTreeSet::new(),
+            hypothesis_projects: [trusted].into_iter().collect(),
+        };
+
+        let canonical = declaration(trusted, PROPERTY_MARKER_MODULE, PROPERTY_ATTRIBUTE_NAME);
+        let spoof = declaration(shadow, PROPERTY_MARKER_MODULE, PROPERTY_ATTRIBUTE_NAME);
+
+        assert!(is_property_marker(&spoof), "compatibility spelling recognizer demonstrates why project authority is required");
+        assert!(is_property_marker_authorized(&authority, &canonical));
+        assert!(!is_property_marker_authorized(&authority, &spoof));
+    }
 }
 
 const TEST_REGISTRATION_KEY_NAME: &str = "TestRegistrationKey";
@@ -213,6 +328,48 @@ fn registration_key_kind(values: &crate::static_value::StaticValueStore, key: St
         (TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) => Some(TestingRegistrationKeyKind::Skip),
         _ => None,
     }
+}
+
+fn registration_key_kind_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    key: StaticValueRef,
+) -> Option<TestingRegistrationKeyKind> {
+    let owner = registration_key_owner(values, key)?;
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test));
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, EXAMPLE_REGISTRATION_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Example));
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, BENCH_REGISTRATION_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Bench));
+    }
+    if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property));
+    }
+    if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_OPTIONS_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::PropertyOptions);
+    }
+    if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_EXAMPLE_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::PropertyExample);
+    }
+    if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_STRATEGY_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::PropertyStrategy);
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Tag);
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Timeout);
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_ISOLATION_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Isolation);
+    }
+    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) {
+        return Some(TestingRegistrationKeyKind::Skip);
+    }
+    None
 }
 
 fn static_data<'a>(
@@ -337,6 +494,119 @@ fn property_example_from_metadata(values: &crate::static_value::StaticValueStore
 fn property_strategy_from_metadata(values: &crate::static_value::StaticValueStore, metadata: StaticValueRef) -> Option<StaticValueRef> {
     let policy = metadata_data(values, metadata, PROPERTY_MARKER_MODULE, PROPERTY_STRATEGY_METADATA_NAME)?;
     data_component(policy, 0)
+}
+
+fn metadata_owner_matches(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+    hypothesis: bool,
+    module: &str,
+    name: &str,
+) -> bool {
+    let Some(data) = static_data(values, metadata) else {
+        return false;
+    };
+    if hypothesis {
+        authority.hypothesis_declaration(&data.owner, module, name)
+    } else {
+        authority.testkit_declaration(&data.owner, module, name)
+    }
+}
+
+fn tag_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<Box<str>> {
+    metadata_owner_matches(authority, values, metadata, false, TEST_MARKER_MODULE, TEST_TAG_METADATA_NAME)
+        .then(|| tag_from_metadata(values, metadata))
+        .flatten()
+}
+
+fn timeout_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<u64> {
+    if !metadata_owner_matches(authority, values, metadata, false, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME) {
+        return None;
+    }
+    let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME)?;
+    let duration = static_data(values, data_component(policy, 0)?)?;
+    if !duration.owner.module.project.is_universe()
+        || declaration_path(&duration.owner) != DURATION_MODULE
+        || duration.owner.name.as_ref() != DURATION_NAME
+    {
+        return None;
+    }
+    timeout_from_metadata(values, metadata)
+}
+
+fn isolation_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<TestIsolation> {
+    if !metadata_owner_matches(authority, values, metadata, false, TEST_MARKER_MODULE, TEST_ISOLATION_METADATA_NAME) {
+        return None;
+    }
+    let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_ISOLATION_METADATA_NAME)?;
+    let value = data_component(policy, 0)?;
+    let crate::static_value::StaticValueData::Variant(variant_id) = values.get(value).ok()? else {
+        return None;
+    };
+    let variant = values.get_variant(*variant_id).ok()?;
+    authority
+        .testkit_declaration(&variant.variant.owner, TEST_MARKER_MODULE, TEST_ISOLATION_NAME)
+        .then(|| isolation_from_metadata(values, metadata))
+        .flatten()
+}
+
+fn skip_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<Box<str>> {
+    metadata_owner_matches(authority, values, metadata, false, TEST_MARKER_MODULE, TEST_SKIP_METADATA_NAME)
+        .then(|| skip_from_metadata(values, metadata))
+        .flatten()
+}
+
+fn property_options_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<PropertySettingsPolicy> {
+    if !metadata_owner_matches(authority, values, metadata, true, PROPERTY_MARKER_MODULE, PROPERTY_OPTIONS_METADATA_NAME) {
+        return None;
+    }
+    let policy = metadata_data(values, metadata, PROPERTY_MARKER_MODULE, PROPERTY_OPTIONS_METADATA_NAME)?;
+    let settings = static_data(values, data_component(policy, 0)?)?;
+    authority
+        .hypothesis_declaration(&settings.owner, SETTINGS_MODULE, SETTINGS_NAME)
+        .then(|| property_options_from_metadata(values, metadata))
+        .flatten()
+}
+
+fn property_example_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<StaticValueRef> {
+    metadata_owner_matches(authority, values, metadata, true, PROPERTY_MARKER_MODULE, PROPERTY_EXAMPLE_METADATA_NAME)
+        .then(|| property_example_from_metadata(values, metadata))
+        .flatten()
+}
+
+fn property_strategy_from_metadata_authorized(
+    authority: &TestingPackageAuthority,
+    values: &crate::static_value::StaticValueStore,
+    metadata: StaticValueRef,
+) -> Option<StaticValueRef> {
+    metadata_owner_matches(authority, values, metadata, true, PROPERTY_MARKER_MODULE, PROPERTY_STRATEGY_METADATA_NAME)
+        .then(|| property_strategy_from_metadata(values, metadata))
+        .flatten()
 }
 
 /// Primary testing registration kind emitted by a library-owned attribute.
@@ -499,6 +769,7 @@ fn record_singleton_policy<T>(
 }
 
 pub fn build_registration_product(
+    authority: &TestingPackageAuthority,
     analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
     privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
     signatures: &crate::signature::CallableSignatureTable,
@@ -526,7 +797,7 @@ pub fn build_registration_product(
         }) else {
             continue;
         };
-        let Some(key_kind) = registration_key_kind(values, key) else {
+        let Some(key_kind) = registration_key_kind_authorized(authority, values, key) else {
             continue;
         };
 
@@ -535,7 +806,7 @@ pub fn build_registration_product(
             AttributeOwnerId::Parameter { callable, index } => {
                 let owner = callable.owner.declaration().clone();
                 if key_kind == TestingRegistrationKeyKind::PropertyStrategy {
-                    match property_strategy_from_metadata(values, metadata) {
+                    match property_strategy_from_metadata_authorized(authority, values, metadata) {
                         Some(strategy) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -584,7 +855,7 @@ pub fn build_registration_product(
                             property_policy: EffectivePropertyPolicy::default(),
                         });
                     }
-                    TestingRegistrationKeyKind::Tag => match tag_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::Tag => match tag_from_metadata_authorized(authority, values, metadata) {
                         Some(tag) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -600,7 +871,7 @@ pub fn build_registration_product(
                             "test tag metadata is not a closed static Symbol",
                         ),
                     },
-                    TestingRegistrationKeyKind::Timeout => match timeout_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::Timeout => match timeout_from_metadata_authorized(authority, values, metadata) {
                         Some(timeout) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -616,7 +887,7 @@ pub fn build_registration_product(
                             "test timeout must be a positive Duration that fits the host nanosecond range",
                         ),
                     },
-                    TestingRegistrationKeyKind::Isolation => match isolation_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::Isolation => match isolation_from_metadata_authorized(authority, values, metadata) {
                         Some(isolation) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -632,7 +903,7 @@ pub fn build_registration_product(
                             "test isolation metadata must be a TestIsolation variant",
                         ),
                     },
-                    TestingRegistrationKeyKind::Skip => match skip_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::Skip => match skip_from_metadata_authorized(authority, values, metadata) {
                         Some(reason) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -648,7 +919,7 @@ pub fn build_registration_product(
                             "test skip reason must be a non-empty static String",
                         ),
                     },
-                    TestingRegistrationKeyKind::PropertyOptions => match property_options_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::PropertyOptions => match property_options_from_metadata_authorized(authority, values, metadata) {
                         Some(settings) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -664,7 +935,7 @@ pub fn build_registration_product(
                             "`@propertyOptions` requires valid non-negative `Settings` bounds with `maxExamples > 0` and `maxAttempts > 0`",
                         ),
                     },
-                    TestingRegistrationKeyKind::PropertyExample => match property_example_from_metadata(values, metadata) {
+                    TestingRegistrationKeyKind::PropertyExample => match property_example_from_metadata_authorized(authority, values, metadata) {
                         Some(example) => policies.push(PolicyContribution {
                             callable: callable.clone(),
                             module: owner.module,
@@ -970,6 +1241,7 @@ pub fn extract_property_policy_for_callable(
 /// without `@strategy`) against the published conformance surfaces.
 #[allow(clippy::too_many_arguments)]
 pub fn validate_property_registrations(
+    authority: &TestingPackageAuthority,
     product: &mut TestRegistrationProduct,
     trait_surfaces: &crate::traits::TraitSurfaceTable,
     conformance_index: &crate::impls::ConformanceIndex,
@@ -982,11 +1254,11 @@ pub fn validate_property_registrations(
 ) {
     let arbitrary_trait = trait_surfaces
         .iter()
-        .find(|(decl, _)| declaration_path(decl) == ARBITRARY_MODULE && decl.name.as_ref() == ARBITRARY_TRAIT_NAME)
+        .find(|(decl, _)| authority.hypothesis_declaration(decl, ARBITRARY_MODULE, ARBITRARY_TRAIT_NAME))
         .map(|(decl, _)| decl.clone());
     let strategy_trait = trait_surfaces
         .iter()
-        .find(|(decl, _)| declaration_path(decl) == STRATEGY_MODULE && decl.name.as_ref() == STRATEGY_TRAIT_NAME)
+        .find(|(decl, _)| authority.hypothesis_declaration(decl, STRATEGY_MODULE, STRATEGY_TRAIT_NAME))
         .map(|(decl, _)| decl.clone());
     if arbitrary_trait.is_none() && strategy_trait.is_none() {
         return;

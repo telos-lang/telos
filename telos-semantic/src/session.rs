@@ -11280,6 +11280,8 @@ impl SemanticWorkspaceSession {
             }),
             semantic_linked: input.semantic_linked.as_deref(),
         };
+        let testing_authority =
+            crate::testing_attribute::TestingPackageAuthority::from_projects(self.module_session.universe());
         let mut attribute_analyses = BTreeMap::new();
         if input.semantic_linked.is_some() {
             for (module_id, parsed) in &retained_sources {
@@ -11341,13 +11343,13 @@ impl SemanticWorkspaceSession {
                                     .last()
                                     .and_then(|result| result.publication_knowledge().ty());
                                 let marker = constructed.and_then(|ty| self.store.nominal_origin_declaration(ty));
-                                if marker.is_some_and(crate::testing_attribute::is_test_marker) {
+                                if marker.is_some_and(|marker| crate::testing_attribute::is_test_marker_authorized(&testing_authority, marker)) {
                                     entry.extend(crate::testing_attribute::check_test_site(&site));
-                                } else if marker.is_some_and(crate::testing_attribute::is_example_marker) {
+                                } else if marker.is_some_and(|marker| crate::testing_attribute::is_example_marker_authorized(&testing_authority, marker)) {
                                     entry.extend(crate::testing_attribute::check_example_site(&site));
-                                } else if marker.is_some_and(crate::testing_attribute::is_bench_marker) {
+                                } else if marker.is_some_and(|marker| crate::testing_attribute::is_bench_marker_authorized(&testing_authority, marker)) {
                                     entry.extend(crate::testing_attribute::check_bench_site(&site));
-                                } else if marker.is_some_and(crate::testing_attribute::is_property_marker) {
+                                } else if marker.is_some_and(|marker| crate::testing_attribute::is_property_marker_authorized(&testing_authority, marker)) {
                                     entry.extend(crate::testing_attribute::check_property_site(&site));
                                 }
                             }
@@ -11367,7 +11369,9 @@ impl SemanticWorkspaceSession {
         // ambiguous callable atomically.
         {
             use crate::attribute_analysis::AttributeOwnerId;
-            use crate::testing_attribute::{is_bench_marker, is_example_marker, is_property_marker, is_test_marker};
+            use crate::testing_attribute::{
+                is_bench_marker_authorized, is_example_marker_authorized, is_property_marker_authorized, is_test_marker_authorized,
+            };
             let mut primary_kinds: BTreeMap<
                 crate::identity::CallableId,
                 (bool, bool, bool, bool, crate::identity::ModuleId, telos_common::range::SourceRange),
@@ -11392,16 +11396,16 @@ impl SemanticWorkspaceSession {
                 let entry = primary_kinds
                     .entry(callable.clone())
                     .or_insert((false, false, false, false, callable.owner.module().clone(), product.analysis.body_range));
-                if is_test_marker(declaration) {
+                if is_test_marker_authorized(&testing_authority, declaration) {
                     entry.0 = true;
                 }
-                if is_example_marker(declaration) {
+                if is_example_marker_authorized(&testing_authority, declaration) {
                     entry.1 = true;
                 }
-                if is_property_marker(declaration) {
+                if is_property_marker_authorized(&testing_authority, declaration) {
                     entry.2 = true;
                 }
-                if is_bench_marker(declaration) {
+                if is_bench_marker_authorized(&testing_authority, declaration) {
                     entry.3 = true;
                 }
             }
@@ -12074,12 +12078,14 @@ impl SemanticWorkspaceSession {
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
         let mut testing_registrations = crate::testing_attribute::build_registration_product(
+            &testing_authority,
             &attribute_analyses,
             &privileged_attributes,
             snapshot_obj.callable_signatures.as_ref(),
             snapshot_obj.static_values.as_ref(),
         );
         crate::testing_attribute::validate_property_registrations(
+            &testing_authority,
             &mut testing_registrations,
             snapshot_obj.trait_surfaces.as_ref(),
             snapshot_obj.conformance_index.as_ref(),
