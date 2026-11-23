@@ -4198,7 +4198,28 @@ fn invoke_v2_entry_in_vm(
     let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
     let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loaded.execute_direct_test_entry(vm, prepared)));
     let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
-    let protocol_error = handle.protocol_errors().into_iter().next();
+    let observed_events = handle.events();
+    let expected_test_id = entry.test_id.to_hex();
+    let protocol_error = handle
+        .protocol_errors()
+        .into_iter()
+        .next()
+        .or_else(|| {
+            crate::harness::validate_direct_event_prefix(
+                &observed_events,
+                run_identity,
+                &expected_test_id,
+                prepared.ordinal,
+                &suite,
+                &case,
+            )
+            .err()
+        })
+        .or_else(|| {
+            (observed_events.len() != 1).then(|| {
+                "direct test body emitted a test lifecycle event; lifecycle boundaries are owned by the direct-entry host".to_string()
+            })
+        });
 
     let status = if timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
@@ -4360,6 +4381,8 @@ fn run_v2_entry_subprocess(
     });
     let saw_start_live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saw_start_reader = std::sync::Arc::clone(&saw_start_live);
+    let saw_terminal_live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_terminal_reader = std::sync::Arc::clone(&saw_terminal_live);
     let stderr_thread = std::thread::spawn(move || -> (Vec<EventRecord>, Vec<String>, Vec<String>) {
         use std::sync::atomic::Ordering;
 
@@ -4382,6 +4405,9 @@ fn run_v2_entry_subprocess(
                             if event.kind == EventKind::TestStarted {
                                 saw_start_reader.store(true, Ordering::Release);
                             }
+                            if event.kind.is_terminal() {
+                                saw_terminal_reader.store(true, Ordering::Release);
+                            }
                             events.push(event);
                         }
                         None => protocol_errors.push("malformed subprocess test-event payload".to_string()),
@@ -4396,8 +4422,10 @@ fn run_v2_entry_subprocess(
 
     let worker_started_at = std::time::Instant::now();
     let mut body_started_at = None;
+    let mut terminal_seen_at = None;
     let mut body_timed_out = false;
     let mut startup_timed_out = false;
+    let mut post_terminal_timed_out = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -4407,16 +4435,19 @@ fn run_v2_entry_subprocess(
                 if body_started_at.is_none() && saw_start_live.load(Ordering::Acquire) {
                     body_started_at = Some(std::time::Instant::now());
                 }
+                if terminal_seen_at.is_none() && saw_terminal_live.load(Ordering::Acquire) {
+                    terminal_seen_at = Some(std::time::Instant::now());
+                }
                 if let Some(limit) = effective_timeout {
-                    let expired = match body_started_at {
-                        Some(started) => {
-                            body_timed_out = started.elapsed() >= limit;
-                            body_timed_out
-                        }
-                        None => {
-                            startup_timed_out = worker_started_at.elapsed() >= limit;
-                            startup_timed_out
-                        }
+                    let expired = if let Some(terminal) = terminal_seen_at {
+                        post_terminal_timed_out = terminal.elapsed() >= limit;
+                        post_terminal_timed_out
+                    } else if let Some(started) = body_started_at {
+                        body_timed_out = started.elapsed() >= limit;
+                        body_timed_out
+                    } else {
+                        startup_timed_out = worker_started_at.elapsed() >= limit;
+                        startup_timed_out
                     };
                     if expired {
                         let _ = child.kill();
@@ -4444,20 +4475,25 @@ fn run_v2_entry_subprocess(
         return Err(format!("test event protocol failure: {}", protocol_errors.join("; ")));
     }
     let expected_test_id = entry.test_id.to_hex();
-    for event in &events {
-        if matches!(
-            event.kind,
-            EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped
-                | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled
-        ) && (event.test_id.as_deref() != Some(expected_test_id.as_str()) || event.ordinal != prepared.ordinal)
-        {
-            return Err("test event protocol failure: subprocess event identity does not match the selected TestInstance".to_string());
-        }
-    }
+    crate::harness::validate_direct_event_prefix(
+        &events,
+        run_identity,
+        &expected_test_id,
+        prepared.ordinal,
+        &suite,
+        &case,
+    )
+    .map_err(|error| format!("test event protocol failure: {error}"))?;
     if startup_timed_out {
         let detail = effective_timeout
             .map(|limit| format!("subprocess did not emit TestStarted within {}s", limit.as_secs_f64()))
             .unwrap_or_else(|| "subprocess timed out before TestStarted".into());
+        return Err(detail);
+    }
+    if post_terminal_timed_out {
+        let detail = effective_timeout
+            .map(|limit| format!("subprocess did not exit within {}s after its terminal test event", limit.as_secs_f64()))
+            .unwrap_or_else(|| "subprocess did not exit after its terminal test event".into());
         return Err(detail);
     }
     if body_timed_out {
@@ -4471,6 +4507,11 @@ fn run_v2_entry_subprocess(
     }
     let records: Vec<CaseRecord> = events.iter().filter_map(EventRecord::case_record).collect();
     if !records.is_empty() {
+        if !status.success() {
+            return Err(format!(
+                "subprocess emitted a terminal test event but exited with status {status}"
+            ));
+        }
         return Ok(records);
     }
     if saw_start {

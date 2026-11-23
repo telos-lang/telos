@@ -76,6 +76,16 @@ pub enum EventKind {
     RunFinished,
 }
 
+impl EventKind {
+    /// Whether this event terminates one concrete TestInstance.
+    pub const fn is_terminal(self) -> bool {
+        matches!(
+            self,
+            Self::Passed | Self::Failed | Self::Skipped | Self::TimedOut | Self::Crashed | Self::Cancelled
+        )
+    }
+}
+
 /// One decoded structured event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EventRecord {
@@ -133,7 +143,7 @@ fn escape_field(field: &str) -> String {
     out
 }
 
-/// Encodes one structured event in the `v1` tab-separated wire format.
+/// Encodes one structured event in the versioned tab-separated wire format.
 pub fn encode_event(event: &EventRecord) -> String {
     let kind = match event.kind {
         EventKind::RunStarted => "run_started",
@@ -203,6 +213,49 @@ pub fn parse_event(payload: &str) -> Option<EventRecord> {
     if matches!(kind, EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled)
         && test_id.as_deref() == Some("") { return None; }
     Some(EventRecord { kind, run, test_id, suite, case, ordinal, detail })
+}
+
+/// Validates the lifecycle prefix produced for one direct-entry TestInstance.
+///
+/// Direct execution owns its lifecycle boundaries. A completed stream is
+/// `TestStarted -> terminal`; an abruptly terminated worker may expose only
+/// the initial `TestStarted`. Empty input is valid only as a pre-start
+/// infrastructure failure. Every observed event must carry the exact planned
+/// run/TestId/ordinal and presentation coordinates.
+pub fn validate_direct_event_prefix(
+    events: &[EventRecord],
+    expected_run: &str,
+    expected_test_id: &str,
+    expected_ordinal: u64,
+    expected_suite: &str,
+    expected_case: &str,
+) -> Result<(), String> {
+    if events.len() > 2 {
+        return Err("direct test instance emitted more than one lifecycle terminal".to_string());
+    }
+    let expected_test_id = expected_test_id.to_ascii_lowercase();
+    for event in events {
+        if event.run != expected_run
+            || event.test_id.as_deref() != Some(expected_test_id.as_str())
+            || event.ordinal != expected_ordinal
+            || event.suite != expected_suite
+            || event.case != expected_case
+        {
+            return Err("direct test lifecycle event identity does not match the selected TestInstance".to_string());
+        }
+    }
+    let Some(started) = events.first() else {
+        return Ok(());
+    };
+    if started.kind != EventKind::TestStarted {
+        return Err("direct test lifecycle must begin with TestStarted".to_string());
+    }
+    if let Some(terminal) = events.get(1)
+        && !terminal.kind.is_terminal()
+    {
+        return Err("direct test lifecycle may contain only one terminal event after TestStarted".to_string());
+    }
+    Ok(())
 }
 
 impl EventRecord {
@@ -546,6 +599,55 @@ mod tests {
         assert!(parse_event(&event("wat", "s", "c", 0, "")).is_none(), "unknown kind");
         assert!(parse_event("v1\tpassed\tr\ts\tc\tnot-a-number\t").is_none(), "bad ordinal");
         assert!(parse_event("v1\tpassed\tr").is_none(), "truncated payload");
+    }
+
+    #[test]
+    fn direct_lifecycle_validation_rejects_identity_and_sequence_mismatches() {
+        let test_id = "ab".repeat(16);
+        let started = EventRecord {
+            kind: EventKind::TestStarted,
+            run: "r".into(),
+            test_id: Some(test_id.clone()),
+            suite: "m".into(),
+            case: "Checks::case".into(),
+            ordinal: 2,
+            detail: String::new(),
+        };
+        let mut terminal = started.clone();
+        terminal.kind = EventKind::Passed;
+        assert!(validate_direct_event_prefix(
+            &[started.clone(), terminal.clone()],
+            "r",
+            &test_id,
+            2,
+            "m",
+            "Checks::case",
+        )
+        .is_ok());
+
+        let mut wrong_id = terminal.clone();
+        wrong_id.test_id = Some("cd".repeat(16));
+        assert!(validate_direct_event_prefix(
+            &[started.clone(), wrong_id],
+            "r",
+            &test_id,
+            2,
+            "m",
+            "Checks::case",
+        )
+        .is_err());
+
+        let mut duplicate = terminal.clone();
+        duplicate.kind = EventKind::Failed;
+        assert!(validate_direct_event_prefix(
+            &[started.clone(), terminal, duplicate],
+            "r",
+            &test_id,
+            2,
+            "m",
+            "Checks::case",
+        )
+        .is_err());
     }
 
     #[test]
