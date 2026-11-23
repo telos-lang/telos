@@ -12054,6 +12054,35 @@ impl SemanticWorkspaceSession {
             snapshot_obj.callable_signatures.as_ref(),
             snapshot_obj.store.as_ref(),
         );
+        if !testing_registrations.issues.is_empty() {
+            let mut diagnostics = (*snapshot_obj.diagnostics).clone();
+            for issue in testing_registrations.issues.iter() {
+                let diagnostic = issue.diagnostic();
+
+                let mut module_diagnostics = diagnostics
+                    .get(&issue.module)
+                    .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                module_diagnostics.push(diagnostic.clone());
+                module_diagnostics.sort_by(|left, right| {
+                    (left.primary_range, left.code.as_str(), &left.message)
+                        .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                });
+                diagnostics.insert(issue.module.clone(), Arc::from(module_diagnostics.into_boxed_slice()));
+
+                let mut contribution = semantic_diagnostic_contributions
+                    .get(&issue.module)
+                    .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                contribution.push(diagnostic);
+                contribution.sort_by(|left, right| {
+                    (left.primary_range, left.code.as_str(), &left.message)
+                        .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                });
+                semantic_diagnostic_contributions.insert(issue.module.clone(), Arc::from(contribution.into_boxed_slice()));
+            }
+            snapshot_obj.diagnostics = Arc::new(diagnostics);
+        }
         snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
         snapshot_obj.pending_attribute_providers = Arc::new(pending_attribute_providers);
         snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);

@@ -16,7 +16,7 @@ use crate::attribute_analysis::{AttributeAnalysisContext, AttributeArgumentSite,
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::{CallableId, DeclarationId, ModuleId};
 use crate::static_value::StaticValueRef;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Reconstructs catalog-only registrations against the canonical imported
@@ -67,7 +67,7 @@ pub fn import_catalog_product(
             parameter_count: row.parameter_count as usize,
         });
     }
-    Ok(TestRegistrationProduct { entries: entries.into() })
+    Ok(TestRegistrationProduct { entries: entries.into(), issues: Arc::from([]) })
 }
 
 #[cfg(test)]
@@ -163,11 +163,34 @@ pub struct TestRegistration {
     pub parameter_count: usize,
 }
 
+/// One declaration-level failure produced while folding typed test registrations.
+#[derive(Clone, Debug)]
+pub struct TestRegistrationIssue {
+    pub module: ModuleId,
+    pub primary_range: telos_common::range::SourceRange,
+    pub first_range: Option<telos_common::range::SourceRange>,
+    pub code: DiagnosticCode,
+    pub message: String,
+}
+
+impl TestRegistrationIssue {
+    /// Projects this semantic fold failure into the ordinary compiler diagnostic stream.
+    pub fn diagnostic(&self) -> SemanticDiagnostic {
+        let diagnostic = SemanticDiagnostic::error_in(self.module.clone(), self.code, self.message.clone(), self.primary_range);
+        match self.first_range {
+            Some(first) => diagnostic.with_label(first, "first primary testing registration is here"),
+            None => diagnostic,
+        }
+    }
+}
+
 /// Deterministic semantic registration product. Invalid or non-published
-/// applications are intentionally absent.
+/// applications are intentionally absent. Fold failures are retained separately
+/// so callers can publish diagnostics without accepting a partial registration.
 #[derive(Clone, Debug, Default)]
 pub struct TestRegistrationProduct {
     pub entries: Arc<[TestRegistration]>,
+    pub issues: Arc<[TestRegistrationIssue]>,
 }
 
 pub fn build_registration_product(
@@ -217,6 +240,7 @@ pub fn build_registration_product(
     }
     entries.sort_by(|left, right| (left.callable.clone(), left.kind, left.occurrence).cmp(&(right.callable.clone(), right.kind, right.occurrence)));
     let mut accepted = Vec::new();
+    let mut issues = Vec::new();
     let mut index = 0;
     while index < entries.len() {
         let mut end = index + 1;
@@ -227,11 +251,39 @@ pub fn build_registration_product(
         // produce no registration rather than an arbitrarily selected entry.
         if end - index == 1 {
             accepted.push(entries[index].clone());
+        } else {
+            let group = &entries[index..end];
+            let kinds = group.iter().map(|entry| entry.kind).collect::<BTreeSet<_>>();
+            let mut source_ranges = group.iter().filter_map(|entry| entry.source).collect::<Vec<_>>();
+            source_ranges.sort();
+            let primary_range = source_ranges.get(1).copied().or_else(|| source_ranges.first().copied());
+            if let Some(primary_range) = primary_range {
+                let first_range = source_ranges.first().copied().filter(|range| *range != primary_range);
+                let message = if kinds.len() > 1 {
+                    "this declaration publishes more than one primary testing kind; choose exactly one primary testing attribute".to_string()
+                } else {
+                    "this declaration publishes the same primary testing registration more than once".to_string()
+                };
+                issues.push(TestRegistrationIssue {
+                    module: group[0].module.clone(),
+                    primary_range,
+                    first_range,
+                    code: DiagnosticCode::TestingRegistrationKeyConflict,
+                    message,
+                });
+            }
         }
         index = end;
     }
     accepted.sort_by(|left, right| (left.kind, &left.module, &left.callable).cmp(&(right.kind, &right.module, &right.callable)));
-    TestRegistrationProduct { entries: accepted.into() }
+    issues.sort_by(|left, right| {
+        (&left.module, left.primary_range, left.code.as_str(), &left.message)
+            .cmp(&(&right.module, right.primary_range, right.code.as_str(), &right.message))
+    });
+    TestRegistrationProduct {
+        entries: accepted.into(),
+        issues: issues.into(),
+    }
 }
 
 /// Diagnostics for one `@test` occurrence on `site`; empty when it is well formed.
