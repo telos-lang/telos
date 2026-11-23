@@ -224,6 +224,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V4
                 }
+                SectionKind::TestEntries => schema_version == crate::test_entries_v1::TEST_ENTRIES_SCHEMA_V1,
                 SectionKind::Executable => {
                     schema_version == crate::executable::EXECUTABLE_SCHEMA_V1
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V2
@@ -372,6 +373,24 @@ impl<'a> TeloscContainerView<'a> {
         let has_attributes_section = directory.iter().any(|entry| entry.kind == SectionKind::Attributes);
         if header.capabilities.contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION) && !has_attributes_section {
             return Err(ContainerError::MissingRequiredSection(SectionKind::Attributes).into());
+        }
+        let has_test_catalog_v2 = directory.iter().any(|entry| entry.kind == SectionKind::TestCatalogV2);
+        let has_test_entries = directory.iter().any(|entry| entry.kind == SectionKind::TestEntries);
+        if has_test_entries && !has_test_catalog_v2 {
+            return Err(ContainerError::CapabilitySectionMismatch {
+                section: SectionKind::TestEntries,
+                reason: "private test entry authority requires TEST_CATALOG_V2",
+            }
+            .into());
+        }
+        if header.capabilities.contains(TeloscCapabilities::DIRECT_ENTRIES_V2)
+            && (!header.capabilities.contains(TeloscCapabilities::PORTABLE_EXECUTABLE) || !has_test_catalog_v2 || !has_test_entries)
+        {
+            return Err(ContainerError::CapabilitySectionMismatch {
+                section: SectionKind::TestEntries,
+                reason: "DIRECT_ENTRIES_V2 requires PORTABLE_EXECUTABLE, TEST_CATALOG_V2, and TEST_ENTRIES_V1",
+            }
+            .into());
         }
         if has_attributes_section && !header.capabilities.contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION) {
             return Err(ContainerError::CapabilitySectionMismatch {

@@ -19,6 +19,8 @@ pub enum SectionKind {
     TestCatalogV2,
     /// Normalized attribute publications and pending executable attribute recipes.
     Attributes,
+    /// Private TestEntryId -> stable callable execution authority.
+    TestEntries,
     Unknown(u32),
 }
 
@@ -33,6 +35,7 @@ impl SectionKind {
     pub const TAG_TEST_CATALOG: u32 = 8;
     pub const TAG_ATTRIBUTES: u32 = 9;
     pub const TAG_TEST_CATALOG_V2: u32 = 10;
+    pub const TAG_TEST_ENTRIES: u32 = 11;
 
     pub const fn tag(self) -> u32 {
         match self {
@@ -46,6 +49,7 @@ impl SectionKind {
             Self::TestCatalog => Self::TAG_TEST_CATALOG,
             Self::Attributes => Self::TAG_ATTRIBUTES,
             Self::TestCatalogV2 => Self::TAG_TEST_CATALOG_V2,
+            Self::TestEntries => Self::TAG_TEST_ENTRIES,
             Self::Unknown(tag) => tag,
         }
     }
@@ -62,6 +66,7 @@ impl SectionKind {
             Self::TAG_TEST_CATALOG => Self::TestCatalog,
             Self::TAG_ATTRIBUTES => Self::Attributes,
             Self::TAG_TEST_CATALOG_V2 => Self::TestCatalogV2,
+            Self::TAG_TEST_ENTRIES => Self::TestEntries,
             other => Self::Unknown(other),
         }
     }
@@ -82,6 +87,7 @@ impl SectionKind {
             Self::TestCatalog => "TEST_CATALOG",
             Self::Attributes => "ATTRIBUTES",
             Self::TestCatalogV2 => "TEST_CATALOG_V2",
+            Self::TestEntries => "TEST_ENTRIES_V1",
             Self::Unknown(_) => "UNKNOWN",
         }
     }

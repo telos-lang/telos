@@ -19,15 +19,20 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19;
 use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
 use telos_compiler_artifact::test_catalog_v2::{
-    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V4, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
-    TestTargetIdentityV2, TestTargetRoleV2,
+    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V4, StableTestId, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2,
+    TestRegistrationKindV2, TestTargetIdentityV2, TestTargetRoleV2,
+};
+use telos_compiler_artifact::test_entries_v1::{
+    TEST_ENTRIES_SCHEMA_V1, TestEntryAuthoritySectionV1, TestEntryAuthorityV1,
 };
 use telos_modules::compiler_artifact::project_package_module_world_v8;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use telos_semantic::artifact::projection::ArtifactSemanticProjection;
 use telos_semantic::documentation::DocumentationOwnerId;
-use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module_with_context};
+use telos_semantic::metadata::stable_identity::{
+    StableIdentityContext, to_stable_callable_with_context, to_stable_module_with_context,
+};
 use telos_semantic::static_value::StaticExportContext;
 use telos_semantic::types::store::artifact::TypeExportContext;
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -156,6 +161,7 @@ struct PackageProjection {
     presentation_bytes: Option<Vec<u8>>,
     test_catalog_bytes: Option<Vec<u8>>,
     test_catalog_v2_bytes: Option<Vec<u8>>,
+    test_entry_authority_bytes: Option<Vec<u8>>,
     compiled: CompiledProgram,
 }
 
@@ -300,7 +306,12 @@ fn project_package_sections(
         &metadata_digest,
         &artifact_fingerprint.0,
     );
-    let test_catalog_v2_bytes = project_test_catalog_v2_section(image, &target_identity, artifact_identity)?;
+    let test_catalog_v2 = project_test_catalog_v2_section(image, &target_identity, artifact_identity)?;
+    let test_entry_authority_bytes = test_catalog_v2
+        .as_ref()
+        .map(|catalog| project_test_entry_authority_section(image, catalog, identity_context, limits))
+        .transpose()?;
+    let test_catalog_v2_bytes = test_catalog_v2.as_ref().map(TestCatalogSectionV2::encode).transpose()?;
 
     Ok(PackageProjection {
         module_world,
@@ -317,6 +328,7 @@ fn project_package_sections(
         presentation_bytes,
         test_catalog_bytes,
         test_catalog_v2_bytes,
+        test_entry_authority_bytes,
         compiled,
     })
 }
@@ -350,7 +362,7 @@ fn project_test_catalog_v2_section(
     image: &PackageCompilerImage,
     target_identity: &TestTargetIdentityV2,
     artifact_identity: ArtifactIdentity,
-) -> Result<Option<Vec<u8>>, TeloscArtifactError> {
+) -> Result<Option<TestCatalogSectionV2>, TeloscArtifactError> {
     let owned = image
         .scope
         .owned_modules()
@@ -390,8 +402,78 @@ fn project_test_catalog_v2_section(
     if section.registrations.is_empty() {
         Ok(None)
     } else {
-        Ok(Some(section.encode()?))
+        Ok(Some(section))
     }
+}
+
+fn project_test_entry_authority_section(
+    image: &PackageCompilerImage,
+    catalog: &TestCatalogSectionV2,
+    identity_context: &StableIdentityContext<'_>,
+    limits: &ValidationLimits,
+) -> Result<Vec<u8>, TeloscArtifactError> {
+    let owned = image
+        .scope
+        .owned_modules()
+        .ok_or_else(|| incomplete("package image has no explicit module scope"))?;
+    let rows = catalog
+        .registrations
+        .iter()
+        .map(|row| (row.test_id, row))
+        .collect::<BTreeMap<_, _>>();
+    let mut entries = Vec::with_capacity(catalog.registrations.len());
+
+    for registration in image
+        .snapshot
+        .testing_registrations
+        .entries
+        .iter()
+        .filter(|entry| owned.contains(&entry.module))
+    {
+        let kind = match registration.kind {
+            telos_semantic::testing_attribute::TestRegistrationKind::Test => TestRegistrationKindV2::Test,
+            telos_semantic::testing_attribute::TestRegistrationKind::Example => TestRegistrationKindV2::Example,
+            telos_semantic::testing_attribute::TestRegistrationKind::Property => TestRegistrationKindV2::Property,
+            telos_semantic::testing_attribute::TestRegistrationKind::Bench => TestRegistrationKindV2::Bench,
+        };
+        let module = registration
+            .module
+            .path
+            .components()
+            .iter()
+            .map(|component| component.as_str())
+            .collect::<Vec<_>>()
+            .join("/");
+        let owner = registration.owner.name.to_string();
+        let selector = telos_semantic::identity::encode_source_callable_selector(
+            &registration.callable.selector,
+            registration.callable.local,
+        );
+        let test_id = StableTestId::derive(&catalog.target, kind, &module, &owner, &selector);
+        let row = rows
+            .get(&test_id)
+            .ok_or_else(|| incomplete("testing registration has no matching public catalog row"))?;
+        if row.kind != kind || row.parameter_count != registration.parameter_count as u32 {
+            return Err(incomplete("testing registration shape disagrees with public catalog row"));
+        }
+        entries.push(TestEntryAuthorityV1 {
+            test_id,
+            entry_id: row.entry_id,
+            kind,
+            parameter_count: row.parameter_count,
+            callable: to_stable_callable_with_context(&registration.callable, identity_context),
+        });
+    }
+
+    entries.sort_by_key(|entry| entry.test_id);
+    let section = TestEntryAuthoritySectionV1 {
+        artifact_identity: catalog.artifact_identity,
+        entries,
+    };
+    section
+        .validate_against_catalog(catalog, limits)
+        .map_err(|error| incomplete(error.to_string()))?;
+    section.encode().map_err(|error| incomplete(error.to_string()))
 }
 
 /// Projects the package's documentation into a `PRESENTATION` section.
@@ -514,7 +596,13 @@ fn build_container(
         header.section_count += 1;
     }
     if projection.test_catalog_v2_bytes.is_some() {
-        header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2;
+        // Compiler-only artifacts are statically plannable. Direct execution
+        // becomes authoritative only after executable attachment rebinds this
+        // catalog together with TEST_ENTRIES_V1.
+        header.capabilities.remove(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2);
+        header.section_count += 1;
+    }
+    if projection.test_entry_authority_bytes.is_some() {
         header.section_count += 1;
     }
 
@@ -561,6 +649,9 @@ fn build_container(
     }
     if let Some(bytes) = projection.test_catalog_v2_bytes {
         builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V4, SectionFlags::empty(), bytes);
+    }
+    if let Some(bytes) = projection.test_entry_authority_bytes {
+        builder.add_section(SectionKind::TestEntries, TEST_ENTRIES_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
@@ -700,6 +791,21 @@ mod tests {
         let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
             .unwrap()
             .expect("expected TEST_CATALOG_V2 section");
+        let view = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+        let private_payload = view
+            .get_section(SectionKind::TestEntries)
+            .expect("direct-entry artifact carries TEST_ENTRIES_V1");
+        let mut private_budget = telos_type_meta::allocation::AllocationBudget::new(
+            usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX),
+        );
+        let private = telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
+            private_payload,
+            &limits,
+            &mut private_budget,
+        )
+        .unwrap();
+        private.validate_against_catalog(&catalog, &limits).unwrap();
+        assert_eq!(private.entries.len(), 2);
         assert_eq!(catalog.registrations.len(), 2, "{catalog:#?}");
         let beta = catalog.registrations.iter().find(|r| r.selector.starts_with("beta")).unwrap();
         assert_eq!(beta.isolation, Some(TestIsolationV2::Subprocess));

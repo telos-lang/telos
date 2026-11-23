@@ -28,7 +28,7 @@ use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscComp
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
 use crate::artifact::validate::ValidatedExecutableImage;
 use crate::vm::VM;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -46,7 +46,9 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_modules::ExternalModuleAuthority as _;
 use telos_modules::{ModuleComponent, ModuleId, ProjectUniverse, ResolvedProjectId, TrustedPackageResolver, ValidatedPackageAuthorityReceipt};
 use telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
-use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module};
+use telos_semantic::metadata::stable_identity::{
+    StableIdentityContext, to_stable_callable_with_context, to_stable_module,
+};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
 
@@ -327,10 +329,26 @@ fn freeze_full_package(
     let rebound_test_catalog_v2 = if let Some(bytes) = existing_test_catalog_v2 {
         let catalog = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::decode(bytes, limits)?;
         let executable_digest = ArtifactDigest::digest_domain("telos.telosc.v1.executable", staged.payload());
-        let rebound = catalog.with_artifact_identity(catalog.artifact_identity.with_executable(&executable_digest));
-        Some((rebound.schema_version, rebound.encode()?))
+        Some(catalog.with_artifact_identity(catalog.artifact_identity.with_executable(&executable_digest)))
     } else {
         None
+    };
+    let existing_test_entries = view.get_section(SectionKind::TestEntries);
+    let rebound_test_entries = match (existing_test_entries, rebound_test_catalog_v2.as_ref()) {
+        (Some(bytes), Some(catalog)) => {
+            let private = telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
+                bytes,
+                limits,
+                &mut budget,
+            )?;
+            Some(private.rebind_to_catalog(catalog, limits)?)
+        }
+        (None, _) => None,
+        (Some(_), None) => {
+            return Err(TeloscArtifactError::Capability(
+                "private test entry authority exists without TEST_CATALOG_V2",
+            ));
+        }
     };
 
     let mut header = view.header().clone();
@@ -340,7 +358,8 @@ fn freeze_full_package(
     }
     if rebound_test_catalog_v2
         .as_ref()
-        .is_some_and(|(schema, _)| *schema >= telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
+        .is_some_and(|catalog| catalog.schema_version >= telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
+        && rebound_test_entries.is_some()
     {
         header.capabilities |= HeaderCapabilities::DIRECT_ENTRIES_V2;
     } else {
@@ -360,11 +379,23 @@ fn freeze_full_package(
         if entry.kind == SectionKind::TestCatalogV2 && rebound_test_catalog_v2.is_some() {
             continue;
         }
+        if entry.kind == SectionKind::TestEntries && rebound_test_entries.is_some() {
+            continue;
+        }
         let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
     }
-    if let Some((schema, bytes)) = rebound_test_catalog_v2 {
-        builder.add_section(SectionKind::TestCatalogV2, schema, SectionFlags::empty(), bytes);
+    if let Some(catalog) = rebound_test_catalog_v2 {
+        let schema = catalog.schema_version;
+        builder.add_section(SectionKind::TestCatalogV2, schema, SectionFlags::empty(), catalog.encode()?);
+    }
+    if let Some(entries) = rebound_test_entries {
+        builder.add_section(
+            SectionKind::TestEntries,
+            telos_compiler_artifact::test_entries_v1::TEST_ENTRIES_SCHEMA_V1,
+            SectionFlags::empty(),
+            entries.encode()?,
+        );
     }
     let final_attributes_bytes = if let Some(bytes) = merged_attributes_bytes {
         let len = bytes.len();
@@ -467,12 +498,21 @@ pub fn write_full_package_telosc(
     Ok(())
 }
 
+#[derive(Clone, Debug)]
+struct AdmittedTestEntryAuthority {
+    test_id: telos_compiler_artifact::test_catalog_v2::StableTestId,
+    kind: telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2,
+    parameter_count: u32,
+    callable: telos_semantic::identity::CallableId,
+}
+
 /// One package of an admitted package set.
 struct AdmittedPackage {
     identity: StableProjectRef,
     project: ResolvedProjectId,
     metadata: Arc<telos_type_meta::SemanticMetadataBundle>,
     test_catalog_v2: Option<telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: BTreeMap<telos_compiler_artifact::test_catalog_v2::TestEntryId, AdmittedTestEntryAuthority>,
     executable: Option<ValidatedExecutableImage>,
 }
 
@@ -646,7 +686,17 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
         } else {
             None
         };
-        decoded.push((metadata, executable));
+        let test_entries = container
+            .get_section(SectionKind::TestEntries)
+            .map(|payload| {
+                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
+                    payload,
+                    limits,
+                    &mut budget,
+                )
+            })
+            .transpose()?;
+        decoded.push((metadata, executable, test_entries));
     }
 
     let root = universe.executable().ok_or(TeloscArtifactError::Capability(
@@ -654,7 +704,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     ))?;
     let admitted = crate::artifact::validate::admitted_conformance_owners(base.generations().iter().map(|generation| generation.snapshot.as_ref()));
     let mut packages = Vec::with_capacity(blobs.len());
-    for (index, (claim, (metadata, executable))) in claims.iter().zip(&decoded).enumerate() {
+    for (index, (claim, (metadata, executable, private_entries))) in claims.iter().zip(&decoded).enumerate() {
         let generation = base
             .generations()
             .iter()
@@ -674,7 +724,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                             .iter()
                             .enumerate()
                             .filter(|(other, _)| *other != index)
-                            .filter_map(|(_, (_, image))| image.as_deref()),
+                            .filter_map(|(_, (_, image, _))| image.as_deref()),
                     )
                     .collect::<Vec<_>>();
                 let snapshot = generation.snapshot.as_ref();
@@ -705,11 +755,61 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                 None
             }
         };
+        let test_catalog_v2 = generation.test_catalog_v2.clone();
+        let test_entries = match (test_catalog_v2.as_ref(), private_entries.as_ref()) {
+            (Some(catalog), Some(private)) => {
+                private.validate_against_catalog(catalog, limits)?;
+                let identity_context = StableIdentityContext::publishing(&projects, claim.project, &claim.identity);
+                let mut callables = BTreeMap::new();
+                for (callable, _) in generation.snapshot.callable_signatures.iter() {
+                    if callable.module().project != telos_modules::ProjectIdentity::Resolved(claim.project) {
+                        continue;
+                    }
+                    let stable = to_stable_callable_with_context(callable, &identity_context);
+                    if callables.insert(stable, callable.clone()).is_some() {
+                        return Err(TeloscArtifactError::Capability(
+                            "package semantic snapshot has duplicate stable callable authority",
+                        ));
+                    }
+                }
+                let mut admitted_entries = BTreeMap::new();
+                for entry in &private.entries {
+                    let callable = callables
+                        .get(&entry.callable)
+                        .cloned()
+                        .ok_or(TeloscArtifactError::Capability(
+                            "private test entry stable callable does not resolve in the owning package",
+                        ))?;
+                    if admitted_entries
+                        .insert(
+                            entry.entry_id,
+                            AdmittedTestEntryAuthority {
+                                test_id: entry.test_id,
+                                kind: entry.kind,
+                                parameter_count: entry.parameter_count,
+                                callable,
+                            },
+                        )
+                        .is_some()
+                    {
+                        return Err(TeloscArtifactError::Capability("duplicate admitted private test entry id"));
+                    }
+                }
+                admitted_entries
+            }
+            (None, Some(_)) => {
+                return Err(TeloscArtifactError::Capability(
+                    "private test entry authority exists without an imported TEST_CATALOG_V2",
+                ));
+            }
+            (_, None) => BTreeMap::new(),
+        };
         packages.push(AdmittedPackage {
             identity: claim.identity.clone(),
             project: claim.project,
             metadata: Arc::clone(metadata),
-            test_catalog_v2: generation.test_catalog_v2.clone(),
+            test_catalog_v2,
+            test_entries,
             executable,
         });
     }
@@ -1022,10 +1122,13 @@ pub fn load_package_telosc_from_bytes(
 impl LoadedPackageArtifact {
     /// Explicit execution capability declared by the loaded artifact.
     pub fn execution_capability(&self) -> telos_compiler_artifact::test_catalog_v2::TestExecutionCapability {
+        let target = self.target();
         if self
             .capabilities
             .contains(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2)
-            || self.test_catalog_v2().is_some()
+            && target.executable.is_some()
+            && target.test_catalog_v2.is_some()
+            && !target.test_entries.is_empty()
         {
             telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2
         } else if self
@@ -1469,40 +1572,11 @@ impl LoadedPackageArtifact {
         &self,
         entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
     ) -> Option<telos_semantic::identity::CallableId> {
-        let package = self.target();
-        let generation = self.set.base.generations().iter().find(|generation| {
-            generation
-                .modules
-                .interfaces()
-                .keys()
-                .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
-        })?;
-        let (selector, local) = telos_semantic::identity::split_source_callable_selector(&entry.selector)?;
-        let expected_kind = match entry.kind {
-            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => telos_semantic::testing_attribute::TestRegistrationKind::Test,
-            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => telos_semantic::testing_attribute::TestRegistrationKind::Example,
-            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => telos_semantic::testing_attribute::TestRegistrationKind::Property,
-            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => telos_semantic::testing_attribute::TestRegistrationKind::Bench,
-        };
-        let mut matches = generation.snapshot.testing_registrations.entries.iter().filter(|registration| {
-            registration.kind == expected_kind
-                && registration.callable.local == local
-                && registration.callable.selector.encode() == selector
-                && registration
-                    .module
-                    .path
-                    .components()
-                    .iter()
-                    .map(|component| component.as_str())
-                    .collect::<Vec<_>>()
-                    .join("/")
-                    == entry.module
-                && registration.owner.name.as_ref() == entry.owner
-                && registration.occurrence == entry.occurrence
-                && registration.parameter_count == entry.parameter_count as usize
-        });
-        let registration = matches.next()?;
-        matches.next().is_none().then(|| registration.callable.clone())
+        let authority = self.target().test_entries.get(&entry.entry_id)?;
+        (authority.test_id == entry.test_id
+            && authority.kind == entry.kind
+            && authority.parameter_count == entry.parameter_count)
+            .then(|| authority.callable.clone())
     }
 
     /// Resolves one V2 catalog row to the artifact-local direct-entry contract.

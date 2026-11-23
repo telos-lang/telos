@@ -22,6 +22,7 @@ pub mod section;
 pub mod semantic;
 pub mod test_catalog;
 pub mod test_catalog_v2;
+pub mod test_entries_v1;
 
 pub use codec::{BinaryReader, BinaryWriter};
 pub use container::{TeloscContainerBuilder, TeloscContainerView};
