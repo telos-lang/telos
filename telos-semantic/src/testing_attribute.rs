@@ -312,24 +312,6 @@ enum TestingRegistrationKeyKind {
     PropertyStrategy,
 }
 
-fn registration_key_kind(values: &crate::static_value::StaticValueStore, key: StaticValueRef) -> Option<TestingRegistrationKeyKind> {
-    let owner = registration_key_owner(values, key)?;
-    match (declaration_path(owner).as_str(), owner.name.as_ref()) {
-        (TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test)),
-        (TEST_MARKER_MODULE, EXAMPLE_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Example)),
-        (TEST_MARKER_MODULE, BENCH_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Bench)),
-        (PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property)),
-        (PROPERTY_MARKER_MODULE, PROPERTY_OPTIONS_KEY_NAME) => Some(TestingRegistrationKeyKind::PropertyOptions),
-        (PROPERTY_MARKER_MODULE, PROPERTY_EXAMPLE_KEY_NAME) => Some(TestingRegistrationKeyKind::PropertyExample),
-        (PROPERTY_MARKER_MODULE, PROPERTY_STRATEGY_KEY_NAME) => Some(TestingRegistrationKeyKind::PropertyStrategy),
-        (TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) => Some(TestingRegistrationKeyKind::Tag),
-        (TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) => Some(TestingRegistrationKeyKind::Timeout),
-        (TEST_MARKER_MODULE, TEST_ISOLATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Isolation),
-        (TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) => Some(TestingRegistrationKeyKind::Skip),
-        _ => None,
-    }
-}
-
 fn registration_key_kind_authorized(
     authority: &TestingPackageAuthority,
     values: &crate::static_value::StaticValueStore,
@@ -1188,6 +1170,7 @@ pub fn build_registration_product(
 /// Works identically for freshly checked snapshots and source-free imported `.telosc`
 /// snapshots where `privileged_attributes` and `static_values` are preserved.
 pub fn extract_property_policy_for_callable(
+    authority: &TestingPackageAuthority,
     privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
     values: &crate::static_value::StaticValueStore,
     callable: &CallableId,
@@ -1209,24 +1192,24 @@ pub fn extract_property_policy_for_callable(
         }) else {
             continue;
         };
-        let Some(key_kind) = registration_key_kind(values, key) else {
+        let Some(key_kind) = registration_key_kind_authorized(authority, values, key) else {
             continue;
         };
         match (&id.owner, key_kind) {
             (AttributeOwnerId::Callable(owner_callable), TestingRegistrationKeyKind::PropertyOptions) if owner_callable == callable => {
-                if let Some(settings) = property_options_from_metadata(values, metadata) {
+                if let Some(settings) = property_options_from_metadata_authorized(authority, values, metadata) {
                     policy.settings = Some(settings);
                 }
             }
             (AttributeOwnerId::Callable(owner_callable), TestingRegistrationKeyKind::PropertyExample) if owner_callable == callable => {
-                if let Some(example) = property_example_from_metadata(values, metadata) {
+                if let Some(example) = property_example_from_metadata_authorized(authority, values, metadata) {
                     policy.explicit_examples.push(example);
                 }
             }
             (AttributeOwnerId::Parameter { callable: owner_callable, index }, TestingRegistrationKeyKind::PropertyStrategy)
                 if owner_callable == callable =>
             {
-                if let Some(strategy) = property_strategy_from_metadata(values, metadata) {
+                if let Some(strategy) = property_strategy_from_metadata_authorized(authority, values, metadata) {
                     policy.parameter_strategies.insert(*index, strategy);
                 }
             }

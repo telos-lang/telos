@@ -1331,7 +1331,10 @@ impl LoadedPackageArtifact {
             ))
         })?;
         let hypothesis_runtime = HypothesisPropertyRuntime::resolve(generations).map_err(crate::error::VmDriveError::from)?;
+        let testing_authority =
+            telos_semantic::testing_attribute::TestingPackageAuthority::from_projects(self.set.base.projects());
         let policy = telos_semantic::testing_attribute::extract_property_policy_for_callable(
+            &testing_authority,
             &owner_gen.snapshot.privileged_attributes,
             &owner_gen.snapshot.static_values,
             callable,
