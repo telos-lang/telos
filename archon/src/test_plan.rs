@@ -54,8 +54,22 @@ pub struct TestPlanV2 {
 
 impl TestPlanV2 {
     /// Selects V2 entries using explicit registration ids or a stable textual
-    /// identity filter. Explicit ids always take precedence over `filter`.
+    /// identity filter.
     pub fn build(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
+        Self::build_with_tags(catalog, target, filter, ids, &[])
+    }
+
+    /// Selects V2 entries and intersects the candidate set with every requested tag.
+    ///
+    /// Explicit ids establish the initial candidate set; tags still narrow that
+    /// set, matching the common compositional selector model.
+    pub fn build_with_tags(
+        catalog: &TestCatalogSectionV2,
+        target: &str,
+        filter: Option<&str>,
+        ids: &[String],
+        tags: &[String],
+    ) -> Result<Self, PlanError> {
         let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
             .registrations
             .iter()
@@ -74,11 +88,12 @@ impl TestPlanV2 {
         let mut deselected = Vec::new();
         for entry in &catalog.registrations {
             let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
-            let chosen = match &wanted {
+            let identity_selected = match &wanted {
                 Some(wanted) => wanted.iter().any(|candidate| candidate.registration_id == entry.registration_id),
                 None => filter.is_none_or(|filter| target.contains(filter) || identity.contains(filter)),
             };
-            if chosen {
+            let tags_selected = tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
+            if identity_selected && tags_selected {
                 selected.push(entry.clone());
             } else {
                 deselected.push(entry.clone());
