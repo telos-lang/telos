@@ -4186,6 +4186,7 @@ fn invoke_v2_entry_in_vm(
     let started = EventRecord {
         kind: EventKind::TestStarted,
         run: run_identity.to_string(),
+        test_id: Some(entry.test_id.to_hex()),
         suite: suite.clone(),
         case: case.clone(),
         ordinal: prepared.ordinal,
@@ -4235,6 +4236,7 @@ fn invoke_v2_entry_in_vm(
     let terminal = EventRecord {
         kind,
         run: run_identity.to_string(),
+        test_id: Some(entry.test_id.to_hex()),
         suite,
         case,
         ordinal: prepared.ordinal,
@@ -4441,6 +4443,17 @@ fn run_v2_entry_subprocess(
     if !protocol_errors.is_empty() {
         return Err(format!("test event protocol failure: {}", protocol_errors.join("; ")));
     }
+    let expected_test_id = entry.test_id.to_hex();
+    for event in &events {
+        if matches!(
+            event.kind,
+            EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped
+                | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled
+        ) && (event.test_id.as_deref() != Some(expected_test_id.as_str()) || event.ordinal != prepared.ordinal)
+        {
+            return Err("test event protocol failure: subprocess event identity does not match the selected TestInstance".to_string());
+        }
+    }
     if startup_timed_out {
         let detail = effective_timeout
             .map(|limit| format!("subprocess did not emit TestStarted within {}s", limit.as_secs_f64()))
@@ -4450,6 +4463,7 @@ fn run_v2_entry_subprocess(
     if body_timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
         return Ok(vec![CaseRecord {
+            test_id: Some(entry.test_id.to_hex()),
             suite,
             case,
             status: CaseStatus::TimedOut(detail),
@@ -4461,6 +4475,7 @@ fn run_v2_entry_subprocess(
     }
     if saw_start {
         return Ok(vec![CaseRecord {
+            test_id: Some(entry.test_id.to_hex()),
             suite,
             case,
             status: CaseStatus::Crashed(format!("subprocess exited with status {status}")),
@@ -4632,6 +4647,7 @@ fn run_v2_direct_target(
         let case = format!("{}::{}", entry.owner, entry.selector);
         if let Some(reason) = &entry.skip_reason {
             records.push(CaseRecord {
+                test_id: Some(entry.test_id.to_hex()),
                 suite,
                 case,
                 status: CaseStatus::Skip(reason.clone()),
@@ -5323,23 +5339,12 @@ impl TestRunSummary {
                     for (case, reason) in &report.skipped {
                         println!("  skip {case}: {reason}");
                     }
-                    let entry_ids_by_case: std::collections::BTreeMap<(String, String), String> = execution
-                        .entries
-                        .iter()
-                        .map(|item| {
-                            (
-                                (item.entry.module.clone(), format!("{}::{}", item.entry.owner, item.entry.selector)),
-                                item.entry.test_id.to_hex(),
-                            )
-                        })
-                        .collect();
                     for record in &supervised.records {
-                        if let Some(test_id_hex) = entry_ids_by_case.get(&(record.suite.clone(), record.case.clone())) {
-                            if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
-                                self.state.failed_ids.remove(test_id_hex);
-                            } else {
-                                self.state.failed_ids.insert(test_id_hex.clone());
-                            }
+                        let Some(test_id_hex) = record.test_id.as_ref() else { continue };
+                        if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
+                            self.state.failed_ids.remove(test_id_hex);
+                        } else {
+                            self.state.failed_ids.insert(test_id_hex.clone());
                         }
                     }
                     if let Err(error) = &run {

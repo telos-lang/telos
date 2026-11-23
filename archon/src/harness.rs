@@ -83,6 +83,9 @@ pub struct EventRecord {
     pub kind: EventKind,
     /// Run identity key.
     pub run: String,
+    /// Stable logical test id for direct-entry events. Legacy harness events
+    /// have no stable id and retain `None`.
+    pub test_id: Option<String>,
     /// Suite name (empty for run-level events).
     pub suite: String,
     /// Case name (empty for run-level events).
@@ -143,25 +146,31 @@ pub fn encode_event(event: &EventRecord) -> String {
         EventKind::Cancelled => "cancelled",
         EventKind::RunFinished => "run_finished",
     };
-    format!(
-        "v1\t{kind}\t{}\t{}\t{}\t{}\t{}",
-        escape_field(&event.run),
-        escape_field(&event.suite),
-        escape_field(&event.case),
-        event.ordinal,
-        escape_field(&event.detail),
-    )
+    match &event.test_id {
+        Some(test_id) => format!(
+            "v2\t{kind}\t{}\t{}\t{}\t{}\t{}\t{}",
+            escape_field(&event.run), escape_field(test_id), escape_field(&event.suite),
+            escape_field(&event.case), event.ordinal, escape_field(&event.detail),
+        ),
+        None => format!(
+            "v1\t{kind}\t{}\t{}\t{}\t{}\t{}",
+            escape_field(&event.run), escape_field(&event.suite),
+            escape_field(&event.case), event.ordinal, escape_field(&event.detail),
+        ),
+    }
 }
 
-/// Decodes one `test-event` payload: `v1`, kind, run, suite, case, ordinal and
-/// detail, tab-separated, with `\\`, `\t`, `\n`, `\r` escapes inside fields.
+/// Decodes one versioned `test-event` payload.
 ///
-/// Returns `None` for an unknown version, kind, or shape.
+/// V1 is the legacy run/suite/case/ordinal transport. V2 inserts the stable
+/// TestId after the run identity so direct-entry events carry exact
+/// TestInstance correlation authority instead of reconstructing it from display
+/// text. Fields remain tab-separated with escaped control characters.
+///
+/// Returns `None` for an unknown version, kind, malformed StableTestId, or shape.
 pub fn parse_event(payload: &str) -> Option<EventRecord> {
-    let mut fields = payload.splitn(7, '\t');
-    if fields.next()? != "v1" {
-        return None;
-    }
+    let mut fields = payload.split('\t');
+    let version = fields.next()?;
     let kind = match fields.next()? {
         "run_started" => EventKind::RunStarted,
         "test_started" => EventKind::TestStarted,
@@ -175,18 +184,25 @@ pub fn parse_event(payload: &str) -> Option<EventRecord> {
         _ => return None,
     };
     let run = unescape_field(fields.next()?);
+    let test_id = match version {
+        "v1" => None,
+        "v2" => {
+            let test_id = unescape_field(fields.next()?);
+            if test_id.len() != 32 || !test_id.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                return None;
+            }
+            Some(test_id.to_ascii_lowercase())
+        }
+        _ => return None,
+    };
     let suite = unescape_field(fields.next()?);
     let case = unescape_field(fields.next()?);
     let ordinal = fields.next()?.parse().ok()?;
     let detail = unescape_field(fields.next().unwrap_or(""));
-    Some(EventRecord {
-        kind,
-        run,
-        suite,
-        case,
-        ordinal,
-        detail,
-    })
+    if fields.next().is_some() { return None; }
+    if matches!(kind, EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled)
+        && test_id.as_deref() == Some("") { return None; }
+    Some(EventRecord { kind, run, test_id, suite, case, ordinal, detail })
 }
 
 impl EventRecord {
@@ -202,6 +218,7 @@ impl EventRecord {
             EventKind::RunStarted | EventKind::TestStarted | EventKind::RunFinished => return None,
         };
         Some(CaseRecord {
+            test_id: self.test_id.clone(),
             suite: self.suite.clone(),
             case: self.case.clone(),
             status,
@@ -212,6 +229,8 @@ impl EventRecord {
 /// One reported case.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CaseRecord {
+    /// Stable logical test id when the producing protocol carried one.
+    pub test_id: Option<String>,
     /// Suite the case belongs to.
     pub suite: String,
     /// Case name within its suite.
@@ -243,7 +262,7 @@ pub fn parse_record(line: &str) -> Option<CaseRecord> {
         "skip" => CaseStatus::Skip(message),
         _ => return None,
     };
-    Some(CaseRecord { suite, case, status })
+    Some(CaseRecord { test_id: None, suite, case, status })
 }
 
 #[derive(Default)]
@@ -460,6 +479,7 @@ mod tests {
         assert_eq!(
             parse_record(&record("fail", "core", "basic", "FAILED: x\twith tab")),
             Some(CaseRecord {
+                test_id: None,
                 suite: "core".into(),
                 case: "basic".into(),
                 status: CaseStatus::Fail("FAILED: x\twith tab".into()),
@@ -510,7 +530,19 @@ mod tests {
             ("su\tite", "ca\nse", "a\\b")
         );
         assert_eq!(parse_event(&event("run_started", "", "", 0, "")).and_then(|event| event.case_record()), None);
-        assert!(parse_event("v2\tpassed\tr\ts\tc\t0\t").is_none(), "unknown version");
+        assert!(parse_event("v3\tpassed\tr\ts\tc\t0\t").is_none(), "unknown version");
+        assert!(parse_event("v2\tpassed\tr\tnot-an-id\ts\tc\t0\t").is_none(), "malformed stable test id");
+        let stable = "ab".repeat(16);
+        let v2 = EventRecord {
+            kind: EventKind::Passed,
+            run: "wire-run".into(),
+            test_id: Some(stable.clone()),
+            suite: "s".into(),
+            case: "c".into(),
+            ordinal: 4,
+            detail: String::new(),
+        };
+        assert_eq!(parse_event(&encode_event(&v2)), Some(v2));
         assert!(parse_event(&event("wat", "s", "c", 0, "")).is_none(), "unknown kind");
         assert!(parse_event("v1\tpassed\tr\ts\tc\tnot-a-number\t").is_none(), "bad ordinal");
         assert!(parse_event("v1\tpassed\tr").is_none(), "truncated payload");
@@ -536,16 +568,19 @@ mod tests {
     fn abnormal_outcomes_fail_the_report_with_their_own_label() {
         let records = vec![
             CaseRecord {
+                test_id: None,
                 suite: "a".into(),
                 case: "slow".into(),
                 status: CaseStatus::TimedOut("Body".into()),
             },
             CaseRecord {
+                test_id: None,
                 suite: "a".into(),
                 case: "boom".into(),
                 status: CaseStatus::Crashed("Panic".into()),
             },
             CaseRecord {
+                test_id: None,
                 suite: "a".into(),
                 case: "stop".into(),
                 status: CaseStatus::Cancelled("stopped".into()),
@@ -562,16 +597,19 @@ mod tests {
     fn aggregation_fails_on_any_selected_failure_and_ignores_filtered_cases() {
         let records = vec![
             CaseRecord {
+                test_id: None,
                 suite: "a".into(),
                 case: "ok".into(),
                 status: CaseStatus::Pass,
             },
             CaseRecord {
+                test_id: None,
                 suite: "a".into(),
                 case: "bad".into(),
                 status: CaseStatus::Fail("boom".into()),
             },
             CaseRecord {
+                test_id: None,
                 suite: "b".into(),
                 case: "later".into(),
                 status: CaseStatus::Skip("todo".into()),

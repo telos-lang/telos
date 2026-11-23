@@ -125,6 +125,7 @@ pub fn terminal_for(started: &EventRecord, timed_out: bool, timeout: Option<Dura
     EventRecord {
         kind,
         run: started.run.clone(),
+        test_id: started.test_id.clone(),
         suite: started.suite.clone(),
         case: started.case.clone(),
         ordinal: started.ordinal,
@@ -149,6 +150,7 @@ mod tests {
         EventRecord {
             kind,
             run: "r".into(),
+            test_id: None,
             suite: "s".into(),
             case: case.into(),
             ordinal,
