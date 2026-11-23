@@ -135,6 +135,17 @@ impl ComposedArtifactSemanticBase {
             .map(|generation| &generation.snapshot)
     }
 
+    pub(crate) fn semantic_seed(
+        &self,
+    ) -> Result<ExternalSemanticSessionSeed, telos_semantic::canonical_image::CanonicalImageError> {
+        ExternalSemanticSessionSeed::from_validated_authorities(
+            Arc::clone(&self.modules),
+            Arc::clone(&self.query_catalogue),
+            Arc::clone(&self.type_store),
+            Arc::clone(&self.static_values),
+        )
+    }
+
     /// Creates a mutable workspace whose immutable compiler authority is this
     /// entire composed package base. Artifact snapshots retain independent
     /// query provenance; the semantic seed is an exact owner-composed view.
@@ -142,12 +153,7 @@ impl ComposedArtifactSemanticBase {
         &self,
         workspace: telos_semantic::identity::WorkspaceId,
     ) -> Result<SemanticWorkspaceSession, telos_semantic::canonical_image::CanonicalImageError> {
-        let seed = ExternalSemanticSessionSeed::from_validated_authorities(
-            Arc::clone(&self.modules),
-            Arc::clone(&self.query_catalogue),
-            Arc::clone(&self.type_store),
-            Arc::clone(&self.static_values),
-        )?;
+        let seed = self.semantic_seed()?;
         Ok(SemanticWorkspaceSession::from_external_artifact_base(workspace, Arc::new(seed)))
     }
 }

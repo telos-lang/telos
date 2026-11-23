@@ -172,6 +172,63 @@ pub fn library_target(manifest: &Manifest) -> Option<SelectedBuildTarget> {
     })
 }
 
+/// The synthesized unit-test variant of `manifest`'s library, if it declares `[lib]`.
+pub fn unit_library_target(manifest: &Manifest) -> Option<SelectedBuildTarget> {
+    manifest.lib.as_ref().map(|_| SelectedBuildTarget {
+        id: TargetId {
+            package: manifest.package.name.to_string(),
+            kind: TargetKind::Lib,
+            name: manifest.package.name.to_string(),
+        },
+        requested: RequestedTarget::LibraryUnit,
+        entry_namespace: manifest.package.namespace.clone(),
+        entry: ModulePath::root(),
+    })
+}
+
+/// The synthesized unit-test variant of one named binary target in `manifest`.
+pub fn unit_binary_target(manifest: &Manifest, name: &str) -> Result<SelectedBuildTarget, TargetError> {
+    let bin = manifest
+        .bins
+        .iter()
+        .find(|candidate| candidate.name == name)
+        .ok_or_else(|| TargetError::UnknownBinary {
+            package: manifest.package.name.to_string(),
+            name: name.into(),
+        })?;
+    Ok(SelectedBuildTarget {
+        id: TargetId {
+            package: manifest.package.name.to_string(),
+            kind: TargetKind::Bin,
+            name: bin.name.clone(),
+        },
+        requested: RequestedTarget::BinaryUnit(TargetName(bin.name.clone())),
+        entry_namespace: bin.entry.namespace().clone(),
+        entry: bin.entry.path_below_namespace(),
+    })
+}
+
+/// All synthesized production unit-test variants of `manifest` (library + binaries).
+pub fn unit_test_targets(manifest: &Manifest) -> Vec<SelectedBuildTarget> {
+    let mut targets = Vec::new();
+    if let Some(lib) = unit_library_target(manifest) {
+        targets.push(lib);
+    }
+    for bin in &manifest.bins {
+        targets.push(SelectedBuildTarget {
+            id: TargetId {
+                package: manifest.package.name.to_string(),
+                kind: TargetKind::Bin,
+                name: bin.name.clone(),
+            },
+            requested: RequestedTarget::BinaryUnit(TargetName(bin.name.clone())),
+            entry_namespace: bin.entry.namespace().clone(),
+            entry: bin.entry.path_below_namespace(),
+        });
+    }
+    targets
+}
+
 /// The binary `archon run` runs: `--bin`, else `default-run`, else the only one.
 ///
 /// # Errors

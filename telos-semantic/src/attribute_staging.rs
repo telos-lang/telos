@@ -142,6 +142,7 @@ pub enum TargetViewKind {
     Storage,
     MutableProperty,
     DataComponent,
+    Parameter,
 }
 
 impl TargetViewKind {
@@ -160,6 +161,7 @@ impl TargetViewKind {
             Self::Storage => "StorageTarget",
             Self::MutableProperty => "MutablePropertyTarget",
             Self::DataComponent => "DataComponentTarget",
+            Self::Parameter => "ParameterTarget",
         }
     }
 
@@ -223,6 +225,11 @@ pub enum TargetShape {
         logical: TypeId,
         /// More specific view of this storage when the site is a property or component.
         refinement: Option<TargetViewKind>,
+    },
+    /// A single fixed parameter of a callable declaration.
+    Parameter {
+        /// Declared logical parameter type.
+        logical: TypeId,
     },
 }
 
@@ -504,6 +511,9 @@ pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, 
                 views.extend(apply_view(store, declarations, TargetViewKind::Callable, &[host, pack, *result]));
             }
         }
+        TargetShape::Parameter { logical } => {
+            views.extend(apply_view(store, declarations, TargetViewKind::Parameter, &[*logical]));
+        }
     }
     views
 }
@@ -647,6 +657,7 @@ pub fn owner_description(id: &AttributeArgumentId) -> String {
         AttributeOwnerId::Field(field) => format!("field `{}`", field.name),
         AttributeOwnerId::StoredProperty(getter) => format!("stored property `{}`", getter.selector.encode()),
         AttributeOwnerId::DataComponent(component) => format!("component {} of `{}`", component.index, component.owner.name),
+        AttributeOwnerId::Parameter { callable, index } => format!("parameter {index} of `{}`", callable.selector.encode()),
     }
 }
 

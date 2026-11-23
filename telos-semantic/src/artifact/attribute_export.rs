@@ -459,6 +459,10 @@ pub fn export_owner(owner: &AttributeOwnerId, identity: &crate::metadata::stable
         AttributeOwnerId::DataComponent(component) => PortableAttributeOwnerV1::DataComponent {
             component: to_stable_data_component_with_context(component, identity),
         },
+        AttributeOwnerId::Parameter { callable, index } => PortableAttributeOwnerV1::Parameter {
+            callable: to_stable_callable_with_context(callable, identity),
+            index: *index,
+        },
     }
 }
 
@@ -525,6 +529,7 @@ fn export_target_view_kind(kind: TargetViewKind) -> PortableTargetViewKindV1 {
         TargetViewKind::Storage => PortableTargetViewKindV1::Storage,
         TargetViewKind::MutableProperty => PortableTargetViewKindV1::MutableProperty,
         TargetViewKind::DataComponent => PortableTargetViewKindV1::DataComponent,
+        TargetViewKind::Parameter => PortableTargetViewKindV1::Parameter,
     }
 }
 

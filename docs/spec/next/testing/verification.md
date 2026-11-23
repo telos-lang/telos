@@ -60,11 +60,12 @@ Current feat-attributes implementation evidence includes:
 | default effective [tests] world | implemented (`EffectiveTestsWorld`) |
 | module-function static test and property registration | implemented (`RegistrationDerive`) |
 | common policy attributes (`@tag`, `@timeout`, `@isolate`, `@skip`) | implemented (semantic fold, V2 catalog, Archon execution) |
-| direct selected-entry execution for module-function `@test` | implemented (`run_v2_direct_target`) |
-| generated private execution adapters (declaration receivers, `@property`, `@bench`) | not implemented |
-| synthesized production unit-test variants | not implemented |
-| unified structured selection engine (`--kind`, `--failed`, `--changed`, sharding) | incomplete |
-| body-free static list across every target category | incomplete (implemented for cataloged targets; unit variants and legacy-only dynamic suites remain) |
+| direct selected-entry execution for module-function `@test` | implemented (`run_v2_direct_target`, `DirectEntriesV2`) |
+| generated private execution adapters (declaration receivers, `@property`, `@bench`) | implemented (`PrivateTestAdapter`, Hypothesis `@property` generation/shrinking/replay, `@bench` direct runner) |
+| synthesized production unit-test variants | implemented (`--lib`, `--bin`, `--tests`, internal visibility, `[dev-dependencies]`) |
+| unified structured selection engine (`--kind`, `--failed`, `--changed`, sharding) | implemented (`TestPlanV2` with `--id`, `--tag`, `--kind`, `--failed`, `--changed`, `--shard`, `--filter`) |
+| host-seeded direct execution context (`TestContext.current`) | implemented (seeded from `ARCHON_TEST_RUN`, `ARCHON_TEST_ID`, `ARCHON_TEST_ORDINAL`, `ARCHON_TEST_INSTANCE_SEED`, `ARCHON_TEST_SEED`) |
+| body-free static list across every target category | incomplete (implemented for V2 cataloged runtime targets including unit-test variants and source fixtures; legacy-only dynamic Harness suites use compatibility listing) |
 | static reflection-discovery retirement | not implemented |
 
 Exact sources and compatibility boundaries are documented in
@@ -75,14 +76,16 @@ Exact sources and compatibility boundaries are documented in
 The older package-model specification still declares explicit integration tests
 only, authored [tests] worlds, and no production unit-test declarations.
 
-While default `[tests]` worlds and inferred integration roots are now
-implemented in `telos-modules`, synthesized production unit-test variants remain
-pending and cross-spec owner amendments remain required for full ratification.
+Default `[tests]` worlds, inferred integration roots, and synthesized production
+unit-test variants (`--lib`, `--bin`, `--tests`) are now implemented across
+`telos-modules`, `telos-core`, and `archon`; cross-spec owner amendments remain
+required for full ratification.
 
 `TEST_CATALOG` V2 (`TEST_CATALOG_V2_SCHEMA_V3`) now implements the
-`StableTestId` / `ArtifactIdentity` / `TestEntryId` split in
-`telos-compiler-artifact`; remaining engine metadata sections (properties and
-benchmarks) will extend the artifact owner specifications as those slices land.
+`StableTestId` / `ArtifactIdentity` / `TestEntryId` split and
+`TestExecutionRequestV1` private-adapter protocol in `telos-compiler-artifact`
+and `telos-core`, along with Hypothesis property registration/execution and `@bench`
+adapters.
 
 See [cross-spec-reconciliation.md](cross-spec-reconciliation.md).
 

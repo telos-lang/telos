@@ -65,6 +65,7 @@ tagged!(PortableAttributeOwnerV1 {
     3 => Field { field: StableFieldRef },
     4 => StoredProperty { callable: StableCallableRef },
     5 => DataComponent { component: StableDataComponentRef },
+    6 => Parameter { callable: StableCallableRef, index: u32 },
 });
 
 tagged!(PortableAttributeStorageIdV1 {
@@ -116,6 +117,7 @@ tagged!(PortableTargetViewKindV1 {
     9 => Storage,
     10 => MutableProperty,
     11 => DataComponent,
+    12 => Parameter,
 });
 
 tagged!(PortableWrapperFrameV1 {

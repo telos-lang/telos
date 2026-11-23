@@ -1,4 +1,26 @@
-from .identity import TestId, TestInstanceIdentity, TestRunIdentity
+from .identity import TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+
+fn parseHostInt(_ text: String) -> Int {
+  let mut value = 0
+  let mut negative = false
+  let mut index = 0
+  while index < text.size {
+    match text.codePointAt(index) {
+      Option::Some(code) => {
+        if code == 45 and index == 0 {
+          negative = true
+        } else if code >= 48 and code <= 57 {
+          value = value * 10 + (code - 48)
+        } else {
+          return 0
+        }
+      }
+      Option::None => return 0
+    }
+    index += 1
+  }
+  if negative { 0 - value } else { value }
+}
 
 /// Explicit execution context supplied by the harness to a context-aware case.
 class TestContext {
@@ -12,6 +34,39 @@ class TestContext {
     _instance = instance
     _seedRoot = seedRoot
     _laneOrdinal = laneOrdinal
+  }
+
+  /// Constructs the active per-instance execution context from host seeding
+  /// variables (`ARCHON_TEST_RUN`, `ARCHON_TEST_ID`, `ARCHON_TEST_ORDINAL`,
+  /// `ARCHON_TEST_INSTANCE_SEED`, `ARCHON_TEST_SEED`).
+  Self.current -> TestContext {
+    let runKey = match System.hostVariable("ARCHON_TEST_RUN") {
+      Option::Some(value) => value
+      Option::None => "testkit-host-run"
+    }
+    let idText = match System.hostVariable("ARCHON_TEST_ID") {
+      Option::Some(value) => value
+      Option::None => "direct"
+    }
+    let ordinal = match System.hostVariable("ARCHON_TEST_ORDINAL") {
+      Option::Some(value) => parseHostInt(value)
+      Option::None => 0
+    }
+    let seedRoot = match System.hostVariable("ARCHON_TEST_INSTANCE_SEED") {
+      Option::Some(value) => parseHostInt(value)
+      Option::None => match System.hostVariable("ARCHON_TEST_SEED") {
+        Option::Some(seed) => parseHostInt(seed)
+        Option::None => 0
+      }
+    }
+    let path = List<String>()
+    path.append(idText)
+    let identity = TestInstanceIdentity(
+      run: TestRunIdentity(key: runKey),
+      test: TestId(lane: TestLane::Runtime, namespace: "archon", path: path),
+      ordinal: if ordinal < 0 { 0 } else { ordinal },
+    )
+    TestContext(instance: identity, seedRoot: seedRoot, laneOrdinal: 0)
   }
 
   instance -> TestInstanceIdentity = _instance

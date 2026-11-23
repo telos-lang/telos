@@ -106,5 +106,8 @@ pub use source::{
     classify_entry_ownership,
 };
 pub use stabilization::{ResolvedDocumentIdentity, ResolverGeneration};
-pub use testing::{EffectiveTestsWorld, PackageTestTarget, PackageTestTopology, TestTargetProvenance, TestWorldProvenance};
+pub use testing::{
+    EffectiveTestsWorld, PackageTestTarget, PackageTestTopology, PackageUnitTestTarget, TestTargetProvenance, TestWorldProvenance,
+    UnitTestTargetKind,
+};
 pub use topology::{ModuleTopology, TopologyDelta, TopologyFingerprint, TopologyNode};

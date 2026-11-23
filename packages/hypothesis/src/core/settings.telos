@@ -9,7 +9,7 @@ data Settings(
 
 impl Settings {
   /// Provides the default P0 limits.
-  Self.defaults -> Settings {
+  const Self.defaults -> Settings {
     Settings(
       maxExamples: 100,
       maxDiscards: 1000,
@@ -20,7 +20,7 @@ impl Settings {
   }
 
   /// Constructs settings with derived `maxAttempts = maxExamples + maxDiscards`.
-  Self.with(
+  const Self.with(
     maxExamples: Int,
     maxDiscards: Int,
     maxShrinkEvaluations: Int,

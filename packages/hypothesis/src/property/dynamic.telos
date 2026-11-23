@@ -1,0 +1,791 @@
+import ..core.settings as SettingsModule
+from ..choices.buffer import ChoiceBuffer
+from ..choices.choice import Choice
+from ..choices.data import DrawData
+from ..choices.edge import EdgeChoiceProvider, EdgeProviderFactory
+from ..choices.example import Example
+from ..choices.provider import ChoiceProvider, GenerationSeed, ReplayChoiceProvider, SystemRandomChoiceProvider
+from ..choices.region import RegionKind
+from ..choices.request import ChoiceRequest
+from ..core.assume import Assume
+from ..core.phase import Phase
+from ..engine.complexity import ExampleComplexity
+from ..engine.shrink_pass import BytesShrinkPass, IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
+from ..strategies.primitives import BoolStrategy
+from ..strategies.strategy import Strategy
+from testkit import TestId, TestLane
+
+/// Type-erased `ChoiceProvider` bridging Edge, SystemRandom, and Replay sources
+/// onto one concrete provider type for dynamic property execution.
+export data BoxedChoiceProvider(
+  chooseFn: (ChoiceRequest) -> Choice,
+  consumedFn: () -> Int,
+  remainingFn: () -> Option<Int>,
+  matchesFn: (Example) -> Bool,
+)
+
+impl ChoiceProvider for BoxedChoiceProvider {
+  choose(request: ChoiceRequest) -> Choice {
+    chooseFn.call(request)
+  }
+
+  consumedChoices -> Int = consumedFn.call()
+
+  remainingChoices -> Option<Int> = remainingFn.call()
+
+  matchesTopology(example: Example) -> Bool {
+    matchesFn.call(example)
+  }
+}
+
+fn boxProvider<P>(_ provider: P) -> BoxedChoiceProvider where P |= ChoiceProvider {
+  BoxedChoiceProvider(
+    chooseFn: |req: ChoiceRequest| { provider.choose(request: req) },
+    consumedFn: || { provider.consumedChoices },
+    remainingFn: || { provider.remainingChoices },
+    matchesFn: |example: Example| { provider.matchesTopology(example: example) },
+  )
+}
+
+/// Wraps an inner dynamic strategy in Hypothesis's optional shrink-region contract.
+export data DynamicOptionalStrategy(inner: Dynamic)
+
+impl Strategy<Option<Any>> for DynamicOptionalStrategy {
+  draw<P>(drawData: DrawData<P>) -> Option<Any>
+      where P |= ChoiceProvider
+  {
+    let optToken = drawData.enterControlledRegion(RegionKind::Optional)
+    let present = drawData.drawIndex(size: 2, shrinkTowards: 0)
+    if present == 0 {
+      drawData.exitRegion(optToken)
+      return Option<Any>::None
+    }
+    let payloadToken = drawData.enterRegion(RegionKind::Payload)
+    let value: Any = inner.call(drawData: drawData)
+    drawData.exitRegion(payloadToken)
+    drawData.exitRegion(optToken)
+    Option<Any>::Some(value)
+  }
+}
+
+/// Wraps an element dynamic strategy in Hypothesis's list shrink-region contract.
+export data DynamicListStrategy(element: Dynamic, minSize: Int, maxSize: Int)
+
+impl Strategy<List<Any>> for DynamicListStrategy {
+  draw<P>(drawData: DrawData<P>) -> List<Any>
+      where P |= ChoiceProvider
+  {
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
+    let size = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let mut result = List<Any>()
+    let mut i = 0
+    while i < size {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      let drawn: Any = element.call(drawData: drawData)
+      result.append(drawn)
+      drawData.exitRegion(elemToken)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    result
+  }
+}
+
+/// Constructs a dynamic boolean strategy with default shrink target `false`.
+export fn makeDynamicBoolStrategy() -> Dynamic {
+  BoolStrategy(shrinkTowards: false)
+}
+
+/// Constructs a dynamic optional strategy from a resolved element strategy.
+export fn makeDynamicOptionalStrategy(_ inner: Dynamic) -> Dynamic {
+  DynamicOptionalStrategy(inner: inner)
+}
+
+/// Constructs a dynamic list strategy from a resolved element strategy.
+export fn makeDynamicListStrategy(_ element: Dynamic) -> Dynamic {
+  DynamicListStrategy(element: element, minSize: 0, maxSize: 16)
+}
+
+/// Constructs a `Settings` instance for direct property execution.
+export fn makeDynamicSettings(
+  maxExamples: Int,
+  maxDiscards: Int,
+  maxAttempts: Int,
+  maxShrinkEvaluations: Int,
+  maxAcceptedShrinks: Int,
+) -> SettingsModule.Settings {
+  SettingsModule.Settings(
+    maxExamples: maxExamples,
+    maxDiscards: maxDiscards,
+    maxAttempts: maxAttempts,
+    maxShrinkEvaluations: maxShrinkEvaluations,
+    maxAcceptedShrinks: maxAcceptedShrinks,
+  )
+}
+
+/// Constructs a `DynamicPropertySession` for direct VM property execution.
+export fn createDynamicPropertySession(
+  testIdHex: String,
+  seedRoot: Int,
+  settings: SettingsModule.Settings,
+  strategies: List<Dynamic>,
+  explicitExamples: List<List<Any>>,
+  replayToken: Option<String>,
+) -> DynamicPropertySession {
+  DynamicPropertySession(
+    testIdHex: testIdHex,
+    seedRoot: seedRoot,
+    settings: settings,
+    strategies: strategies,
+    explicitExamples: explicitExamples,
+    replayToken: replayToken,
+  )
+}
+
+/// Draws a heterogeneous parameter pack from a list of concrete `Strategy` values.
+export data DynamicPackStrategy(strategies: List<Dynamic>)
+
+impl Strategy<List<Any>> for DynamicPackStrategy {
+  draw<P>(drawData: DrawData<P>) -> List<Any>
+      where P |= ChoiceProvider
+  {
+    let packToken = drawData.enterRegion(RegionKind::Product)
+    let values = List<Any>()
+    let mut i = 0
+    while i < strategies.size {
+      let compToken = drawData.enterRegion(RegionKind::Component(i))
+      let strat: Dynamic = strategies[i]
+      let drawn: Any = strat.call(drawData: drawData)
+      values.append(drawn)
+      drawData.exitRegion(compToken)
+      i += 1
+    }
+    drawData.exitRegion(packToken)
+    values
+  }
+}
+
+fn parseIntText(_ text: String) -> Option<Int> {
+  if text.size == 0 {
+    return Option<Int>::None
+  }
+  let mut negative = false
+  let mut index = 0
+  let mut value = 0
+  while index < text.size {
+    match text.codePointAt(index) {
+      Option::Some(code) => {
+        if code == 45 and index == 0 and text.size > 1 {
+          negative = true
+        } else if code >= 48 and code <= 57 {
+          value = value * 10 + (code - 48)
+        } else {
+          return Option<Int>::None
+        }
+      }
+      Option::None => return Option<Int>::None
+    }
+    index += 1
+  }
+  if negative { Option<Int>::Some(0 - value) } else { Option<Int>::Some(value) }
+}
+
+fn hexDigit(_ nibble: Int) -> String {
+  let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+  digits[nibble]
+}
+
+fn encodeBytesHex(_ bytes: Bytes) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < bytes.size {
+    let b = bytes[i]
+    out = out + hexDigit((b / 16) % 16) + hexDigit(b % 16)
+    i += 1
+  }
+  out
+}
+
+fn hexValue(_ code: Int) -> Option<Int> {
+  if code >= 48 and code <= 57 {
+    Option<Int>::Some(code - 48)
+  } else if code >= 97 and code <= 102 {
+    Option<Int>::Some(code - 87)
+  } else if code >= 65 and code <= 70 {
+    Option<Int>::Some(code - 55)
+  } else {
+    Option<Int>::None
+  }
+}
+
+fn decodeBytesHex(_ text: String) -> Option<Bytes> {
+  if text.size % 2 != 0 {
+    return Option<Bytes>::None
+  }
+  let out = Bytes(text.size / 2)
+  let mut i = 0
+  while i < out.size {
+    match text.codePointAt(i * 2) {
+      Option::Some(hiCode) => match text.codePointAt(i * 2 + 1) {
+        Option::Some(loCode) => match hexValue(hiCode) {
+          Option::Some(hi) => match hexValue(loCode) {
+            Option::Some(lo) => {
+              out[i] = hi * 16 + lo
+            }
+            Option::None => return Option<Bytes>::None
+          }
+          Option::None => return Option<Bytes>::None
+        }
+        Option::None => return Option<Bytes>::None
+      }
+      Option::None => return Option<Bytes>::None
+    }
+    i += 1
+  }
+  Option<Bytes>::Some(out)
+}
+
+fn splitText(_ text: String, _ delimiterCode: Int) -> List<String> {
+  let parts = List<String>()
+  let mut current = ""
+  let mut i = 0
+  while i < text.size {
+    match text.codePointAt(i) {
+      Option::Some(code) => {
+        if code == delimiterCode {
+          parts.append(current)
+          current = ""
+        } else {
+          current = current + "\(text.slice(i, i + 1))"
+        }
+      }
+      Option::None => ()
+    }
+    i += 1
+  }
+  parts.append(current)
+  parts
+}
+
+fn encodeChoice(_ choice: Choice) -> String {
+  match choice {
+    Choice::Integer(value, min, max, target) => "i:\(value):\(min):\(max):\(target)"
+    Choice::Boolean(value, target) => {
+      let v = if value { "1" } else { "0" }
+      let t = if target { "1" } else { "0" }
+      "b:\(v):\(t)"
+    }
+    Choice::Index(value, size, target) => "x:\(value):\(size):\(target)"
+    Choice::Bytes(value, minSize, maxSize, target) => {
+      "y:\(encodeBytesHex(value)):\(minSize):\(maxSize):\(encodeBytesHex(target))"
+    }
+  }
+}
+
+fn decodeChoice(_ text: String) -> Option<Choice> {
+  let fields = splitText(text, 58) // ':'
+  if fields.size == 0 {
+    return Option<Choice>::None
+  }
+  let tag = fields[0]
+  if tag == "i" and fields.size == 5 {
+    match parseIntText(fields[1]) {
+      Option::Some(v) => match parseIntText(fields[2]) {
+        Option::Some(mn) => match parseIntText(fields[3]) {
+          Option::Some(mx) => match parseIntText(fields[4]) {
+            Option::Some(t) => Option<Choice>::Some(Choice::Integer(v, mn, mx, t))
+            Option::None => Option<Choice>::None
+          }
+          Option::None => Option<Choice>::None
+        }
+        Option::None => Option<Choice>::None
+      }
+      Option::None => Option<Choice>::None
+    }
+  } else if tag == "b" and fields.size == 3 {
+    let v = fields[1] == "1"
+    let t = fields[2] == "1"
+    Option<Choice>::Some(Choice::Boolean(v, t))
+  } else if tag == "x" and fields.size == 4 {
+    match parseIntText(fields[1]) {
+      Option::Some(v) => match parseIntText(fields[2]) {
+        Option::Some(sz) => match parseIntText(fields[3]) {
+          Option::Some(t) => Option<Choice>::Some(Choice::Index(v, sz, t))
+          Option::None => Option<Choice>::None
+        }
+        Option::None => Option<Choice>::None
+      }
+      Option::None => Option<Choice>::None
+    }
+  } else if tag == "y" and fields.size == 5 {
+    match decodeBytesHex(fields[1]) {
+      Option::Some(v) => match parseIntText(fields[2]) {
+        Option::Some(mn) => match parseIntText(fields[3]) {
+          Option::Some(mx) => match decodeBytesHex(fields[4]) {
+            Option::Some(t) => Option<Choice>::Some(Choice::Bytes(v, mn, mx, t))
+            Option::None => Option<Choice>::None
+          }
+          Option::None => Option<Choice>::None
+        }
+        Option::None => Option<Choice>::None
+      }
+      Option::None => Option<Choice>::None
+    }
+  } else {
+    Option<Choice>::None
+  }
+}
+
+export fn encodeReplayToken(_ testIdHex: String, _ example: Example) -> String {
+  let choices = example.choices
+  let mut encoded = ""
+  let mut i = 0
+  while i < choices.size {
+    if i > 0 {
+      encoded = encoded + ";"
+    }
+    encoded = encoded + encodeChoice(choices[i])
+    i += 1
+  }
+  "hyp-v1-\(testIdHex)-\(encoded)"
+}
+
+export fn decodeReplayToken(_ token: String, expectedTestIdHex: String) -> Result<Example, String> {
+  let parts = splitText(token, 45) // '-'
+  // Format: hyp-v1-<testIdHex>-<choices...> (choices may contain '-' for negative ints!)
+  if parts.size < 4 or parts[0] != "hyp" or parts[1] != "v1" {
+    return Result<Example, String>::Error("invalid Hypothesis replay token format")
+  }
+  let tokenTestId = parts[2]
+  if tokenTestId != expectedTestIdHex {
+    return Result<Example, String>::Error("replay token belongs to test `\(tokenTestId)`, not `\(expectedTestIdHex)`")
+  }
+  let prefix = "hyp-v1-\(tokenTestId)-"
+  let payload = match token.stripPrefix(prefix) {
+    Option::Some(rest) => "\(rest)"
+    Option::None => ""
+  }
+  let choices = List<Choice>()
+  if payload.size > 0 {
+    let items = splitText(payload, 59) // ';'
+    let mut i = 0
+    while i < items.size {
+      match decodeChoice(items[i]) {
+        Option::Some(c) => choices.append(c)
+        Option::None => return Result<Example, String>::Error("malformed choice in replay token")
+      }
+      i += 1
+    }
+  }
+  Result<Example, String>::Ok(Example(choices: choices))
+}
+
+fn renderArgs(_ values: List<Any>) -> String {
+  let mut out = "("
+  let mut i = 0
+  while i < values.size {
+    if i > 0 { out = out + ", " }
+    out = out + values[i].toString
+    i += 1
+  }
+  out + ")"
+}
+
+fn makeDynamicTestId(_ hex: String) -> TestId {
+  TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: [hex])
+}
+
+/// Interactive single-property execution session driven by the runtime adapter.
+///
+/// Handles replay tokens, explicit examples, edge generation, deterministic
+/// seeded fresh generation, structural/integer/bytes shrinking, and verification
+/// replays without exposing any callable capability to descriptors.
+export class DynamicPropertySession {
+  _testIdHex: String
+  _testId: TestId
+  _seedRoot: Int
+  _settings: SettingsModule.Settings
+  _strategy: DynamicPackStrategy
+  _explicit: List<List<Any>>
+  _edges: List<EdgeChoiceProvider>
+  _passes: List<(Example, Int) -> List<ShrinkEdit>>
+
+  // Phase tags:
+  // 0 = replay, 1 = explicit, 2 = edge/fresh, 3 = shrink, 4 = verifyA, 5 = verifyB, 6 = done
+  mut _phase: Int = 1
+  mut _explicitIndex: Int = 0
+  mut _edgeIndex: Int = 0
+  mut _freshIndex: Int = 0
+  mut _attempted: Int = 0
+  mut _valid: Int = 0
+  mut _discarded: Int = 0
+  mut _errored: Int = 0
+  mut _lastGenError: String = ""
+
+  mut _assumeToken: (Bool, String) = (false, "")
+  mut _activeArgs: List<Any> = List<Any>()
+  mut _activeExample: Example = Example(choices: List<Choice>())
+
+  // Shrink state
+  mut _bestArgs: List<Any> = List<Any>()
+  mut _bestExample: Example = Example(choices: List<Choice>())
+  mut _bestMessage: String = ""
+  mut _bestErrorClass: String = ""
+  mut _shrinkAccepted: Int = 0
+  mut _shrinkEvals: Int = 0
+  mut _shrinkChanged: Bool = true
+  mut _shrinkPassIndex: Int = 0
+  mut _shrinkEdits: List<ShrinkEdit> = List<ShrinkEdit>()
+  mut _shrinkEditIndex: Int = 0
+  mut _verifyAMessage: String = ""
+  mut _verifyAErrorClass: String = ""
+
+  mut _replayTarget: Option<Example> = Option<Example>::None
+  mut _failureOutput: Option<String> = Option<String>::None
+
+  init Self(
+    testIdHex: String,
+    seedRoot: Int,
+    settings: SettingsModule.Settings,
+    strategies: List<Dynamic>,
+    explicitExamples: List<List<Any>>,
+    replayToken: Option<String>,
+  ) {
+    _testIdHex = testIdHex
+    _testId = makeDynamicTestId(testIdHex)
+    _seedRoot = seedRoot
+    _settings = settings
+    _strategy = DynamicPackStrategy(strategies: strategies)
+    _explicit = explicitExamples
+    _edges = EdgeProviderFactory.standard()
+    let structural = StructuralShrinkPass()
+    let integers = IntegerShrinkPass()
+    let bytes = BytesShrinkPass()
+    _passes = [
+      |example: Example, limit: Int| { structural.edits(example: example, limit: limit) },
+      |example: Example, limit: Int| { integers.edits(example: example, limit: limit) },
+      |example: Example, limit: Int| { bytes.edits(example: example, limit: limit) },
+    ]
+
+    match replayToken {
+      Option::Some(token) => {
+        match decodeReplayToken(token, expectedTestIdHex: testIdHex) {
+          Result::Ok(tape) => {
+            _replayTarget = Option<Example>::Some(tape)
+            _phase = 0
+          }
+          Result::Error(msg) => {
+            _failureOutput = Option<String>::Some(msg)
+            _phase = 6
+          }
+        }
+      }
+      Option::None => {
+        if settings.maxExamples <= 0 or settings.maxDiscards < 0 or settings.maxAttempts <= 0 or settings.maxAcceptedShrinks < 0 or settings.maxShrinkEvaluations < 0 {
+          _failureOutput = Option<String>::Some("invalid property Settings bounds")
+          _phase = 6
+        } else {
+          _phase = 1
+        }
+      }
+    }
+  }
+
+  /// Returns the next argument list to evaluate against the property body, or `None` when done.
+  nextAttempt -> Option<List<Any>> {
+    if _phase == 6 {
+      return Option<List<Any>>::None
+    }
+
+    if _phase == 0 {
+      match _replayTarget {
+        Option::Some(tape) => {
+          _assumeToken = Assume.enterEvaluation()
+          let replay = ReplayChoiceProvider(example: tape)
+          let boxed = boxProvider(replay)
+          let drawData = DrawData<BoxedChoiceProvider>(
+            provider: boxed,
+            buffer: ChoiceBuffer(),
+          )
+          try {
+            let args = _strategy.draw(drawData: drawData)
+            if not drawData.fullyConsumed {
+              Assume.leaveEvaluation(_assumeToken)
+              _failureOutput = Option<String>::Some("replay token tape contains unconsumed choices (incompatible strategy)")
+              _phase = 6
+              return Option<List<Any>>::None
+            }
+            _activeArgs = args
+            _activeExample = drawData.example
+            return Option<List<Any>>::Some(args)
+          } catch error {
+            Assume.leaveEvaluation(_assumeToken)
+            _failureOutput = Option<String>::Some("replay failed: " + error.message)
+            _phase = 6
+            return Option<List<Any>>::None
+          }
+        }
+        Option::None => {
+          _phase = 6
+          return Option<List<Any>>::None
+        }
+      }
+    }
+
+    if _phase == 1 {
+      if _explicitIndex < _explicit.size {
+        let args = _explicit[_explicitIndex]
+        _explicitIndex += 1
+        _assumeToken = Assume.enterEvaluation()
+        _activeArgs = args
+        return Option<List<Any>>::Some(args)
+      }
+      _phase = 2
+    }
+
+    if _phase == 2 {
+      while _valid < _settings.maxExamples {
+        if _attempted >= _settings.maxAttempts {
+          let detail = if _errored > 0 and _valid == 0 {
+            "every completed attempt raised a generation error: \(_lastGenError)"
+          } else {
+            "attempt budget exhausted (\(_attempted)/\(_settings.maxAttempts))"
+          }
+          _failureOutput = Option<String>::Some(detail)
+          _phase = 6
+          return Option<List<Any>>::None
+        }
+        _attempted += 1
+        _assumeToken = Assume.enterEvaluation()
+        if _edgeIndex < _edges.size {
+          let provider = _edges[_edgeIndex]
+          _edgeIndex += 1
+          let boxed = boxProvider(provider)
+          let drawData = DrawData<BoxedChoiceProvider>(provider: boxed, buffer: ChoiceBuffer())
+          try {
+            let args = _strategy.draw(drawData: drawData)
+            if not Assume.rejected {
+              _activeArgs = args
+              _activeExample = drawData.example
+              return Option<List<Any>>::Some(args)
+            }
+            Assume.leaveEvaluation(_assumeToken)
+            _discarded += 1
+          } catch error {
+            Assume.leaveEvaluation(_assumeToken)
+            _lastGenError = error.message
+            _errored += 1
+          }
+        } else {
+          let ordinal = _freshIndex
+          _freshIndex += 1
+          let seed = GenerationSeed.derive(
+            seedRoot: _seedRoot,
+            test: _testId,
+            phase: Phase::Generate,
+            exampleOrdinal: ordinal,
+            laneOrdinal: 0,
+          )
+          let random = SystemRandomChoiceProvider(seed: seed)
+          let boxed = boxProvider(random)
+          let drawData = DrawData<BoxedChoiceProvider>(
+            provider: boxed,
+            buffer: ChoiceBuffer(),
+          )
+          try {
+            let args = _strategy.draw(drawData: drawData)
+            if not Assume.rejected {
+              _activeArgs = args
+              _activeExample = drawData.example
+              return Option<List<Any>>::Some(args)
+            }
+            Assume.leaveEvaluation(_assumeToken)
+            _discarded += 1
+          } catch error {
+            Assume.leaveEvaluation(_assumeToken)
+            _lastGenError = error.message
+            _errored += 1
+          }
+        }
+        if _discarded > _settings.maxDiscards {
+          _failureOutput = Option<String>::Some("discard budget exceeded (\(_discarded)/\(_settings.maxDiscards))")
+          _phase = 6
+          return Option<List<Any>>::None
+        }
+        if _errored > _settings.maxDiscards {
+          _failureOutput = Option<String>::Some("generation errors exceeded budget: \(_lastGenError)")
+          _phase = 6
+          return Option<List<Any>>::None
+        }
+      }
+      _phase = 6
+      return Option<List<Any>>::None
+    }
+
+    if _phase == 3 {
+      while _shrinkAccepted < _settings.maxAcceptedShrinks and _shrinkEvals < _settings.maxShrinkEvaluations {
+        if _shrinkEditIndex < _shrinkEdits.size {
+          let proposal = _shrinkEdits[_shrinkEditIndex].apply(example: _bestExample)
+          _shrinkEditIndex += 1
+          _shrinkEvals += 1
+          _assumeToken = Assume.enterEvaluation()
+          let replay = ReplayChoiceProvider(example: proposal)
+          let boxed = boxProvider(replay)
+          let drawData = DrawData<BoxedChoiceProvider>(
+            provider: boxed,
+            buffer: ChoiceBuffer(),
+          )
+          try {
+            let args = _strategy.draw(drawData: drawData)
+            if drawData.fullyConsumed and not Assume.rejected {
+              _activeArgs = args
+              _activeExample = drawData.example
+              return Option<List<Any>>::Some(args)
+            }
+            Assume.leaveEvaluation(_assumeToken)
+          } catch error {
+            Assume.leaveEvaluation(_assumeToken)
+          }
+        } else if _shrinkPassIndex < _passes.size {
+          _shrinkEdits = _passes[_shrinkPassIndex].call(_bestExample, _settings.maxShrinkEvaluations - _shrinkEvals)
+          _shrinkPassIndex += 1
+          _shrinkEditIndex = 0
+        } else if _shrinkChanged {
+          _shrinkChanged = false
+          _shrinkPassIndex = 0
+          _shrinkEdits = List<ShrinkEdit>()
+          _shrinkEditIndex = 0
+        } else {
+          break
+        }
+      }
+      _phase = 4
+    }
+
+    if _phase == 4 or _phase == 5 {
+      _assumeToken = Assume.enterEvaluation()
+      let replay = ReplayChoiceProvider(example: _bestExample)
+      let boxed = boxProvider(replay)
+      let drawData = DrawData<BoxedChoiceProvider>(
+        provider: boxed,
+        buffer: ChoiceBuffer(),
+      )
+      try {
+        let args = _strategy.draw(drawData: drawData)
+        _activeArgs = args
+        return Option<List<Any>>::Some(args)
+      } catch error {
+        Assume.leaveEvaluation(_assumeToken)
+        let token = encodeReplayToken(_testIdHex, _bestExample)
+        _failureOutput = Option<String>::Some("falsified with counterexample \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
+        _phase = 6
+        return Option<List<Any>>::None
+      }
+    }
+
+    Option<List<Any>>::None
+  }
+
+  /// Records the outcome of evaluating the last candidate returned by `nextAttempt`.
+  recordAttempt(passed: Bool, discarded: Bool, errorClass: String, errorMessage: String) -> Unit {
+    let assumedRejected = Assume.rejected
+    let assumeReason = Assume.rejectionReason
+    Assume.leaveEvaluation(_assumeToken)
+
+    let isDiscard = discarded or assumedRejected
+
+    if _phase == 0 {
+      if isDiscard {
+        _failureOutput = Option<String>::Some("replayed example was discarded: \(assumeReason)")
+      } else if not passed {
+        _failureOutput = Option<String>::Some("replay reproduced failure with \(renderArgs(_activeArgs)): \(errorMessage)")
+      }
+      _phase = 6
+      return ()
+    }
+
+    if _phase == 1 {
+      if isDiscard {
+        return ()
+      }
+      if not passed {
+        // Explicit examples never shrink.
+        _failureOutput = Option<String>::Some("explicit @example \(renderArgs(_activeArgs)) failed: \(errorMessage)")
+        _phase = 6
+        return ()
+      }
+      return ()
+    }
+
+    if _phase == 2 {
+      if isDiscard {
+        _discarded += 1
+        if _discarded > _settings.maxDiscards {
+          _failureOutput = Option<String>::Some("discard budget exceeded (\(_discarded)/\(_settings.maxDiscards))")
+          _phase = 6
+        }
+        return ()
+      }
+      _valid += 1
+      if not passed {
+        _bestArgs = _activeArgs
+        _bestExample = _activeExample
+        _bestMessage = errorMessage
+        _bestErrorClass = errorClass
+        _shrinkChanged = true
+        _shrinkPassIndex = 0
+        _shrinkEdits = List<ShrinkEdit>()
+        _shrinkEditIndex = 0
+        _phase = 3
+      }
+      return ()
+    }
+
+    if _phase == 3 {
+      let expectedClass: String = _bestErrorClass
+      if not isDiscard and not passed and not (errorClass != expectedClass) {
+        let bestComp = ExampleComplexity.of(example: _bestExample)
+        let nextComp = ExampleComplexity.of(example: _activeExample)
+        if nextComp.lessThan(other: bestComp) {
+          _bestArgs = _activeArgs
+          _bestExample = _activeExample
+          _bestMessage = errorMessage
+          _shrinkAccepted += 1
+          _shrinkChanged = true
+          // Restart passes from pass 0 against the smaller example.
+          _shrinkPassIndex = 0
+          _shrinkEdits = List<ShrinkEdit>()
+          _shrinkEditIndex = 0
+        }
+      }
+      return ()
+    }
+
+    if _phase == 4 {
+      if isDiscard or passed or errorClass != _bestErrorClass {
+        let token = encodeReplayToken(_testIdHex, _bestExample)
+        _failureOutput = Option<String>::Some("flaky property failed on verification replay with \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
+        _phase = 6
+      } else {
+        _verifyAMessage = errorMessage
+        _verifyAErrorClass = errorClass
+        _phase = 5
+      }
+      return ()
+    }
+
+    if _phase == 5 {
+      let token = encodeReplayToken(_testIdHex, _bestExample)
+      if isDiscard or passed or errorClass != _bestErrorClass {
+        _failureOutput = Option<String>::Some("flaky property failed on verification replay with \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
+      } else {
+        _failureOutput = Option<String>::Some("falsified with counterexample \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
+      }
+      _phase = 6
+      return ()
+    }
+  }
+
+  /// Failure summary (with minimal counterexample and replay token), or `None` when the property passed.
+  resultOutcome -> Option<String> = _failureOutput
+}

@@ -1,4 +1,5 @@
 expose .strategy
+expose .arbitrary
 expose .primitives
 expose .combinators
 expose .collections
@@ -8,6 +9,7 @@ expose .recursive
 expose .structural
 
 export Strategy from .strategy
+export Arbitrary from .arbitrary
 
 export (
   IntStrategy,

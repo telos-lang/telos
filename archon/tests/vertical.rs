@@ -816,3 +816,408 @@ fn v2_class_owned_tests_construct_fresh_receivers_with_policies() {
     assert!(run_text.contains("class method skipped"), "{run_text}");
     assert!(run_text.contains("2 passed, 0 failed, 1 skipped"), "{run_text}");
 }
+
+#[test]
+fn v2_synthesized_unit_test_variants_preserve_internal_visibility_and_cli_selection() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+
+    let manifest = scratch.path().join("atlas/Archon.toml");
+    write(
+        scratch.path(),
+        "atlas/Archon.toml",
+        &format!(
+            "[package]\nname = \"atlas\"\nnamespace = \"atlas\"\nversion = \"0.1.0\"\n\n[lib]\n\n[[bin]]\nname = \"cli\"\nentry = \"atlas.cli\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "atlas/src/.telos", "expose .math\n");
+    write(
+        scratch.path(),
+        "atlas/src/math.telos",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\nfn internalDouble(_ n: Int) -> Int = n * 2\n\nexport fn publicQuad(_ n: Int) -> Int = internalDouble(internalDouble(n))\n\n@test\nfn libUnitChecksInternalHelper() -> Unit {\n  expectEqual(internalDouble(21), 42)\n  System.print(\"LIB-UNIT-RAN\")\n}\n",
+    );
+    write(
+        scratch.path(),
+        "atlas/src/cli.telos",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\nfrom .math import publicQuad(_)\n\n@test\nfn binUnitChecksCli() -> Unit {\n  expectEqual(publicQuad(3), 12)\n  System.print(\"BIN-UNIT-RAN\")\n}\n",
+    );
+
+    // Default `archon test` discovers and runs both lib and bin unit-test variants without [tests] or [[test]].
+    let (code, all_text) = archon_output(&manifest, &toolchain, &[]);
+    assert_eq!(code, Some(0), "{all_text}");
+    assert!(all_text.contains("LIB-UNIT-RAN"), "{all_text}");
+    assert!(all_text.contains("BIN-UNIT-RAN"), "{all_text}");
+    assert!(all_text.contains("3 passed"), "{all_text}");
+
+    let build_dir = scratch.path().join("atlas/.telos/build/debug");
+    assert!(build_dir.join("dev/atlas-0.1.0/unit-lib-atlas.telosc").is_file());
+    assert!(build_dir.join("dev/atlas-0.1.0/unit-bin-cli.telosc").is_file());
+    assert!(!build_dir.join("atlas-0.1.0.telosc").exists(), "unit tests must not write production artifact");
+
+    // `--lib` selects only the library unit variant (which does not reach `cli`).
+    let (code, lib_text) = archon_output(&manifest, &toolchain, &["--lib"]);
+    assert_eq!(code, Some(0), "{lib_text}");
+    assert!(lib_text.contains("LIB-UNIT-RAN") && !lib_text.contains("BIN-UNIT-RAN"), "{lib_text}");
+
+    // `--bin cli` selects only the binary unit variant (reaches `cli` and `.math`).
+    let (code, bin_text) = archon_output(&manifest, &toolchain, &["--bin", "cli"]);
+    assert_eq!(code, Some(0), "{bin_text}");
+    assert!(bin_text.contains("BIN-UNIT-RAN") && bin_text.contains("2 passed"), "{bin_text}");
+
+    // `--tests` excludes unit variants.
+    let (code, tests_only) = archon_output(&manifest, &toolchain, &["--tests"]);
+    assert_eq!(code, Some(0), "{tests_only}");
+    assert!(!tests_only.contains("LIB-UNIT-RAN") && !tests_only.contains("BIN-UNIT-RAN"), "{tests_only}");
+
+    // Adding an inferred integration target with `autotests = false` suppresses only integration targets.
+    write(
+        scratch.path(),
+        "atlas/Archon.toml",
+        &format!(
+            "[package]\nname = \"atlas\"\nnamespace = \"atlas\"\nversion = \"0.1.0\"\nautotests = false\n\n[lib]\n\n[[bin]]\nname = \"cli\"\nentry = \"atlas.cli\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(
+        scratch.path(),
+        "atlas/tests/ext.telos",
+        "from testkit import test\n\n@test\nfn integrationCheck() -> Unit {\n  System.print(\"INTEGRATION-RAN\")\n}\n",
+    );
+    let (code, autotests_off) = archon_output(&manifest, &toolchain, &[]);
+    assert_eq!(code, Some(0), "{autotests_off}");
+    assert!(autotests_off.contains("LIB-UNIT-RAN"), "{autotests_off}");
+    assert!(autotests_off.contains("BIN-UNIT-RAN"), "{autotests_off}");
+    assert!(!autotests_off.contains("INTEGRATION-RAN"), "autotests = false must suppress inferred integration targets: {autotests_off}");
+}
+
+#[test]
+fn v2_hypothesis_properties_run_shrink_replay_and_filter_by_kind() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    let hypothesis = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/hypothesis");
+
+    write(
+        scratch.path(),
+        "props/Archon.toml",
+        &format!(
+            "[package]\nname = \"props\"\nnamespace = \"props\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\nhypothesis = {{ path = \"{hypothesis}\" }}\n"
+        ),
+    );
+    write(
+        scratch.path(),
+        "props/src/.telos",
+        "export fn add(_ a: Int, _ b: Int) -> Int = a + b\n",
+    );
+    write(
+        scratch.path(),
+        "props/tests/.telos",
+        "expose .prop_suite\n",
+    );
+    write(
+        scratch.path(),
+        "props/tests/prop_suite.telos",
+        r#"from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+from hypothesis import assume(_), example, property, propertyOptions, propertySettings(maxExamples: _), strategy
+from hypothesis.strategies import IntStrategy
+from props import add(_, _)
+
+@test
+fn unitBaseline() -> Unit {
+  System.print("UNIT-BASELINE-RAN")
+}
+
+@property
+fn addCommutative(a: Int, b: Int) -> Unit {
+  expectEqual(add(a, b), add(b, a))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 12))
+@example(0)
+fn boundedNonNegative(@strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) n: Int) -> Unit {
+  assume(n >= 0)
+  expect(n <= 50)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 8))
+fn listAndOptionArbitrary(xs: List<Int>, opt: Option<Int>) -> Unit {
+  expect(xs.size >= 0)
+  match opt {
+    Option::Some(v) => expect(v >= -1000 and v <= 1000)
+    Option::None => ()
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 40))
+@example(10)
+fn falsifiedThreshold(n: Int) -> Unit {
+  expect(n < 5)
+}
+"#,
+    );
+    let manifest = scratch.path().join("props/Archon.toml");
+
+    // `--catalog --kind property` excludes `@test` and lists all `@property` entries.
+    let (code, prop_catalog) = archon_output(&manifest, &toolchain, &["--catalog", "--kind", "property"]);
+    assert_eq!(code, Some(0), "{prop_catalog}");
+    assert!(!prop_catalog.contains("unitBaseline"), "{prop_catalog}");
+    assert!(prop_catalog.contains("addCommutative") && prop_catalog.contains("  property"), "{prop_catalog}");
+    assert!(prop_catalog.contains("boundedNonNegative"), "{prop_catalog}");
+    assert!(prop_catalog.contains("listAndOptionArbitrary"), "{prop_catalog}");
+    assert!(prop_catalog.contains("falsifiedThreshold"), "{prop_catalog}");
+
+    // `--kind test` runs only `@test` (and skips falsifiedThreshold).
+    let (code, unit_only) = archon_output(&manifest, &toolchain, &["--kind", "test"]);
+    assert_eq!(code, Some(0), "{unit_only}");
+    assert!(unit_only.contains("UNIT-BASELINE-RAN"), "{unit_only}");
+
+    // Passing properties pass under `--kind property`.
+    for name in ["addCommutative", "boundedNonNegative", "listAndOptionArbitrary"] {
+        let (code, out) = archon_output(&manifest, &toolchain, &["--kind", "property", "--filter", name]);
+        assert_eq!(code, Some(0), "property `{name}` failed:\n{out}");
+    }
+
+    // Failing `@example` or falsified property reports failure + `hyp-v1-` replay token
+    // (`falsifiedThreshold` has `@example(10)` which fails first without shrinking, or without `@example` shrinks to `5`).
+    // Remove `@example` case in a separate property check: here check both failing diagnostics and `--replay` on a generated counterexample!
+    write(
+        scratch.path(),
+        "props/tests/.telos",
+        "expose .prop_suite\nexpose .shrink_only\n",
+    );
+    write(
+        scratch.path(),
+        "props/tests/shrink_only.telos",
+        r#"from testkit.assertions import expect(_)
+from hypothesis import property, propertyOptions, propertySettings(maxExamples: _), strategy
+from hypothesis.strategies import IntStrategy
+
+@property
+@propertyOptions(propertySettings(maxExamples: 50))
+fn shrinkToFive(@strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) n: Int) -> Unit {
+  expect(n < 5)
+}
+"#,
+    );
+    let (code, falsified_out) = archon_output(&manifest, &toolchain, &["--kind", "property", "--filter", "shrinkToFive", "--seed", "42"]);
+    assert_ne!(code, Some(0), "expected shrinkToFive to falsify:\n{falsified_out}");
+    assert!(falsified_out.contains("falsified with counterexample (5)"), "expected minimal counterexample (5):\n{falsified_out}");
+    let replay_token = falsified_out
+        .split_whitespace()
+        .find(|word| word.starts_with("hyp-v1-"))
+        .expect("missing hyp-v1 replay token")
+        .trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != ':' && c != ';')
+        .to_string();
+
+    let (code, replay_out) = archon_output(&manifest, &toolchain, &["--replay", &replay_token]);
+    assert_ne!(code, Some(0), "expected --replay to reproduce failure:\n{replay_out}");
+    assert!(replay_out.contains("replay reproduced failure with (5)"), "expected replay of (5):\n{replay_out}");
+    assert!(!replay_out.contains("UNIT-BASELINE-RAN"), "replay must select only the token's test id:\n{replay_out}");
+}
+
+#[test]
+fn v2_hypothesis_rejects_missing_arbitrary_and_bad_property_policies() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    let hypothesis = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/hypothesis");
+
+    write(
+        scratch.path(),
+        "badprops/Archon.toml",
+        &format!(
+            "[package]\nname = \"badprops\"\nnamespace = \"badprops\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\nhypothesis = {{ path = \"{hypothesis}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "badprops/src/.telos", "export fn ping() -> Int = 1\n");
+    write(scratch.path(), "badprops/tests/.telos", "expose .invalid\n");
+    write(
+        scratch.path(),
+        "badprops/tests/invalid.telos",
+        r#"from hypothesis import property
+
+data CustomBox(value: Int)
+
+@property
+fn needsArbitrary(box: CustomBox) -> Unit {
+  ()
+}
+"#,
+    );
+    let manifest = scratch.path().join("badprops/Archon.toml");
+    let (code, missing_arb) = archon_output(&manifest, &toolchain, &[]);
+    assert_ne!(code, Some(0), "{missing_arb}");
+    assert!(missing_arb.contains("Arbitrary"), "{missing_arb}");
+
+    write(
+        scratch.path(),
+        "badprops/tests/invalid.telos",
+        r#"from testkit import test
+from hypothesis import example
+
+@test
+@example(1)
+fn badExampleOnTest() -> Unit {
+  ()
+}
+"#,
+    );
+    let (code, bad_example) = archon_output(&manifest, &toolchain, &[]);
+    assert_ne!(code, Some(0), "{bad_example}");
+    assert!(bad_example.contains("@example"), "{bad_example}");
+}
+
+#[test]
+fn v2_bench_test_context_and_failed_changed_shard_selection() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    write(
+        scratch.path(),
+        "benchsel/Archon.toml",
+        &format!(
+            "[package]\nname = \"benchsel\"\nnamespace = \"benchsel\"\nversion = \"0.1.0\"\n\n[dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n\n[lib]\n\n[tests]\nnamespace = \"benchsel_tests\"\n\n[benches]\nnamespace = \"benchsel_benches\"\n\n[[bench]]\nname = \"micro\"\nentry = \"benchsel_benches.micro\"\n",
+        ),
+    );
+    write(
+        scratch.path(),
+        "benchsel/src/.telos",
+        "export fn step(_ n: Int) -> Int {\n  n * 2 + 1\n}\n",
+    );
+    write(scratch.path(), "benchsel/tests/.telos", "expose .suite\n");
+    write(scratch.path(), "benchsel/benches/.telos", "expose .micro\n");
+    write(
+        scratch.path(),
+        "benchsel/tests/suite.telos",
+        r#"from testkit import test, bench, TestContext
+from testkit.assertions import expect(_), expectEqual(_, _)
+from benchsel import step(_)
+
+@test
+fn alphaContext() -> Unit {
+  let ctx = TestContext.current
+  expect(ctx.test.path[0].size > 0)
+  expectEqual(ctx.run.key, "archon:suite")
+  expectEqual(ctx.instance.ordinal, 0)
+  expect(ctx.seedRoot != 0)
+}
+
+@test
+fn betaTarget() -> Unit {
+  expectEqual(step(2), 999)
+}
+
+@bench
+fn stepBench() -> Int {
+  step(7)
+}
+"#,
+    );
+    write(
+        scratch.path(),
+        "benchsel/benches/micro.telos",
+        r#"from testkit import bench
+from benchsel import step(_)
+
+@bench
+fn microBench() -> Int {
+  step(11)
+}
+"#,
+    );
+    let manifest = scratch.path().join("benchsel/Archon.toml");
+
+    // 1. `--kind bench` executes `@bench` directly cleanly
+    let (code, bench_out) = archon_output(&manifest, &toolchain, &["--kind", "bench"]);
+    assert_eq!(code, Some(0), "{bench_out}");
+    assert!(bench_out.contains("stepBench"), "{bench_out}");
+    assert!(bench_out.contains("ns/iter"), "{bench_out}");
+
+    // 2. `archon bench` executes `@bench` in `[[bench]]`
+    let bench_cmd = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["bench", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
+        .output()
+        .expect("run archon bench");
+    let bench_cmd_out = format!("{}{}", String::from_utf8_lossy(&bench_cmd.stdout), String::from_utf8_lossy(&bench_cmd.stderr));
+    assert_eq!(bench_cmd.status.code(), Some(0), "{bench_cmd_out}");
+    assert!(bench_cmd_out.contains("microBench"), "{bench_cmd_out}");
+    assert!(bench_cmd_out.contains("ns/iter"), "{bench_cmd_out}");
+
+    // 3. Initial `--kind test --seed 99` passes `alphaContext` (verifying `TestContext.current`) and fails `betaTarget`
+    let (code, init_out) = archon_output(&manifest, &toolchain, &["--kind", "test", "--seed", "99"]);
+    assert_ne!(code, Some(0), "{init_out}");
+    assert!(init_out.contains("1 passed, 1 failed"), "{init_out}");
+
+    // 4. `--failed` re-runs only `betaTarget`
+    let (code, failed_only) = archon_output(&manifest, &toolchain, &["--failed"]);
+    assert_ne!(code, Some(0), "{failed_only}");
+    assert!(failed_only.contains("plan: 1 of 3 catalog tests selected"), "{failed_only}");
+    assert!(failed_only.contains("0 passed, 1 failed"), "{failed_only}");
+
+    // 5. Fix `betaTarget`, run `--failed` (passes and clears failure history)
+    write(
+        scratch.path(),
+        "benchsel/tests/suite.telos",
+        r#"from testkit import test, bench, TestContext
+from testkit.assertions import expect(_), expectEqual(_, _)
+from benchsel import step(_)
+
+@test
+fn alphaContext() -> Unit {
+  let ctx = TestContext.current
+  expect(ctx.test.path[0].size > 0)
+  expectEqual(ctx.run.key, "archon:suite")
+  expectEqual(ctx.instance.ordinal, 0)
+  expect(ctx.seedRoot != 0)
+}
+
+@test
+fn betaTarget() -> Unit {
+  expectEqual(step(2), 5)
+}
+
+@bench
+fn stepBench() -> Int {
+  step(7)
+}
+"#,
+    );
+    let (code, fixed_failed) = archon_output(&manifest, &toolchain, &["--failed"]);
+    assert_eq!(code, Some(0), "{fixed_failed}");
+    assert!(fixed_failed.contains("1 passed, 0 failed"), "{fixed_failed}");
+
+    let (code, empty_failed) = archon_output(&manifest, &toolchain, &["--failed"]);
+    assert_eq!(code, Some(0), "{empty_failed}");
+    assert!(empty_failed.contains("0 passed, 0 failed"), "{empty_failed}");
+
+    // 6. Full passing run establishes `ArtifactIdentity` baseline, then `--changed` skips unchanged target
+    let (code, full_pass) = archon_output(&manifest, &toolchain, &["--seed", "99"]);
+    assert_eq!(code, Some(0), "{full_pass}");
+    assert!(full_pass.contains("3 passed, 0 failed"), "{full_pass}");
+
+    let (code, changed_skip) = archon_output(&manifest, &toolchain, &["--changed"]);
+    assert_eq!(code, Some(0), "{changed_skip}");
+    assert!(changed_skip.contains("unchanged (skipped by --changed)"), "{changed_skip}");
+
+    // 7. Modifying library dependency invalidates `ArtifactIdentity` so `--changed` re-runs
+    write(
+        scratch.path(),
+        "benchsel/src/.telos",
+        "export fn step(_ n: Int) -> Int {\n  n * 2 + 1\n}\n\nexport fn extra() -> Int {\n  42\n}\n",
+    );
+    let (code, changed_rerun) = archon_output(&manifest, &toolchain, &["--changed", "--seed", "99"]);
+    assert_eq!(code, Some(0), "{changed_rerun}");
+    assert!(changed_rerun.contains("3 passed, 0 failed"), "{changed_rerun}");
+
+    // 8. `--shard 1/2` and `--shard 2/2` cleanly partition the 2 `@test` entries
+    let (code1, shard1) = archon_output(&manifest, &toolchain, &["--kind", "test", "--seed", "99", "--shard", "1/2"]);
+    let (code2, shard2) = archon_output(&manifest, &toolchain, &["--kind", "test", "--seed", "99", "--shard", "2/2"]);
+    assert_eq!(code1, Some(0), "{shard1}");
+    assert_eq!(code2, Some(0), "{shard2}");
+    assert!(shard1.contains("plan: 1 of 3 catalog tests selected"), "{shard1}");
+    assert!(shard2.contains("plan: 1 of 3 catalog tests selected"), "{shard2}");
+}

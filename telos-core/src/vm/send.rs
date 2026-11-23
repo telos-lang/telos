@@ -2767,8 +2767,16 @@ impl VM {
     /// declaration-owned callables require an explicit receiver. This is the
     /// execution primitive used by artifact-backed direct test entries.
     pub fn invoke_callable(&mut self, callable: &telos_semantic::identity::CallableId, receiver: Option<Value>, args: &[Value]) -> VmDriveResult<Value> {
-        let method = self
-            .detached_method(callable)
+        self.invoke_callable_with_conformance(
+            callable,
+            receiver,
+            args,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
+
+    fn resolve_callable_method_id(&mut self, callable: &telos_semantic::identity::CallableId) -> PhResult<crate::heap::ObjRef> {
+        self.detached_method(callable)
             .or_else(|| {
                 let declaration = callable.owner.try_declaration()?;
                 let class = self.resolve_declaration_class(declaration).ok()?;
@@ -2779,7 +2787,47 @@ impl VM {
                     .local_method(owner, selector)
                     .map(|binding| binding.head())
             })
-            .ok_or_else(|| crate::error::RuntimeError::Message(format!("callable `{callable:?}` has no executable method")))?;
+            .ok_or_else(|| crate::error::RuntimeError::Message(format!("callable `{callable:?}` has no executable method")).into())
+    }
+
+    pub(crate) fn intern_conformance_callable_slots(
+        &mut self,
+        callables: &[telos_semantic::identity::CallableId],
+    ) -> PhResult<crate::typing::RuntimeConformanceEnvironmentId> {
+        let mut slots = Vec::with_capacity(callables.len());
+        for callable in callables {
+            let method_id = self.resolve_callable_method_id(callable)?;
+            slots.push(Some(crate::typing::RuntimeConformanceSlot::direct(
+                method_id,
+                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            )));
+        }
+        Ok(self
+            .runtime_conformance_environments
+            .intern(crate::typing::RuntimeConformanceEnvironment::new(slots)))
+    }
+
+    pub(crate) fn bind_callable_with_conformance(
+        &mut self,
+        callable: &telos_semantic::identity::CallableId,
+        receiver: Value,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> PhResult<Value> {
+        let method_id = self.resolve_callable_method_id(callable)?;
+        let binding = crate::method::FrozenMethodBinding::capture(&self.heap, method_id);
+        let bound = crate::heap::BoundMethodObject::from_binding(&binding, receiver, conformance_environment);
+        Ok(Value::obj(self.heap.alloc(crate::heap::Object::BoundMethod(bound))))
+    }
+
+    pub(crate) fn invoke_callable_with_conformance(
+        &mut self,
+        callable: &telos_semantic::identity::CallableId,
+        receiver: Option<Value>,
+        args: &[Value],
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<Value> {
+        let method = self.resolve_callable_method_id(callable)?;
         let (receiver, authority) = match (callable.is_module_function(), receiver) {
             (true, None) => {
                 let module_id = callable.owner.module();
@@ -2802,7 +2850,7 @@ impl VM {
             selector,
             args,
             crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            conformance_environment,
             authority,
         )
     }

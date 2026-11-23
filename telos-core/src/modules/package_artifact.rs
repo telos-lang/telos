@@ -365,6 +365,7 @@ fn project_test_catalog_v2_section(
             let kind = match entry.kind {
                 telos_semantic::testing_attribute::TestRegistrationKind::Test => TestRegistrationKindV2::Test,
                 telos_semantic::testing_attribute::TestRegistrationKind::Property => TestRegistrationKindV2::Property,
+                telos_semantic::testing_attribute::TestRegistrationKind::Bench => TestRegistrationKindV2::Bench,
             };
             let module = entry.module.path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
             TestCatalogEntryInputV2 {
@@ -512,6 +513,7 @@ fn build_container(
         header.section_count += 1;
     }
     if projection.test_catalog_v2_bytes.is_some() {
+        header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2;
         header.section_count += 1;
     }
 
@@ -693,7 +695,7 @@ mod tests {
         )
         .unwrap();
 
-        let built = build_full_package_telosc(&pkg, &universe, &[testkit_built.bytes], &limits).unwrap();
+        let built = build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits).unwrap();
         let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
             .unwrap()
             .expect("expected TEST_CATALOG_V2 section");
@@ -701,5 +703,57 @@ mod tests {
         let beta = catalog.registrations.iter().find(|r| r.selector.starts_with("beta")).unwrap();
         assert_eq!(beta.isolation, Some(TestIsolationV2::Subprocess));
         assert_eq!(beta.skip_reason.as_deref(), Some("pending"));
+
+        // T15 protocol validation and private adapter execution
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes], &limits).unwrap();
+        assert_eq!(
+            loaded.execution_capability(),
+            telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2
+        );
+        let alpha = catalog.registrations.iter().find(|r| r.selector.starts_with("alpha")).unwrap();
+        let valid_req = telos_compiler_artifact::test_catalog_v2::TestExecutionRequestV1 {
+            protocol_version: telos_compiler_artifact::test_catalog_v2::TEST_EXECUTION_PROTOCOL_V1,
+            run_identity: "unit".into(),
+            artifact_identity: catalog.artifact_identity,
+            target_identity: catalog.target.clone(),
+            root_seed: 7,
+            selected: vec![telos_compiler_artifact::test_catalog_v2::SelectedTestEntryRequestV1 {
+                stable_test_id: alpha.test_id,
+                test_entry_id: alpha.entry_id,
+                ordinal: 0,
+            }],
+        };
+        let prepared = loaded.prepare_direct_test_execution(&valid_req).unwrap();
+        let mut vm = universe.new_vm().unwrap();
+        loaded.install_into(&mut vm).unwrap();
+        loaded.execute_direct_test_entry(&mut vm, &prepared.entries[0]).unwrap();
+
+        let mut bad_proto = valid_req.clone();
+        bad_proto.protocol_version = 99;
+        assert!(matches!(
+            loaded.prepare_direct_test_execution(&bad_proto),
+            Err(crate::modules::DirectTestProtocolError::UnsupportedProtocolVersion(99))
+        ));
+
+        let mut bad_artifact = valid_req.clone();
+        bad_artifact.artifact_identity = ArtifactIdentity([0xff; 32]);
+        assert!(matches!(
+            loaded.prepare_direct_test_execution(&bad_artifact),
+            Err(crate::modules::DirectTestProtocolError::ArtifactIdentityMismatch)
+        ));
+
+        let mut bad_entry = valid_req.clone();
+        bad_entry.selected[0].test_entry_id = telos_compiler_artifact::test_catalog_v2::TestEntryId([0xaa; 16]);
+        assert!(matches!(
+            loaded.prepare_direct_test_execution(&bad_entry),
+            Err(crate::modules::DirectTestProtocolError::EntryIdMismatch(_))
+        ));
+
+        let mut dup_instance = valid_req;
+        dup_instance.selected.push(dup_instance.selected[0].clone());
+        assert!(matches!(
+            loaded.prepare_direct_test_execution(&dup_instance),
+            Err(crate::modules::DirectTestProtocolError::DuplicateSelectedInstance(_, 0))
+        ));
     }
 }

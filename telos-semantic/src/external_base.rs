@@ -614,6 +614,32 @@ impl ExternalSemanticSessionSeed {
         &self.modules
     }
 
+    pub fn trait_surfaces(&self) -> &TraitSurfaceTable {
+        &self.trait_surfaces
+    }
+
+    /// Resolves exact conformance evidence across the composed artifact generations.
+    pub fn resolve_conformance_evidence(
+        &self,
+        target: crate::types::id::TypeId,
+        trait_ref: &crate::traits::TraitRef,
+    ) -> crate::impls::ConformanceResolution {
+        if !self.trait_surfaces.contains(&trait_ref.declaration) {
+            return crate::impls::ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
+        }
+        let mut store = (*self.store).clone();
+        crate::impls::resolve_conformance_evidence_with_surfaces(
+            &self.conformance_index,
+            &self.conformance_witness_plans,
+            &self.trait_surfaces,
+            &self.declarations,
+            &mut store,
+            self.hierarchy.as_ref(),
+            target,
+            trait_ref,
+        )
+    }
+
     pub fn queries(&self) -> &Arc<ExternalSemanticQueryCatalogue> {
         &self.queries
     }
@@ -624,5 +650,109 @@ impl ExternalSemanticSessionSeed {
 
     pub fn static_values(&self) -> &Arc<StaticValueStore> {
         &self.static_values
+    }
+
+    fn trait_declaration_matching(
+        &self,
+        module_path: &str,
+        trait_name: &str,
+    ) -> Option<(&crate::identity::DeclarationId, &Arc<crate::traits::TraitSurface>)> {
+        self.trait_surfaces.iter().find(|(decl, _)| {
+            if decl.name.as_ref() != trait_name {
+                return false;
+            }
+            let path = decl
+                .module
+                .path
+                .components()
+                .iter()
+                .map(|c| c.as_str())
+                .collect::<Vec<_>>()
+                .join("/");
+            path == module_path
+        })
+    }
+
+    fn resolve_proven_trait_callable(
+        &self,
+        target: crate::types::id::TypeId,
+        trait_ref: &crate::traits::TraitRef,
+        trait_surface: &crate::traits::TraitSurface,
+        selector_name: Option<&str>,
+    ) -> Option<crate::identity::CallableId> {
+        let crate::impls::ConformanceResolution::Proven(evidence) = self.resolve_conformance_evidence(target, trait_ref) else {
+            return None;
+        };
+        evidence.requirements.iter().find_map(|(req_id, template)| {
+            if let Some(expected_name) = selector_name {
+                let (_, member) = trait_surface.iter().find(|(id, _)| *id == req_id)?;
+                let telos_common::selector::SelectorBase::Named(ref name) = member.requirement.selector.base else {
+                    return None;
+                };
+                if name != expected_name {
+                    return None;
+                }
+            }
+            match template {
+                crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => Some(callable.clone()),
+                _ => None,
+            }
+        })
+    }
+
+    pub fn resolve_strategy_draw_callable(
+        &self,
+        strategy_ty: crate::types::id::TypeId,
+        target_ty: crate::types::id::TypeId,
+    ) -> Option<crate::identity::CallableId> {
+        let (trait_decl, trait_surface) = self.trait_declaration_matching("strategies/strategy", "Strategy")?;
+        let trait_ref = crate::traits::TraitRef {
+            declaration: trait_decl.clone(),
+            arguments: Box::new([target_ty]),
+        };
+        self.resolve_proven_trait_callable(strategy_ty, &trait_ref, trait_surface, Some("draw"))
+    }
+
+    pub fn resolve_declaration_trait_slots(
+        &self,
+        decl: &crate::identity::DeclarationId,
+        trait_module_path: &str,
+        trait_name: &str,
+    ) -> Option<Vec<crate::identity::CallableId>> {
+        let target_ty = self.declarations.get(decl)?.form;
+        let (trait_decl, trait_surface) = self.trait_declaration_matching(trait_module_path, trait_name)?;
+        let contribution = self
+            .conformance_index
+            .iter()
+            .map(|(_, contribution)| contribution)
+            .find(|contribution| contribution.target_head == target_ty && contribution.trait_ref.declaration == *trait_decl)?;
+        let crate::impls::ConformanceResolution::Proven(evidence) =
+            self.resolve_conformance_evidence(target_ty, &contribution.trait_ref)
+        else {
+            return None;
+        };
+        let mut callables = Vec::new();
+        for req_id in trait_surface.requirement_layout().ordered_requirements() {
+            let template = evidence.requirements.get(req_id)?;
+            let callable = match template {
+                crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable.clone(),
+                _ => return None,
+            };
+            callables.push(callable);
+        }
+        Some(callables)
+    }
+
+    pub fn resolve_declaration_trait_requirement(
+        &self,
+        decl: &crate::identity::DeclarationId,
+        trait_module_path: &str,
+        trait_name: &str,
+    ) -> Option<crate::identity::CallableId> {
+        self.resolve_declaration_trait_slots(decl, trait_module_path, trait_name)?
+            .into_iter()
+            .next()
     }
 }

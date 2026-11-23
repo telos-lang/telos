@@ -571,6 +571,10 @@ pub fn import_owner(wire: &PortableAttributeOwnerV1, allocations: &mut Allocatio
             import_stable_declaration_with_allocation_budget(&component.owner, allocations)?,
             component.index,
         )),
+        PortableAttributeOwnerV1::Parameter { callable, index } => AttributeOwnerId::Parameter {
+            callable: import_stable_callable_with_allocation_budget(callable, allocations)?,
+            index: *index,
+        },
     })
 }
 
@@ -642,6 +646,7 @@ fn import_target_view_kind(wire: &PortableTargetViewKindV1) -> TargetViewKind {
         PortableTargetViewKindV1::Storage => TargetViewKind::Storage,
         PortableTargetViewKindV1::MutableProperty => TargetViewKind::MutableProperty,
         PortableTargetViewKindV1::DataComponent => TargetViewKind::DataComponent,
+        PortableTargetViewKindV1::Parameter => TargetViewKind::Parameter,
     }
 }
 

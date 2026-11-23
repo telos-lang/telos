@@ -7546,6 +7546,7 @@ impl<'source> Parser<'source> {
             };
             self.expect(&Token::RParen, &["\")\""])?;
             let param = ParameterDef {
+                attributes: Vec::new(),
                 name: local_name,
                 name_range: local_range,
                 label: None,
@@ -8374,6 +8375,7 @@ impl<'source> Parser<'source> {
             };
             self.expect(&Token::RParen, &["\")\""])?;
             let param = ParameterDef {
+                attributes: Vec::new(),
                 name: local_name,
                 name_range: local_range,
                 label: None,
@@ -8591,6 +8593,7 @@ impl<'source> Parser<'source> {
             };
             self.expect(&Token::RParen, &["\")\""])?;
             let value = ParameterDef {
+                attributes: Vec::new(),
                 name: local_name,
                 name_range: local_range,
                 label: None,
@@ -8917,6 +8920,11 @@ impl<'source> Parser<'source> {
                 break;
             }
             let start = self.cur_start();
+            let mut param_attributes = Vec::new();
+            while matches!(self.peek(), Token::At) {
+                self.parse_attribute_into(&mut param_attributes)?;
+                self.skip_newlines();
+            }
             if labeled_rest || complete_rest {
                 let kind = if labeled_rest && matches!(self.peek(), Token::DoubleAsterisk) {
                     RestParameterErrorKind::DuplicateLabeled
@@ -8982,6 +8990,7 @@ impl<'source> Parser<'source> {
                 labeled_rest |= rest_mode == RestMode::Labeled;
                 complete_rest |= rest_mode == RestMode::Complete;
                 params.push(ParameterDef {
+                    attributes: param_attributes,
                     name,
                     name_range: Some(name_range),
                     label: None,
@@ -9007,6 +9016,7 @@ impl<'source> Parser<'source> {
                 };
                 let range = (start..self.prev_end).into();
                 params.push(ParameterDef {
+                    attributes: param_attributes,
                     name,
                     name_range: Some(name_range),
                     label: None,
@@ -9048,6 +9058,7 @@ impl<'source> Parser<'source> {
                         None
                     };
                     params.push(ParameterDef {
+                        attributes: param_attributes,
                         name: local_ident,
                         name_range: Some(name_range),
                         label: Some(label),
@@ -9079,6 +9090,7 @@ impl<'source> Parser<'source> {
                     });
                 }
                 params.push(ParameterDef {
+                    attributes: param_attributes,
                     name: first_ident,
                     name_range: Some(label_range),
                     label,

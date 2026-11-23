@@ -172,6 +172,10 @@ pub struct InternalRunV2EntryArgs {
     pub entry_id: String,
     #[arg(long)]
     pub run: String,
+    #[arg(long, default_value_t = 0)]
+    pub seed: i64,
+    #[arg(long, default_value_t = 0)]
+    pub ordinal: u64,
 }
 
 /// Arguments for `archon new`.
@@ -619,6 +623,12 @@ pub struct TestArgs {
     /// Only report cases whose `<target>::<suite>::<case>` name contains this text.
     #[arg(long = "filter", value_name = "FILTER", conflicts_with = "filter")]
     pub filter_flag: Option<String>,
+    /// Run only the package library's synthesized unit-test variant.
+    #[arg(long, conflicts_with_all = ["tests", "test", "bin"])]
+    pub lib: bool,
+    /// Run only integration test targets (excluding synthesized unit-test variants).
+    #[arg(long, conflicts_with_all = ["lib", "test", "bin"])]
+    pub tests: bool,
     /// Select which test lane to run.
     #[arg(long, value_enum, default_value_t = TestLaneArg::All)]
     pub lane: TestLaneArg,
@@ -643,6 +653,39 @@ pub struct TestArgs {
     /// Require a static test to carry this tag; repeatable tags are intersected.
     #[arg(long = "tag", value_name = "TAG")]
     pub tags: Vec<String>,
+    /// Select only registrations of this kind (`test`, `property`, `bench`); repeatable.
+    #[arg(long = "kind", value_enum, value_name = "KIND")]
+    pub kinds: Vec<TestKindArg>,
+    /// Replay one falsified property counterexample token (`hyp-v1-...`).
+    #[arg(long = "replay", value_name = "TOKEN", conflicts_with_all = ["list", "catalog", "no_run"])]
+    pub replay: Option<String>,
+    /// Run only tests that failed in the previous run.
+    #[arg(long = "failed", conflicts_with_all = ["list", "catalog", "no_run"])]
+    pub failed: bool,
+    /// Skip targets whose compiled artifact identity has not changed since the last passing run.
+    #[arg(long = "changed", conflicts_with_all = ["list", "catalog", "no_run"])]
+    pub changed: bool,
+    /// Run deterministic partition `INDEX/TOTAL` (`1 <= INDEX <= TOTAL`) of selected tests.
+    #[arg(long = "shard", value_name = "INDEX/TOTAL", conflicts_with = "catalog")]
+    pub shard: Option<String>,
+}
+
+/// Registration kind selector for `--kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum TestKindArg {
+    Test,
+    Property,
+    Bench,
+}
+
+impl TestKindArg {
+    fn to_catalog_kind(self) -> telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2 {
+        match self {
+            Self::Test => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+            Self::Property => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
+            Self::Bench => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench,
+        }
+    }
 }
 
 /// Options shared by every command.
@@ -4062,22 +4105,30 @@ fn effective_v2_timeout(host: Option<std::time::Duration>, policy_nanoseconds: O
     }
 }
 
-fn direct_host_variables(base_variables: &std::collections::BTreeMap<String, String>) -> std::collections::BTreeMap<String, String> {
+fn direct_host_variables(
+    base_variables: &std::collections::BTreeMap<String, String>,
+    prepared: Option<&telos_core::modules::PreparedDirectTestEntry>,
+) -> std::collections::BTreeMap<String, String> {
     let mut variables = base_variables.clone();
     variables.insert("ARCHON_TEST_DIRECT".to_string(), "1".to_string());
+    if let Some(prepared) = prepared {
+        variables.insert("ARCHON_TEST_ID".to_string(), prepared.entry.test_id.to_hex());
+        variables.insert("ARCHON_TEST_ORDINAL".to_string(), prepared.ordinal.to_string());
+        variables.insert("ARCHON_TEST_INSTANCE_SEED".to_string(), prepared.seed.to_string());
+    }
     variables
 }
 
 fn invoke_v2_entry_in_vm(
     vm: &mut telos_core::vm::VM,
-    entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
-    resolved: &telos_core::modules::ResolvedDirectTestEntry,
+    loaded: &telos_core::modules::LoadedPackageArtifact,
+    prepared: &telos_core::modules::PreparedDirectTestEntry,
     run_identity: &str,
     base_variables: &std::collections::BTreeMap<String, String>,
     effective_timeout: Option<std::time::Duration>,
     on_event: &mut dyn FnMut(&EventRecord),
 ) -> (Vec<CaseRecord>, CaseStatus, bool) {
-    vm.set_host_variables(direct_host_variables(base_variables));
+    vm.set_host_variables(direct_host_variables(base_variables, Some(prepared)));
 
     // Direct entries still use the normal structured output/event capture.
     // One channel is retained by the host for lifecycle boundaries; a
@@ -4093,6 +4144,7 @@ fn invoke_v2_entry_in_vm(
     let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
     vm.set_execution_control(Default::default(), cancellation.clone());
 
+    let entry = &prepared.entry;
     let suite = entry.module.clone();
     let case = format!("{}::{}", entry.owner, entry.selector);
     let started = EventRecord {
@@ -4100,33 +4152,14 @@ fn invoke_v2_entry_in_vm(
         run: run_identity.to_string(),
         suite: suite.clone(),
         case: case.clone(),
-        ordinal: 0,
+        ordinal: prepared.ordinal,
         detail: String::new(),
     };
     on_event(&started);
     lifecycle.record(started);
 
     let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
-    let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let receiver = match resolved.receiver_mode {
-            telos_core::modules::DirectTestReceiverMode::ModuleFunction => None,
-            telos_core::modules::DirectTestReceiverMode::Explicit => {
-                let declaration = resolved.callable.owner.try_declaration().ok_or_else(|| {
-                    telos_core::error::VmDriveError::from(telos_core::error::RuntimeError::Message(format!(
-                        "explicit receiver entry `{}` has no declaration owner",
-                        resolved.callable.selector
-                    )))
-                })?;
-                if resolved.callable.side.is_class() {
-                    let class_id = vm.resolve_declaration_class(declaration)?;
-                    Some(telos_core::value::Value::obj(class_id))
-                } else {
-                    Some(vm.construct_declaration_receiver(declaration)?)
-                }
-            }
-        };
-        vm.invoke_callable(&resolved.callable, receiver, &[])
-    }));
+    let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loaded.execute_direct_test_entry(vm, prepared)));
     let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
 
     let status = if timed_out {
@@ -4165,7 +4198,7 @@ fn invoke_v2_entry_in_vm(
         run: run_identity.to_string(),
         suite,
         case,
-        ordinal: 0,
+        ordinal: prepared.ordinal,
         detail,
     };
     on_event(&terminal);
@@ -4194,15 +4227,31 @@ fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), Ar
         .find(|row| row.test_id.to_hex() == args.test_id.to_ascii_lowercase() && row.entry_id.to_hex() == args.entry_id.to_ascii_lowercase())
         .cloned()
         .ok_or_else(|| ArchonError::Run("stale subprocess test entry plan: entry missing from artifact".into()))?;
-    let resolved = loaded
-        .resolve_direct_test_catalog_entry(&entry)
-        .ok_or_else(|| ArchonError::Run("test entry failed canonical artifact resolution".into()))?;
+    let request = telos_compiler_artifact::test_catalog_v2::TestExecutionRequestV1 {
+        protocol_version: telos_compiler_artifact::test_catalog_v2::TEST_EXECUTION_PROTOCOL_V1,
+        run_identity: args.run.clone(),
+        artifact_identity: catalog.artifact_identity,
+        target_identity: catalog.target.clone(),
+        root_seed: args.seed,
+        selected: vec![telos_compiler_artifact::test_catalog_v2::SelectedTestEntryRequestV1 {
+            stable_test_id: entry.test_id,
+            test_entry_id: entry.entry_id,
+            ordinal: args.ordinal,
+        }],
+    };
+    let prepared_execution = loaded
+        .prepare_direct_test_execution(&request)
+        .map_err(|error| ArchonError::Run(format!("test protocol validation failed: {error}")))?;
+    let prepared = prepared_execution
+        .entries
+        .first()
+        .ok_or_else(|| ArchonError::Run("test execution request produced no entry".into()))?;
 
     let base_variables: std::collections::BTreeMap<String, String> = std::env::vars().collect();
     let mut vm = universe
         .new_vm()
         .map_err(|error| ArchonError::Run(format!("subprocess VM initialization failed: {error:?}")))?;
-    vm.set_host_variables(direct_host_variables(&base_variables));
+    vm.set_host_variables(direct_host_variables(&base_variables, Some(prepared)));
     loaded
         .install_into(&mut vm)
         .map_err(|error| ArchonError::Run(format!("subprocess artifact installation failed: {error:?}")))?;
@@ -4212,7 +4261,7 @@ fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), Ar
         let _ = writeln!(stderr, "{SUBPROCESS_V2_EVENT_PREFIX}{}", crate::harness::encode_event(event));
         let _ = stderr.flush();
     };
-    let _ = invoke_v2_entry_in_vm(&mut vm, &entry, &resolved, &args.run, &base_variables, None, &mut emit);
+    let _ = invoke_v2_entry_in_vm(&mut vm, &loaded, prepared, &args.run, &base_variables, None, &mut emit);
     Ok(())
 }
 
@@ -4221,14 +4270,16 @@ fn run_v2_entry_subprocess(
     artifact: &Path,
     dependencies: &[PathBuf],
     artifact_identity: telos_compiler_artifact::test_catalog_v2::ArtifactIdentity,
-    entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    prepared: &telos_core::modules::PreparedDirectTestEntry,
     run_identity: &str,
+    root_seed: i64,
     base_variables: &std::collections::BTreeMap<String, String>,
     effective_timeout: Option<std::time::Duration>,
 ) -> Result<Vec<CaseRecord>, String> {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::process::Stdio;
 
+    let entry = &prepared.entry;
     let exe = toolchain.archon_executable()?;
     let mut command = std::process::Command::new(exe);
     command
@@ -4244,7 +4295,11 @@ fn run_v2_entry_subprocess(
         .arg("--entry-id")
         .arg(entry.entry_id.to_hex())
         .arg("--run")
-        .arg(run_identity);
+        .arg(run_identity)
+        .arg("--seed")
+        .arg(root_seed.to_string())
+        .arg("--ordinal")
+        .arg(prepared.ordinal.to_string());
     for dep in dependencies {
         command.arg("--dep").arg(dep);
     }
@@ -4341,9 +4396,28 @@ enum V2DirectPlan {
     Absent,
     Ready {
         loaded: telos_core::modules::LoadedPackageArtifact,
-        entries: Vec<(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)>,
+        execution: telos_core::modules::PreparedDirectTestExecution,
         total: usize,
     },
+}
+
+fn parse_replay_test_id(token: &str) -> Result<String, ArchonError> {
+    let Some(rest) = token.strip_prefix("hyp-v1-") else {
+        return Err(ArchonError::Run(format!(
+            "invalid `--replay` token `{token}`: expected `hyp-v1-<test-id>-<choices>`"
+        )));
+    };
+    let Some((test_id_hex, _choices)) = rest.split_once('-') else {
+        return Err(ArchonError::Run(format!(
+            "invalid `--replay` token `{token}`: expected `hyp-v1-<test-id>-<choices>`"
+        )));
+    };
+    if test_id_hex.len() != 32 || !test_id_hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(ArchonError::Run(format!(
+            "invalid `--replay` token `{token}`: malformed test identity `{test_id_hex}`"
+        )));
+    }
+    Ok(test_id_hex.to_ascii_lowercase())
 }
 
 fn prepare_v2_direct_plan(
@@ -4351,49 +4425,81 @@ fn prepare_v2_direct_plan(
     artifact: &Path,
     dependencies: &[PathBuf],
     request: &WorkspaceTestRequest<'_>,
+    is_unit: bool,
+    shard_cursor: &mut usize,
     toolchain: &Toolchain,
 ) -> Result<V2DirectPlan, ArchonError> {
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test artifact `{target}`: {error}")))?;
-    let Some(catalog) = loaded.test_catalog_v2() else {
-        if request.tags.is_empty() {
+    if loaded.execution_capability() != telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2 {
+        if is_unit && loaded.execution_capability() == telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1 {
             return Ok(V2DirectPlan::Absent);
         }
-        return Err(ArchonError::Run(format!(
-            "target `{target}` has no V2 test catalog; --tag requires typed static test metadata"
-        )));
+        if !request.tags.is_empty() {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --tag requires typed static test metadata"
+            )));
+        }
+        if !request.kinds.is_empty() {
+            return Err(ArchonError::Run(format!(
+                "target `{target}` has no V2 test catalog; --kind requires typed static test metadata"
+            )));
+        }
+        return Ok(V2DirectPlan::Absent);
+    }
+    let Some(catalog) = loaded.test_catalog_v2() else {
+        return Ok(V2DirectPlan::Absent);
     };
-    let plan = crate::test_plan::TestPlanV2::build_with_tags(catalog, target, request.filter, request.ids, request.tags)
+    let options = crate::test_plan::TestPlanOptions {
+        filter: request.filter,
+        ids: request.ids,
+        tags: request.tags,
+        kinds: request.kinds,
+        only_failed_ids: request.only_failed_ids,
+        shard: request.shard,
+    };
+    let plan = crate::test_plan::TestPlanV2::build_with_options(catalog, target, &options, shard_cursor)
         .map_err(|error| ArchonError::Run(error.to_string()))?;
     plan.verify_against(catalog).map_err(|error| ArchonError::Run(error.to_string()))?;
     let total = plan.selected.len() + plan.deselected.len();
-    let mut entries = Vec::with_capacity(plan.selected.len());
-    for entry in plan.selected {
-        let resolved = loaded.resolve_direct_test_catalog_entry(&entry).ok_or_else(|| {
-            ArchonError::Run(format!(
-                "test catalog entry `{target}::{}::{}::{}` does not resolve to one canonical callable",
-                entry.module, entry.owner, entry.selector
-            ))
-        })?;
+
+    for entry in &plan.selected {
         if entry.skip_reason.is_some() {
-            entries.push((entry, resolved));
             continue;
         }
-        if entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property {
+        if matches!(
+            entry.kind,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test
+                | telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench
+        ) && entry.parameter_count != 0
+        {
             return Err(ArchonError::Run(format!(
-                "property registration `{target}::{}::{}::{}` requires the Hypothesis direct-entry adapter",
-                entry.module, entry.owner, entry.selector
+                "direct entry `{target}::{}::{}::{}` declares {} parameter(s); nullary registration required",
+                entry.module, entry.owner, entry.selector, entry.parameter_count
             )));
         }
-        if resolved.parameter_count != 0 {
-            return Err(ArchonError::Run(format!(
-                "direct test entry `{target}::{}::{}::{}` declares {} parameter(s); ordinary @test entries must be nullary",
-                entry.module, entry.owner, entry.selector, resolved.parameter_count
-            )));
-        }
-        entries.push((entry, resolved));
     }
-    Ok(V2DirectPlan::Ready { loaded, entries, total })
+
+    let exec_request = telos_compiler_artifact::test_catalog_v2::TestExecutionRequestV1 {
+        protocol_version: telos_compiler_artifact::test_catalog_v2::TEST_EXECUTION_PROTOCOL_V1,
+        run_identity: format!("archon:{target}"),
+        artifact_identity: catalog.artifact_identity,
+        target_identity: catalog.target.clone(),
+        root_seed: request.seed.unwrap_or(0),
+        selected: plan
+            .selected
+            .iter()
+            .map(|entry| telos_compiler_artifact::test_catalog_v2::SelectedTestEntryRequestV1 {
+                stable_test_id: entry.test_id,
+                test_entry_id: entry.entry_id,
+                ordinal: 0,
+            })
+            .collect(),
+    };
+    let execution = loaded
+        .prepare_direct_test_execution(&exec_request)
+        .map_err(|error| ArchonError::Run(format!("test protocol validation failed for `{target}`: {error}")))?;
+    Ok(V2DirectPlan::Ready { loaded, execution, total })
 }
 
 fn run_v2_direct_target(
@@ -4402,18 +4508,20 @@ fn run_v2_direct_target(
     dependencies: &[PathBuf],
     toolchain: &Toolchain,
     loaded: &telos_core::modules::LoadedPackageArtifact,
-    entries: &[(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)],
+    execution: &telos_core::modules::PreparedDirectTestExecution,
+    root_seed: i64,
     base_variables: &std::collections::BTreeMap<String, String>,
     timeout: Option<std::time::Duration>,
 ) -> SupervisedTarget {
-    let mut records = Vec::with_capacity(entries.len());
+    let mut records = Vec::with_capacity(execution.entries.len());
     let run_identity = base_variables
         .get("ARCHON_TEST_RUN")
         .cloned()
-        .unwrap_or_else(|| format!("archon:{target}"));
+        .unwrap_or_else(|| execution.run_identity.clone());
     let mut in_process_vm: Option<telos_core::vm::VM> = None;
 
-    for (entry, resolved) in entries {
+    for prepared in &execution.entries {
+        let entry = &prepared.entry;
         let suite = entry.module.clone();
         let case = format!("{}::{}", entry.owner, entry.selector);
         if let Some(reason) = &entry.skip_reason {
@@ -4435,9 +4543,10 @@ fn run_v2_direct_target(
                     toolchain,
                     artifact,
                     dependencies,
-                    resolved.artifact_identity,
-                    entry,
+                    execution.artifact_identity,
+                    prepared,
                     &run_identity,
+                    root_seed,
                     base_variables,
                     effective_timeout,
                 ) {
@@ -4465,7 +4574,7 @@ fn run_v2_direct_target(
                                 };
                             }
                         };
-                        vm.set_host_variables(direct_host_variables(base_variables));
+                        vm.set_host_variables(direct_host_variables(base_variables, None));
                         if let Err(error) = loaded.install_into(&mut vm) {
                             return SupervisedTarget {
                                 records,
@@ -4478,7 +4587,7 @@ fn run_v2_direct_target(
                 };
                 let mut noop = |_event: &EventRecord| {};
                 let (entry_records, _status, vm_healthy) =
-                    invoke_v2_entry_in_vm(&mut vm, entry, resolved, &run_identity, base_variables, effective_timeout, &mut noop);
+                    invoke_v2_entry_in_vm(&mut vm, loaded, prepared, &run_identity, base_variables, effective_timeout, &mut noop);
                 records.extend(entry_records);
                 if vm_healthy {
                     in_process_vm = Some(vm);
@@ -4495,7 +4604,7 @@ fn run_v2_direct_target(
                         };
                     }
                 };
-                vm.set_host_variables(direct_host_variables(base_variables));
+                vm.set_host_variables(direct_host_variables(base_variables, None));
                 if let Err(error) = loaded.install_into(&mut vm) {
                     return SupervisedTarget {
                         records,
@@ -4505,12 +4614,13 @@ fn run_v2_direct_target(
                 }
                 let mut noop = |_event: &EventRecord| {};
                 let (entry_records, _status, _healthy) =
-                    invoke_v2_entry_in_vm(&mut vm, entry, resolved, &run_identity, base_variables, effective_timeout, &mut noop);
+                    invoke_v2_entry_in_vm(&mut vm, loaded, prepared, &run_identity, base_variables, effective_timeout, &mut noop);
                 records.extend(entry_records);
             }
         }
     }
 
+    let _ = target;
     SupervisedTarget {
         records,
         run: Ok(()),
@@ -4765,6 +4875,9 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
 #[derive(Clone, Copy)]
 struct WorkspaceTestRequest<'a> {
     lane: TestLaneArg,
+    lib: bool,
+    bin: Option<&'a str>,
+    tests: bool,
     target: Option<&'a str>,
     filter: Option<&'a str>,
     no_run: bool,
@@ -4773,23 +4886,66 @@ struct WorkspaceTestRequest<'a> {
     catalog: bool,
     ids: &'a [String],
     tags: &'a [String],
+    kinds: &'a [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    replay: Option<&'a str>,
+    only_failed_ids: Option<&'a std::collections::BTreeSet<String>>,
+    changed: bool,
+    shard: Option<crate::test_plan::TestShardSpec>,
     timeout: Option<std::time::Duration>,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct TestStateStore {
+    failed_ids: std::collections::BTreeSet<String>,
+    passed_artifacts: std::collections::BTreeMap<String, String>,
+}
+
+impl TestStateStore {
+    fn load(state_dir: &Path) -> Self {
+        let path = state_dir.join("state-v1.json");
+        let Ok(bytes) = std::fs::read(&path) else {
+            return Self::default();
+        };
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    fn save(&self, state_dir: &Path) {
+        if std::fs::create_dir_all(state_dir).is_ok()
+            && let Ok(bytes) = serde_json::to_vec_pretty(self)
+        {
+            let _ = std::fs::write(state_dir.join("state-v1.json"), bytes);
+        }
+    }
 }
 
 impl WorkspaceTestRequest<'_> {
     fn has_runtime_targets(&self, manifest: &Manifest, package_root: &Path) -> Result<bool, ArchonError> {
         matches!(self.lane, TestLaneArg::Runtime | TestLaneArg::All)
             .then(|| {
-                if self.target.is_some() {
+                if self.target.is_some() || self.lib || self.bin.is_some() {
                     Ok(true)
                 } else {
                     manifest
                         .test_topology(package_root)
-                        .map(|topology| !topology.integration_targets.is_empty())
+                        .map(|topology| {
+                            if self.tests {
+                                !topology.integration_targets.is_empty()
+                            } else {
+                                !topology.unit_variants.is_empty() || !topology.integration_targets.is_empty()
+                            }
+                        })
                         .map_err(|error| ArchonError::Run(error.to_string()))
                 }
             })
             .unwrap_or(Ok(false))
+    }
+}
+
+fn test_target_label(target: &target::SelectedBuildTarget) -> String {
+    match &target.requested {
+        telos_core::toolchain::RequestedTarget::LibraryUnit => "lib".to_string(),
+        telos_core::toolchain::RequestedTarget::BinaryUnit(name) => format!("bin:{}", name.0),
+        _ => target.id.name.clone(),
     }
 }
 
@@ -4801,6 +4957,9 @@ struct TestRunSummary {
     saw_catalog: bool,
     first_uncataloged_target: Option<String>,
     matched_ids: std::collections::BTreeSet<String>,
+    shard_cursor: usize,
+    state: TestStateStore,
+    state_dir: Option<PathBuf>,
 }
 
 fn matching_target_ids(
@@ -4844,22 +5003,39 @@ impl TestRunSummary {
         toolchain: &Toolchain,
         builder: &mut Builder<'_>,
     ) -> Result<(), ArchonError> {
-        let targets = if !request.has_runtime_targets(manifest, package_root)? {
+        let targets: Vec<(target::SelectedBuildTarget, bool)> = if !request.has_runtime_targets(manifest, package_root)? {
             Vec::new()
+        } else if request.lib {
+            let unit = target::unit_library_target(manifest).ok_or_else(|| {
+                ArchonError::Run(format!("package `{}` has no `[lib]` target for `--lib`", manifest.package.name))
+            })?;
+            vec![(unit, true)]
+        } else if let Some(bin_name) = request.bin {
+            vec![(target::unit_binary_target(manifest, bin_name)?, true)]
         } else if let Some(name) = request.target {
-            vec![target::select_named_target_at(manifest, TargetKind::Test, name, Some(package_root))?]
+            vec![(target::select_named_target_at(manifest, TargetKind::Test, name, Some(package_root))?, false)]
         } else {
-            manifest
+            let topology = manifest
                 .test_topology(package_root)
-                .map_err(|error| ArchonError::Run(error.to_string()))?
-                .integration_targets
-                .iter()
-                .map(|declared| target::select_named_target_at(manifest, TargetKind::Test, &declared.target.name, Some(package_root)))
-                .collect::<Result<Vec<_>, _>>()?
+                .map_err(|error| ArchonError::Run(error.to_string()))?;
+            let mut selected = Vec::new();
+            if !request.tests {
+                for unit in target::unit_test_targets(manifest) {
+                    selected.push((unit, false));
+                }
+            }
+            for declared in &topology.integration_targets {
+                selected.push((
+                    target::select_named_target_at(manifest, TargetKind::Test, &declared.target.name, Some(package_root))?,
+                    false,
+                ));
+            }
+            selected
         };
-        let has_runtime = !targets.is_empty();
-        for target in targets {
-            let name = target.id.name.clone();
+        let mut has_runtime = targets.iter().any(|(target, explicit_unit)| !target.requested.is_unit_test() || *explicit_unit);
+        for (target, explicit_unit) in targets {
+            let is_unit = target.requested.is_unit_test();
+            let name = test_target_label(&target);
             let action = if request.no_run || request.catalog {
                 BuildAction::Build
             } else {
@@ -4872,10 +5048,14 @@ impl TestRunSummary {
                 continue;
             }
             if request.catalog {
-                print_test_catalog(&name, &artifact, request.filter, request.tags, toolchain, true)?;
+                let printed = print_test_catalog(&name, &artifact, request.filter, request.tags, request.kinds, toolchain, true)?;
+                if printed {
+                    has_runtime = true;
+                }
                 continue;
             }
-            if request.list && print_test_catalog(&name, &artifact, request.filter, request.tags, toolchain, false)? {
+            if request.list && print_test_catalog(&name, &artifact, request.filter, request.tags, request.kinds, toolchain, false)? {
+                has_runtime = true;
                 continue;
             }
             let mut host_variables = std::collections::BTreeMap::new();
@@ -4883,7 +5063,13 @@ impl TestRunSummary {
             if let Some(seed) = request.seed {
                 host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
             }
+            if let Some(replay) = request.replay {
+                host_variables.insert("ARCHON_TEST_REPLAY".to_string(), replay.to_string());
+            }
             if request.list {
+                if is_unit {
+                    continue;
+                }
                 // List mode: the runtime prints one `<suite>::<case>` per line and
                 // executes no case bodies; nothing is aggregated or counted.
                 host_variables.insert("ARCHON_TEST_LIST".to_string(), "1".to_string());
@@ -4904,7 +5090,7 @@ impl TestRunSummary {
                 let (has_catalog, matched) = matching_target_ids(&name, &artifact, request.ids, &toolchain.limits)?;
                 if has_catalog {
                     self.saw_catalog = true;
-                } else if self.first_uncataloged_target.is_none() {
+                } else if !is_unit && self.first_uncataloged_target.is_none() {
                     self.first_uncataloged_target = Some(name.clone());
                 }
                 for id in &matched {
@@ -4916,11 +5102,35 @@ impl TestRunSummary {
                 target_ids = matched;
                 WorkspaceTestRequest { ids: &target_ids, ..*request }
             };
-            match prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, &target_request, toolchain)? {
-                V2DirectPlan::Ready { loaded, entries, total } => {
+            match prepare_v2_direct_plan(
+                &name,
+                &artifact,
+                &outcome.dependency_artifacts,
+                &target_request,
+                is_unit,
+                &mut self.shard_cursor,
+                toolchain,
+            )? {
+                V2DirectPlan::Ready { loaded, execution, total } => {
+                    has_runtime = true;
+                    let artifact_hex = loaded
+                        .test_catalog_v2()
+                        .map(|catalog| catalog.artifact_identity.to_hex());
+                    if request.changed
+                        && let Some(current_hex) = artifact_hex.as_deref()
+                        && self.state.passed_artifacts.get(&name).map(String::as_str) == Some(current_hex)
+                    {
+                        println!("running test target `{name}`");
+                        println!("  {name}: unchanged (skipped by --changed)");
+                        continue;
+                    }
                     println!("running test target `{name}`");
-                    if entries.len() != total {
-                        println!("  plan: {} of {total} catalog tests selected", entries.len());
+                    if execution.entries.len() != total {
+                        println!("  plan: {} of {total} catalog tests selected", execution.entries.len());
+                    }
+                    if execution.entries.is_empty() && (request.only_failed_ids.is_some() || request.shard.is_some()) {
+                        println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
+                        continue;
                     }
                     let supervised = run_v2_direct_target(
                         &name,
@@ -4928,7 +5138,8 @@ impl TestRunSummary {
                         &outcome.dependency_artifacts,
                         toolchain,
                         &loaded,
-                        &entries,
+                        &execution,
+                        request.seed.unwrap_or(0),
                         &host_variables,
                         request.timeout,
                     );
@@ -4943,19 +5154,63 @@ impl TestRunSummary {
                     for (case, reason) in &report.skipped {
                         println!("  skip {case}: {reason}");
                     }
-                    if let Err(error) = run {
+                    let entry_ids_by_case: std::collections::BTreeMap<(String, String), String> = execution
+                        .entries
+                        .iter()
+                        .map(|item| {
+                            (
+                                (item.entry.module.clone(), format!("{}::{}", item.entry.owner, item.entry.selector)),
+                                item.entry.test_id.to_hex(),
+                            )
+                        })
+                        .collect();
+                    for record in &supervised.records {
+                        if let Some(test_id_hex) = entry_ids_by_case.get(&(record.suite.clone(), record.case.clone())) {
+                            if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
+                                self.state.failed_ids.remove(test_id_hex);
+                            } else {
+                                self.state.failed_ids.insert(test_id_hex.clone());
+                            }
+                        }
+                    }
+                    if let Err(error) = &run {
                         self.crashed += 1;
                         println!("  CRASH test target `{name}` stopped before reporting every selected V2 entry: {error}");
+                    }
+                    let target_failed = report.failed.len() + report.abnormal.len();
+                    let is_partial = !request.ids.is_empty()
+                        || !request.tags.is_empty()
+                        || !request.kinds.is_empty()
+                        || request.filter.is_some()
+                        || request.only_failed_ids.is_some()
+                        || request.shard.is_some()
+                        || request.replay.is_some();
+                    if let Some(current_hex) = artifact_hex {
+                        if target_failed == 0 && run.is_ok() && !is_partial {
+                            self.state.passed_artifacts.insert(name.clone(), current_hex);
+                        } else if target_failed > 0 || run.is_err() {
+                            self.state.passed_artifacts.remove(&name);
+                        }
                     }
                     println!(
                         "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
                         report.passed,
-                        report.failed.len() + report.abnormal.len(),
+                        target_failed,
                         report.skipped.len(),
-                        total.saturating_sub(entries.len())
+                        total.saturating_sub(execution.entries.len())
                     );
                     self.passed += report.passed;
-                    self.failed += report.failed.len() + report.abnormal.len();
+                    self.failed += target_failed;
+                    continue;
+                }
+                V2DirectPlan::Absent if request.only_failed_ids.is_some() => {
+                    continue;
+                }
+                V2DirectPlan::Absent if is_unit => {
+                    if explicit_unit {
+                        println!("running test target `{name}`");
+                        println!("  {name}: 0 passed, 0 failed, 0 skipped, 0 filtered out");
+                    }
                     continue;
                 }
                 V2DirectPlan::Absent => {}
@@ -5048,7 +5303,16 @@ impl TestRunSummary {
             saw_catalog,
             first_uncataloged_target,
             matched_ids,
+            shard_cursor: _,
+            state,
+            state_dir,
         } = self;
+        if !no_run
+            && validate_ids
+            && let Some(dir) = state_dir.as_deref()
+        {
+            state.save(dir);
+        }
         if !no_run && validate_ids && !requested_ids.is_empty() {
             for id in requested_ids {
                 if !matched_ids.contains(&id.to_ascii_lowercase()) {
@@ -5109,6 +5373,7 @@ fn print_test_catalog(
     artifact: &Path,
     filter: Option<&str>,
     tags: &[String],
+    kinds: &[telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
     toolchain: &Toolchain,
     include_ids: bool,
 ) -> Result<bool, ArchonError> {
@@ -5120,11 +5385,13 @@ fn print_test_catalog(
             let name = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
             let selected_by_text = filter.is_none_or(|filter| target.contains(filter) || name.contains(filter));
             let selected_by_tags = tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
-            if selected_by_text && selected_by_tags {
+            let selected_by_kind = kinds.is_empty() || kinds.contains(&entry.kind);
+            if selected_by_text && selected_by_tags && selected_by_kind {
                 if include_ids {
                     let kind = match entry.kind {
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => "property",
+                        telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => "bench",
                     };
                     println!("{name}  {}  {kind}", entry.test_id.to_hex());
                 } else {
@@ -5135,14 +5402,17 @@ fn print_test_catalog(
         return Ok(true);
     }
 
-    if !tags.is_empty() {
-        return Err(ArchonError::Run(format!(
-            "target `{target}` has no V2 test catalog; --tag cannot be evaluated against the V1 catalog"
-        )));
-    }
     let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
-    for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
+    let Some(catalog) = catalog else {
+        return Ok(false);
+    };
+    if !tags.is_empty() || !kinds.is_empty() {
+        return Err(ArchonError::Run(format!(
+            "target `{target}` has no V2 test catalog; --tag and --kind cannot be evaluated against the V1 catalog"
+        )));
+    }
+    for test in &catalog.tests {
         let name = format!("{target}::{}", test.display_name);
         if filter.is_none_or(|filter| name.contains(filter)) {
             if include_ids {
@@ -5152,26 +5422,63 @@ fn print_test_catalog(
             }
         }
     }
-    Ok(catalog.is_some())
+    Ok(true)
 }
 
 /// Builds and runs the chosen test lanes using the same procedure for each package.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
+    let mut ids = args.ids.clone();
+    if let Some(token) = args.replay.as_deref() {
+        let replay_id = parse_replay_test_id(token)?;
+        if !ids.is_empty() && !ids.iter().any(|id| id.eq_ignore_ascii_case(&replay_id)) {
+            return Err(ArchonError::Run(format!(
+                "`--replay` targets test id `{replay_id}`, which conflicts with explicit `--id`"
+            )));
+        }
+        if ids.is_empty() {
+            ids.push(replay_id);
+        }
+    }
+    let kinds = args.kinds.iter().copied().map(TestKindArg::to_catalog_kind).collect::<Vec<_>>();
+    let shard = args
+        .shard
+        .as_deref()
+        .map(crate::test_plan::TestShardSpec::parse)
+        .transpose()
+        .map_err(|error| ArchonError::Run(error.to_string()))?;
+    let state_dir = match &context {
+        crate::discovery::InvocationContext::Standalone(pkg) => pkg.root_dir.join(".telos").join("test-state"),
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace.root_dir.join(".telos").join("test-state"),
+    };
+    let state = TestStateStore::load(&state_dir);
+    let failed_ids_filter = args.failed.then(|| state.failed_ids.clone());
     let request = WorkspaceTestRequest {
         lane: args.lane,
+        lib: args.lib,
+        bin: args.common.bin.as_deref(),
+        tests: args.tests,
         target: args.common.test.as_deref(),
         filter: args.filter.as_deref().or(args.filter_flag.as_deref()),
         no_run: args.no_run,
         seed: args.seed,
         list: args.list,
         catalog: args.catalog,
-        ids: &args.ids,
+        ids: &ids,
         tags: &args.tags,
+        kinds: &kinds,
+        replay: args.replay.as_deref(),
+        only_failed_ids: failed_ids_filter.as_ref(),
+        changed: args.changed,
+        shard,
         timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
     };
-    let mut summary = TestRunSummary::default();
+    let mut summary = TestRunSummary {
+        state,
+        state_dir: Some(state_dir),
+        ..TestRunSummary::default()
+    };
 
     match context {
         crate::discovery::InvocationContext::Standalone(_) => {
@@ -5295,13 +5602,71 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
     }
     let mut builder = session.builder();
     for target in targets {
-        println!("running bench `{}`", target.id.name);
+        let target_name = target.id.name.clone();
+        println!("running bench `{target_name}`");
         let outcome = builder.run(&RootRequest {
             action: BuildAction::Bench,
             target,
         })?;
         if let Some(artifact) = &outcome.artifact {
-            run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
+            let bench_kinds = [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench];
+            let bench_request = WorkspaceTestRequest {
+                lane: TestLaneArg::Runtime,
+                lib: false,
+                bin: None,
+                tests: false,
+                target: Some(&target_name),
+                filter: None,
+                no_run: false,
+                seed: None,
+                list: false,
+                catalog: false,
+                ids: &[],
+                tags: &[],
+                kinds: &bench_kinds,
+                replay: None,
+                only_failed_ids: None,
+                changed: false,
+                shard: None,
+                timeout: None,
+            };
+            let mut shard_cursor = 0usize;
+            if let V2DirectPlan::Ready { loaded, execution, total } = prepare_v2_direct_plan(
+                &target_name,
+                artifact,
+                &outcome.dependency_artifacts,
+                &bench_request,
+                false,
+                &mut shard_cursor,
+                &session.toolchain,
+            )? && total > 0
+            {
+                let mut host_variables = std::collections::BTreeMap::new();
+                host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{target_name}"));
+                let supervised = run_v2_direct_target(
+                    &target_name,
+                    artifact,
+                    &outcome.dependency_artifacts,
+                    &session.toolchain,
+                    &loaded,
+                    &execution,
+                    0,
+                    &host_variables,
+                    None,
+                );
+                let report = TargetReport::aggregate(&target_name, &supervised.records, None);
+                if let Err(error) = supervised.run {
+                    return Err(ArchonError::Run(format!("bench `{target_name}` crashed: {error}")));
+                }
+                if !report.failed.is_empty() || !report.abnormal.is_empty() {
+                    return Err(ArchonError::TestsFailed {
+                        failed: report.failed.len() + report.abnormal.len(),
+                        crashed: 0,
+                    });
+                }
+            } else {
+                run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
+            }
         }
     }
     Ok(())

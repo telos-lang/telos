@@ -2666,7 +2666,7 @@ fn build_data_construction_spec(
     )
 }
 
-fn build_data_construction_spec_with_info(
+pub(super) fn build_data_construction_spec_with_info(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     constructor: &DataConstructorId,
@@ -5676,7 +5676,7 @@ fn project_static_constant_runtime_descriptor(
     Ok(projected)
 }
 
-fn static_data_argument_mapping(
+pub(super) fn static_data_argument_mapping(
     owner: &DeclarationId,
     constructor: &DataConstructorId,
     actual_components: &[DataComponentId],

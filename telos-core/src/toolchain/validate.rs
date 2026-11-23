@@ -377,7 +377,7 @@ fn validate_graph(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError> {
         return Err(PlanValidationError::UnreachableProject(plan.projects[orphan].package.name.clone()));
     }
 
-    let development = plan.request.target.target.is_development();
+    let allows_dev = plan.request.target.target.allows_dev_dependencies();
     for node in &plan.projects {
         for edge in node.dependencies.iter().filter(|edge| edge.kind == DependencyKind::Dev) {
             if node.id != plan.root {
@@ -386,7 +386,7 @@ fn validate_graph(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError> {
                     alias: edge.alias.to_string(),
                 });
             }
-            if !development {
+            if !allows_dev {
                 return Err(PlanValidationError::DevDependencyInProductionPlan {
                     package: node.package.name.clone(),
                     alias: edge.alias.to_string(),
@@ -409,12 +409,16 @@ fn validate_request(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError>
                 return Err(PlanValidationError::TargetEntry("present for a package-wide request"));
             }
         }
-        RequestedTarget::Library => {
+        RequestedTarget::Library | RequestedTarget::LibraryUnit => {
             if selected.entry.is_none() {
                 return Err(PlanValidationError::TargetEntry("missing"));
             }
         }
-        RequestedTarget::Binary(name) | RequestedTarget::Test(name) | RequestedTarget::Example(name) | RequestedTarget::Bench(name) => {
+        RequestedTarget::Binary(name)
+        | RequestedTarget::BinaryUnit(name)
+        | RequestedTarget::Test(name)
+        | RequestedTarget::Example(name)
+        | RequestedTarget::Bench(name) => {
             if name.0.is_empty() {
                 return Err(PlanValidationError::EmptyTargetName);
             }
@@ -426,12 +430,20 @@ fn validate_request(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError>
 
     let runnable = matches!(
         selected.target,
-        RequestedTarget::Binary(_) | RequestedTarget::Example(_) | RequestedTarget::Test(_) | RequestedTarget::Bench(_)
+        RequestedTarget::Binary(_)
+            | RequestedTarget::BinaryUnit(_)
+            | RequestedTarget::LibraryUnit
+            | RequestedTarget::Example(_)
+            | RequestedTarget::Test(_)
+            | RequestedTarget::Bench(_)
     );
     let compatible = match request.action {
         BuildAction::Check | BuildAction::Build => true,
         BuildAction::Run => matches!(selected.target, RequestedTarget::Binary(_) | RequestedTarget::Example(_)),
-        BuildAction::Test => matches!(selected.target, RequestedTarget::Test(_)),
+        BuildAction::Test => matches!(
+            selected.target,
+            RequestedTarget::Test(_) | RequestedTarget::LibraryUnit | RequestedTarget::BinaryUnit(_)
+        ),
         BuildAction::Bench => matches!(selected.target, RequestedTarget::Bench(_)),
     };
     if !compatible {
@@ -450,9 +462,9 @@ fn validate_request(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError>
     if emits && !runnable {
         return Err(PlanValidationError::OutputMismatch("an executable needs a runnable target"));
     }
-    if freezes && selected.target.is_development() {
+    if freezes && selected.target.allows_dev_dependencies() {
         return Err(PlanValidationError::OutputMismatch(
-            "a development overlay must not replace the production package artifact",
+            "a development overlay or unit-test variant must not replace the production package artifact",
         ));
     }
     Ok(())

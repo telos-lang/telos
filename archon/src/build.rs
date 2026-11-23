@@ -473,22 +473,113 @@ impl<'a> Builder<'a> {
         Ok(built)
     }
 
-    /// Where the executable of a development target is written.
+    /// Where the executable of a development or unit-test target is written.
     ///
     /// Always apart from the production `<name>-<version>.telosc`, and keyed
-    /// by target kind and name, so an overlay can never replace the package.
+    /// by target kind and name, so an overlay or unit-test variant can never
+    /// replace the production package artifact.
     pub fn executable_path(&self, target: &SelectedBuildTarget) -> PathBuf {
         let manifest = &self.graph.nodes[self.graph.root()].manifest;
-        let kind = match target.id.kind {
-            TargetKind::Test => "test",
-            TargetKind::Example => "example",
-            TargetKind::Bench => "bench",
-            TargetKind::Bin | TargetKind::Lib => "bin",
+        let kind = match &target.requested {
+            telos_core::toolchain::RequestedTarget::LibraryUnit => "unit-lib",
+            telos_core::toolchain::RequestedTarget::BinaryUnit(_) => "unit-bin",
+            _ => match target.id.kind {
+                TargetKind::Test => "test",
+                TargetKind::Example => "example",
+                TargetKind::Bench => "bench",
+                TargetKind::Bin | TargetKind::Lib => "bin",
+            },
         };
         self.output_dir
             .join("dev")
             .join(format!("{}-{}", manifest.package.name.as_str(), manifest.package.version))
             .join(format!("{kind}-{}.telosc", target.id.name))
+    }
+
+    /// Plan for a synthesized production unit-test variant (`LibraryUnit` or
+    /// `BinaryUnit`). Reuses the canonical production module graph, identity,
+    /// and internal visibility while adding `[dev-dependencies]`.
+    fn unit_test_plan(&self, action: BuildAction, target: &SelectedBuildTarget, outputs: OutputRequest) -> ResolvedBuildPlan {
+        let root = self.graph.root();
+        let node = &self.graph.nodes[root];
+        let mut edges: Vec<(ModuleComponent, usize, DependencyKind)> = node
+            .dependencies
+            .iter()
+            .map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal))
+            .collect();
+        edges.extend(
+            node.dev_dependencies
+                .iter()
+                .map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)),
+        );
+        let shape = RootShape {
+            package: identity(&node.manifest, PackageOrigin::Workspace),
+            input: ProjectInputAuthority::Source(ResolvedSourceAuthority {
+                source_root: node.root_dir.join(SOURCE_DIRECTORY),
+                entry: target.entry.clone(),
+            }),
+            edges,
+        };
+        self.assemble(shape, action, target, outputs)
+    }
+
+    /// Checks or builds one synthesized unit-test variant of a production target.
+    fn run_unit_test(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
+        let root = self.graph.root();
+        let node = &self.graph.nodes[root];
+        let package = node.manifest.package.name.to_string();
+        let mut needed = self.closure(root);
+        for (_, dependency) in &node.dev_dependencies {
+            needed.insert(*dependency);
+            needed.extend(self.closure(*dependency));
+        }
+        self.build_libraries(needed, PackageOrigin::Workspace)?;
+        let compile = |error| BuildError::Compile {
+            package: package.clone(),
+            error: Box::new(error),
+        };
+        if request.action == BuildAction::Check {
+            let plan = ValidatedBuildPlan::new(self.unit_test_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly))?;
+            check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+            return Ok(RootOutcome {
+                artifact: None,
+                dependency_artifacts: Vec::new(),
+            });
+        }
+        let destination = self.executable_path(&request.target);
+        let plan = ValidatedBuildPlan::new(self.unit_test_plan(
+            request.action,
+            &request.target,
+            OutputRequest::EmitExecutable {
+                executable: destination.clone(),
+            },
+        ))?;
+        let state = package_state_dir(&self.graph.nodes[root], &self.output_dir);
+        let _ = std::fs::create_dir_all(&state);
+        build_package_artifact_incremental(
+            &plan,
+            &self.toolchain.universe,
+            &self.toolchain.limits,
+            &PackageBuildOptions::default(),
+            &state,
+            false,
+        )
+        .map_err(compile)?;
+        let node = &self.graph.nodes[root];
+        let direct_deps = node
+            .dependencies
+            .iter()
+            .chain(&node.dev_dependencies)
+            .map(|(_, position)| *position);
+        let dependency_artifacts = self
+            .closure_of(direct_deps)
+            .iter()
+            .map(|position| self.built[position].artifact.clone())
+            .collect::<Vec<_>>();
+        Ok(RootOutcome {
+            artifact: Some(destination),
+            dependency_artifacts,
+        })
     }
 
     /// Checks or builds one development target of the root package.
@@ -558,6 +649,9 @@ impl<'a> Builder<'a> {
     pub fn run(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
         if request.target.requested.is_development() {
             return self.run_overlay(request);
+        }
+        if request.target.requested.is_unit_test() {
+            return self.run_unit_test(request);
         }
         self.build_dependencies()?;
         let root = self.graph.root();

@@ -4,3 +4,16 @@ expose .strategies
 expose .engine
 expose .property
 expose .integration
+
+export (
+  property,
+  propertyOptions,
+  propertySettings(maxExamples: _),
+  propertySettings(maxExamples: _, maxDiscards: _),
+  propertySettings(maxExamples: _, maxDiscards: _, maxShrinkEvaluations: _),
+  propertySettings(maxExamples: _, maxDiscards: _, maxShrinkEvaluations: _, maxAcceptedShrinks: _),
+  example,
+  strategy,
+  assume(_),
+) from .property.property
+export Arbitrary from .strategies.arbitrary

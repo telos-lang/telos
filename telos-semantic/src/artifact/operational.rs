@@ -957,6 +957,15 @@ pub(crate) fn static_callable_artifact_lanes(
     use telos_common::modifier::Visibility;
     use telos_compiler_artifact::semantic::world::StaticCallableBodyLaneV1 as Lane;
 
+    let mut exported_module_functions = std::collections::BTreeSet::new();
+    for interface in snapshot.module_products.linked.values() {
+        for route in interface.routes.values() {
+            if let telos_modules::interface::LinkedModuleRouteTarget::Function { module, selector } = &route.target {
+                exported_module_functions.insert((module.clone(), selector.clone()));
+            }
+        }
+    }
+
     let mut lanes = std::collections::BTreeMap::new();
     let mut pending = Vec::new();
     for (callable, signature) in snapshot.callable_signatures.iter() {
@@ -981,7 +990,9 @@ pub(crate) fn static_callable_artifact_lanes(
                     .iter()
                     .any(|member| member.callable == *callable && member.visibility == Visibility::Public)
             });
-        let public = surface_public || conditional_public;
+        let module_fn_public = callable.is_module_function()
+            && exported_module_functions.contains(&(callable.module().clone(), callable.selector.clone()));
+        let public = surface_public || conditional_public || module_fn_public;
         if !public {
             continue;
         }

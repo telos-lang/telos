@@ -32,9 +32,22 @@ pub struct PackageTestTarget {
     pub provenance: TestTargetProvenance,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnitTestTargetKind {
+    Library,
+    Binary,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackageUnitTestTarget {
+    pub kind: UnitTestTargetKind,
+    pub target: Target,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PackageTestTopology {
     pub tests_world: Option<EffectiveTestsWorld>,
+    pub unit_variants: Vec<PackageUnitTestTarget>,
     pub integration_targets: Vec<PackageTestTarget>,
     pub source_test_root: PathBuf,
 }
@@ -42,6 +55,22 @@ pub struct PackageTestTopology {
 impl Manifest {
     pub fn test_topology(&self, package_root: impl AsRef<Path>) -> Result<PackageTestTopology, ManifestError> {
         let package_root = package_root.as_ref();
+        let mut unit_variants = Vec::new();
+        if self.lib.is_some() {
+            unit_variants.push(PackageUnitTestTarget {
+                kind: UnitTestTargetKind::Library,
+                target: Target {
+                    name: self.package.name.to_string(),
+                    entry: ModuleIdentity::from_components(vec![self.package.namespace.clone()]),
+                },
+            });
+        }
+        for bin in &self.bins {
+            unit_variants.push(PackageUnitTestTarget {
+                kind: UnitTestTargetKind::Binary,
+                target: bin.clone(),
+            });
+        }
         let world = self.effective_tests_world()?;
         let mut targets = self
             .tests
@@ -86,6 +115,7 @@ impl Manifest {
         targets.sort_by(|a, b| a.target.name.cmp(&b.target.name));
         Ok(PackageTestTopology {
             tests_world: world,
+            unit_variants,
             integration_targets: targets,
             source_test_root: package_root.join("tests/source"),
         })
@@ -176,4 +206,30 @@ fn discover_roots(root: &Path, namespace: &ModuleComponent) -> Result<Vec<Target
         });
     }
     Ok(roots)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn topology_synthesizes_unit_variants_and_keeps_them_when_autotests_disabled() {
+        let scratch = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(scratch.path().join("tests")).expect("tests dir");
+        std::fs::write(scratch.path().join("tests/smoke.telos"), "").expect("smoke test");
+
+        let manifest = Manifest::parse(
+            "[package]\nname = \"alpha\"\nnamespace = \"alpha\"\nversion = \"0.1.0\"\nautotests = false\n\n[lib]\n\n[[bin]]\nname = \"cli\"\nentry = \"alpha.cli\"\n",
+        )
+        .expect("manifest");
+        let topology = manifest.test_topology(scratch.path()).expect("topology");
+        assert!(topology.integration_targets.is_empty(), "autotests = false suppresses inferred integration targets");
+        assert_eq!(topology.unit_variants.len(), 2);
+        assert_eq!(topology.unit_variants[0].kind, UnitTestTargetKind::Library);
+        assert_eq!(topology.unit_variants[0].target.name, "alpha");
+        assert_eq!(topology.unit_variants[0].target.entry.to_string(), "alpha");
+        assert_eq!(topology.unit_variants[1].kind, UnitTestTargetKind::Binary);
+        assert_eq!(topology.unit_variants[1].target.name, "cli");
+        assert_eq!(topology.unit_variants[1].target.entry.to_string(), "alpha.cli");
+    }
 }

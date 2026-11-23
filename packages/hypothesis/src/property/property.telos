@@ -1,4 +1,5 @@
-import ..core.settings as SettingsModule
+from ..core.settings import Settings
+from ..core.assume import Assume
 from ..core.result import PropertyResult
 from ..choices.provider import ChoiceProvider, ChoiceProviderFactory
 from ..choices.provider import SystemRandomChoiceProviderFactory
@@ -7,7 +8,7 @@ import .specification as Specifications
 from .search import SearchEngine
 import ..strategies.strategy as StrategyModule
 from ..strategies.strategy import Strategy
-from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from universe.attribute import Attribute, CallableTarget, ParameterTarget, RegistrationContext, RegistrationDerive
 from universe.pack import CompletePack
 from universe.module import Module
 
@@ -15,9 +16,33 @@ from universe.module import Module
 export data property()
 impl Attribute for property {}
 
+/// Singleton search/shrink configuration for a `@property` declaration.
+export data propertyOptions(_ settings: Settings)
+impl Attribute for propertyOptions {}
+
+/// Repeatable fixed regression example for a `@property` declaration.
+export data example(_ value: Any)
+impl Attribute for example {}
+
+/// Explicit parameter strategy override for one `@property` parameter.
+export data strategy(_ value: Any)
+impl Attribute for strategy {}
+
 /// Canonical primary registration key and metadata for Hypothesis properties.
 export data PropertyRegistrationKey()
 export data PropertyRegistrationMetadata()
+
+/// Canonical options contribution key and metadata for Hypothesis properties.
+export data PropertyOptionsKey()
+export data PropertyOptionsMetadata(_ settings: Settings)
+
+/// Canonical explicit example contribution key and metadata for Hypothesis properties.
+export data PropertyExampleKey()
+export data PropertyExampleMetadata(_ value: Any)
+
+/// Canonical parameter strategy contribution key and metadata for Hypothesis properties.
+export data PropertyStrategyKey()
+export data PropertyStrategyMetadata(_ value: Any)
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for property {
   register(
@@ -28,11 +53,92 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for property {
   }
 }
 
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for propertyOptions {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(PropertyOptionsKey(), target, metadata: PropertyOptionsMetadata(self.settings))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for example {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(PropertyExampleKey(), target, metadata: PropertyExampleMetadata(self.value))
+  }
+}
+
+impl<T> RegistrationDerive<ParameterTarget<T>> for strategy {
+  register(
+    _ target: ParameterTarget<T>,
+    _ context: RegistrationContext<ParameterTarget<T>>,
+  ) -> Unit {
+    context.publish(PropertyStrategyKey(), target, metadata: PropertyStrategyMetadata(self.value))
+  }
+}
+
+/// Discards the current generated property attempt when `condition` is false.
+export fn assume(_ condition: Bool) -> Unit {
+  Assume.that(condition)
+}
+
+/// Constructs property search/shrink settings with defaults for omitted bounds.
+export const fn propertySettings(maxExamples: Int) -> Settings {
+  Settings(
+    maxExamples: maxExamples,
+    maxDiscards: 1000,
+    maxAttempts: maxExamples + 1000,
+    maxShrinkEvaluations: 5000,
+    maxAcceptedShrinks: 500,
+  )
+}
+
+/// Constructs property search/shrink settings with explicit example and discard limits.
+export const fn propertySettings(maxExamples: Int, maxDiscards: Int) -> Settings {
+  Settings(
+    maxExamples: maxExamples,
+    maxDiscards: maxDiscards,
+    maxAttempts: maxExamples + maxDiscards,
+    maxShrinkEvaluations: 5000,
+    maxAcceptedShrinks: 500,
+  )
+}
+
+/// Constructs property search/shrink settings with explicit example, discard, and shrink limits.
+export const fn propertySettings(maxExamples: Int, maxDiscards: Int, maxShrinkEvaluations: Int) -> Settings {
+  Settings(
+    maxExamples: maxExamples,
+    maxDiscards: maxDiscards,
+    maxAttempts: maxExamples + maxDiscards,
+    maxShrinkEvaluations: maxShrinkEvaluations,
+    maxAcceptedShrinks: 500,
+  )
+}
+
+/// Constructs property search/shrink settings with all four limits explicit.
+export const fn propertySettings(
+  maxExamples: Int,
+  maxDiscards: Int,
+  maxShrinkEvaluations: Int,
+  maxAcceptedShrinks: Int,
+) -> Settings {
+  Settings(
+    maxExamples: maxExamples,
+    maxDiscards: maxDiscards,
+    maxAttempts: maxExamples + maxDiscards,
+    maxShrinkEvaluations: maxShrinkEvaluations,
+    maxAcceptedShrinks: maxAcceptedShrinks,
+  )
+}
+
 export class Property {
   /// Runs with a fresh random stream derived from the executing test context.
   Self.checkInContext<T, S>(
     specification: Specifications.PropertySpec<T, S>,
-    settings: SettingsModule.Settings,
+    settings: Settings,
     context: TestContext,
   ) -> PropertyResult<T>
       where S |= Strategy<T>
@@ -44,7 +150,7 @@ export class Property {
   /// Runs a typed property with the supplied settings and choice source.
   Self.check<T, S, P>(
     specification: Specifications.PropertySpec<T, S>,
-    settings: SettingsModule.Settings,
+    settings: Settings,
     providers: ChoiceProviderFactory<P>
   ) -> PropertyResult<T>
       where

@@ -29,6 +29,7 @@ Program {
                             generic_parameters: [],
                             params: [
                                 ParameterDef {
+                                    attributes: [],
                                     name: "x",
                                     name_range: Some(
                                         CopyRange {

@@ -9,16 +9,24 @@ from universe.time import Duration
 from .identity import TestId, TestLane
 from .suite import Suite
 
-/// Marks a class method as a test: `@test` on a nullary method returning `Unit`.
+/// Marks a callable as a test: `@test` on a nullary method returning `Unit`.
 ///
 /// Legacy discovery is library reflection over `Behavior.methods`; static
 /// registration additionally supports receiverless module callables.
 data test()
 impl Attribute for test {}
 
+/// Marks a nullary callable as a microbenchmark (`@bench`).
+data bench()
+impl Attribute for bench {}
+
 /// Canonical primary registration key and metadata for ordinary tests.
 export data TestRegistrationKey()
 export data TestRegistrationMetadata()
+
+/// Canonical primary registration key and metadata for microbenchmarks.
+export data BenchRegistrationKey()
+export data BenchRegistrationMetadata()
 
 /// Repeatable static tag policy for one test declaration.
 data tag(_ value: Symbol)
@@ -103,6 +111,24 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,
   ) -> Unit {
     context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for bench {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(BenchRegistrationKey(), target, metadata: BenchRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for bench {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(BenchRegistrationKey(), target, metadata: BenchRegistrationMetadata())
   }
 }
 
@@ -288,4 +314,4 @@ class TestCatalog {
   }
 }
 
-export test, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog
+export test, bench, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog

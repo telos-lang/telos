@@ -51,6 +51,8 @@ bitflags::bitflags! {
         const TEST_CATALOG               = 1 << 5;
         /// Authoritative attribute publication and pending recipes section.
         const ATTRIBUTE_PUBLICATION      = 1 << 6;
+        /// Artifact provides V2 catalog direct-entry execution authority.
+        const DIRECT_ENTRIES_V2          = 1 << 7;
     }
 }
 

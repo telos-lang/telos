@@ -2422,8 +2422,10 @@ impl ParameterAnnotationSyntax {
 /// all [`RestMode`] values. F.3 normalizes rest modes into lane-aware method
 /// signatures; constructor/factory and subscript rest remain outside that
 /// method-body scope.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ParameterDef {
+    /// Attributes attached to this parameter (for example `@strategy(...)`).
+    pub attributes: Vec<Attribute>,
     /// The parameter's local binding name.
     pub name: String,
     /// The source span of the local binding name, excluding labels and rest markers.
@@ -2442,6 +2444,19 @@ pub struct ParameterDef {
     pub annotation: Option<ParameterAnnotationSyntax>,
     /// The parameter's source span.
     pub range: SourceRange,
+}
+
+impl PartialEq for ParameterDef {
+    fn eq(&self, other: &Self) -> bool {
+        self.attributes.iter().map(|a| (&a.name, a.range)).eq(other.attributes.iter().map(|a| (&a.name, a.range)))
+            && self.name == other.name
+            && self.name_range == other.name_range
+            && self.label == other.label
+            && self.label_range == other.label_range
+            && self.rest_mode == other.rest_mode
+            && self.annotation == other.annotation
+            && self.range == other.range
+    }
 }
 
 impl ParameterDef {

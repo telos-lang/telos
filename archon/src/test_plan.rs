@@ -33,6 +33,45 @@ pub enum PlanError {
     /// Explicit ids were requested for a target without a catalog.
     #[error("target `{0}` has no test catalog; `--id` selects compiler-registered `@test` methods only")]
     NoCatalog(String),
+    /// Invalid `--shard` specification.
+    #[error("invalid `--shard` value `{0}`: expected `INDEX/TOTAL` with `1 <= INDEX <= TOTAL`")]
+    InvalidShard(String),
+}
+
+/// 1-based shard partition (`INDEX/TOTAL`) over deterministic catalog order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TestShardSpec {
+    pub index: usize,
+    pub total: usize,
+}
+
+impl TestShardSpec {
+    pub fn parse(raw: &str) -> Result<Self, PlanError> {
+        let Some((left, right)) = raw.split_once('/') else {
+            return Err(PlanError::InvalidShard(raw.to_string()));
+        };
+        let Ok(index) = left.parse::<usize>() else {
+            return Err(PlanError::InvalidShard(raw.to_string()));
+        };
+        let Ok(total) = right.parse::<usize>() else {
+            return Err(PlanError::InvalidShard(raw.to_string()));
+        };
+        if total == 0 || index == 0 || index > total {
+            return Err(PlanError::InvalidShard(raw.to_string()));
+        }
+        Ok(Self { index, total })
+    }
+}
+
+/// Full structured selection options over a V2 test catalog.
+#[derive(Clone, Debug, Default)]
+pub struct TestPlanOptions<'a> {
+    pub filter: Option<&'a str>,
+    pub ids: &'a [String],
+    pub tags: &'a [String],
+    pub kinds: &'a [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    pub only_failed_ids: Option<&'a std::collections::BTreeSet<String>>,
+    pub shard: Option<TestShardSpec>,
 }
 
 /// The catalog entries to run and to skip for one target.
@@ -63,7 +102,7 @@ impl TestPlanV2 {
     /// Selects V2 entries using explicit stable test ids or a stable textual
     /// identity filter.
     pub fn build(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
-        Self::build_with_tags(catalog, target, filter, ids, &[])
+        Self::build_with_selectors(catalog, target, filter, ids, &[], &[])
     }
 
     /// Selects V2 entries and intersects the candidate set with every requested tag.
@@ -77,16 +116,54 @@ impl TestPlanV2 {
         ids: &[String],
         tags: &[String],
     ) -> Result<Self, PlanError> {
+        Self::build_with_selectors(catalog, target, filter, ids, tags, &[])
+    }
+
+    /// Selects V2 entries intersecting identity/filter, tags, and registration kinds.
+    pub fn build_with_selectors(
+        catalog: &TestCatalogSectionV2,
+        target: &str,
+        filter: Option<&str>,
+        ids: &[String],
+        tags: &[String],
+        kinds: &[telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    ) -> Result<Self, PlanError> {
+        let mut cursor = 0usize;
+        Self::build_with_options(
+            catalog,
+            target,
+            &TestPlanOptions {
+                filter,
+                ids,
+                tags,
+                kinds,
+                only_failed_ids: None,
+                shard: None,
+            },
+            &mut cursor,
+        )
+    }
+
+    /// Selects V2 entries using full structured selection (`--id`, `--tag`,
+    /// `--kind`, `--failed`, `--shard`, and `--filter`).
+    pub fn build_with_options(
+        catalog: &TestCatalogSectionV2,
+        target: &str,
+        options: &TestPlanOptions<'_>,
+        shard_cursor: &mut usize,
+    ) -> Result<Self, PlanError> {
         let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
             .registrations
             .iter()
             .map(|entry| (entry.test_id.to_hex(), entry))
             .collect();
-        let wanted = if ids.is_empty() {
+        let wanted = if options.ids.is_empty() {
             None
         } else {
             Some(
-                ids.iter()
+                options
+                    .ids
+                    .iter()
                     .map(|id| by_id.get(&id.to_ascii_lowercase()).copied().ok_or_else(|| PlanError::UnknownId(id.clone())))
                     .collect::<Result<Vec<_>, _>>()?,
             )
@@ -95,12 +172,28 @@ impl TestPlanV2 {
         let mut deselected = Vec::new();
         for entry in &catalog.registrations {
             let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
-            let identity_selected = match &wanted {
+            let id_selected = match &wanted {
                 Some(wanted) => wanted.iter().any(|candidate| candidate.test_id == entry.test_id),
-                None => filter.is_none_or(|filter| target.contains(filter) || identity.contains(filter)),
+                None => true,
             };
-            let tags_selected = tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
-            if identity_selected && tags_selected {
+            let tags_selected = options.tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
+            let kind_selected = options.kinds.is_empty() || options.kinds.contains(&entry.kind);
+            let failed_selected = options
+                .only_failed_ids
+                .is_none_or(|failed| failed.contains(&entry.test_id.to_hex()));
+            let pre_shard = id_selected && tags_selected && kind_selected && failed_selected;
+            let shard_selected = if pre_shard {
+                let included = options.shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
+                *shard_cursor += 1;
+                included
+            } else {
+                false
+            };
+            let filter_selected = wanted.is_some()
+                || options
+                    .filter
+                    .is_none_or(|filter| target.contains(filter) || identity.contains(filter));
+            if pre_shard && shard_selected && filter_selected {
                 selected.push(entry.clone());
             } else {
                 deselected.push(entry.clone());

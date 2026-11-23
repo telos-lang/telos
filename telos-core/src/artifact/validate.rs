@@ -5605,6 +5605,10 @@ fn validate_executable_attribute_section(
             AttributeOwnerId::DataComponent(dc) => PortableAttributeOwnerV1::DataComponent {
                 component: to_stable_data_component(dc),
             },
+            AttributeOwnerId::Parameter { callable, index } => PortableAttributeOwnerV1::Parameter {
+                callable: to_stable_callable(callable),
+                index: *index,
+            },
         }
     };
 
@@ -5612,7 +5616,9 @@ fn validate_executable_attribute_section(
         match owner {
             PortableAttributeOwnerV1::Module { module } => module,
             PortableAttributeOwnerV1::Declaration { declaration } => &declaration.module,
-            PortableAttributeOwnerV1::Callable { callable } | PortableAttributeOwnerV1::StoredProperty { callable } => callable_module(callable),
+            PortableAttributeOwnerV1::Callable { callable }
+            | PortableAttributeOwnerV1::StoredProperty { callable }
+            | PortableAttributeOwnerV1::Parameter { callable, .. } => callable_module(callable),
             PortableAttributeOwnerV1::Field { field } => &field.owner.module,
             PortableAttributeOwnerV1::DataComponent { component } => &component.owner.module,
         }

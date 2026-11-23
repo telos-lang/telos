@@ -338,6 +338,9 @@ fn freeze_full_package(
     if merged_attributes_bytes.is_some() {
         header.capabilities |= HeaderCapabilities::ATTRIBUTE_PUBLICATION;
     }
+    if rebound_test_catalog_v2_bytes.is_some() {
+        header.capabilities |= HeaderCapabilities::DIRECT_ENTRIES_V2;
+    }
     header.artifact_digest = ArtifactDigest::ZERO;
     let added_sections = 1u32 + u32::from(merged_attributes_bytes.is_some() && existing_attributes.is_none());
     header.section_count = header
@@ -855,6 +858,69 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     Ok(())
 }
 
+/// Private execution adapter sealed inside `LoadedPackageArtifact`.
+///
+/// Archon and public reflection descriptors hold only `(StableTestId, TestEntryId)`
+/// and never receive raw callable or receiver-construction authority.
+#[derive(Clone, Debug)]
+enum PrivateTestAdapter {
+    ModuleFunction(telos_semantic::identity::CallableId),
+    FreshInstanceMethod {
+        callable: telos_semantic::identity::CallableId,
+        declaration: telos_modules::DeclarationId,
+    },
+    ClassMethod {
+        callable: telos_semantic::identity::CallableId,
+        declaration: telos_modules::DeclarationId,
+    },
+    Property {
+        callable: telos_semantic::identity::CallableId,
+        parameter_count: u32,
+    },
+    Bench {
+        callable: telos_semantic::identity::CallableId,
+    },
+}
+
+/// One validated and adapter-bound entry inside [`PreparedDirectTestExecution`].
+#[derive(Clone, Debug)]
+pub struct PreparedDirectTestEntry {
+    pub entry: telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    pub ordinal: u64,
+    pub seed: u64,
+    adapter: PrivateTestAdapter,
+}
+
+/// Validated positive selected-entry execution plan for one loaded artifact.
+#[derive(Clone, Debug)]
+pub struct PreparedDirectTestExecution {
+    pub run_identity: String,
+    pub artifact_identity: telos_compiler_artifact::test_catalog_v2::ArtifactIdentity,
+    pub target_identity: telos_compiler_artifact::test_catalog_v2::TestTargetIdentityV2,
+    pub entries: Vec<PreparedDirectTestEntry>,
+}
+
+/// Protocol validation failure before any test body or initialization runs.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum DirectTestProtocolError {
+    #[error("unsupported test execution protocol version {0}")]
+    UnsupportedProtocolVersion(u32),
+    #[error("artifact does not declare DirectEntriesV2 execution capability")]
+    MissingDirectEntryCapability,
+    #[error("stale test execution request: artifact identity mismatch")]
+    ArtifactIdentityMismatch,
+    #[error("stale test execution request: target identity mismatch")]
+    TargetIdentityMismatch,
+    #[error("requested stable test id `{0}` does not exist in this artifact's catalog")]
+    UnknownTestId(String),
+    #[error("stale test execution request: entry id mismatch for test `{0}`")]
+    EntryIdMismatch(String),
+    #[error("duplicate test execution request for test `{0}` at ordinal {1}")]
+    DuplicateSelectedInstance(String, u64),
+    #[error("test entry `{0}` does not resolve to one canonical private adapter")]
+    UnresolvedPrivateAdapter(String),
+}
+
 /// Receiver contract of one authenticated direct test entry.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectTestReceiverMode {
@@ -894,6 +960,7 @@ pub struct LoadedPackageArtifact {
     pub identity: StableProjectRef,
     /// Native project allocated for the package in the composed catalog.
     pub project: ResolvedProjectId,
+    capabilities: telos_compiler_artifact::header::TeloscCapabilities,
     set: AdmittedPackageSet,
 }
 
@@ -923,17 +990,19 @@ pub fn load_package_telosc_from_bytes(
     let mut blobs = dependencies.to_vec();
     blobs.push(bytes.to_vec());
     let set = admit_package_set(&blobs, universe, limits)?;
-    let target = {
+    let (target, capabilities) = {
         let mut budget = total_budget(limits);
         let wire = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging)?;
+        let capabilities = TeloscContainerView::parse(bytes, limits)?.header().capabilities;
         let world = wire.module_world();
-        world
+        let project_ref = world
             .modules
             .get(world.entry.0 as usize)
             .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?
             .identity
             .project
-            .clone()
+            .clone();
+        (project_ref, capabilities)
     };
     let project = set
         .packages
@@ -944,11 +1013,446 @@ pub fn load_package_telosc_from_bytes(
     Ok(LoadedPackageArtifact {
         identity: target,
         project,
+        capabilities,
         set,
     })
 }
 
 impl LoadedPackageArtifact {
+    /// Explicit execution capability declared by the loaded artifact.
+    pub fn execution_capability(&self) -> telos_compiler_artifact::test_catalog_v2::TestExecutionCapability {
+        if self
+            .capabilities
+            .contains(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2)
+            || self.test_catalog_v2().is_some()
+        {
+            telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2
+        } else if self
+            .capabilities
+            .contains(telos_compiler_artifact::header::TeloscCapabilities::TEST_CATALOG)
+        {
+            telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::CatalogPlanningV1
+        } else {
+            telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1
+        }
+    }
+
+    /// Validates a host-to-runtime positive selected-entry request against the
+    /// loaded artifact and binds each entry to its private execution adapter.
+    pub fn prepare_direct_test_execution(
+        &self,
+        request: &telos_compiler_artifact::test_catalog_v2::TestExecutionRequestV1,
+    ) -> Result<PreparedDirectTestExecution, DirectTestProtocolError> {
+        use telos_compiler_artifact::test_catalog_v2::{
+            TEST_EXECUTION_PROTOCOL_V1, TestExecutionCapability, TestRegistrationKindV2, derive_test_instance_seed,
+        };
+
+        if request.protocol_version != TEST_EXECUTION_PROTOCOL_V1 {
+            return Err(DirectTestProtocolError::UnsupportedProtocolVersion(request.protocol_version));
+        }
+        if self.execution_capability() != TestExecutionCapability::DirectEntriesV2 {
+            return Err(DirectTestProtocolError::MissingDirectEntryCapability);
+        }
+        let catalog = self
+            .test_catalog_v2()
+            .ok_or(DirectTestProtocolError::MissingDirectEntryCapability)?;
+        if request.artifact_identity != catalog.artifact_identity {
+            return Err(DirectTestProtocolError::ArtifactIdentityMismatch);
+        }
+        if request.target_identity != catalog.target {
+            return Err(DirectTestProtocolError::TargetIdentityMismatch);
+        }
+
+        let by_test_id: std::collections::BTreeMap<_, _> = catalog
+            .registrations
+            .iter()
+            .map(|entry| (entry.test_id, entry))
+            .collect();
+        let mut seen_instances = std::collections::BTreeSet::new();
+        let mut entries = Vec::with_capacity(request.selected.len());
+        for item in &request.selected {
+            let entry = by_test_id
+                .get(&item.stable_test_id)
+                .copied()
+                .ok_or_else(|| DirectTestProtocolError::UnknownTestId(item.stable_test_id.to_hex()))?;
+            if entry.entry_id != item.test_entry_id {
+                return Err(DirectTestProtocolError::EntryIdMismatch(item.stable_test_id.to_hex()));
+            }
+            if !seen_instances.insert((item.stable_test_id, item.ordinal)) {
+                return Err(DirectTestProtocolError::DuplicateSelectedInstance(
+                    item.stable_test_id.to_hex(),
+                    item.ordinal,
+                ));
+            }
+            let adapter = if entry.skip_reason.is_some() {
+                let callable = self
+                    .resolve_test_catalog_entry(entry)
+                    .ok_or_else(|| DirectTestProtocolError::UnresolvedPrivateAdapter(item.stable_test_id.to_hex()))?;
+                PrivateTestAdapter::ModuleFunction(callable)
+            } else {
+                let callable = self
+                    .resolve_test_catalog_entry(entry)
+                    .ok_or_else(|| DirectTestProtocolError::UnresolvedPrivateAdapter(item.stable_test_id.to_hex()))?;
+                match entry.kind {
+                    TestRegistrationKindV2::Property => PrivateTestAdapter::Property {
+                        callable,
+                        parameter_count: entry.parameter_count,
+                    },
+                    TestRegistrationKindV2::Bench => PrivateTestAdapter::Bench { callable },
+                    TestRegistrationKindV2::Test => {
+                        if callable.is_module_function() {
+                            PrivateTestAdapter::ModuleFunction(callable)
+                        } else {
+                            let declaration = callable
+                                .owner
+                                .try_declaration()
+                                .cloned()
+                                .ok_or_else(|| DirectTestProtocolError::UnresolvedPrivateAdapter(item.stable_test_id.to_hex()))?;
+                            if callable.side.is_class() {
+                                PrivateTestAdapter::ClassMethod { callable, declaration }
+                            } else {
+                                PrivateTestAdapter::FreshInstanceMethod { callable, declaration }
+                            }
+                        }
+                    }
+                }
+            };
+            entries.push(PreparedDirectTestEntry {
+                entry: entry.clone(),
+                ordinal: item.ordinal,
+                seed: derive_test_instance_seed(request.root_seed, &item.stable_test_id, item.ordinal),
+                adapter,
+            });
+        }
+
+        Ok(PreparedDirectTestExecution {
+            run_identity: request.run_identity.clone(),
+            artifact_identity: catalog.artifact_identity,
+            target_identity: catalog.target.clone(),
+            entries,
+        })
+    }
+
+    /// Executes one validated direct test entry inside `vm` through its private
+    /// adapter authority.
+    pub fn execute_direct_test_entry(
+        &self,
+        vm: &mut VM,
+        prepared: &PreparedDirectTestEntry,
+    ) -> crate::error::VmDriveResult<crate::value::Value> {
+        match &prepared.adapter {
+            PrivateTestAdapter::ModuleFunction(callable) => vm.invoke_callable(callable, None, &[]),
+            PrivateTestAdapter::FreshInstanceMethod { callable, declaration } => {
+                let receiver = vm.construct_declaration_receiver(declaration)?;
+                vm.invoke_callable(callable, Some(receiver), &[])
+            }
+            PrivateTestAdapter::ClassMethod { callable, declaration } => {
+                let class_id = vm.resolve_declaration_class(declaration)?;
+                vm.invoke_callable(callable, Some(crate::value::Value::obj(class_id)), &[])
+            }
+            PrivateTestAdapter::Property { callable, parameter_count } => {
+                self.execute_property_direct_entry(vm, prepared, callable, *parameter_count)
+            }
+            PrivateTestAdapter::Bench { callable } => self.execute_bench_direct_entry(vm, prepared, callable),
+        }
+    }
+
+    fn invoke_nullary_target(
+        vm: &mut VM,
+        callable: &telos_semantic::identity::CallableId,
+    ) -> crate::error::VmDriveResult<crate::value::Value> {
+        if callable.is_module_function() {
+            vm.invoke_callable(callable, None, &[])
+        } else if let Some(declaration) = callable.owner.try_declaration() {
+            if callable.side.is_class() {
+                let class_id = vm.resolve_declaration_class(declaration)?;
+                vm.invoke_callable(callable, Some(crate::value::Value::obj(class_id)), &[])
+            } else {
+                let receiver = vm.construct_declaration_receiver(declaration)?;
+                vm.invoke_callable(callable, Some(receiver), &[])
+            }
+        } else {
+            Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                "callable target has neither module-function nor declaration owner".into(),
+            )))
+        }
+    }
+
+    fn execute_bench_direct_entry(
+        &self,
+        vm: &mut VM,
+        prepared: &PreparedDirectTestEntry,
+        callable: &telos_semantic::identity::CallableId,
+    ) -> crate::error::VmDriveResult<crate::value::Value> {
+        for _ in 0..3 {
+            Self::invoke_nullary_target(vm, callable)?;
+        }
+        let started = std::time::Instant::now();
+        let mut iterations: u64 = 0;
+        let min_window = std::time::Duration::from_millis(5);
+        while iterations < 5 || (started.elapsed() < min_window && iterations < 5000) {
+            Self::invoke_nullary_target(vm, callable)?;
+            iterations += 1;
+        }
+        let elapsed_ns = started.elapsed().as_nanos();
+        let ns_per_iter = elapsed_ns / u128::from(iterations.max(1));
+        let summary = format!(
+            "[bench] {}::{}::{}: {} ns/iter ({} iterations)\n",
+            prepared.entry.module, prepared.entry.owner, prepared.entry.selector, ns_per_iter, iterations
+        );
+        let _ = vm.output.write(summary.as_bytes());
+        Ok(crate::value::Value::nil())
+    }
+
+    fn execute_property_direct_entry(
+        &self,
+        vm: &mut VM,
+        prepared: &PreparedDirectTestEntry,
+        callable: &telos_semantic::identity::CallableId,
+        parameter_count: u32,
+    ) -> crate::error::VmDriveResult<crate::value::Value> {
+        let generations = self.set.base.generations();
+        let owner_gen = generations
+            .iter()
+            .find(|generation| generation.snapshot.callable_signatures.get(callable).is_some())
+            .ok_or_else(|| {
+                crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(format!(
+                    "property callable `{}` missing from admitted snapshot generations",
+                    prepared.entry.selector
+                )))
+            })?;
+        let signature = owner_gen.snapshot.callable_signatures.get(callable).ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                "property callable signature missing".into(),
+            ))
+        })?;
+        let hypothesis_runtime = HypothesisPropertyRuntime::resolve(generations).map_err(crate::error::VmDriveError::from)?;
+        let policy = telos_semantic::testing_attribute::extract_property_policy_for_callable(
+            &owner_gen.snapshot.privileged_attributes,
+            &owner_gen.snapshot.static_values,
+            callable,
+        );
+
+        let settings_val = if let Some(settings) = policy.settings {
+            let args = [
+                crate::value::Value::int(i64::try_from(settings.max_examples).unwrap_or(i64::MAX)),
+                crate::value::Value::int(i64::try_from(settings.max_discards).unwrap_or(i64::MAX)),
+                crate::value::Value::int(i64::try_from(settings.max_attempts).unwrap_or(i64::MAX)),
+                crate::value::Value::int(i64::try_from(settings.max_shrink_evaluations).unwrap_or(i64::MAX)),
+                crate::value::Value::int(i64::try_from(settings.max_accepted_shrinks).unwrap_or(i64::MAX)),
+            ];
+            vm.invoke_callable(&hypothesis_runtime.make_settings, None, &args)?
+        } else {
+            let settings_class = vm.resolve_declaration_class(&hypothesis_runtime.settings_decl)?;
+            vm.invoke_callable(
+                &hypothesis_runtime.settings_defaults,
+                Some(crate::value::Value::obj(settings_class)),
+                &[],
+            )?
+        };
+        vm.push_temp_root(settings_val);
+
+        let semantic_seed = self
+            .set
+            .base
+            .semantic_seed()
+            .map_err(|error| crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(error.to_string())))?;
+        let provider_slots = semantic_seed
+            .resolve_declaration_trait_slots(&hypothesis_runtime.boxed_provider_decl, "choices/provider", "ChoiceProvider")
+            .ok_or_else(|| {
+                crate::error::VmDriveError::from(crate::error::RuntimeError::Message(
+                    "missing BoxedChoiceProvider ChoiceProvider witness".into(),
+                ))
+            })?;
+        let provider_conformance_env = vm.intern_conformance_callable_slots(&provider_slots)?;
+
+        let mut strategy_values = Vec::with_capacity(signature.parameters.len());
+        for (idx, param) in signature.parameters.iter().enumerate() {
+            let param_ty = match &param.declared_type.state {
+                telos_semantic::declaration_type::DeclaredTypeState::Known(telos_semantic::types::parameter::TypeTerm::Canonical(ty)) => {
+                    *ty
+                }
+                _ => {
+                    return Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                        "`@property` parameter `{}` has non-canonical type",
+                        param.local_name
+                    ))));
+                }
+            };
+            let bound_strategy = if let Some(&strategy_ref) = policy.parameter_strategies.get(&(idx as u32)) {
+                let raw_strategy =
+                    materialize_static_value_in_vm(vm, &owner_gen.snapshot, generations, self.set.base.projects(), strategy_ref)
+                        .map_err(crate::error::VmDriveError::from)?;
+                vm.push_temp_root(raw_strategy);
+                let strategy_ty = match owner_gen.snapshot.static_values.get(strategy_ref) {
+                    Ok(telos_semantic::static_value::StaticValueData::Data(id)) => {
+                        owner_gen.snapshot.static_values.get_data(*id).ok().map(|d| d.result_type)
+                    }
+                    Ok(telos_semantic::static_value::StaticValueData::Variant(id)) => {
+                        owner_gen.snapshot.static_values.get_variant(*id).ok().map(|v| v.result_type)
+                    }
+                    _ => None,
+                }
+                .ok_or_else(|| {
+                    crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                        "`@strategy` for parameter `{}` is not a Strategy data/variant value",
+                        param.local_name
+                    )))
+                })?;
+                let draw_callable = semantic_seed.resolve_strategy_draw_callable(strategy_ty, param_ty).ok_or_else(|| {
+                    crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                        "missing `Strategy.draw` witness for `@strategy` on parameter `{}`",
+                        param.local_name
+                    )))
+                })?;
+                vm.bind_callable_with_conformance(&draw_callable, raw_strategy, provider_conformance_env)?
+            } else {
+                resolve_default_arbitrary_strategy(
+                    vm,
+                    &semantic_seed,
+                    &hypothesis_runtime,
+                    provider_conformance_env,
+                    param_ty,
+                )?
+            };
+            vm.push_temp_root(bound_strategy);
+            strategy_values.push(bound_strategy);
+        }
+        let strategies_list = crate::value::Value::obj(vm.heap.alloc_list(strategy_values));
+        vm.push_temp_root(strategies_list);
+
+        let mut example_lists = Vec::with_capacity(policy.explicit_examples.len());
+        for example_ref in &policy.explicit_examples {
+            let args = if parameter_count == 1 {
+                let single = materialize_static_value_in_vm(vm, &owner_gen.snapshot, generations, self.set.base.projects(), *example_ref)
+                    .map_err(crate::error::VmDriveError::from)?;
+                vm.push_temp_root(single);
+                vec![single]
+            } else {
+                let tuple_items = match owner_gen.snapshot.static_values.get(*example_ref) {
+                    Ok(telos_semantic::static_value::StaticValueData::Tuple(tid)) => owner_gen
+                        .snapshot
+                        .static_values
+                        .get_tuple(*tid)
+                        .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?,
+                    _ => {
+                        return Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                            "`@example` on multi-parameter `@property` `{}` must be a {}-tuple",
+                            prepared.entry.selector, parameter_count
+                        ))));
+                    }
+                };
+                let mut items = Vec::with_capacity(tuple_items.len());
+                for item in tuple_items {
+                    let val = materialize_static_value_in_vm(vm, &owner_gen.snapshot, generations, self.set.base.projects(), *item)
+                        .map_err(crate::error::VmDriveError::from)?;
+                    vm.push_temp_root(val);
+                    items.push(val);
+                }
+                items
+            };
+            let list_val = crate::value::Value::obj(vm.heap.alloc_list(args));
+            vm.push_temp_root(list_val);
+            example_lists.push(list_val);
+        }
+        let explicit_examples_list = crate::value::Value::obj(vm.heap.alloc_list(example_lists));
+        vm.push_temp_root(explicit_examples_list);
+
+        let replay_val = match vm.host_variables.get("ARCHON_TEST_REPLAY").cloned() {
+            Some(token) => vm.alloc_string_value(token).wrap_some()?,
+            None => crate::value::Value::none(),
+        };
+        vm.push_temp_root(replay_val);
+
+        let test_id_hex = vm.alloc_string_value(prepared.entry.test_id.to_hex());
+        vm.push_temp_root(test_id_hex);
+        let seed_root = crate::value::Value::int((prepared.seed & 0x7fff_ffff_ffff_ffff) as i64);
+
+        let session = vm.invoke_callable(
+            &hypothesis_runtime.create_session,
+            None,
+            &[
+                test_id_hex,
+                seed_root,
+                settings_val,
+                strategies_list,
+                explicit_examples_list,
+                replay_val,
+            ],
+        )?;
+        vm.push_temp_root(session);
+
+        loop {
+            let next = vm.invoke_callable(&hypothesis_runtime.next_attempt, Some(session), &[])?;
+            let args_val = if next.is_none() {
+                break;
+            } else if let Some(val) = next.unwrap_some() {
+                val
+            } else {
+                return Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                    "DynamicPropertySession.nextAttempt returned non-Option".into(),
+                )));
+            };
+            let args_obj = args_val.as_obj().ok_or_else(|| {
+                crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                    "DynamicPropertySession.nextAttempt did not return a List".into(),
+                ))
+            })?;
+            let args = vm.heap.list(args_obj).elements().to_vec();
+            let receiver = if callable.is_module_function() {
+                None
+            } else {
+                let declaration = callable.owner.try_declaration().ok_or_else(|| {
+                    crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                        "property callable has no owner declaration".into(),
+                    ))
+                })?;
+                if callable.side.is_class() {
+                    Some(crate::value::Value::obj(vm.resolve_declaration_class(declaration)?))
+                } else {
+                    Some(vm.construct_declaration_receiver(declaration)?)
+                }
+            };
+            let (passed, discarded, err_class, err_msg) = match vm.invoke_callable(callable, receiver, &args) {
+                Ok(_) => (true, false, String::new(), String::new()),
+                Err(crate::error::VmDriveError::Guest(ph_err)) => {
+                    let (is_discard, class_name, msg) = classify_property_guest_error(vm, ph_err);
+                    (false, is_discard, class_name, msg)
+                }
+                Err(other) => return Err(other),
+            };
+            let class_val = vm.alloc_string_value(err_class);
+            vm.push_temp_root(class_val);
+            let msg_val = vm.alloc_string_value(err_msg);
+            vm.push_temp_root(msg_val);
+            vm.invoke_callable(
+                &hypothesis_runtime.record_attempt,
+                Some(session),
+                &[
+                    crate::value::Value::bool(passed),
+                    crate::value::Value::bool(discarded),
+                    class_val,
+                    msg_val,
+                ],
+            )?;
+        }
+
+        let outcome = vm.invoke_callable(&hypothesis_runtime.result_outcome, Some(session), &[])?;
+        if outcome.is_none() {
+            Ok(crate::value::Value::unit())
+        } else if let Some(msg_val) = outcome.unwrap_some() {
+            let msg = msg_val
+                .as_obj()
+                .and_then(|obj| vm.heap.as_string(obj).map(|s| s.as_str().to_string()))
+                .unwrap_or_else(|| String::from("property check failed"));
+            Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Message(msg)))
+        } else {
+            Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                "DynamicPropertySession.resultOutcome returned non-Option".into(),
+            )))
+        }
+    }
+
     /// The authenticated typed registration catalog carried by the target package.
     ///
     /// The catalog is retained separately from executable installation so a host
@@ -976,6 +1480,7 @@ impl LoadedPackageArtifact {
         let expected_kind = match entry.kind {
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => telos_semantic::testing_attribute::TestRegistrationKind::Test,
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => telos_semantic::testing_attribute::TestRegistrationKind::Property,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => telos_semantic::testing_attribute::TestRegistrationKind::Bench,
         };
         let mut matches = generation.snapshot.testing_registrations.entries.iter().filter(|registration| {
             registration.kind == expected_kind
@@ -1104,4 +1609,493 @@ impl LoadedPackageArtifact {
                     .collect()
             })
     }
+}
+
+struct HypothesisPropertyRuntime {
+    create_session: telos_semantic::identity::CallableId,
+    next_attempt: telos_semantic::identity::CallableId,
+    record_attempt: telos_semantic::identity::CallableId,
+    result_outcome: telos_semantic::identity::CallableId,
+    make_settings: telos_semantic::identity::CallableId,
+    make_bool_strategy: telos_semantic::identity::CallableId,
+    make_optional_strategy: telos_semantic::identity::CallableId,
+    make_list_strategy: telos_semantic::identity::CallableId,
+    boxed_provider_decl: telos_semantic::identity::DeclarationId,
+    bool_strategy_decl: telos_semantic::identity::DeclarationId,
+    optional_strategy_decl: telos_semantic::identity::DeclarationId,
+    list_strategy_decl: telos_semantic::identity::DeclarationId,
+    settings_decl: telos_semantic::identity::DeclarationId,
+    settings_defaults: telos_semantic::identity::CallableId,
+}
+
+impl HypothesisPropertyRuntime {
+    fn resolve(generations: &[super::telosc_compiler_wire::StagedArtifactSemanticGeneration]) -> Result<Self, crate::error::RuntimeError> {
+        let mut create_session = None;
+        let mut next_attempt = None;
+        let mut record_attempt = None;
+        let mut result_outcome = None;
+        let mut make_settings = None;
+        let mut make_bool_strategy = None;
+        let mut make_optional_strategy = None;
+        let mut make_list_strategy = None;
+        let mut boxed_provider_decl = None;
+        let mut bool_strategy_decl = None;
+        let mut optional_strategy_decl = None;
+        let mut list_strategy_decl = None;
+        let mut settings_decl = None;
+        let mut settings_defaults = None;
+
+        for generation in generations {
+            for (decl, _) in generation.snapshot.declarations.iter() {
+                let path = decl
+                    .module
+                    .path
+                    .components()
+                    .iter()
+                    .map(|c| c.as_str())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                if path == "property/dynamic" {
+                    match decl.name.as_ref() {
+                        "BoxedChoiceProvider" => boxed_provider_decl = Some(decl.clone()),
+                        "DynamicOptionalStrategy" => optional_strategy_decl = Some(decl.clone()),
+                        "DynamicListStrategy" => list_strategy_decl = Some(decl.clone()),
+                        _ => {}
+                    }
+                } else if path == "strategies/primitives" && decl.name.as_ref() == "BoolStrategy" {
+                    bool_strategy_decl = Some(decl.clone());
+                }
+            }
+            for (callable, sig) in generation.snapshot.callable_signatures.iter() {
+                let path = callable
+                    .module()
+                    .path
+                    .components()
+                    .iter()
+                    .map(|c| c.as_str())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                let selector = callable.selector.encode();
+                if path == "property/dynamic" {
+                    if callable.is_module_function() {
+                        match selector.as_str() {
+                            "createDynamicPropertySession(testIdHex,seedRoot,settings,strategies,explicitExamples,replayToken)" => {
+                                create_session = Some(callable.clone());
+                            }
+                            "makeDynamicSettings(maxExamples,maxDiscards,maxAttempts,maxShrinkEvaluations,maxAcceptedShrinks)" => {
+                                make_settings = Some(callable.clone());
+                            }
+                            "makeDynamicBoolStrategy()" => make_bool_strategy = Some(callable.clone()),
+                            "makeDynamicOptionalStrategy(_)" => make_optional_strategy = Some(callable.clone()),
+                            "makeDynamicListStrategy(_)" => make_list_strategy = Some(callable.clone()),
+                            _ => {}
+                        }
+                    } else if sig.owner.name.as_ref() == "DynamicPropertySession" && !sig.side.is_class() {
+                        match selector.as_str() {
+                            "nextAttempt" | "nextAttempt()" => next_attempt = Some(callable.clone()),
+                            "recordAttempt(passed,discarded,errorClass,errorMessage)" => record_attempt = Some(callable.clone()),
+                            "resultOutcome" | "resultOutcome()" => result_outcome = Some(callable.clone()),
+                            _ => {}
+                        }
+                    }
+                } else if path == "core/settings" && sig.owner.name.as_ref() == "Settings" && sig.side.is_class() && selector == "defaults" {
+                    settings_decl = Some(sig.owner.clone());
+                    settings_defaults = Some(callable.clone());
+                }
+            }
+        }
+
+        Ok(Self {
+            create_session: create_session
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis dynamic property runtime is not loaded".into()))?,
+            next_attempt: next_attempt
+                .ok_or_else(|| crate::error::RuntimeError::Message("DynamicPropertySession.nextAttempt is missing".into()))?,
+            record_attempt: record_attempt
+                .ok_or_else(|| crate::error::RuntimeError::Message("DynamicPropertySession.recordAttempt is missing".into()))?,
+            result_outcome: result_outcome
+                .ok_or_else(|| crate::error::RuntimeError::Message("DynamicPropertySession.resultOutcome is missing".into()))?,
+            make_settings: make_settings
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis makeDynamicSettings is missing".into()))?,
+            make_bool_strategy: make_bool_strategy
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis makeDynamicBoolStrategy is missing".into()))?,
+            make_optional_strategy: make_optional_strategy
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis makeDynamicOptionalStrategy is missing".into()))?,
+            make_list_strategy: make_list_strategy
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis makeDynamicListStrategy is missing".into()))?,
+            boxed_provider_decl: boxed_provider_decl
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis BoxedChoiceProvider declaration is missing".into()))?,
+            bool_strategy_decl: bool_strategy_decl
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis BoolStrategy declaration is missing".into()))?,
+            optional_strategy_decl: optional_strategy_decl
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis DynamicOptionalStrategy declaration is missing".into()))?,
+            list_strategy_decl: list_strategy_decl
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis DynamicListStrategy declaration is missing".into()))?,
+            settings_decl: settings_decl
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis Settings declaration is missing".into()))?,
+            settings_defaults: settings_defaults
+                .ok_or_else(|| crate::error::RuntimeError::Message("hypothesis Settings.defaults is missing".into()))?,
+        })
+    }
+}
+
+fn classify_property_guest_error(vm: &VM, err: crate::error::PhError) -> (bool, String, String) {
+    fn unwrap_raise<'a>(err: &'a crate::error::PhError) -> Option<(crate::value::Value, &'a str)> {
+        match err {
+            crate::error::PhError::Runtime(crate::error::RuntimeError::Raise { error, rendered, .. }) => {
+                Some((*error, rendered.as_str()))
+            }
+            crate::error::PhError::NativeOrigin { source, .. } => unwrap_raise(source),
+            _ => None,
+        }
+    }
+    if let Some((exc_val, rendered)) = unwrap_raise(&err) {
+        let mut class_name = String::from("Error");
+        let mut is_discard = false;
+        if let Some(obj_ref) = exc_val.as_obj()
+            && let Some(crate::heap::Object::Instance(inst)) = vm.heap.try_get(obj_ref)
+        {
+            let mut cur = Some(inst.class);
+            let mut first = true;
+            while let Some(cid) = cur {
+                let cls = vm.heap.class(cid);
+                if first {
+                    class_name = cls.name.clone();
+                    first = false;
+                }
+                if cls.name == "Discard" {
+                    is_discard = true;
+                    break;
+                }
+                cur = cls.superclass;
+            }
+        }
+        return (is_discard, class_name, rendered.to_string());
+    }
+    (false, String::from("RuntimeError"), err.to_string())
+}
+
+fn resolve_default_arbitrary_strategy(
+    vm: &mut VM,
+    seed: &telos_semantic::ExternalSemanticSessionSeed,
+    runtime: &HypothesisPropertyRuntime,
+    provider_conformance_env: crate::typing::RuntimeConformanceEnvironmentId,
+    param_ty: telos_semantic::types::id::TypeId,
+) -> crate::error::VmDriveResult<crate::value::Value> {
+    use telos_semantic::types::store::TypeData;
+
+    let core_declarations = telos_semantic::core_surface::CoreDeclarationIds::default();
+    if let TypeData::Nominal { declaration } = seed.store().get(param_ty)
+        && *declaration == core_declarations.bool_
+    {
+        let raw = vm.invoke_callable(&runtime.make_bool_strategy, None, &[])?;
+        vm.push_temp_root(raw);
+        let draw_callable = seed
+            .resolve_declaration_trait_requirement(&runtime.bool_strategy_decl, "strategies/strategy", "Strategy")
+            .ok_or_else(|| {
+                crate::error::VmDriveError::from(crate::error::RuntimeError::Message(
+                    "missing Strategy.draw witness for BoolStrategy".into(),
+                ))
+            })?;
+        return vm
+            .bind_callable_with_conformance(&draw_callable, raw, provider_conformance_env)
+            .map_err(crate::error::VmDriveError::from);
+    }
+    if let TypeData::Applied { origin, arguments } = seed.store().get(param_ty)
+        && let TypeData::Nominal { declaration } = seed.store().get(*origin)
+        && arguments.len() == 1
+        && let Some(inner_ty) = arguments[0].as_type_id()
+    {
+        if *declaration == core_declarations.option {
+            let inner = resolve_default_arbitrary_strategy(vm, seed, runtime, provider_conformance_env, inner_ty)?;
+            vm.push_temp_root(inner);
+            let raw = vm.invoke_callable(&runtime.make_optional_strategy, None, &[inner])?;
+            vm.push_temp_root(raw);
+            let draw_callable = seed
+                .resolve_declaration_trait_requirement(&runtime.optional_strategy_decl, "strategies/strategy", "Strategy")
+                .ok_or_else(|| {
+                    crate::error::VmDriveError::from(crate::error::RuntimeError::Message(
+                        "missing Strategy.draw witness for DynamicOptionalStrategy".into(),
+                    ))
+                })?;
+            return vm
+                .bind_callable_with_conformance(&draw_callable, raw, provider_conformance_env)
+                .map_err(crate::error::VmDriveError::from);
+        }
+        if *declaration == core_declarations.list {
+            let element = resolve_default_arbitrary_strategy(vm, seed, runtime, provider_conformance_env, inner_ty)?;
+            vm.push_temp_root(element);
+            let raw = vm.invoke_callable(&runtime.make_list_strategy, None, &[element])?;
+            vm.push_temp_root(raw);
+            let draw_callable = seed
+                .resolve_declaration_trait_requirement(&runtime.list_strategy_decl, "strategies/strategy", "Strategy")
+                .ok_or_else(|| {
+                    crate::error::VmDriveError::from(crate::error::RuntimeError::Message(
+                        "missing Strategy.draw witness for DynamicListStrategy".into(),
+                    ))
+                })?;
+            return vm
+                .bind_callable_with_conformance(&draw_callable, raw, provider_conformance_env)
+                .map_err(crate::error::VmDriveError::from);
+        }
+    }
+
+    let arbitrary_decl = seed
+        .trait_surfaces()
+        .iter()
+        .find(|(decl, _)| {
+            let path = decl
+                .module
+                .path
+                .components()
+                .iter()
+                .map(|c| c.as_str())
+                .collect::<Vec<_>>()
+                .join("/");
+            path == "strategies/arbitrary" && decl.name.as_ref() == "Arbitrary"
+        })
+        .map(|(decl, _)| decl.clone())
+        .ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Message(
+                "hypothesis Arbitrary trait surface is unavailable".into(),
+            ))
+        })?;
+    let trait_ref = telos_semantic::traits::TraitRef {
+        declaration: arbitrary_decl,
+        arguments: Box::new([]),
+    };
+    let evidence = match seed.resolve_conformance_evidence(param_ty, &trait_ref) {
+        telos_semantic::impls::ConformanceResolution::Proven(ev) => ev,
+        _ => {
+            return Err(crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                "type `{}` does not conform to `Arbitrary`",
+                seed.store().format_type(param_ty)
+            ))));
+        }
+    };
+    let strategy_ty = evidence
+        .associated_types
+        .values()
+        .find_map(|binding| match binding.value {
+            telos_semantic::impls::AssociatedTypeBindingValue::Type(ty) => Some(ty),
+            telos_semantic::impls::AssociatedTypeBindingValue::Dynamic => None,
+        })
+        .ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                "missing `Arbitrary.Strategy` type for `{}`",
+                seed.store().format_type(param_ty)
+            )))
+        })?;
+    let witness_callable = evidence
+        .requirements
+        .values()
+        .find_map(|selection| match selection {
+            telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable } => Some(callable.clone()),
+            telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => Some(callable.clone()),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                "missing `Arbitrary.strategy` witness for `{}`",
+                seed.store().format_type(param_ty)
+            )))
+        })?;
+    let declaration = witness_callable
+        .owner
+        .try_declaration()
+        .cloned()
+        .or_else(|| match seed.store().get(param_ty) {
+            TypeData::Nominal { declaration } => Some(declaration.clone()),
+            TypeData::Applied { origin, .. } => match seed.store().get(*origin) {
+                TypeData::Nominal { declaration } => Some(declaration.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(
+                "Arbitrary.strategy witness has no declaration owner".into(),
+            ))
+        })?;
+    let receiver_class = vm.resolve_declaration_class(&declaration)?;
+    let raw_strategy = vm.invoke_callable(&witness_callable, Some(crate::value::Value::obj(receiver_class)), &[])?;
+    vm.push_temp_root(raw_strategy);
+    let draw_callable = seed
+        .resolve_strategy_draw_callable(strategy_ty, param_ty)
+        .ok_or_else(|| {
+            crate::error::VmDriveError::from(crate::error::RuntimeError::Message(format!(
+                "missing `Strategy.draw` witness for `{}`",
+                seed.store().format_type(param_ty)
+            )))
+        })?;
+    vm.bind_callable_with_conformance(&draw_callable, raw_strategy, provider_conformance_env)
+        .map_err(crate::error::VmDriveError::from)
+}
+
+fn materialize_static_value_in_vm(
+    vm: &mut VM,
+    owner_snapshot: &telos_semantic::SemanticSnapshot,
+    generations: &[super::telosc_compiler_wire::StagedArtifactSemanticGeneration],
+    projects: &Arc<ProjectUniverse>,
+    value_ref: telos_semantic::static_value::StaticValueRef,
+) -> Result<crate::value::Value, crate::error::RuntimeError> {
+    use telos_semantic::materialization::MaterializationDescriptor;
+    use telos_semantic::static_value::{StaticSequenceFamily, StaticValueData};
+
+    let store = owner_snapshot.static_values();
+    let data = store
+        .get(value_ref)
+        .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+    let val = match data {
+        StaticValueData::Tuple(id) => {
+            let elements = store
+                .get_tuple(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let mut values = Vec::with_capacity(elements.len());
+            for element in elements {
+                let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *element)?;
+                vm.push_temp_root(item);
+                values.push(item);
+            }
+            crate::product::finish_tuple(vm, values, Vec::new()).map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?
+        }
+        StaticValueData::Sequence(id) => {
+            let sequence = store
+                .get_sequence(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let mut values = Vec::with_capacity(sequence.elements().len());
+            for element in sequence.elements() {
+                let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *element)?;
+                vm.push_temp_root(item);
+                values.push(item);
+            }
+            let object = match sequence.family() {
+                StaticSequenceFamily::Vector => crate::heap::Object::Vector(crate::heap::VectorObject::new(values.into_boxed_slice())),
+                StaticSequenceFamily::Array => crate::heap::Object::Array(crate::heap::ArrayObject::from_vec_frozen(values)),
+            };
+            crate::value::Value::obj(vm.heap.alloc(object))
+        }
+        StaticValueData::Record(id) => {
+            let record = store
+                .get_record(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let mut values = Vec::with_capacity(record.len());
+            for field in record.iter() {
+                let val = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, field.value)?;
+                vm.push_temp_root(val);
+                values.push((field.key.clone(), val));
+            }
+            crate::product::finish_record(vm, values).map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?
+        }
+        StaticValueData::Pack(id) => {
+            let positionals = store
+                .pack_positionals(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let mut pos_vals = Vec::with_capacity(positionals.len());
+            for element in positionals {
+                let val = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *element)?;
+                vm.push_temp_root(val);
+                pos_vals.push(val);
+            }
+            let labeled = store
+                .pack_labeled(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let mut lab_vals = Vec::with_capacity(labeled.len());
+            for (symbol, element) in labeled {
+                let label = store
+                    .get_symbol(symbol)
+                    .ok_or_else(|| crate::error::RuntimeError::Internal("static Pack label missing".into()))?;
+                let sym = vm.interner.intern(label);
+                let val = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
+                vm.push_temp_root(val);
+                lab_vals.push((sym, val));
+            }
+            crate::product::finish_pack(vm, pos_vals, lab_vals).map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?
+        }
+        StaticValueData::Variant(id) => {
+            let variant = store
+                .get_variant(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let runtime_variant = vm.adt_registry.variant_by_semantic(&variant.variant).ok_or_else(|| {
+                crate::error::RuntimeError::Internal(format!("static property value names unregistered variant {:?}", variant.variant))
+            })?;
+            let mut fields = variant.fields.iter().collect::<Vec<_>>();
+            fields.sort_by_key(|(field, _)| field.index);
+            let mut payload = Vec::with_capacity(fields.len());
+            for (_, field_val) in fields {
+                let val = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *field_val)?;
+                vm.push_temp_root(val);
+                payload.push(val);
+            }
+            vm.construct_variant_value(runtime_variant, payload)?
+        }
+        StaticValueData::Data(id) => {
+            let data = store
+                .get_data(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let info = generations
+                .iter()
+                .find_map(|generation| generation.snapshot.data_semantics.data_info(&data.owner))
+                .ok_or_else(|| crate::error::RuntimeError::Internal(format!("missing DataInfo for {:?}", data.owner)))?;
+            let arity = u8::try_from(data.components.len())
+                .map_err(|_| crate::error::RuntimeError::Internal("static Data arity overflow".into()))?;
+            let declared_component_mapping = data
+                .components
+                .iter()
+                .map(|(component, _)| component.index)
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            let mut spec = (*super::semantic_lowering::build_data_construction_spec_with_info(
+                owner_snapshot,
+                projects.as_ref(),
+                &data.constructor,
+                info.as_ref(),
+                data.result_type,
+                arity,
+                Some(declared_component_mapping),
+                None,
+            )
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?)
+            .clone();
+            let actual_component_ids = data.components.iter().map(|(component, _)| component.clone()).collect::<Vec<_>>();
+            let canonical_component_ids = info.components.iter().map(|component| component.id.clone()).collect::<Vec<_>>();
+            let constructor_parameter_ids = info
+                .constructor
+                .parameters
+                .iter()
+                .map(|parameter| parameter.component.clone())
+                .collect::<Vec<_>>();
+            spec.argument_to_component = super::semantic_lowering::static_data_argument_mapping(
+                &data.owner,
+                &data.constructor,
+                &actual_component_ids,
+                &canonical_component_ids,
+                &constructor_parameter_ids,
+                &spec.component_to_logical,
+                spec.layout.components.len(),
+            )
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?;
+            let mut args = Vec::with_capacity(data.components.len());
+            for (_, component_val) in data.components.iter() {
+                let val = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *component_val)?;
+                vm.push_temp_root(val);
+                args.push(val);
+            }
+            vm.drive_construct_data_from_spec(&spec, args).map_err(|error| match error {
+                crate::error::VmDriveError::Guest(crate::error::PhError::Runtime(rt)) => rt,
+                crate::error::VmDriveError::Guest(other) => crate::error::RuntimeError::Message(other.to_string()),
+                _ => crate::error::RuntimeError::Internal("static Data construction interrupted".into()),
+            })?
+        }
+        _ => {
+            let descriptor = MaterializationDescriptor::from_static_value(store, value_ref)
+                .ok_or_else(|| crate::error::RuntimeError::Internal("unsupported static value in property metadata".into()))?;
+            vm.materialize_descriptor(&descriptor, &"property-metadata")
+                .map_err(|error| match error {
+                    crate::error::PhError::Runtime(rt) => rt,
+                    other => crate::error::RuntimeError::Message(other.to_string()),
+                })?
+        }
+    };
+    vm.push_temp_root(val);
+    Ok(val)
 }

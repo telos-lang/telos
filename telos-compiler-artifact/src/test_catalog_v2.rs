@@ -17,11 +17,49 @@ pub const TEST_CATALOG_V2_SCHEMA_V3: u32 = 3;
 const MAX_FIELD_BYTES: usize = 4096;
 const MAX_TAGS_PER_TEST: usize = 256;
 
+pub const TEST_EXECUTION_PROTOCOL_V1: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum TestExecutionCapability {
+    LegacyHarnessV1,
+    CatalogPlanningV1,
+    DirectEntriesV2,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectedTestEntryRequestV1 {
+    pub stable_test_id: StableTestId,
+    pub test_entry_id: TestEntryId,
+    pub ordinal: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TestExecutionRequestV1 {
+    pub protocol_version: u32,
+    pub run_identity: String,
+    pub artifact_identity: ArtifactIdentity,
+    pub target_identity: TestTargetIdentityV2,
+    pub root_seed: i64,
+    pub selected: Vec<SelectedTestEntryRequestV1>,
+}
+
+/// Schedule-independent deterministic per-instance seed derived solely from
+/// root run seed, `StableTestId`, and execution ordinal.
+pub fn derive_test_instance_seed(root_seed: i64, test_id: &StableTestId, ordinal: u64) -> u64 {
+    let mut h = ArtifactHasher::new_domain("telos.telosc.test-instance-seed.v1");
+    h.write(&root_seed.to_le_bytes());
+    h.write(&test_id.0);
+    h.write_u64(ordinal);
+    let digest = h.finalize();
+    u64::from_le_bytes(digest.as_bytes()[..8].try_into().expect("8-byte slice"))
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum TestRegistrationKindV2 {
     Test = 0,
     Property = 1,
+    Bench = 2,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -491,6 +529,7 @@ impl TestCatalogSectionV2 {
                 kind: match input.read_u8()? {
                     0 => TestRegistrationKindV2::Test,
                     1 => TestRegistrationKindV2::Property,
+                    2 => TestRegistrationKindV2::Bench,
                     other => {
                         return Err(crate::CodecError::InvalidTag {
                             type_name: "TestRegistrationKindV2",
@@ -645,5 +684,17 @@ mod tests {
         let section = TestCatalogSectionV2::from_entries([7; 32], std::iter::empty());
         assert!(section.validate_for_package([7; 32], &ValidationLimits::default()).is_ok());
         assert!(section.validate_for_package([8; 32], &ValidationLimits::default()).is_err());
+    }
+
+    #[test]
+    fn instance_seed_is_deterministic_and_sensitive_to_identity_and_ordinal() {
+        let id_a = StableTestId([1; 16]);
+        let id_b = StableTestId([2; 16]);
+        let s1 = derive_test_instance_seed(42, &id_a, 0);
+        let s2 = derive_test_instance_seed(42, &id_a, 0);
+        assert_eq!(s1, s2);
+        assert_ne!(s1, derive_test_instance_seed(42, &id_a, 1));
+        assert_ne!(s1, derive_test_instance_seed(42, &id_b, 0));
+        assert_ne!(s1, derive_test_instance_seed(43, &id_a, 0));
     }
 }

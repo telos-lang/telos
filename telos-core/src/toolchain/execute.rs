@@ -415,15 +415,13 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
     }
 
     let test_target_role = Some(match &plan.request.target.target {
-        super::plan::RequestedTarget::Package | super::plan::RequestedTarget::Library => {
+        super::plan::RequestedTarget::Package | super::plan::RequestedTarget::Library | super::plan::RequestedTarget::LibraryUnit => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::LibraryUnit
         }
-        super::plan::RequestedTarget::Binary(name) => {
+        super::plan::RequestedTarget::Binary(name) | super::plan::RequestedTarget::BinaryUnit(name) => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::BinaryUnit(name.0.clone())
         }
-        super::plan::RequestedTarget::Test(name)
-        | super::plan::RequestedTarget::Example(name)
-        | super::plan::RequestedTarget::Bench(name) => {
+        super::plan::RequestedTarget::Test(name) | super::plan::RequestedTarget::Example(name) | super::plan::RequestedTarget::Bench(name) => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Integration(name.0.clone())
         }
     });

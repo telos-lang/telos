@@ -16,6 +16,7 @@ pub enum AttributeOwnerId {
     Field(FieldId),
     StoredProperty(CallableId),
     DataComponent(DataComponentId),
+    Parameter { callable: CallableId, index: u32 },
 }
 
 impl AttributeOwnerId {
@@ -24,7 +25,9 @@ impl AttributeOwnerId {
         match self {
             Self::Module(_) => None,
             Self::Declaration(declaration) => Some(declaration),
-            Self::Callable(callable) | Self::StoredProperty(callable) => callable.try_declaration_owner(),
+            Self::Callable(callable) | Self::StoredProperty(callable) | Self::Parameter { callable, .. } => {
+                callable.try_declaration_owner()
+            }
             Self::Field(field) => Some(&field.owner),
             Self::DataComponent(component) => Some(&component.owner),
         }
@@ -139,7 +142,9 @@ impl AttributeArgumentId {
         match &self.owner {
             AttributeOwnerId::Module(module) => module,
             AttributeOwnerId::Declaration(declaration) => &declaration.module,
-            AttributeOwnerId::Callable(callable) | AttributeOwnerId::StoredProperty(callable) => callable.module(),
+            AttributeOwnerId::Callable(callable) | AttributeOwnerId::StoredProperty(callable) | AttributeOwnerId::Parameter { callable, .. } => {
+                callable.module()
+            }
             AttributeOwnerId::Field(field) => &field.owner.module,
             AttributeOwnerId::DataComponent(component) => &component.owner.module,
         }
@@ -223,6 +228,8 @@ pub enum AttributedMemberKind {
     Method,
     /// An initializer, getter, setter, or subscript.
     OtherCallable,
+    /// A callable parameter.
+    Parameter,
 }
 
 /// Source-level shape of the declaration carrying an attribute, captured so
@@ -439,6 +446,23 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     Some(member.clone()),
                 );
             }
+            if let telos_ast::ast::BehaviorMember::Method(method) = &function.behavior {
+                for (index, param) in method.params.iter().enumerate() {
+                    let param_owner = AttributeOwnerId::Parameter {
+                        callable: callable.clone(),
+                        index: index as u32,
+                    };
+                    for attribute in &param.attributes {
+                        append(
+                            param_owner.clone(),
+                            attribute,
+                            AttributeAnalysisContext::ModuleInitialization,
+                            None,
+                            Some(AttributedMember::non_callable(AttributedMemberKind::Parameter, &param.name)),
+                        );
+                    }
+                }
+            }
             continue;
         }
         let Statement::Class(class) = statement else { continue };
@@ -492,6 +516,23 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     append(owner.clone(), attribute, context, callable.clone(), shape.clone());
                 } else {
                     append(owner.clone(), attribute, AttributeAnalysisContext::ModuleInitialization, None, shape.clone());
+                }
+            }
+            if let (Some(callable), ClassMember::Method(method)) = (callable.as_ref(), member) {
+                for (index, param) in method.params.iter().enumerate() {
+                    let param_owner = AttributeOwnerId::Parameter {
+                        callable: callable.clone(),
+                        index: index as u32,
+                    };
+                    for attribute in &param.attributes {
+                        append(
+                            param_owner.clone(),
+                            attribute,
+                            AttributeAnalysisContext::ModuleInitialization,
+                            None,
+                            Some(AttributedMember::non_callable(AttributedMemberKind::Parameter, &param.name)),
+                        );
+                    }
                 }
             }
         }

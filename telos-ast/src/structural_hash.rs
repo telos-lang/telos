@@ -1340,7 +1340,7 @@ impl StructuralHash for ParameterAnnotationSyntax {
     }
 }
 
-structure!(ParameterDef { name, label, rest_mode, annotation ; name_range, label_range, range });
+structure!(ParameterDef { attributes, name, label, rest_mode, annotation ; name_range, label_range, range });
 #[allow(deprecated)]
 impl StructuralHash for ExpansionMode {
     fn hash_structure(&self, state: &mut impl Hasher) {

@@ -183,8 +183,12 @@ pub enum RequestedTarget {
     Package,
     /// The package library.
     Library,
+    /// A synthesized unit-test variant of the package library.
+    LibraryUnit,
     /// A named binary.
     Binary(TargetName),
+    /// A synthesized unit-test variant of a named binary.
+    BinaryUnit(TargetName),
     /// A named integration test (Archon-managed harness).
     Test(TargetName),
     /// A named example.
@@ -198,6 +202,16 @@ impl RequestedTarget {
     /// production package world.
     pub const fn is_development(&self) -> bool {
         matches!(self, Self::Test(_) | Self::Example(_) | Self::Bench(_))
+    }
+
+    /// Whether this target is a synthesized unit-test variant of a production target.
+    pub const fn is_unit_test(&self) -> bool {
+        matches!(self, Self::LibraryUnit | Self::BinaryUnit(_))
+    }
+
+    /// Whether this target is authorized to consume `[dev-dependencies]`.
+    pub const fn allows_dev_dependencies(&self) -> bool {
+        self.is_development() || self.is_unit_test()
     }
 }
 

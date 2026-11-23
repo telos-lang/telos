@@ -11343,6 +11343,8 @@ impl SemanticWorkspaceSession {
                                 let marker = constructed.and_then(|ty| self.store.nominal_origin_declaration(ty));
                                 if marker.is_some_and(crate::testing_attribute::is_test_marker) {
                                     entry.extend(crate::testing_attribute::check_test_site(&site));
+                                } else if marker.is_some_and(crate::testing_attribute::is_bench_marker) {
+                                    entry.extend(crate::testing_attribute::check_bench_site(&site));
                                 } else if marker.is_some_and(crate::testing_attribute::is_property_marker) {
                                     entry.extend(crate::testing_attribute::check_property_site(&site));
                                 }
@@ -11363,9 +11365,11 @@ impl SemanticWorkspaceSession {
         // ambiguous callable atomically.
         {
             use crate::attribute_analysis::AttributeOwnerId;
-            use crate::testing_attribute::{is_property_marker, is_test_marker};
-            let mut primary_kinds: BTreeMap<crate::identity::CallableId, (bool, bool, crate::identity::ModuleId, telos_common::range::SourceRange)> =
-                BTreeMap::new();
+            use crate::testing_attribute::{is_bench_marker, is_property_marker, is_test_marker};
+            let mut primary_kinds: BTreeMap<
+                crate::identity::CallableId,
+                (bool, bool, bool, crate::identity::ModuleId, telos_common::range::SourceRange),
+            > = BTreeMap::new();
             for (id, product) in attribute_analyses.iter() {
                 if !id.is_construction() || id.context != crate::attribute_analysis::AttributeAnalysisContext::ModuleInitialization {
                     continue;
@@ -11385,20 +11389,24 @@ impl SemanticWorkspaceSession {
                 };
                 let entry = primary_kinds
                     .entry(callable.clone())
-                    .or_insert((false, false, callable.owner.module().clone(), product.analysis.body_range));
+                    .or_insert((false, false, false, callable.owner.module().clone(), product.analysis.body_range));
                 if is_test_marker(declaration) {
                     entry.0 = true;
                 }
                 if is_property_marker(declaration) {
                     entry.1 = true;
                 }
+                if is_bench_marker(declaration) {
+                    entry.2 = true;
+                }
             }
-            for (_callable, (has_test, has_property, module, range)) in primary_kinds {
-                if has_test && has_property {
+            for (_callable, (has_test, has_property, has_bench, module, range)) in primary_kinds {
+                let kind_count = usize::from(has_test) + usize::from(has_property) + usize::from(has_bench);
+                if kind_count > 1 {
                     diagnostics_map.entry(module.clone()).or_default().push(SemanticDiagnostic::error_in(
                         module,
                         DiagnosticCode::TestingRegistrationKeyConflict,
-                        "a callable cannot be registered as both `@test` and `@property`".to_string(),
+                        "a callable cannot carry more than one primary registration among `@test`, `@property`, and `@bench`".to_string(),
                         range,
                     ));
                 }
@@ -11511,6 +11519,18 @@ impl SemanticWorkspaceSession {
                             refinement: Some(TargetViewKind::DataComponent),
                         }),
                     Some(Storage::DataComponent(component.clone())),
+                ),
+                Owner::Parameter { callable, index } => (
+                    callable_signatures.get(callable).and_then(|signature| {
+                        let param = signature.parameters.get(*index as usize)?;
+                        match &param.contract {
+                            crate::signature::ParameterContract::Fixed(fact) => {
+                                known_declared_type(fact).map(|logical| TargetShape::Parameter { logical })
+                            }
+                            crate::signature::ParameterContract::Rest { .. } => None,
+                        }
+                    }),
+                    None,
                 ),
                 Owner::Module(_) => unreachable!("module sites have no nominal host"),
             };
@@ -12048,9 +12068,20 @@ impl SemanticWorkspaceSession {
             snapshot_obj.import_phase_products = Arc::new(import_phase_products.into());
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
-        let testing_registrations = crate::testing_attribute::build_registration_product(
+        let mut testing_registrations = crate::testing_attribute::build_registration_product(
             &attribute_analyses,
             &privileged_attributes,
+            snapshot_obj.callable_signatures.as_ref(),
+            snapshot_obj.static_values.as_ref(),
+        );
+        crate::testing_attribute::validate_property_registrations(
+            &mut testing_registrations,
+            snapshot_obj.trait_surfaces.as_ref(),
+            snapshot_obj.conformance_index.as_ref(),
+            snapshot_obj.conformance_witness_plans.as_ref(),
+            snapshot_obj.declarations.as_ref(),
+            snapshot_obj.store.as_ref(),
+            snapshot_obj.hierarchy.as_ref(),
             snapshot_obj.callable_signatures.as_ref(),
             snapshot_obj.static_values.as_ref(),
         );

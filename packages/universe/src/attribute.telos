@@ -61,6 +61,9 @@ export data MutablePropertyTarget<R, T> internal()
 /// An existing logical component of a data product.
 export data DataComponentTarget<D, T> internal()
 
+/// A single parameter of a callable declaration with logical type `T`.
+export data ParameterTarget<T> internal()
+
 // Hidden layout slots (ATTR-LAYOUT-HIDDEN). A slot is identified by its
 // reserving application and its application-local key; it has no selector,
 // source field identity or observable offset.

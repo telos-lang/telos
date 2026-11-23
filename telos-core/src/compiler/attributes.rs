@@ -949,6 +949,7 @@ fn constructor_parameters(ctx: &ExpandCtx<'_>, product: &ConstructorInitializati
             let source_parameter_range = parameter.source.as_ref().map(|source| source.range);
             let parameter_range = source_parameter_range.unwrap_or(range);
             Ok(ParameterDef {
+                attributes: Vec::new(),
                 name: parameter.local_name.to_string(),
                 name_range: source_parameter_range,
                 label: parameter.external_label.as_ref().map(ToString::to_string),
@@ -1368,6 +1369,7 @@ pub(crate) fn stored_property_accessors(
             let parameter_range = parameter.source.as_ref().map(|source| source.range);
             let param_name = parameter.local_name.to_string();
             let param = ParameterDef {
+                attributes: Vec::new(),
                 name: param_name.clone(),
                 name_range: parameter_range,
                 label: parameter.external_label.as_ref().map(ToString::to_string),
@@ -1537,6 +1539,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                     name: base_name.clone(),
                     generic_parameters: Vec::new(),
                     param: ParameterDef {
+                        attributes: Vec::new(),
                         name: "value".to_string(),
                         name_range: None,
                         label: None,
@@ -1973,6 +1976,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
             name: "==".to_string(),
             generic_parameters: Vec::new(),
             params: vec![ParameterDef {
+                attributes: Vec::new(),
                 name: "other".to_string(),
                 name_range: None,
                 label: None,
@@ -2077,6 +2081,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 .map(|f| {
                     let pname = strip_leading_underscore(&f.name);
                     ParameterDef {
+                        attributes: Vec::new(),
                         name: pname.clone(),
                         name_range: None,
                         label: Some(pname),
