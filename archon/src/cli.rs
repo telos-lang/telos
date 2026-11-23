@@ -5077,27 +5077,83 @@ struct WorkspaceTestRequest<'a> {
     operation_label: &'a str,
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+const TEST_STATE_SCHEMA_V2: u32 = 2;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TestStateStore {
+    schema_version: u32,
+    failed_ids: std::collections::BTreeSet<String>,
+    passed_artifacts: std::collections::BTreeMap<String, String>,
+}
+
+impl Default for TestStateStore {
+    fn default() -> Self {
+        Self {
+            schema_version: TEST_STATE_SCHEMA_V2,
+            failed_ids: std::collections::BTreeSet::new(),
+            passed_artifacts: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyTestStateStoreV1 {
     failed_ids: std::collections::BTreeSet<String>,
     passed_artifacts: std::collections::BTreeMap<String, String>,
 }
 
 impl TestStateStore {
     fn load(state_dir: &Path) -> Self {
-        let path = state_dir.join("state-v1.json");
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+        let path = state_dir.join("state-v2.json");
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                return match serde_json::from_slice::<Self>(&bytes) {
+                    Ok(state) if state.schema_version == TEST_STATE_SCHEMA_V2 => state,
+                    Ok(state) => {
+                        eprintln!(
+                            "warning: ignoring unsupported test state schema {} in {}",
+                            state.schema_version,
+                            path.display()
+                        );
+                        Self::default()
+                    }
+                    Err(error) => {
+                        eprintln!("warning: ignoring corrupt test state {}: {error}", path.display());
+                        Self::default()
+                    }
+                };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
                 eprintln!("warning: cannot read test state {}: {error}", path.display());
                 return Self::default();
             }
-        };
-        match serde_json::from_slice(&bytes) {
-            Ok(state) => state,
+        }
+
+        // V1 did not version its payload and keyed passed-artifact history by
+        // presentation labels. Failed StableTestIds are safe to migrate; the
+        // old target cache is deliberately discarded so --changed cannot reuse
+        // an ambiguous legacy key.
+        let legacy_path = state_dir.join("state-v1.json");
+        match std::fs::read(&legacy_path) {
+            Ok(bytes) => match serde_json::from_slice::<LegacyTestStateStoreV1>(&bytes) {
+                Ok(legacy) => {
+                    let _ = legacy.passed_artifacts;
+                    Self {
+                        failed_ids: legacy.failed_ids,
+                        ..Self::default()
+                    }
+                }
+                Err(error) => {
+                    eprintln!("warning: ignoring corrupt legacy test state {}: {error}", legacy_path.display());
+                    Self::default()
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(error) => {
-                eprintln!("warning: ignoring corrupt test state {}: {error}", path.display());
+                eprintln!("warning: cannot read legacy test state {}: {error}", legacy_path.display());
                 Self::default()
             }
         }
@@ -5115,8 +5171,8 @@ impl TestStateStore {
                 return;
             }
         };
-        let path = state_dir.join("state-v1.json");
-        let tmp = state_dir.join("state-v1.json.tmp");
+        let path = state_dir.join("state-v2.json");
+        let tmp = state_dir.join("state-v2.json.tmp");
         if let Err(error) = std::fs::write(&tmp, bytes) {
             eprintln!("warning: cannot write test state {}: {error}", tmp.display());
             return;
@@ -5155,8 +5211,20 @@ impl WorkspaceTestRequest<'_> {
     }
 }
 
-fn test_state_target_key(manifest: &Manifest, target_label: &str) -> String {
-    format!("{}@{}::{target_label}", manifest.package.name, manifest.package.version)
+fn test_state_target_key(manifest: &Manifest, target: &target::SelectedBuildTarget) -> String {
+    let package = format!("{}@{}", manifest.package.name, manifest.package.version);
+    match &target.requested {
+        telos_core::toolchain::RequestedTarget::LibraryUnit | telos_core::toolchain::RequestedTarget::Library => {
+            format!("{package}::lib")
+        }
+        telos_core::toolchain::RequestedTarget::BinaryUnit(name) | telos_core::toolchain::RequestedTarget::Binary(name) => {
+            format!("{package}::bin:{}", name.0)
+        }
+        telos_core::toolchain::RequestedTarget::Test(name) => format!("{package}::test:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Example(name) => format!("{package}::example:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Bench(name) => format!("{package}::bench:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Package => format!("{package}::package"),
+    }
 }
 
 fn test_target_label(target: &target::SelectedBuildTarget) -> String {
@@ -5269,6 +5337,7 @@ impl TestRunSummary {
             let is_unit = target.requested.is_unit_test();
             let name = test_target_label(&target);
             let display_prefix = test_target_display_prefix(manifest, &target);
+            let state_target = test_state_target_key(manifest, &target);
             let action = if request.no_run || request.catalog {
                 BuildAction::Build
             } else {
@@ -5349,7 +5418,6 @@ impl TestRunSummary {
                     let artifact_hex = loaded
                         .test_catalog_v2()
                         .map(|catalog| catalog.artifact_identity.to_hex());
-                    let state_target = test_state_target_key(manifest, &name);
                     if request.changed
                         && let Some(current_hex) = artifact_hex.as_deref()
                         && self.state.passed_artifacts.get(&state_target).map(String::as_str) == Some(current_hex)
@@ -5413,7 +5481,7 @@ impl TestRunSummary {
                         || request.replay.is_some();
                     if let Some(current_hex) = artifact_hex {
                         if target_failed == 0 && run.is_ok() && !is_partial {
-                            self.state.passed_artifacts.insert(state_target, current_hex);
+                            self.state.passed_artifacts.insert(state_target.clone(), current_hex);
                         } else if target_failed > 0 || run.is_err() {
                             self.state.passed_artifacts.remove(&state_target);
                         }
