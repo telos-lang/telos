@@ -4264,10 +4264,17 @@ fn invoke_v2_entry_in_vm(
         ordinal: prepared.ordinal,
         detail,
     };
+    let terminal_record = terminal
+        .case_record()
+        .expect("direct terminal lifecycle event always produces one case record");
     on_event(&terminal);
     lifecycle.record(terminal);
     let vm_healthy = !timed_out && matches!(status, CaseStatus::Pass | CaseStatus::Fail(_));
-    (handle.records(), status, vm_healthy)
+
+    // Direct execution has exactly one host-authoritative outcome per planned
+    // TestInstance. Guest events may contribute diagnostics/progress, but even
+    // a malformed or spoofed guest terminal must never create a second result.
+    (vec![terminal_record], status, vm_healthy)
 }
 
 fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), ArchonError> {
