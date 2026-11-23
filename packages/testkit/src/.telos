@@ -31,9 +31,9 @@ from .assertion import AssertionRaised
 from .outcome import PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome
 from .legacy import LegacyRenderer
 from .wire import EventWire
-from .registration import test, tag, timeout, TestDescriptor, TestCatalog
+from .registration import test, tag, timeout, skip, TestDescriptor, TestCatalog
 
-export test, tag, timeout, TestDescriptor, TestCatalog
+export test, tag, timeout, skip, TestDescriptor, TestCatalog
 export Suite, Harness, TestLane, TestId, SourceIdentity, TestPhase, CrashKind, ErrorType, FailureOrigin, TestValue, AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure, AssertionRaised, PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome, LegacyRenderer, EventWire
 export TestRunIdentity, TestInstanceIdentity, RunStarted, RunFinished, TestStarted, TestPassed, TestFailed, TestSkipped, TestTimedOut, TestCrashed, TestCancelled, TestOutputChannel, TestOutput, TestAttachment, TestProgress, TestEvent, TestEventStream
 export TestContext

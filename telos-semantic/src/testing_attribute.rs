@@ -68,6 +68,7 @@ pub fn import_catalog_product(
             policy: EffectiveTestPolicy {
                 tags: row.tags.iter().cloned().map(Into::into).collect::<Vec<Box<str>>>().into(),
                 timeout_nanoseconds: row.timeout_nanoseconds,
+                skip_reason: row.skip_reason.clone().map(Into::into),
             },
         });
     }
@@ -123,6 +124,8 @@ const TEST_TAG_KEY_NAME: &str = "TestTagKey";
 const TEST_TAG_METADATA_NAME: &str = "TestTagMetadata";
 const TEST_TIMEOUT_KEY_NAME: &str = "TestTimeoutKey";
 const TEST_TIMEOUT_METADATA_NAME: &str = "TestTimeoutMetadata";
+const TEST_SKIP_KEY_NAME: &str = "TestSkipKey";
+const TEST_SKIP_METADATA_NAME: &str = "TestSkipMetadata";
 const DURATION_MODULE: &str = "time/duration";
 const DURATION_NAME: &str = "Duration";
 
@@ -149,6 +152,7 @@ enum TestingRegistrationKeyKind {
     Primary(TestRegistrationKind),
     Tag,
     Timeout,
+    Skip,
 }
 
 fn registration_key_kind(store: &crate::types::store::TypeStore, key: StaticValueRef) -> Option<TestingRegistrationKeyKind> {
@@ -158,6 +162,7 @@ fn registration_key_kind(store: &crate::types::store::TypeStore, key: StaticValu
         (PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property)),
         (TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) => Some(TestingRegistrationKeyKind::Tag),
         (TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) => Some(TestingRegistrationKeyKind::Timeout),
+        (TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) => Some(TestingRegistrationKeyKind::Skip),
         _ => None,
     }
 }
@@ -197,6 +202,15 @@ fn tag_from_metadata(store: &crate::types::store::TypeStore, metadata: StaticVal
     store.values().get_symbol(*symbol).map(Into::into)
 }
 
+fn skip_from_metadata(store: &crate::types::store::TypeStore, metadata: StaticValueRef) -> Option<Box<str>> {
+    let data = metadata_data(store, metadata, TEST_MARKER_MODULE, TEST_SKIP_METADATA_NAME)?;
+    let value = data_component(data, 0)?;
+    let crate::static_value::StaticValueData::String(string) = store.values().get(value).ok()? else {
+        return None;
+    };
+    store.values().get_string(*string).filter(|reason| !reason.is_empty()).map(Into::into)
+}
+
 fn timeout_from_metadata(store: &crate::types::store::TypeStore, metadata: StaticValueRef) -> Option<u64> {
     let policy = metadata_data(store, metadata, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME)?;
     let duration = static_data(store, data_component(policy, 0)?)?;
@@ -223,6 +237,7 @@ pub enum TestRegistrationKind {
 pub struct EffectiveTestPolicy {
     pub tags: Arc<[Box<str>]>,
     pub timeout_nanoseconds: Option<u64>,
+    pub skip_reason: Option<Box<str>>,
 }
 
 /// One completed typed registration publication, keyed by canonical callable identity.
@@ -278,6 +293,7 @@ pub struct TestRegistrationProduct {
 enum PolicyContributionKind {
     Tag(Box<str>),
     Timeout(u64),
+    Skip(Box<str>),
 }
 
 #[derive(Clone, Debug)]
@@ -377,6 +393,25 @@ pub fn build_registration_product(
                     });
                 }
             },
+            TestingRegistrationKeyKind::Skip => match skip_from_metadata(store, metadata) {
+                Some(reason) => policies.push(PolicyContribution {
+                    callable: callable.clone(),
+                    module: owner.module,
+                    source,
+                    kind: PolicyContributionKind::Skip(reason),
+                }),
+                None => {
+                    invalid_policy_callables.insert(callable.clone());
+                    issues.push(TestRegistrationIssue {
+                        module: owner.module,
+                        primary_range: source,
+                        first_range: None,
+                        first_label: None,
+                        code: DiagnosticCode::TestingInvalidPolicy,
+                        message: "test skip reason must be a non-empty closed static String".to_string(),
+                    });
+                }
+            },
         }
     }
 
@@ -422,6 +457,7 @@ pub fn build_registration_product(
         .collect::<BTreeMap<_, _>>();
     let mut tags = BTreeMap::<CallableId, BTreeSet<Box<str>>>::new();
     let mut first_timeout = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
+    let mut first_skip = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
 
     policies.sort_by(|left, right| (left.callable.clone(), &left.kind, left.source).cmp(&(right.callable.clone(), &right.kind, right.source)));
     for policy in policies {
@@ -456,6 +492,21 @@ pub fn build_registration_product(
                     });
                 } else {
                     accepted[entry_index].policy.timeout_nanoseconds = Some(timeout);
+                }
+            }
+            PolicyContributionKind::Skip(reason) => {
+                if let Some(first) = first_skip.insert(policy.callable.clone(), policy.source) {
+                    invalid_policy_callables.insert(policy.callable.clone());
+                    issues.push(TestRegistrationIssue {
+                        module: policy.module,
+                        primary_range: policy.source,
+                        first_range: Some(first),
+                        first_label: Some("first skip contribution is here".to_string()),
+                        code: DiagnosticCode::TestingDuplicatePolicy,
+                        message: "testing skip is a singleton policy and may be contributed only once".to_string(),
+                    });
+                } else {
+                    accepted[entry_index].policy.skip_reason = Some(reason);
                 }
             }
         }

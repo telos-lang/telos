@@ -28,10 +28,16 @@ impl Attribute for tag {}
 data timeout(_ duration: Duration)
 impl Attribute for timeout {}
 
+/// Singleton static skip policy. Skipped tests are planned but never set up.
+data skip(_ reason: String)
+impl Attribute for skip {}
+
 export data TestTagKey()
 export data TestTagMetadata(_ value: Symbol)
 export data TestTimeoutKey()
 export data TestTimeoutMetadata(_ duration: Duration)
+export data TestSkipKey()
+export data TestSkipMetadata(_ reason: String)
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for tag {
   register(
@@ -48,6 +54,15 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for timeout {
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,
   ) -> Unit {
     context.publish(TestTimeoutKey(), target, metadata: TestTimeoutMetadata(self.duration))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for skip {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestSkipKey(), target, metadata: TestSkipMetadata(self.reason))
   }
 }
 
@@ -251,4 +266,4 @@ class TestCatalog {
   }
 }
 
-export test, tag, timeout, TestDescriptor, TestCatalog
+export test, tag, timeout, skip, TestDescriptor, TestCatalog
