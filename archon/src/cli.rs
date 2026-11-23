@@ -5102,6 +5102,20 @@ fn test_target_label(target: &target::SelectedBuildTarget) -> String {
     }
 }
 
+fn test_target_display_prefix(manifest: &Manifest, target: &target::SelectedBuildTarget) -> String {
+    let package = manifest.package.name.spelling();
+    match &target.requested {
+        telos_core::toolchain::RequestedTarget::LibraryUnit | telos_core::toolchain::RequestedTarget::Library => format!("{package}::lib"),
+        telos_core::toolchain::RequestedTarget::BinaryUnit(name) | telos_core::toolchain::RequestedTarget::Binary(name) => {
+            format!("{package}::bin:{}", name.0)
+        }
+        telos_core::toolchain::RequestedTarget::Test(name) => format!("{package}::test:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Example(name) => format!("{package}::example:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Bench(name) => format!("{package}::bench:{}", name.0),
+        telos_core::toolchain::RequestedTarget::Package => format!("{package}::package"),
+    }
+}
+
 #[derive(Default)]
 struct TestRunSummary {
     passed: usize,
@@ -5189,6 +5203,7 @@ impl TestRunSummary {
         for (target, explicit_unit) in targets {
             let is_unit = target.requested.is_unit_test();
             let name = test_target_label(&target);
+            let display_prefix = test_target_display_prefix(manifest, &target);
             let action = if request.no_run || request.catalog {
                 BuildAction::Build
             } else {
@@ -5201,18 +5216,18 @@ impl TestRunSummary {
                 continue;
             }
             if request.catalog {
-                let printed = print_test_catalog(&name, &artifact, request, toolchain, true)?;
+                let printed = print_test_catalog(&display_prefix, &artifact, request, toolchain, true)?;
                 if printed {
                     has_runtime = true;
                 }
                 continue;
             }
-            if request.list && print_test_catalog(&name, &artifact, request, toolchain, false)? {
+            if request.list && print_test_catalog(&display_prefix, &artifact, request, toolchain, false)? {
                 has_runtime = true;
                 continue;
             }
             let mut host_variables = std::collections::BTreeMap::new();
-            host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{name}"));
+            host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{display_prefix}"));
             if let Some(seed) = request.seed {
                 host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
             }
@@ -5226,8 +5241,8 @@ impl TestRunSummary {
                 // List mode: the runtime prints one `<suite>::<case>` per line and
                 // executes no case bodies; nothing is aggregated or counted.
                 host_variables.insert("ARCHON_TEST_LIST".to_string(), "1".to_string());
-                if let Some(filter) = request.filter.filter(|filter| !name.contains(*filter)) {
-                    let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
+                if let Some(filter) = request.filter.filter(|filter| !display_prefix.contains(*filter)) {
+                    let runtime_filter = filter.strip_prefix(&format!("{display_prefix}::")).unwrap_or(filter);
                     host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
                 }
                 if let Err(error) = run_program(toolchain, &artifact, &outcome.dependency_artifacts, None, host_variables) {
@@ -5240,7 +5255,7 @@ impl TestRunSummary {
             let target_request = if request.ids.is_empty() {
                 *request
             } else {
-                let (has_catalog, matched) = matching_target_ids(&name, &artifact, request.ids, &toolchain.limits)?;
+                let (has_catalog, matched) = matching_target_ids(&display_prefix, &artifact, request.ids, &toolchain.limits)?;
                 if has_catalog {
                     self.saw_catalog = true;
                 } else if !is_unit && self.first_uncataloged_target.is_none() {
@@ -5256,7 +5271,7 @@ impl TestRunSummary {
                 WorkspaceTestRequest { ids: &target_ids, ..*request }
             };
             match prepare_v2_direct_plan(
-                &name,
+                &display_prefix,
                 &artifact,
                 &outcome.dependency_artifacts,
                 &target_request,
@@ -5287,7 +5302,7 @@ impl TestRunSummary {
                         continue;
                     }
                     let supervised = run_v2_direct_target(
-                        &name,
+                        &display_prefix,
                         &artifact,
                         &outcome.dependency_artifacts,
                         toolchain,
@@ -5298,7 +5313,7 @@ impl TestRunSummary {
                         request.timeout,
                     );
                     let run = supervised.run;
-                    let report = TargetReport::aggregate(&name, &supervised.records, None);
+                    let report = TargetReport::aggregate(&display_prefix, &supervised.records, None);
                     for (case, message) in &report.failed {
                         println!("  FAIL {case}: {message}");
                     }
@@ -5346,7 +5361,7 @@ impl TestRunSummary {
                         if target_failed == 0 && run.is_ok() && !is_partial {
                             self.state.passed_artifacts.insert(state_target, current_hex);
                         } else if target_failed > 0 || run.is_err() {
-                            self.state.passed_artifacts.remove(&name);
+                            self.state.passed_artifacts.remove(&state_target);
                         }
                     }
                     println!(
@@ -5378,7 +5393,7 @@ impl TestRunSummary {
 
             println!("running {} target `{name}`", request.operation_label);
             // Legacy V1 compatibility lane for targets without a V2 test catalog.
-            if let Some(plan) = plan_catalog_tests(&name, &artifact, &target_request, toolchain)? {
+            if let Some(plan) = plan_catalog_tests(&display_prefix, &artifact, &target_request, toolchain)? {
                 if !plan.deselected.is_empty() {
                     println!(
                         "  plan: {} of {} catalog entries selected",
@@ -5388,11 +5403,16 @@ impl TestRunSummary {
                 }
                 host_variables.extend(plan.variables());
             }
-            if let Some(filter) = request.filter.filter(|filter| request.ids.is_empty() && !name.contains(*filter)) {
+            if let Some(filter) = request
+                .filter
+                .filter(|filter| request.ids.is_empty() && !display_prefix.contains(*filter))
+            {
                 // Runtime pre-filter: `testkit` selects cases before executing them.
                 // Reports qualify names as `<target>::<suite>::<case>`; the runtime
                 // only sees `<suite>::<case>`, so drop a leading target qualifier.
-                let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
+                let runtime_filter = filter
+                    .strip_prefix(&format!("{display_prefix}::"))
+                    .unwrap_or(filter);
                 host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
             }
             let supervised = run_target_supervised(toolchain, &artifact, &outcome.dependency_artifacts, &host_variables, request.timeout);
@@ -5401,7 +5421,7 @@ impl TestRunSummary {
                 println!("  restarted `{name}` {} time(s) after timeouts or crashes", supervised.restarts);
             }
             let records = supervised.records;
-            let report = TargetReport::aggregate(&name, &records, request.filter);
+            let report = TargetReport::aggregate(&display_prefix, &records, request.filter);
             for (case, message) in &report.failed {
                 println!("  FAIL {case}: {message}");
             }
@@ -5841,8 +5861,15 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
     }
 
     if let Some(name) = args.common.bench.as_deref() {
+        if args.common.package.is_some() || args.common.workspace || !args.common.exclude.is_empty() {
+            return Err(ArchonError::Run(
+                "`archon bench --bench NAME` currently selects one manifest package and cannot be combined with -p/--package, --workspace, or --exclude; use --manifest-path for the intended package"
+                    .to_string(),
+            ));
+        }
         let session = Session::open(&args.common)?;
         let target = target::select_named_target(session.manifest(), TargetKind::Bench, name)?;
+        let display_prefix = test_target_display_prefix(session.manifest(), &target);
         println!("running bench target `{name}`");
         let mut builder = session.builder();
         let outcome = builder.run(&RootRequest {
@@ -5880,7 +5907,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
         };
         let mut shard_cursor = 0usize;
         match prepare_v2_direct_plan(
-            name,
+            &display_prefix,
             artifact,
             &outcome.dependency_artifacts,
             &bench_request,
@@ -5919,7 +5946,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                 let mut host_variables = std::collections::BTreeMap::new();
                 host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{name}"));
                 let supervised = run_v2_direct_target(
-                    name,
+                    &display_prefix,
                     artifact,
                     &outcome.dependency_artifacts,
                     &session.toolchain,
@@ -5929,7 +5956,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                     &host_variables,
                     bench_request.timeout,
                 );
-                let report = TargetReport::aggregate(name, &supervised.records, None);
+                let report = TargetReport::aggregate(&display_prefix, &supervised.records, None);
                 if let Err(error) = supervised.run {
                     return Err(ArchonError::Run(format!("bench target `{name}` crashed: {error}")));
                 }
