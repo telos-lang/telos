@@ -1,0 +1,23 @@
+from numerics.probability import Bernoulli, invLogit, logit, normalizeWeights
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn probabilityTransformsAndNormalization() -> Unit {
+  expectEqual(logit(0.5), 0.0)
+  expectEqual(invLogit(0.0), 0.5)
+
+  let normalized = normalizeWeights([1.0, 1.0, 2.0])
+  expectEqual(normalized.size, 3)
+  expect((normalized[0] - 0.25).abs < 0.000000000001, message: "first normalized weight")
+  expect((normalized[1] - 0.25).abs < 0.000000000001, message: "second normalized weight")
+  expect((normalized[2] - 0.5).abs < 0.000000000001, message: "third normalized weight")
+  expect((normalized[0] + normalized[1] + normalized[2] - 1.0).abs < 0.000000000001, message: "normalized weights sum to one")
+}
+
+@test
+fn bernoulliMoments() -> Unit {
+  let distribution = Bernoulli(probability: 0.25)
+  expectEqual(distribution.mean, 0.25)
+  expectEqual(distribution.variance, 0.1875)
+}

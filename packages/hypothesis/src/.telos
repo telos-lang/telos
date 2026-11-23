@@ -4,6 +4,7 @@ expose .strategies
 expose .engine
 expose .property
 expose .integration
+expose .gen
 
 export (
   property,
@@ -16,4 +17,12 @@ export (
   strategy,
   assume(_),
 ) from .property.property
-export Arbitrary from .strategies.arbitrary
+export Arbitrary, ArbitraryDefaults, arbitrary() from .strategies.arbitrary
+export (
+  Gen,
+  integers(),
+  integers(min: _, max: _),
+  booleans(),
+  text(),
+  text(alphabet: _, minLength: _, maxLength: _),
+) from .gen

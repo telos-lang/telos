@@ -10,11 +10,27 @@ export trait Arbitrary
   Self.strategy -> Self::Strategy
 }
 
+/// Library-owned defaults for standard Arbitrary conformances.
+export class ArbitraryDefaults {
+  Self.intMin -> Int = -1000
+  Self.intMax -> Int = 1000
+  Self.maxTextLength -> Int = 32
+  Self.maxListLength -> Int = 16
+
+  Self.textAlphabet -> List<String> = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+    "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", " ", "_", "-",
+  ]
+}
+
 impl Arbitrary for Int {
   type Strategy = IntStrategy
 
   Self.strategy -> IntStrategy {
-    IntStrategy(min: -1000, max: 1000, shrinkTowards: 0)
+    IntStrategy(min: ArbitraryDefaults.intMin, max: ArbitraryDefaults.intMax, shrinkTowards: 0)
   }
 }
 
@@ -30,13 +46,16 @@ impl Arbitrary for String {
   type Strategy = TextStrategy
 
   Self.strategy -> TextStrategy {
-    let alphabet: List<String> = [
-      "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
-      "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
-      "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-      "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-      "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", " ", "_", "-",
-    ]
-    TextStrategy(alphabet: alphabet, minLength: 0, maxLength: 32)
+    TextStrategy(
+      alphabet: ArbitraryDefaults.textAlphabet,
+      minLength: 0,
+      maxLength: ArbitraryDefaults.maxTextLength,
+    )
   }
+}
+
+export fn arbitrary<T>() -> <T as Arbitrary>::Strategy
+  where T |= Arbitrary
+{
+  T.strategy
 }
