@@ -15,6 +15,8 @@ data TestTargetRole {
   LibraryUnit,
   BinaryUnit(_ name: Symbol),
   Integration(_ name: Symbol),
+  Example(_ name: Symbol),
+  Bench(_ name: Symbol),
 }
 
 data TestTargetIdentity(
@@ -27,6 +29,12 @@ Whether an integration target was inferred from convention or written as an
 explicit [[test]] entry is provenance, not a different target kind. An inferred
 and explicit target with the same normalized package/role/name therefore
 collide.
+
+`Example(name)` and `Bench(name)` are package-target roles corresponding to
+manifest `[[example]]` and `[[bench]]` targets. They are intentionally
+different from declaration registrations `@example` and `@bench`.
+A declaration registration never changes its owning package target's role and
+never manufactures a package target.
 
 **TEST-TARGET-IDENTITY.** Runtime target identity is structured package + role
 identity. It is not an entry-module string and not an artifact file name.
@@ -67,6 +75,12 @@ fixture case/subcase identity where present
 
 Absolute host checkout paths do not participate.
 
+The current source-fixture implementation issues the same opaque 128-bit
+`TestId` type used by runtime registrations from a separate source-test hash
+domain over logical package identity and canonical fixture-relative path.
+Runtime and source TestIds therefore share persistence/selection machinery
+without sharing an identity namespace.
+
 ## 4. TestInstanceIdentity
 
 One logical test may execute more than once in one run. Runtime observations
@@ -97,6 +111,8 @@ fields. The baseline textual form is:
 <package>::lib::<module>::<declaration>
 <package>::bin:<binary>::<module>::<declaration>
 <package>::test:<target>::<module>::<declaration>
+<package>::example:<target>::<module>::<declaration>
+<package>::bench:<target>::<module>::<declaration>
 <package>::source::<fixture-path>
 ~~~
 
@@ -106,6 +122,8 @@ Examples:
 state::lib::state.cells::CellTests::read
 server::bin:server::server.cli::CliTests::help
 parse::test:public_api::parse_tests.public_api::rejectsInvalidInput
+docs::example:quickstart::docs.quickstart::renders
+measure::bench:throughput::measure.hash::throughput
 parse::source::types/return-mismatch
 ~~~
 

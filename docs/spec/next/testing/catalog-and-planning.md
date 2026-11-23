@@ -81,7 +81,7 @@ The same artifact contains a private table:
 ~~~text
 TestEntryId
     ->
-typed/generated execution adapter
+typed/generated execution adapter authority
     ->
 canonical callable target
 ~~~
@@ -91,6 +91,13 @@ exposing a general reflective callable capability.
 
 **TEST-ENTRY-PRIVATE.** A public descriptor may identify an entry but cannot
 extract or forge the hidden callable capability represented by that entry.
+
+The current portable realization is `TEST_CATALOG_V2` schema V4 plus the
+private `TEST_ENTRIES` schema V1 section. `TEST_ENTRIES` binds the
+artifact-local `TestEntryId` to an authenticated stable callable reference.
+An artifact may advertise `DirectEntriesV2` only when it carries a portable
+executable, the V2 catalog, and the private entry section. Public catalog
+strings are not invocation authority.
 
 ## 6. Runtime target catalog
 
@@ -107,7 +114,9 @@ data RuntimeTestCatalog(
 The catalog is readable without entering the test program.
 
 A package may therefore contribute several runtime catalogs: library unit,
-binary unit, integration, and explicit non-conventional integration targets.
+binary unit, integration, manifest example, and manifest benchmark targets.
+Function-level `@example` and `@bench` registrations remain entries inside
+whichever of those targets already owns the declaration.
 
 ## 7. Source-test descriptors
 
@@ -180,3 +189,26 @@ TestId.
 execution-entry invocation.
 
 Static listing is catalog inspection, not test execution.
+
+### Current portable compatibility boundary
+
+`TEST_CATALOG_V2` schemas V1-V4 remain readable. V1/V2 use a legacy
+package-bound registration identity and therefore are rebound without silently
+pretending to have V3/V4 logical/executable identity separation. V3 introduced
+structured target/artifact identity; V4 adds standalone `Example` registration
+and distinct manifest Example/Bench target roles. A schema-preserving
+decode/re-encode must not silently upgrade identity semantics.
+
+## 12. Current staging status
+
+The implementation now shares opaque TestIds, failure history, text filtering,
+explicit-ID selection, and deterministic shard selection across runtime V2
+entries and source fixtures. Runtime-only metadata selectors such as
+registration kind/tag remain structured runtime descriptor selectors.
+
+Archon still builds/plans/executes selected runtime targets and source fixtures
+incrementally by package rather than first materializing and freezing one
+complete `WorkspaceTestCatalog` for the whole command. The logical
+`WorkspaceTestCatalog -> TestPlan` model above remains the required final
+staging boundary; the current shared selector algebra is not a substitute for
+that global freeze.

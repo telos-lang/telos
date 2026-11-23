@@ -140,4 +140,26 @@ The guest cannot request arbitrary entry IDs not supplied by the host plan, and
 a public RuntimeTestDescriptor cannot directly invoke its entry.
 
 The private runtime entry resolver accepts only validated IDs against the
-loaded artifact and request.
+loaded artifact and request. Current artifacts realize that boundary with
+`TEST_ENTRIES` schema V1: the public V2 catalog identifies `TestEntryId`,
+while the private section carries the authenticated stable callable reference.
+
+Direct-entry common lifecycle events are host-authoritative. Guest stdout is
+ordinary output, including text that happens to use the legacy sentinel
+spelling. Malformed or identity-mismatched structured lifecycle events fail the
+protocol.
+
+Subprocess direct entries transport lifecycle events and benchmark measurements
+on separate Archon-owned control prefixes. Benchmark measurements are validated
+against the selected StableTestId and kind before they are accepted.
+
+## 11. Benchmark result transport
+
+The execution adapter may return a typed benchmark measurement in addition to
+ordinary completion. In-process/VM execution carries this directly in the host
+API. Subprocess execution uses a dedicated versioned-control boundary separate
+from guest stdout and from common lifecycle events.
+
+A successful `Bench` entry must yield exactly one measurement; a non-benchmark
+entry must yield none. Duplicate, malformed, wrong-TestId, missing-on-success,
+or measurement-on-failure payloads are protocol errors.

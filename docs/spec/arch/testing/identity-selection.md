@@ -13,6 +13,8 @@ StableTestTargetKey {
         LibraryUnit
       | BinaryUnit(normalized binary name)
       | Integration(normalized target name)
+      | Example(normalized manifest-example target name)
+      | Bench(normalized manifest-benchmark target name)
 }
 ~~~
 
@@ -121,12 +123,28 @@ flakiness data.
 History lookup never returns executable authority. Current catalog resolution
 must still produce a valid artifact + TestEntryId.
 
-## 9. Interim TestId migration
+## 9. Current TestId migration state
 
-packages/testkit currently has a structural TestId(lane, namespace, path) used
-for runtime/source unification, while TEST_CATALOG V1 has a separate
-package-digest-derived 128-bit TestId.
+Runtime `TEST_CATALOG_V2` entries and package-relative source fixtures now use
+the same opaque 128-bit `StableTestId` type with domain-separated derivations.
+Runtime IDs derive from logical package identity + structured target role +
+canonical callable provenance + registration kind; source IDs derive from
+logical package identity + canonical fixture-relative path. Artifact/content
+digests do not serve as persistent test identity.
 
-The architecture must converge these onto one stable logical identity model.
-During migration adapters may carry both identities, but a result must make
-clear which is compatibility identity and which is stable TestId.
+The Telos testkit structural `TestId(lane, namespace, path)` and
+`TEST_CATALOG` V1 remain compatibility surfaces. They must not replace the
+opaque StableTestId in history, direct execution authority, or new IDE/replay
+surfaces.
+
+## 10. Current history implementation
+
+Archon's persisted state is schema-versioned. Failure history is keyed by
+opaque StableTestId. Runtime `--changed` target-success history uses a
+structured package/version/target-role key plus the exact current artifact
+identity. Migration from the previous unversioned state preserves only safe
+failed StableTestIds and discards ambiguous presentation-keyed target cache
+entries.
+
+Timing/flakiness/timestamp history and semantic dependency-based changed-test
+evidence remain future extensions.

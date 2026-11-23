@@ -53,6 +53,9 @@ The intended semantics are:
 | --tests | all integration-test targets |
 | --runtime | runtime categories only |
 | --source | source/toolchain tests only |
+| `--kind example` | standalone executable `@example` registrations |
+| `archon bench [FILTER]` | `@bench` registrations in ordinary eligible runtime test topology |
+| `archon bench --bench NAME [FILTER]` | named manifest `[[bench]]` target; filter its V2 `@bench` registrations when available |
 
 --test NAME is a target selector. It is not a case filter.
 
@@ -65,7 +68,12 @@ The baseline text filter is a literal case-sensitive substring of the canonical
 display projection.
 
 All independent selectors compose as set restrictions. Unknown explicit TestId
-is an error before runtime launch.
+is an error before launch.
+
+Stable TestId, previous-failure selection, text filtering, and sharding are
+lane-neutral for current static runtime/source descriptors. Kind/tag are runtime
+registration metadata. `--changed` is currently a runtime target/artifact
+selection mechanism rather than per-source-fixture dependency analysis.
 
 ## 4. Listing
 
@@ -77,7 +85,9 @@ Static listing reads catalogs/indexes. Dynamic children unavailable before
 execution may be represented by their parent and are not fabricated.
 
 Raw artifact TEST_CATALOG inspection is a debugging/introspection facility, not
-the primary user-facing meaning of --list.
+the primary user-facing meaning of --list. Current `--catalog` also projects
+source fixtures with their opaque StableTestIds so explicit source-ID selection
+and history can use the same identity surface.
 
 ## 5. Policy and profiles
 
@@ -109,7 +119,10 @@ not scheduler order.
 
 ## 7. Failure history and changed tests
 
-Failure history keys stable TestId, not artifact-local TestEntryId.
+Failure history keys stable TestId, not artifact-local TestEntryId. The current
+persisted store is explicitly schema-versioned and uses structured
+package/version/target-role keys for runtime target artifact-success history;
+legacy ambiguous target cache keys are not migrated.
 
 Changed-test selection may use semantic dependency/incremental evidence. When
 evidence is incomplete, selection is conservative: run more tests rather than
@@ -135,3 +148,16 @@ the final static protocol.
 Terminal, JSON, JUnit, IDE, and CI reporters consume structured outcomes/events.
 Reporter selection cannot change test truth, plan selection, or execution
 semantics.
+
+## 11. Current implementation staging
+
+The current implementation has converged the selector semantics substantially,
+but it does not yet freeze one complete workspace-wide catalog before the first
+test executes. Runtime target catalogs are built/planned per selected package
+and source fixtures are then planned through the shared common selector
+primitive. This preserves current selector semantics, but a future completion
+step must move discovery/build products into one frozen workspace plan before
+execution begins.
+
+Static inspection modes reject execution-only policy, and selectors unsupported
+by a legacy catalog fail explicitly rather than being silently ignored.

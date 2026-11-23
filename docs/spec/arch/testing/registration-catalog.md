@@ -76,3 +76,40 @@ Catalog ordering and identity assignment must be deterministic from canonical
 semantic inputs. Hash-map insertion order, host checkout path, reflection
 allocation order, and runtime class-table order cannot affect observable
 catalog identity.
+
+## 7. Implemented portable split
+
+The current direct-entry artifact boundary is:
+
+~~~text
+TEST_CATALOG_V2 schema V4
+    public planning descriptors
+    StableTestId + TestEntryId + kind/tags/common policy
+
+TEST_ENTRIES schema V1
+    private TestEntryId -> StableCallableRef authority
+
+PORTABLE_EXECUTABLE
+    executable code validated against the same admitted semantic generation
+~~~
+
+`DIRECT_ENTRIES_V2` is valid only when all three parts are present. Loading
+authenticates each private stable callable reference against the admitted
+package semantic snapshot before any execution request can resolve it.
+
+V4 primary registration kinds are `Test`, `Example`, `Property`, and
+`Bench`. V4 target roles distinguish library unit, binary unit, integration,
+manifest example, and manifest benchmark targets. Registration kind and target
+role are independent axes.
+
+## 8. Library-owned registration authority
+
+Testing marker/key recognition consumes canonical project/declaration identity,
+not merely a matching relative module path and declaration spelling. This
+prevents a user package from impersonating testkit/Hypothesis registration keys
+by recreating names such as `registration.TestRegistrationKey`.
+
+Hypothesis execution policy is folded/read through the same authenticated
+library authority. Standalone testkit `@example` and Hypothesis
+`@example(value)` remain distinct primary-registration versus property-policy
+concepts.

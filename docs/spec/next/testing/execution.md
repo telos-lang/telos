@@ -42,14 +42,17 @@ infrastructure failure and is not attributed to an arbitrary test.
 The compiler/runtime may generate adapters:
 
 ~~~text
-module function @test
+module function @test / standalone @example
     -> direct callable adapter
 
-instance method @test
+instance method @test / standalone @example
     -> receiver construction policy + callable adapter
 
 @property
     -> property-engine adapter
+
+@bench
+    -> benchmark adapter returning a structured measurement
 
 future custom test kind
     -> owning engine adapter
@@ -121,3 +124,30 @@ independently preselected before their parent starts, and still emit the common
 event protocol.
 
 Dynamic suites remain useful without becoming the static discovery mechanism.
+
+## 10. Direct lifecycle authority
+
+Under `DirectEntriesV2`, Archon owns the common TestInstance lifecycle
+boundaries. It emits/records the selected instance's `TestStarted` and one
+terminal outcome with exact run identity, StableTestId, ordinal, and canonical
+case coordinates. A direct test body cannot manufacture additional common test
+results by printing the legacy `##archon-test` sentinel, and body-emitted
+test-lifecycle events are protocol errors rather than alternate authority.
+
+Malformed structured events fail the protocol. Subprocess supervision
+distinguishes failure before `TestStarted`, timeout after `TestStarted`, and
+a worker that remains alive after its terminal event.
+
+## 11. Benchmark execution result
+
+A successful direct `@bench` produces a typed measurement containing warmup
+iterations, measured iterations, and elapsed nanoseconds. Archon, not guest
+stdout, owns benchmark rendering and future reporter/baseline integration.
+
+The current baseline measurement policy performs three warmup invocations and
+measures at least five invocations for approximately a five-millisecond window,
+capped at 5000 measured invocations. It measures the complete registered
+nullary invocation adapter. For an instance method that currently includes
+ordinary receiver construction on each iteration. Setup-excluded benchmarks,
+statistical sampling, baselines, and regression thresholds require explicit
+future policy rather than hidden changes to this contract.

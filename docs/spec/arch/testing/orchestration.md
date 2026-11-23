@@ -59,6 +59,13 @@ independent target/runtime/source filters with subtly different semantics.
 
 Static list is the zero-execution projection of this stage.
 
+The current implementation shares one common case-selector primitive for
+StableTestId, previous-failure history, literal text filtering, and sharding
+across runtime V2 and source fixtures. Runtime kind/tag metadata is applied as a
+lane-specific descriptor restriction before the common shard step. This
+converges selector semantics while the whole-workspace catalog freeze described
+above is still pending.
+
 ## 4. Target selectors
 
 Target selectors such as library unit, named binary unit, named integration,
@@ -91,7 +98,9 @@ For each runtime target group, Archon builds a versioned selected-entry executio
 request and applies isolation/timeout policy.
 
 The source lane receives an equivalent planned subset through its native Rust
-interfaces; it does not need to pretend to be a runtime artifact.
+interfaces; it does not need to pretend to be a runtime artifact. Source
+fixtures have opaque StableTestIds, participate in failure history/explicit-ID
+selection/sharding, and are exposed by static catalog inspection.
 
 ## 8. Reporting
 
@@ -100,3 +109,16 @@ not parse arbitrary guest stdout to infer test identity.
 
 Legacy sentinel parsing is an input compatibility adapter, not a semantic
 reporting layer.
+
+## 9. Remaining orchestration staging gap
+
+Archon does not yet materialize every selected package's runtime catalogs plus
+every source descriptor into one immutable workspace catalog before starting
+execution. It currently builds/plans runtime targets and source fixtures within
+each selected package while sharing selector/history state and a global shard
+cursor.
+
+The next orchestration completion should move the already-structured runtime and
+source descriptors behind an explicit `WorkspaceTestCatalog` /
+workspace-`TestPlan` freeze. No execution should start until explicit TestIds
+have been resolved globally and the selected plan is fixed.
