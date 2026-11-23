@@ -1,0 +1,21 @@
+from numerics.statistics import (
+  mean,
+  minimum,
+  maximum,
+  median,
+  populationVariance,
+  sampleVariance,
+)
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn descriptiveStatisticsAnchors() -> Unit {
+  let values: List<Float> = [1.0, 2.0, 3.0]
+  expectEqual(mean(values), 2.0)
+  expectEqual(minimum(values), 1.0)
+  expectEqual(maximum(values), 3.0)
+  expectEqual(median(values), 2.0)
+  expect((populationVariance(values) - 0.6666666666666666).abs < 0.000000000001, message: "population variance")
+  expect((sampleVariance(values) - 1.0).abs < 0.000000000001, message: "sample variance")
+}
