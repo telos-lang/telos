@@ -49,15 +49,16 @@ impl<W, T> Writer<W, T> where W |= Semigroup, W |= Monoid {
   ///
   /// @param value Value to return from the writer.
   /// @returns A writer containing `value` and the monoid identity log.
-  Self.pure(_ value: T) -> Writer<W, T> = Writer<W, T>(value: value, log: W.empty)
+  Self.pure(_ value: T) -> Writer<W, T>
+    = Writer<W, T>(value: value, log: W.empty)
 
   /// Creates a writer that emits `log` and produces `Unit`.
   ///
   /// @param log Output to record.
   /// @returns A writer with `Unit` value and the supplied log.
-  Self.tell(_ log: W) -> Writer<W, T> where T == Unit {
-    Writer<W, Unit>(value: (), log: log)
-  }
+  Self.tell(_ log: W) -> Writer<W, T>
+    where T == Unit
+      = Writer<W, Unit>(value: (), log: log)
 }
 
 export Writer
