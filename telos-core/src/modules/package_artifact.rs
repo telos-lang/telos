@@ -364,6 +364,7 @@ fn project_test_catalog_v2_section(
         .map(|entry| {
             let kind = match entry.kind {
                 telos_semantic::testing_attribute::TestRegistrationKind::Test => TestRegistrationKindV2::Test,
+                telos_semantic::testing_attribute::TestRegistrationKind::Example => TestRegistrationKindV2::Example,
                 telos_semantic::testing_attribute::TestRegistrationKind::Property => TestRegistrationKindV2::Property,
                 telos_semantic::testing_attribute::TestRegistrationKind::Bench => TestRegistrationKindV2::Bench,
             };

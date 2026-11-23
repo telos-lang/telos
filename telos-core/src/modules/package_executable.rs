@@ -1100,7 +1100,7 @@ impl LoadedPackageArtifact {
                         parameter_count: entry.parameter_count,
                     },
                     TestRegistrationKindV2::Bench => PrivateTestAdapter::Bench { callable },
-                    TestRegistrationKindV2::Test => {
+                    TestRegistrationKindV2::Test | TestRegistrationKindV2::Example => {
                         if callable.is_module_function() {
                             PrivateTestAdapter::ModuleFunction(callable)
                         } else {
@@ -1480,6 +1480,7 @@ impl LoadedPackageArtifact {
         let (selector, local) = telos_semantic::identity::split_source_callable_selector(&entry.selector)?;
         let expected_kind = match entry.kind {
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => telos_semantic::testing_attribute::TestRegistrationKind::Test,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => telos_semantic::testing_attribute::TestRegistrationKind::Example,
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => telos_semantic::testing_attribute::TestRegistrationKind::Property,
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => telos_semantic::testing_attribute::TestRegistrationKind::Bench,
         };

@@ -54,6 +54,7 @@ pub fn import_catalog_product(
         entries.push(TestRegistration {
             kind: match row.kind {
                 telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => TestRegistrationKind::Test,
+                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => TestRegistrationKind::Example,
                 telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => TestRegistrationKind::Property,
                 telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => TestRegistrationKind::Bench,
             },
@@ -106,6 +107,7 @@ mod import_tests {
 
 /// Attribute name the compiler recognizes.
 pub const TEST_ATTRIBUTE_NAME: &str = "test";
+pub const EXAMPLE_ATTRIBUTE_NAME: &str = "example";
 pub const BENCH_ATTRIBUTE_NAME: &str = "bench";
 pub const PROPERTY_ATTRIBUTE_NAME: &str = "property";
 
@@ -117,6 +119,12 @@ const PROPERTY_MARKER_MODULE: &str = "property/property";
 pub fn is_test_marker(declaration: &DeclarationId) -> bool {
     let components = declaration.module.path.components();
     declaration.name.as_ref() == TEST_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
+}
+
+/// Whether `declaration` is testkit's standalone `@example` marker type.
+pub fn is_example_marker(declaration: &DeclarationId) -> bool {
+    let components = declaration.module.path.components();
+    declaration.name.as_ref() == EXAMPLE_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
 }
 
 /// Whether `declaration` is testkit's `@bench` marker type.
@@ -132,6 +140,7 @@ pub fn is_property_marker(declaration: &DeclarationId) -> bool {
 }
 
 const TEST_REGISTRATION_KEY_NAME: &str = "TestRegistrationKey";
+const EXAMPLE_REGISTRATION_KEY_NAME: &str = "ExampleRegistrationKey";
 const BENCH_REGISTRATION_KEY_NAME: &str = "BenchRegistrationKey";
 const PROPERTY_REGISTRATION_KEY_NAME: &str = "PropertyRegistrationKey";
 const PROPERTY_OPTIONS_KEY_NAME: &str = "PropertyOptionsKey";
@@ -192,6 +201,7 @@ fn registration_key_kind(values: &crate::static_value::StaticValueStore, key: St
     let owner = registration_key_owner(values, key)?;
     match (declaration_path(owner).as_str(), owner.name.as_ref()) {
         (TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test)),
+        (TEST_MARKER_MODULE, EXAMPLE_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Example)),
         (TEST_MARKER_MODULE, BENCH_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Bench)),
         (PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property)),
         (PROPERTY_MARKER_MODULE, PROPERTY_OPTIONS_KEY_NAME) => Some(TestingRegistrationKeyKind::PropertyOptions),
@@ -333,6 +343,7 @@ fn property_strategy_from_metadata(values: &crate::static_value::StaticValueStor
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TestRegistrationKind {
     Test,
+    Example,
     Property,
     Bench,
 }
@@ -1223,6 +1234,11 @@ fn check_nullary_registration_site(
 
 pub fn check_test_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> {
     check_nullary_registration_site(site, "@test", "test", true)
+}
+
+/// Diagnostics for one standalone `@example` occurrence on `site`; empty when well formed.
+pub fn check_example_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> {
+    check_nullary_registration_site(site, "@example", "example", true)
 }
 
 /// Diagnostics for one `@bench` occurrence on `site`; empty when well formed.

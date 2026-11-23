@@ -16,6 +16,13 @@ from .suite import Suite
 data test()
 impl Attribute for test {}
 
+/// Marks a nullary callable returning `Unit` as an executable usage example (`@example`).
+///
+/// This is a primary runnable registration. Hypothesis' `@example(value)` is a
+/// separate property-policy attribute declared by the `hypothesis` package.
+data example()
+impl Attribute for example {}
+
 /// Marks a nullary callable as a microbenchmark (`@bench`).
 data bench()
 impl Attribute for bench {}
@@ -23,6 +30,10 @@ impl Attribute for bench {}
 /// Canonical primary registration key and metadata for ordinary tests.
 export data TestRegistrationKey()
 export data TestRegistrationMetadata()
+
+/// Canonical primary registration key and metadata for executable examples.
+export data ExampleRegistrationKey()
+export data ExampleRegistrationMetadata()
 
 /// Canonical primary registration key and metadata for microbenchmarks.
 export data BenchRegistrationKey()
@@ -111,6 +122,24 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,
   ) -> Unit {
     context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for example {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(ExampleRegistrationKey(), target, metadata: ExampleRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for example {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(ExampleRegistrationKey(), target, metadata: ExampleRegistrationMetadata())
   }
 }
 
@@ -314,4 +343,4 @@ class TestCatalog {
   }
 }
 
-export test, bench, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog
+export test, example, bench, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog

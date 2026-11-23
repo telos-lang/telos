@@ -11343,6 +11343,8 @@ impl SemanticWorkspaceSession {
                                 let marker = constructed.and_then(|ty| self.store.nominal_origin_declaration(ty));
                                 if marker.is_some_and(crate::testing_attribute::is_test_marker) {
                                     entry.extend(crate::testing_attribute::check_test_site(&site));
+                                } else if marker.is_some_and(crate::testing_attribute::is_example_marker) {
+                                    entry.extend(crate::testing_attribute::check_example_site(&site));
                                 } else if marker.is_some_and(crate::testing_attribute::is_bench_marker) {
                                     entry.extend(crate::testing_attribute::check_bench_site(&site));
                                 } else if marker.is_some_and(crate::testing_attribute::is_property_marker) {
@@ -11365,10 +11367,10 @@ impl SemanticWorkspaceSession {
         // ambiguous callable atomically.
         {
             use crate::attribute_analysis::AttributeOwnerId;
-            use crate::testing_attribute::{is_bench_marker, is_property_marker, is_test_marker};
+            use crate::testing_attribute::{is_bench_marker, is_example_marker, is_property_marker, is_test_marker};
             let mut primary_kinds: BTreeMap<
                 crate::identity::CallableId,
-                (bool, bool, bool, crate::identity::ModuleId, telos_common::range::SourceRange),
+                (bool, bool, bool, bool, crate::identity::ModuleId, telos_common::range::SourceRange),
             > = BTreeMap::new();
             for (id, product) in attribute_analyses.iter() {
                 if !id.is_construction() || id.context != crate::attribute_analysis::AttributeAnalysisContext::ModuleInitialization {
@@ -11389,24 +11391,27 @@ impl SemanticWorkspaceSession {
                 };
                 let entry = primary_kinds
                     .entry(callable.clone())
-                    .or_insert((false, false, false, callable.owner.module().clone(), product.analysis.body_range));
+                    .or_insert((false, false, false, false, callable.owner.module().clone(), product.analysis.body_range));
                 if is_test_marker(declaration) {
                     entry.0 = true;
                 }
-                if is_property_marker(declaration) {
+                if is_example_marker(declaration) {
                     entry.1 = true;
                 }
-                if is_bench_marker(declaration) {
+                if is_property_marker(declaration) {
                     entry.2 = true;
                 }
+                if is_bench_marker(declaration) {
+                    entry.3 = true;
+                }
             }
-            for (_callable, (has_test, has_property, has_bench, module, range)) in primary_kinds {
-                let kind_count = usize::from(has_test) + usize::from(has_property) + usize::from(has_bench);
+            for (_callable, (has_test, has_example, has_property, has_bench, module, range)) in primary_kinds {
+                let kind_count = usize::from(has_test) + usize::from(has_example) + usize::from(has_property) + usize::from(has_bench);
                 if kind_count > 1 {
                     diagnostics_map.entry(module.clone()).or_default().push(SemanticDiagnostic::error_in(
                         module,
                         DiagnosticCode::TestingRegistrationKeyConflict,
-                        "a callable cannot carry more than one primary registration among `@test`, `@property`, and `@bench`".to_string(),
+                        "a callable cannot carry more than one primary registration among `@test`, `@example`, `@property`, and `@bench`".to_string(),
                         range,
                     ));
                 }

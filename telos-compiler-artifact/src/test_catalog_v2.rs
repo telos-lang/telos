@@ -60,6 +60,7 @@ pub enum TestRegistrationKindV2 {
     Test = 0,
     Property = 1,
     Bench = 2,
+    Example = 3,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -530,6 +531,7 @@ impl TestCatalogSectionV2 {
                     0 => TestRegistrationKindV2::Test,
                     1 => TestRegistrationKindV2::Property,
                     2 => TestRegistrationKindV2::Bench,
+                    3 => TestRegistrationKindV2::Example,
                     other => {
                         return Err(crate::CodecError::InvalidTag {
                             type_name: "TestRegistrationKindV2",

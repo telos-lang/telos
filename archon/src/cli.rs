@@ -140,8 +140,8 @@ pub enum Command {
     Run(Common),
     /// Build and run the package's integration tests under the Archon harness.
     Test(TestArgs),
-    /// Build and run the package's benchmark targets.
-    Bench(Common),
+    /// Run `@bench` registrations; `--bench <name>` selects a declared package bench target.
+    Bench(BenchArgs),
     /// Build, serve, or remove modern package documentation.
     Doc(DocArgs),
     /// Remove the selected package's local build and incremental state.
@@ -653,7 +653,7 @@ pub struct TestArgs {
     /// Require a static test to carry this tag; repeatable tags are intersected.
     #[arg(long = "tag", value_name = "TAG")]
     pub tags: Vec<String>,
-    /// Select only registrations of this kind (`test`, `property`, `bench`); repeatable.
+    /// Select only registrations of this kind (`test`, `example`, `property`, `bench`); repeatable.
     #[arg(long = "kind", value_enum, value_name = "KIND")]
     pub kinds: Vec<TestKindArg>,
     /// Replay one falsified property counterexample token (`hyp-v1-...`).
@@ -670,10 +670,37 @@ pub struct TestArgs {
     pub shard: Option<String>,
 }
 
+/// Options of `archon bench`.
+///
+/// Positional/--filter selection is registration-level. The package-target
+/// selector remains `--bench <name>`; the two concepts are intentionally
+/// distinct.
+#[derive(Debug, Args)]
+pub struct BenchArgs {
+    #[command(flatten)]
+    pub common: Common,
+    /// Only run `@bench` registrations whose canonical target/module/callable identity contains this text.
+    #[arg(value_name = "FILTER", conflicts_with = "filter_flag")]
+    pub filter: Option<String>,
+    /// Only run `@bench` registrations whose canonical target/module/callable identity contains this text.
+    #[arg(long = "filter", value_name = "FILTER", conflicts_with = "filter")]
+    pub filter_flag: Option<String>,
+    /// Run only the package library's synthesized unit-test variant.
+    #[arg(long, conflicts_with_all = ["tests", "test", "bin", "bench"])]
+    pub lib: bool,
+    /// Run only integration test targets that contain benchmark registrations.
+    #[arg(long, conflicts_with_all = ["lib", "test", "bin", "bench"])]
+    pub tests: bool,
+    /// Per-benchmark time limit in seconds; `0` disables it.
+    #[arg(long, value_name = "SECS", default_value_t = 120)]
+    pub timeout: u64,
+}
+
 /// Registration kind selector for `--kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum TestKindArg {
     Test,
+    Example,
     Property,
     Bench,
 }
@@ -682,14 +709,21 @@ impl TestKindArg {
     fn to_catalog_kind(self) -> telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2 {
         match self {
             Self::Test => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+            Self::Example => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example,
             Self::Property => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
             Self::Bench => telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench,
         }
     }
 }
 
+const DEFAULT_TEST_REGISTRATION_KINDS: [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2; 3] = [
+    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example,
+    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
+];
+
 /// Options shared by every command.
-#[derive(Debug, Args)]
+#[derive(Debug, Args, Clone)]
 pub struct Common {
     /// Use this `Archon.toml` instead of discovering the nearest one.
     #[arg(long, value_name = "FILE")]
@@ -1299,7 +1333,7 @@ fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonE
         Command::Build(common) => act(&common, BuildAction::Build),
         Command::Run(common) => act(&common, BuildAction::Run),
         Command::Test(args) => test(&args),
-        Command::Bench(common) => bench(&common),
+        Command::Bench(args) => bench(&args),
         Command::Doc(args) => doc(&args),
         Command::Clean(args) => clean(&args),
         Command::Workspace(args) => dispatch_workspace(args, options),
@@ -4432,6 +4466,9 @@ fn prepare_v2_direct_plan(
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test artifact `{target}`: {error}")))?;
     if loaded.execution_capability() != telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2 {
+        if !request.allow_legacy {
+            return Ok(V2DirectPlan::Absent);
+        }
         if is_unit && loaded.execution_capability() == telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1 {
             return Ok(V2DirectPlan::Absent);
         }
@@ -4454,7 +4491,7 @@ fn prepare_v2_direct_plan(
         filter: request.filter,
         ids: request.ids,
         tags: request.tags,
-        kinds: request.kinds,
+        kinds: request.effective_kinds(),
         only_failed_ids: request.only_failed_ids,
         shard: request.shard,
     };
@@ -4470,6 +4507,7 @@ fn prepare_v2_direct_plan(
         if matches!(
             entry.kind,
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test
+                | telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example
                 | telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench
         ) && entry.parameter_count != 0
         {
@@ -4887,6 +4925,8 @@ struct WorkspaceTestRequest<'a> {
     ids: &'a [String],
     tags: &'a [String],
     kinds: &'a [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    default_kinds: &'a [telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    allow_legacy: bool,
     replay: Option<&'a str>,
     only_failed_ids: Option<&'a std::collections::BTreeSet<String>>,
     changed: bool,
@@ -4919,6 +4959,10 @@ impl TestStateStore {
 }
 
 impl WorkspaceTestRequest<'_> {
+    fn effective_kinds(&self) -> &[telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2] {
+        if self.kinds.is_empty() { self.default_kinds } else { self.kinds }
+    }
+
     fn has_runtime_targets(&self, manifest: &Manifest, package_root: &Path) -> Result<bool, ArchonError> {
         matches!(self.lane, TestLaneArg::Runtime | TestLaneArg::All)
             .then(|| {
@@ -5048,13 +5092,13 @@ impl TestRunSummary {
                 continue;
             }
             if request.catalog {
-                let printed = print_test_catalog(&name, &artifact, request.filter, request.tags, request.kinds, toolchain, true)?;
+                let printed = print_test_catalog(&name, &artifact, request, toolchain, true)?;
                 if printed {
                     has_runtime = true;
                 }
                 continue;
             }
-            if request.list && print_test_catalog(&name, &artifact, request.filter, request.tags, request.kinds, toolchain, false)? {
+            if request.list && print_test_catalog(&name, &artifact, request, toolchain, false)? {
                 has_runtime = true;
                 continue;
             }
@@ -5206,6 +5250,9 @@ impl TestRunSummary {
                 V2DirectPlan::Absent if request.only_failed_ids.is_some() => {
                     continue;
                 }
+                V2DirectPlan::Absent if !request.allow_legacy => {
+                    continue;
+                }
                 V2DirectPlan::Absent if is_unit => {
                     if explicit_unit {
                         println!("running test target `{name}`");
@@ -5295,7 +5342,7 @@ impl TestRunSummary {
         Ok(())
     }
 
-    fn finish(self, no_run: bool, validate_ids: bool, requested_ids: &[String]) -> Result<(), ArchonError> {
+    fn finish(self, no_run: bool, validate_ids: bool, requested_ids: &[String], result_label: &str) -> Result<(), ArchonError> {
         let Self {
             passed,
             failed,
@@ -5329,7 +5376,7 @@ impl TestRunSummary {
             return Err(ArchonError::TestsFailed { failed, crashed });
         }
         if !no_run {
-            println!("test result: ok. {passed} passed");
+            println!("{result_label} result: ok. {passed} passed");
         }
         Ok(())
     }
@@ -5371,12 +5418,13 @@ fn plan_catalog_tests(
 fn print_test_catalog(
     target: &str,
     artifact: &Path,
-    filter: Option<&str>,
-    tags: &[String],
-    kinds: &[telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    request: &WorkspaceTestRequest<'_>,
     toolchain: &Toolchain,
     include_ids: bool,
 ) -> Result<bool, ArchonError> {
+    let filter = request.filter;
+    let tags = request.tags;
+    let kinds = request.effective_kinds();
     let bytes = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
     let catalog_v2 = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::read_from_artifact(&bytes, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test catalog V2 of `{target}`: {error}")))?;
@@ -5390,6 +5438,7 @@ fn print_test_catalog(
                 if include_ids {
                     let kind = match entry.kind {
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
+                        telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => "example",
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => "property",
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => "bench",
                     };
@@ -5407,7 +5456,10 @@ fn print_test_catalog(
     let Some(catalog) = catalog else {
         return Ok(false);
     };
-    if !tags.is_empty() || !kinds.is_empty() {
+    if !request.allow_legacy {
+        return Ok(false);
+    }
+    if !tags.is_empty() || !request.kinds.is_empty() {
         return Err(ArchonError::Run(format!(
             "target `{target}` has no V2 test catalog; --tag and --kind cannot be evaluated against the V1 catalog"
         )));
@@ -5427,6 +5479,15 @@ fn print_test_catalog(
 
 /// Builds and runs the chosen test lanes using the same procedure for each package.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
+    run_test_command(args, &DEFAULT_TEST_REGISTRATION_KINDS, true, "test")
+}
+
+fn run_test_command(
+    args: &TestArgs,
+    default_kinds: &[telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2],
+    allow_legacy: bool,
+    result_label: &str,
+) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
     let mut ids = args.ids.clone();
@@ -5468,6 +5529,8 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         ids: &ids,
         tags: &args.tags,
         kinds: &kinds,
+        default_kinds,
+        allow_legacy,
         replay: args.replay.as_deref(),
         only_failed_ids: failed_ids_filter.as_ref(),
         changed: args.changed,
@@ -5581,11 +5644,51 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         }
     }
 
-    summary.finish(args.no_run, !args.list && !args.catalog, &args.ids)
+    summary.finish(args.no_run, !args.list && !args.catalog, &ids, result_label)
 }
 
-/// `archon bench`: builds and runs each selected benchmark target; output goes straight through.
-fn bench(common: &Common) -> Result<(), ArchonError> {
+/// `archon bench`: runs standalone `@bench` registrations through the same
+/// catalog/planner as tests. Declared `[[bench]]` targets remain package
+/// targets and are run separately for compatibility.
+fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
+    if args.common.bench.is_none() {
+        let registration_args = TestArgs {
+            common: args.common.clone(),
+            filter: args.filter.clone(),
+            filter_flag: args.filter_flag.clone(),
+            lib: args.lib,
+            tests: args.tests,
+            lane: TestLaneArg::Runtime,
+            no_run: false,
+            seed: None,
+            timeout: args.timeout,
+            list: false,
+            catalog: false,
+            ids: Vec::new(),
+            tags: Vec::new(),
+            kinds: vec![TestKindArg::Bench],
+            replay: None,
+            failed: false,
+            changed: false,
+            shard: None,
+        };
+        run_test_command(&registration_args, &[], false, "bench")?;
+    }
+
+    // A positional filter and unit/integration selectors apply to registrations,
+    // never to package `[[bench]]` targets. Use `--bench <name>` for a target.
+    if args.common.bench.is_none()
+        && (args.filter.is_some()
+            || args.filter_flag.is_some()
+            || args.lib
+            || args.tests
+            || args.common.bin.is_some()
+            || args.common.test.is_some())
+    {
+        return Ok(());
+    }
+
+    let common = &args.common;
     let session = Session::open(common)?;
     let manifest = session.manifest();
     let targets = match &common.bench {
@@ -5624,6 +5727,8 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
                 ids: &[],
                 tags: &[],
                 kinds: &bench_kinds,
+                default_kinds: &[],
+                allow_legacy: false,
                 replay: None,
                 only_failed_ids: None,
                 changed: false,

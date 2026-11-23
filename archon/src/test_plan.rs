@@ -181,7 +181,10 @@ impl TestPlanV2 {
             let failed_selected = options
                 .only_failed_ids
                 .is_none_or(|failed| failed.contains(&entry.test_id.to_hex()));
-            let pre_shard = id_selected && tags_selected && kind_selected && failed_selected;
+            let filter_selected = options
+                .filter
+                .is_none_or(|filter| target.contains(filter) || identity.contains(filter));
+            let pre_shard = id_selected && tags_selected && kind_selected && failed_selected && filter_selected;
             let shard_selected = if pre_shard {
                 let included = options.shard.is_none_or(|shard| (*shard_cursor % shard.total) + 1 == shard.index);
                 *shard_cursor += 1;
@@ -189,11 +192,7 @@ impl TestPlanV2 {
             } else {
                 false
             };
-            let filter_selected = wanted.is_some()
-                || options
-                    .filter
-                    .is_none_or(|filter| target.contains(filter) || identity.contains(filter));
-            if pre_shard && shard_selected && filter_selected {
+            if pre_shard && shard_selected {
                 selected.push(entry.clone());
             } else {
                 deselected.push(entry.clone());
@@ -389,11 +388,12 @@ mod tests {
     }
 
     #[test]
-    fn v2_plan_explicit_ids_override_filter_and_detect_stale_catalogs() {
+    fn v2_plan_explicit_ids_intersect_filter_and_detect_stale_catalogs() {
         let catalog = catalog_v2();
         let id = catalog.registrations[1].test_id.to_hex();
         let plan = TestPlanV2::build(&catalog, "runtime", Some("alpha"), &[id]).unwrap();
-        assert_eq!(plan.selected[0].selector, "prop(_)");
+        assert!(plan.selected.is_empty());
+        assert_eq!(plan.deselected.len(), 2);
         assert_eq!(plan.verify_against(&catalog), Ok(()));
 
         let rebuilt = catalog.with_artifact_identity(ArtifactIdentity([9; 32]));
