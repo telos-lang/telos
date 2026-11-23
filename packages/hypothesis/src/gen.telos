@@ -62,8 +62,18 @@ class Gen {
   }
 }
 
-let integers = &Gen.int
-let booleans = &Gen.bool
-let text = &Gen.text
+fn integers() -> IntStrategy = Gen.int
+
+fn integers(min: Int, max: Int) -> IntStrategy {
+  Gen.int(min: min, max: max)
+}
+
+fn booleans() -> BoolStrategy = Gen.bool
+
+fn text() -> TextStrategy = Gen.text
+
+fn text(alphabet: List<String>, minLength: Int, maxLength: Int) -> TextStrategy {
+  Gen.text(alphabet: alphabet, minLength: minLength, maxLength: maxLength)
+}
 
 export Gen, integers, booleans, text
