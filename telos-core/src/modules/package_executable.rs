@@ -982,6 +982,27 @@ enum PrivateTestAdapter {
     },
 }
 
+/// Host-visible measurement produced by one direct benchmark invocation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DirectBenchmarkMeasurement {
+    pub warmup_iterations: u64,
+    pub measured_iterations: u64,
+    pub elapsed_nanoseconds: u128,
+}
+
+impl DirectBenchmarkMeasurement {
+    pub fn nanoseconds_per_iteration(self) -> u128 {
+        self.elapsed_nanoseconds / u128::from(self.measured_iterations.max(1))
+    }
+}
+
+/// Typed completion payload of one private direct-entry adapter.
+#[derive(Debug)]
+pub enum DirectTestExecutionOutput {
+    Completed,
+    Benchmark(DirectBenchmarkMeasurement),
+}
+
 /// One validated and adapter-bound entry inside [`PreparedDirectTestExecution`].
 #[derive(Clone, Debug)]
 pub struct PreparedDirectTestEntry {
@@ -1243,21 +1264,27 @@ impl LoadedPackageArtifact {
         &self,
         vm: &mut VM,
         prepared: &PreparedDirectTestEntry,
-    ) -> crate::error::VmDriveResult<crate::value::Value> {
+    ) -> crate::error::VmDriveResult<DirectTestExecutionOutput> {
         match &prepared.adapter {
-            PrivateTestAdapter::ModuleFunction(callable) => vm.invoke_callable(callable, None, &[]),
+            PrivateTestAdapter::ModuleFunction(callable) => {
+                vm.invoke_callable(callable, None, &[]).map(|_| DirectTestExecutionOutput::Completed)
+            }
             PrivateTestAdapter::FreshInstanceMethod { callable, declaration } => {
                 let receiver = vm.construct_declaration_receiver(declaration)?;
                 vm.invoke_callable(callable, Some(receiver), &[])
+                    .map(|_| DirectTestExecutionOutput::Completed)
             }
             PrivateTestAdapter::ClassMethod { callable, declaration } => {
                 let class_id = vm.resolve_declaration_class(declaration)?;
                 vm.invoke_callable(callable, Some(crate::value::Value::obj(class_id)), &[])
+                    .map(|_| DirectTestExecutionOutput::Completed)
             }
-            PrivateTestAdapter::Property { callable, parameter_count } => {
-                self.execute_property_direct_entry(vm, prepared, callable, *parameter_count)
-            }
-            PrivateTestAdapter::Bench { callable } => self.execute_bench_direct_entry(vm, prepared, callable),
+            PrivateTestAdapter::Property { callable, parameter_count } => self
+                .execute_property_direct_entry(vm, prepared, callable, *parameter_count)
+                .map(|_| DirectTestExecutionOutput::Completed),
+            PrivateTestAdapter::Bench { callable } => self
+                .execute_bench_direct_entry(vm, callable)
+                .map(DirectTestExecutionOutput::Benchmark),
         }
     }
 
@@ -1282,13 +1309,17 @@ impl LoadedPackageArtifact {
         }
     }
 
+    /// Measures the complete registered nullary invocation adapter. For an
+    /// instance method this currently includes ordinary receiver construction
+    /// on every warmup/measured iteration; setup-excluded benchmarks require a
+    /// future explicit fixture/setup policy rather than hidden runner magic.
     fn execute_bench_direct_entry(
         &self,
         vm: &mut VM,
-        prepared: &PreparedDirectTestEntry,
         callable: &telos_semantic::identity::CallableId,
-    ) -> crate::error::VmDriveResult<crate::value::Value> {
-        for _ in 0..3 {
+    ) -> crate::error::VmDriveResult<DirectBenchmarkMeasurement> {
+        const WARMUP_ITERATIONS: u64 = 3;
+        for _ in 0..WARMUP_ITERATIONS {
             Self::invoke_nullary_target(vm, callable)?;
         }
         let started = std::time::Instant::now();
@@ -1298,14 +1329,11 @@ impl LoadedPackageArtifact {
             Self::invoke_nullary_target(vm, callable)?;
             iterations += 1;
         }
-        let elapsed_ns = started.elapsed().as_nanos();
-        let ns_per_iter = elapsed_ns / u128::from(iterations.max(1));
-        let summary = format!(
-            "[bench] {}::{}::{}: {} ns/iter ({} iterations)\n",
-            prepared.entry.module, prepared.entry.owner, prepared.entry.selector, ns_per_iter, iterations
-        );
-        let _ = vm.output.write(summary.as_bytes());
-        Ok(crate::value::Value::nil())
+        Ok(DirectBenchmarkMeasurement {
+            warmup_iterations: WARMUP_ITERATIONS,
+            measured_iterations: iterations,
+            elapsed_nanoseconds: started.elapsed().as_nanos(),
+        })
     }
 
     fn execute_property_direct_entry(

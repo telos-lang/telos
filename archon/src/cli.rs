@@ -4119,10 +4119,20 @@ fn run_program_supervised(
     loaded.install_into(&mut vm).map_err(ProgramFailure::Drive)
 }
 
+#[derive(Clone, Debug)]
+struct DirectBenchmarkRecord {
+    test_id: String,
+    suite: String,
+    case: String,
+    measurement: telos_core::modules::DirectBenchmarkMeasurement,
+}
+
 /// What supervising one runtime test target produced.
 struct SupervisedTarget {
     /// Every case record across attempts, in report order.
     records: Vec<crate::harness::CaseRecord>,
+    /// Typed measurements emitted by successful direct benchmark entries.
+    benchmarks: Vec<DirectBenchmarkRecord>,
     /// Final run result: `Ok` when the last attempt ran to completion.
     run: Result<(), String>,
     /// How many times the target was restarted after a timeout or crash.
@@ -4130,6 +4140,83 @@ struct SupervisedTarget {
 }
 
 const SUBPROCESS_V2_EVENT_PREFIX: &str = "##archon-v2-event\t";
+const SUBPROCESS_V2_BENCHMARK_PREFIX: &str = "##archon-v2-benchmark\t";
+
+fn encode_subprocess_benchmark(test_id: &str, measurement: telos_core::modules::DirectBenchmarkMeasurement) -> String {
+    format!(
+        "{test_id}\t{}\t{}\t{}",
+        measurement.warmup_iterations, measurement.measured_iterations, measurement.elapsed_nanoseconds
+    )
+}
+
+fn parse_subprocess_benchmark(payload: &str) -> Result<(String, telos_core::modules::DirectBenchmarkMeasurement), String> {
+    let mut fields = payload.split('\t');
+    let test_id = fields.next().ok_or_else(|| "benchmark payload is missing TestId".to_string())?;
+    if test_id.len() != 32 || !test_id.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return Err("benchmark payload carries a malformed TestId".to_string());
+    }
+    let warmup_iterations = fields
+        .next()
+        .ok_or_else(|| "benchmark payload is missing warmup count".to_string())?
+        .parse::<u64>()
+        .map_err(|_| "benchmark payload carries an invalid warmup count".to_string())?;
+    let measured_iterations = fields
+        .next()
+        .ok_or_else(|| "benchmark payload is missing measured iteration count".to_string())?
+        .parse::<u64>()
+        .map_err(|_| "benchmark payload carries an invalid measured iteration count".to_string())?;
+    let elapsed_nanoseconds = fields
+        .next()
+        .ok_or_else(|| "benchmark payload is missing elapsed nanoseconds".to_string())?
+        .parse::<u128>()
+        .map_err(|_| "benchmark payload carries invalid elapsed nanoseconds".to_string())?;
+    if fields.next().is_some() || measured_iterations == 0 {
+        return Err("benchmark payload has an invalid shape".to_string());
+    }
+    Ok((
+        test_id.to_ascii_lowercase(),
+        telos_core::modules::DirectBenchmarkMeasurement {
+            warmup_iterations,
+            measured_iterations,
+            elapsed_nanoseconds,
+        },
+    ))
+}
+
+#[cfg(test)]
+mod direct_benchmark_protocol_tests {
+    use super::*;
+
+    #[test]
+    fn subprocess_benchmark_payload_roundtrips_and_rejects_invalid_shapes() {
+        let measurement = telos_core::modules::DirectBenchmarkMeasurement {
+            warmup_iterations: 3,
+            measured_iterations: 17,
+            elapsed_nanoseconds: 3400,
+        };
+        let id = "ab".repeat(16);
+        let payload = encode_subprocess_benchmark(&id, measurement);
+        assert_eq!(parse_subprocess_benchmark(&payload).unwrap(), (id, measurement));
+        assert!(parse_subprocess_benchmark("bad\t3\t17\t3400").is_err());
+        assert!(parse_subprocess_benchmark(&format!("{}\t3\t0\t3400", "ab".repeat(16))).is_err());
+        assert!(parse_subprocess_benchmark(&format!("{}\t3\t17\t3400\textra", "ab".repeat(16))).is_err());
+    }
+}
+
+fn print_benchmark_records(target: &str, benchmarks: &[DirectBenchmarkRecord]) {
+    for benchmark in benchmarks {
+        println!(
+            "  BENCH {target}::{}::{}: {} ns/iter ({} measured, {} warmup, {} ns total) [{}]",
+            benchmark.suite,
+            benchmark.case,
+            benchmark.measurement.nanoseconds_per_iteration(),
+            benchmark.measurement.measured_iterations,
+            benchmark.measurement.warmup_iterations,
+            benchmark.measurement.elapsed_nanoseconds,
+            benchmark.test_id,
+        );
+    }
+}
 
 fn effective_v2_timeout(host: Option<std::time::Duration>, policy_nanoseconds: Option<u64>) -> Option<std::time::Duration> {
     let policy = policy_nanoseconds.map(std::time::Duration::from_nanos);
@@ -4163,7 +4250,12 @@ fn invoke_v2_entry_in_vm(
     base_variables: &std::collections::BTreeMap<String, String>,
     effective_timeout: Option<std::time::Duration>,
     on_event: &mut dyn FnMut(&EventRecord),
-) -> (Vec<CaseRecord>, CaseStatus, bool) {
+) -> (
+    Vec<CaseRecord>,
+    CaseStatus,
+    bool,
+    Option<telos_core::modules::DirectBenchmarkMeasurement>,
+) {
     vm.set_host_variables(direct_host_variables(base_variables, Some(prepared)));
 
     // Direct entries use structured event capture only. Legacy sentinel-shaped
@@ -4222,27 +4314,30 @@ fn invoke_v2_entry_in_vm(
             })
         });
 
-    let status = if timed_out {
+    let (status, benchmark) = if timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
-        CaseStatus::TimedOut(detail)
+        (CaseStatus::TimedOut(detail), None)
     } else if let Some(error) = protocol_error {
-        CaseStatus::Crashed(format!("test event protocol failure: {error}"))
+        (CaseStatus::Crashed(format!("test event protocol failure: {error}")), None)
     } else {
         match attempt {
-            Ok(Ok(_)) => CaseStatus::Pass,
-            Ok(Err(telos_core::error::VmDriveError::Guest(error))) => CaseStatus::Fail(format!("{error:?}")),
-            Ok(Err(telos_core::error::VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled))) => {
-                CaseStatus::Cancelled("cancelled by host".into())
+            Ok(Ok(telos_core::modules::DirectTestExecutionOutput::Completed)) => (CaseStatus::Pass, None),
+            Ok(Ok(telos_core::modules::DirectTestExecutionOutput::Benchmark(measurement))) => {
+                (CaseStatus::Pass, Some(measurement))
             }
-            Ok(Err(telos_core::error::VmDriveError::Resource(error))) => CaseStatus::Crashed(format!("host-failure: {error}")),
-            Ok(Err(telos_core::error::VmDriveError::Fatal(error))) => CaseStatus::Crashed(format!("abort: {error}")),
+            Ok(Err(telos_core::error::VmDriveError::Guest(error))) => (CaseStatus::Fail(format!("{error:?}")), None),
+            Ok(Err(telos_core::error::VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled))) => {
+                (CaseStatus::Cancelled("cancelled by host".into()), None)
+            }
+            Ok(Err(telos_core::error::VmDriveError::Resource(error))) => (CaseStatus::Crashed(format!("host-failure: {error}")), None),
+            Ok(Err(telos_core::error::VmDriveError::Fatal(error))) => (CaseStatus::Crashed(format!("abort: {error}")), None),
             Err(payload) => {
                 let message = payload
                     .downcast_ref::<&str>()
                     .map(|text| text.to_string())
                     .or_else(|| payload.downcast_ref::<String>().cloned())
                     .unwrap_or_else(|| "non-string panic".to_string());
-                CaseStatus::Crashed(format!("panic: {message}"))
+                (CaseStatus::Crashed(format!("panic: {message}")), None)
             }
         }
     };
@@ -4274,7 +4369,7 @@ fn invoke_v2_entry_in_vm(
     // Direct execution has exactly one host-authoritative outcome per planned
     // TestInstance. Guest events may contribute diagnostics/progress, but even
     // a malformed or spoofed guest terminal must never create a second result.
-    (vec![terminal_record], status, vm_healthy)
+    (vec![terminal_record], status, vm_healthy, benchmark)
 }
 
 fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), ArchonError> {
@@ -4331,8 +4426,19 @@ fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), Ar
         let _ = writeln!(stderr, "{SUBPROCESS_V2_EVENT_PREFIX}{}", crate::harness::encode_event(event));
         let _ = stderr.flush();
     };
-    let _ = invoke_v2_entry_in_vm(&mut vm, &loaded, prepared, &args.run, &base_variables, None, &mut emit);
+    let (_, _, _, benchmark) = invoke_v2_entry_in_vm(&mut vm, &loaded, prepared, &args.run, &base_variables, None, &mut emit);
+    if let Some(measurement) = benchmark {
+        let mut stderr = std::io::stderr().lock();
+        let payload = encode_subprocess_benchmark(&prepared.entry.test_id.to_hex(), measurement);
+        let _ = writeln!(stderr, "{SUBPROCESS_V2_BENCHMARK_PREFIX}{payload}");
+        let _ = stderr.flush();
+    }
     Ok(())
+}
+
+struct DirectSubprocessResult {
+    records: Vec<CaseRecord>,
+    benchmark: Option<telos_core::modules::DirectBenchmarkMeasurement>,
 }
 
 fn run_v2_entry_subprocess(
@@ -4345,7 +4451,7 @@ fn run_v2_entry_subprocess(
     root_seed: i64,
     base_variables: &std::collections::BTreeMap<String, String>,
     effective_timeout: Option<std::time::Duration>,
-) -> Result<Vec<CaseRecord>, String> {
+) -> Result<DirectSubprocessResult, String> {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::process::Stdio;
 
@@ -4391,10 +4497,17 @@ fn run_v2_entry_subprocess(
     let saw_start_reader = std::sync::Arc::clone(&saw_start_live);
     let saw_terminal_live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saw_terminal_reader = std::sync::Arc::clone(&saw_terminal_live);
-    let stderr_thread = std::thread::spawn(move || -> (Vec<EventRecord>, Vec<String>, Vec<String>) {
+    let stderr_thread = std::thread::spawn(
+        move || -> (
+            Vec<EventRecord>,
+            Vec<(String, telos_core::modules::DirectBenchmarkMeasurement)>,
+            Vec<String>,
+            Vec<String>,
+        ) {
         use std::sync::atomic::Ordering;
 
         let mut events = Vec::new();
+        let mut benchmarks = Vec::new();
         let mut lines = Vec::new();
         let mut protocol_errors = Vec::new();
         if let Some(err) = stderr {
@@ -4407,7 +4520,12 @@ fn run_v2_entry_subprocess(
                         break;
                     }
                 };
-                if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_EVENT_PREFIX) {
+                if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_BENCHMARK_PREFIX) {
+                    match parse_subprocess_benchmark(payload) {
+                        Ok(measurement) => benchmarks.push(measurement),
+                        Err(error) => protocol_errors.push(error),
+                    }
+                } else if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_EVENT_PREFIX) {
                     match crate::harness::parse_event(payload) {
                         Some(event) => {
                             if event.kind == EventKind::TestStarted {
@@ -4425,7 +4543,7 @@ fn run_v2_entry_subprocess(
                 }
             }
         }
-        (events, lines, protocol_errors)
+        (events, benchmarks, lines, protocol_errors)
     });
 
     let worker_started_at = std::time::Instant::now();
@@ -4474,7 +4592,7 @@ fn run_v2_entry_subprocess(
         let _ = out.write_all(&stdout_bytes);
         let _ = out.flush();
     }
-    let (events, stderr_lines, protocol_errors) = stderr_thread.join().unwrap_or_default();
+    let (events, benchmark_payloads, stderr_lines, protocol_errors) = stderr_thread.join().unwrap_or_default();
 
     let suite = entry.module.clone();
     let case = format!("{}::{}", entry.owner, entry.selector);
@@ -4492,6 +4610,21 @@ fn run_v2_entry_subprocess(
         &case,
     )
     .map_err(|error| format!("test event protocol failure: {error}"))?;
+    let benchmark = match benchmark_payloads.as_slice() {
+        [] => None,
+        [(test_id, measurement)] if test_id == &expected_test_id => Some(*measurement),
+        [(_, _)] => {
+            return Err("benchmark protocol failure: measurement TestId does not match the selected TestInstance".to_string());
+        }
+        _ => {
+            return Err("benchmark protocol failure: direct entry emitted more than one measurement".to_string());
+        }
+    };
+    let is_benchmark =
+        entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench;
+    if !is_benchmark && benchmark.is_some() {
+        return Err("benchmark protocol failure: non-benchmark entry emitted a measurement".to_string());
+    }
     if startup_timed_out {
         let detail = effective_timeout
             .map(|limit| format!("subprocess did not emit TestStarted within {}s", limit.as_secs_f64()))
@@ -4506,12 +4639,15 @@ fn run_v2_entry_subprocess(
     }
     if body_timed_out {
         let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
-        return Ok(vec![CaseRecord {
-            test_id: Some(entry.test_id.to_hex()),
-            suite,
-            case,
-            status: CaseStatus::TimedOut(detail),
-        }]);
+        return Ok(DirectSubprocessResult {
+            records: vec![CaseRecord {
+                test_id: Some(entry.test_id.to_hex()),
+                suite,
+                case,
+                status: CaseStatus::TimedOut(detail),
+            }],
+            benchmark: None,
+        });
     }
     let records: Vec<CaseRecord> = events.iter().filter_map(EventRecord::case_record).collect();
     if !records.is_empty() {
@@ -4520,15 +4656,25 @@ fn run_v2_entry_subprocess(
                 "subprocess emitted a terminal test event but exited with status {status}"
             ));
         }
-        return Ok(records);
+        let passed = records.iter().all(|record| matches!(record.status, CaseStatus::Pass));
+        if is_benchmark && passed && benchmark.is_none() {
+            return Err("benchmark protocol failure: successful benchmark emitted no measurement".to_string());
+        }
+        if benchmark.is_some() && !passed {
+            return Err("benchmark protocol failure: failed benchmark emitted a measurement".to_string());
+        }
+        return Ok(DirectSubprocessResult { records, benchmark });
     }
     if saw_start {
-        return Ok(vec![CaseRecord {
-            test_id: Some(entry.test_id.to_hex()),
-            suite,
-            case,
-            status: CaseStatus::Crashed(format!("subprocess exited with status {status}")),
-        }]);
+        return Ok(DirectSubprocessResult {
+            records: vec![CaseRecord {
+                test_id: Some(entry.test_id.to_hex()),
+                suite,
+                case,
+                status: CaseStatus::Crashed(format!("subprocess exited with status {status}")),
+            }],
+            benchmark: None,
+        });
     }
     let detail = if stderr_lines.is_empty() {
         format!("subprocess exited with status {status} before starting `{case}`")
@@ -4684,6 +4830,7 @@ fn run_v2_direct_target(
     timeout: Option<std::time::Duration>,
 ) -> SupervisedTarget {
     let mut records = Vec::with_capacity(execution.entries.len());
+    let mut benchmarks = Vec::new();
     let run_identity = base_variables
         .get("ARCHON_TEST_RUN")
         .cloned()
@@ -4721,10 +4868,21 @@ fn run_v2_direct_target(
                     base_variables,
                     effective_timeout,
                 ) {
-                    Ok(entry_records) => records.extend(entry_records),
+                    Ok(outcome) => {
+                        records.extend(outcome.records);
+                        if let Some(measurement) = outcome.benchmark {
+                            benchmarks.push(DirectBenchmarkRecord {
+                                test_id: entry.test_id.to_hex(),
+                                suite: entry.module.clone(),
+                                case: format!("{}::{}", entry.owner, entry.selector),
+                                measurement,
+                            });
+                        }
+                    }
                     Err(error) => {
                         return SupervisedTarget {
                             records,
+                            benchmarks,
                             run: Err(error),
                             restarts: 0,
                         };
@@ -4740,6 +4898,7 @@ fn run_v2_direct_target(
                             Err(error) => {
                                 return SupervisedTarget {
                                     records,
+                                    benchmarks,
                                     run: Err(format!("{error:?}")),
                                     restarts: 0,
                                 };
@@ -4749,6 +4908,7 @@ fn run_v2_direct_target(
                         if let Err(error) = loaded.install_into(&mut vm) {
                             return SupervisedTarget {
                                 records,
+                                benchmarks,
                                 run: Err(format!("{error:?}")),
                                 restarts: 0,
                             };
@@ -4757,9 +4917,17 @@ fn run_v2_direct_target(
                     }
                 };
                 let mut noop = |_event: &EventRecord| {};
-                let (entry_records, _status, vm_healthy) =
+                let (entry_records, _status, vm_healthy, benchmark) =
                     invoke_v2_entry_in_vm(&mut vm, loaded, prepared, &run_identity, base_variables, effective_timeout, &mut noop);
                 records.extend(entry_records);
+                if let Some(measurement) = benchmark {
+                    benchmarks.push(DirectBenchmarkRecord {
+                        test_id: entry.test_id.to_hex(),
+                        suite: entry.module.clone(),
+                        case: format!("{}::{}", entry.owner, entry.selector),
+                        measurement,
+                    });
+                }
                 if vm_healthy {
                     in_process_vm = Some(vm);
                 }
@@ -4770,6 +4938,7 @@ fn run_v2_direct_target(
                     Err(error) => {
                         return SupervisedTarget {
                             records,
+                            benchmarks,
                             run: Err(format!("{error:?}")),
                             restarts: 0,
                         };
@@ -4779,14 +4948,23 @@ fn run_v2_direct_target(
                 if let Err(error) = loaded.install_into(&mut vm) {
                     return SupervisedTarget {
                         records,
+                        benchmarks,
                         run: Err(format!("{error:?}")),
                         restarts: 0,
                     };
                 }
                 let mut noop = |_event: &EventRecord| {};
-                let (entry_records, _status, _healthy) =
+                let (entry_records, _status, _healthy, benchmark) =
                     invoke_v2_entry_in_vm(&mut vm, loaded, prepared, &run_identity, base_variables, effective_timeout, &mut noop);
                 records.extend(entry_records);
+                if let Some(measurement) = benchmark {
+                    benchmarks.push(DirectBenchmarkRecord {
+                        test_id: entry.test_id.to_hex(),
+                        suite: entry.module.clone(),
+                        case: format!("{}::{}", entry.owner, entry.selector),
+                        measurement,
+                    });
+                }
             }
         }
     }
@@ -4794,6 +4972,7 @@ fn run_v2_direct_target(
     let _ = target;
     SupervisedTarget {
         records,
+        benchmarks,
         run: Ok(()),
         restarts: 0,
     }
@@ -4841,6 +5020,7 @@ fn run_target_supervised(
             records.extend(handle.records());
             return SupervisedTarget {
                 records,
+                benchmarks: Vec::new(),
                 run: Err(format!("test event protocol failure: {}", protocol_errors.join("; "))),
                 restarts,
             };
@@ -4851,6 +5031,7 @@ fn run_target_supervised(
                 records.extend(handle.records());
                 return SupervisedTarget {
                     records,
+                    benchmarks: Vec::new(),
                     run: Err(error.to_string()),
                     restarts,
                 };
@@ -4870,6 +5051,7 @@ fn run_target_supervised(
         let Some(failure) = failure else {
             return SupervisedTarget {
                 records,
+                benchmarks: Vec::new(),
                 run: Ok(()),
                 restarts,
             };
@@ -4881,6 +5063,7 @@ fn run_target_supervised(
             };
             return SupervisedTarget {
                 records,
+                benchmarks: Vec::new(),
                 run: Err(message),
                 restarts,
             };
@@ -5445,6 +5628,7 @@ impl TestRunSummary {
                         &host_variables,
                         request.timeout,
                     );
+                    print_benchmark_records(&display_prefix, &supervised.benchmarks);
                     let run = supervised.run;
                     let report = TargetReport::aggregate(&display_prefix, &supervised.records, None);
                     for (case, message) in &report.failed {
@@ -6125,6 +6309,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                     &host_variables,
                     bench_request.timeout,
                 );
+                print_benchmark_records(&display_prefix, &supervised.benchmarks);
                 let report = TargetReport::aggregate(&display_prefix, &supervised.records, None);
                 if let Err(error) = supervised.run {
                     return Err(ArchonError::Run(format!("bench target `{name}` crashed: {error}")));
