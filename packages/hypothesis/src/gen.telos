@@ -1,0 +1,69 @@
+from .strategies.primitives import (
+  BoolStrategy,
+  IntStrategy,
+  TextStrategy,
+  JustStrategy,
+  SampledFromStrategy,
+)
+from .strategies.combinators import OptionalStrategy
+from .strategies.collections import ListStrategy
+from .strategies.strategy import Strategy
+from .arbitrary import Arbitrary, ArbitraryDefaults
+
+/// Ergonomic constructors for ordinary strategy composition.
+///
+/// These return concrete strategy types so generic dispatch retains complete
+/// static evidence through generation and shrinking.
+class Gen {
+  Self.int -> IntStrategy = Int.strategy
+
+  Self.int(min: Int, max: Int) -> IntStrategy {
+    if min > max { throw Error("Gen.int requires min <= max") }
+    let target = if min <= 0 and max >= 0 { 0 } else if min > 0 { min } else { max }
+    IntStrategy(min: min, max: max, shrinkTowards: target)
+  }
+
+  Self.bool -> BoolStrategy = Bool.strategy
+
+  Self.text -> TextStrategy = String.strategy
+
+  Self.text(alphabet: List<String>, minLength: Int, maxLength: Int) -> TextStrategy {
+    TextStrategy(alphabet: alphabet, minLength: minLength, maxLength: maxLength)
+  }
+
+  Self.just<T>(_ value: T) -> JustStrategy<T> {
+    JustStrategy<T>(value: value)
+  }
+
+  Self.sampledFrom<T>(_ values: List<T>) -> SampledFromStrategy<T> {
+    SampledFromStrategy<T>(values: values)
+  }
+
+  Self.optional<T, S>(_ inner: S) -> OptionalStrategy<T, S>
+    where S |= Strategy<T>
+  {
+    OptionalStrategy<T, S>(inner: inner)
+  }
+
+  Self.list<T, S>(_ element: S, minSize: Int, maxSize: Int) -> ListStrategy<T, S>
+    where S |= Strategy<T>
+  {
+    ListStrategy<T, S>(element: element, minSize: minSize, maxSize: maxSize)
+  }
+
+  Self.list<T>() -> ListStrategy<T, <T as Arbitrary>::Strategy>
+    where T |= Arbitrary
+  {
+    ListStrategy<T, <T as Arbitrary>::Strategy>(
+      element: T.strategy,
+      minSize: 0,
+      maxSize: ArbitraryDefaults.maxListLength,
+    )
+  }
+}
+
+let integers = &Gen.int
+let booleans = &Gen.bool
+let text = &Gen.text
+
+export Gen, integers, booleans, text

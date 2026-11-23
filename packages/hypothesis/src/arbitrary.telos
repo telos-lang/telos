@@ -1,0 +1,107 @@
+from .strategies.strategy import Strategy
+from .strategies.primitives import BoolStrategy, IntStrategy, TextStrategy
+from .strategies.combinators import OptionalStrategy
+from .strategies.collections import ListStrategy
+
+/// Supplies the default Hypothesis strategy for a type.
+///
+/// `Arbitrary` selects generation policy only. Shrinking remains choice-trace
+/// driven by the strategy/engine rather than being an inverse operation on a
+/// generated value.
+trait Arbitrary
+  where Self::Strategy |= Strategy<Self>
+{
+  type Strategy
+
+  /// Default strategy used by source-declared properties when no explicit
+  /// parameter strategy overrides it.
+  Self.strategy -> Self::Strategy
+}
+
+/// Library-owned defaults are centralized so standard conformances remain
+/// explicit policy rather than hidden compiler behavior.
+class ArbitraryDefaults {
+  Self.intMin -> Int = -1000000
+  Self.intMax -> Int = 1000000
+  Self.maxTextLength -> Int = 32
+  Self.maxListLength -> Int = 16
+
+  /// Conservative printable alphabet for the default String strategy.
+  Self.textAlphabet -> List<String> = [
+    " ", "!", """, "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/",
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    ":", ";", "<", "=", ">", "?", "@",
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    "[", "\\", "]", "^", "_", "`",
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+    "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+    "{", "|", "}", "~",
+  ]
+}
+
+impl Arbitrary for Bool {
+  type Strategy = BoolStrategy
+
+  Self.strategy -> BoolStrategy {
+    BoolStrategy(shrinkTowards: false)
+  }
+}
+
+impl Arbitrary for Int {
+  type Strategy = IntStrategy
+
+  Self.strategy -> IntStrategy {
+    IntStrategy(
+      min: ArbitraryDefaults.intMin,
+      max: ArbitraryDefaults.intMax,
+      shrinkTowards: 0,
+    )
+  }
+}
+
+impl Arbitrary for String {
+  type Strategy = TextStrategy
+
+  Self.strategy -> TextStrategy {
+    TextStrategy(
+      alphabet: ArbitraryDefaults.textAlphabet,
+      minLength: 0,
+      maxLength: ArbitraryDefaults.maxTextLength,
+    )
+  }
+}
+
+impl<T> Arbitrary for Option<T>
+  where T |= Arbitrary
+{
+  type Strategy = OptionalStrategy<T, <T as Arbitrary>::Strategy>
+
+  Self.strategy -> Self::Strategy {
+    OptionalStrategy<T, <T as Arbitrary>::Strategy>(inner: T.strategy)
+  }
+}
+
+impl<T> Arbitrary for List<T>
+  where T |= Arbitrary
+{
+  type Strategy = ListStrategy<T, <T as Arbitrary>::Strategy>
+
+  Self.strategy -> Self::Strategy {
+    ListStrategy<T, <T as Arbitrary>::Strategy>(
+      element: T.strategy,
+      minSize: 0,
+      maxSize: ArbitraryDefaults.maxListLength,
+    )
+  }
+}
+
+/// Resolves one type's default strategy while preserving its concrete
+/// associated strategy type.
+fn arbitrary<T>() -> <T as Arbitrary>::Strategy
+  where T |= Arbitrary
+{
+  T.strategy
+}
+
+export Arbitrary, ArbitraryDefaults, arbitrary

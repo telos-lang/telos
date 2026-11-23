@@ -4,3 +4,34 @@ expose .strategies
 expose .engine
 expose .property
 expose .integration
+
+expose .arbitrary
+expose .gen
+
+from .property.property import property, Property
+from .property.specification import PropertySpec
+from .core.settings import Settings
+from .core.statistics import Statistics
+from .core.result import PropertyResult
+from .core.assume import assume
+from .strategies.strategy import Strategy
+from .arbitrary import Arbitrary, ArbitraryDefaults, arbitrary
+from .gen import Gen, integers, booleans, text
+
+export (
+  property,
+  Property,
+  PropertySpec,
+  Settings,
+  Statistics,
+  PropertyResult,
+  assume,
+  Strategy,
+  Arbitrary,
+  ArbitraryDefaults,
+  arbitrary,
+  Gen,
+  integers,
+  booleans,
+  text,
+)
