@@ -5,6 +5,7 @@ from universe.pack import CompletePack, Pack, PositionalPackView
 from universe.reflect.routes import DynamicMethod
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind
+from universe.time import Duration
 from .identity import TestId, TestLane
 from .suite import Suite
 
@@ -18,6 +19,37 @@ impl Attribute for test {}
 /// Canonical primary registration key and metadata for ordinary tests.
 export data TestRegistrationKey()
 export data TestRegistrationMetadata()
+
+/// Repeatable static tag policy for one test declaration.
+data tag(_ value: Symbol)
+impl Attribute for tag {}
+
+/// Singleton timeout policy for one test declaration.
+data timeout(_ duration: Duration)
+impl Attribute for timeout {}
+
+export data TestTagKey()
+export data TestTagMetadata(_ value: Symbol)
+export data TestTimeoutKey()
+export data TestTimeoutMetadata(_ duration: Duration)
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for tag {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestTagKey(), target, metadata: TestTagMetadata(self.value))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for timeout {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestTimeoutKey(), target, metadata: TestTimeoutMetadata(self.duration))
+  }
+}
 
 impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for test {
   register(
@@ -219,4 +251,4 @@ class TestCatalog {
   }
 }
 
-export test, TestDescriptor, TestCatalog
+export test, tag, timeout, TestDescriptor, TestCatalog

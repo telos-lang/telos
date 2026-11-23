@@ -198,8 +198,14 @@ pub enum DiagnosticCode {
     /// `@test` was written on something other than a nullary method returning `Unit`.
     TestingIllegalTestTarget,
     TestingIllegalPropertyTarget,
-    /// A declaration carries more than one `@test` registration.
+    /// A declaration carries more than one primary testing registration.
     TestingRegistrationKeyConflict,
+    /// A testing policy contribution has no primary test registration.
+    TestingOrphanPolicy,
+    /// A singleton testing policy is contributed more than once.
+    TestingDuplicatePolicy,
+    /// A testing policy value cannot be represented by the runtime policy model.
+    TestingInvalidPolicy,
     /// A class is not explicitly eligible to be used as a superclass.
     ClassNotBase,
     /// A sealed base class is subclassed from a different module.
@@ -408,6 +414,9 @@ impl DiagnosticCode {
             Self::TestingIllegalTestTarget => "testing.illegal_test_target",
             Self::TestingIllegalPropertyTarget => "testing.illegal_property_target",
             Self::TestingRegistrationKeyConflict => "testing.registration_key_conflict",
+            Self::TestingOrphanPolicy => "testing.orphan_policy",
+            Self::TestingDuplicatePolicy => "testing.duplicate_policy",
+            Self::TestingInvalidPolicy => "testing.invalid_policy",
             Self::ClassNotBase => "class.not_base",
             Self::SealedSuperclassOutsideModule => "class.sealed_superclass_outside_module",
             Self::ImplForeignTarget => "impl.target.foreign",
