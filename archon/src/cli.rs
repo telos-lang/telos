@@ -618,6 +618,9 @@ pub struct TestArgs {
     /// Run only the catalog test with this id (as printed by `--catalog`); repeatable.
     #[arg(long = "id", value_name = "TEST_ID", conflicts_with_all = ["list", "catalog"])]
     pub ids: Vec<String>,
+    /// Require a static test to carry this tag; repeatable tags are intersected.
+    #[arg(long = "tag", value_name = "TAG")]
+    pub tags: Vec<String>,
 }
 
 /// Options shared by every command.
@@ -4044,9 +4047,14 @@ fn prepare_v2_direct_plan(
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test artifact `{target}`: {error}")))?;
     let Some(catalog) = loaded.test_catalog_v2() else {
-        return Ok(V2DirectPlan::Absent);
+        if request.tags.is_empty() {
+            return Ok(V2DirectPlan::Absent);
+        }
+        return Err(ArchonError::Run(format!(
+            "target `{target}` has no V2 test catalog; --tag requires typed static test metadata"
+        )));
     };
-    let plan = crate::test_plan::TestPlanV2::build(catalog, target, request.filter, request.ids)
+    let plan = crate::test_plan::TestPlanV2::build_with_tags(catalog, target, request.filter, request.ids, request.tags)
         .map_err(|error| ArchonError::Run(error.to_string()))?;
     let total = plan.selected.len() + plan.deselected.len();
     let mut entries = Vec::with_capacity(plan.selected.len());
@@ -4076,11 +4084,11 @@ fn prepare_v2_direct_plan(
         entries.push((entry, resolved));
     }
     if needs_legacy_receiver {
-        if request.ids.is_empty() {
+        if request.ids.is_empty() && request.tags.is_empty() {
             return Ok(V2DirectPlan::LegacyFallback);
         }
         return Err(ArchonError::Run(
-            "the selected V2 test id names a declaration-owned test; direct receiver adapters are not installed yet".into(),
+            "the selected V2 plan contains a declaration-owned test; id/tag selection cannot fall back to reflective execution before direct receiver adapters are installed".into(),
         ));
     }
     Ok(V2DirectPlan::Ready { loaded, entries, total })
@@ -4146,12 +4154,19 @@ fn run_v2_direct_target(
             detail: String::new(),
         });
 
-        let watchdog = timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
+        let policy_timeout = entry.timeout_nanoseconds.map(std::time::Duration::from_nanos);
+        let effective_timeout = match (timeout, policy_timeout) {
+            (Some(host), Some(policy)) => Some(host.min(policy)),
+            (Some(host), None) => Some(host),
+            (None, Some(policy)) => Some(policy),
+            (None, None) => None,
+        };
+        let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vm.invoke_callable(&resolved.callable, None, &[])));
         let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
 
         let status = if timed_out {
-            let detail = timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
+            let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
             CaseStatus::TimedOut(detail)
         } else {
             match attempt {
@@ -4452,6 +4467,7 @@ struct WorkspaceTestRequest<'a> {
     list: bool,
     catalog: bool,
     ids: &'a [String],
+    tags: &'a [String],
     timeout: Option<std::time::Duration>,
 }
 
@@ -4516,10 +4532,10 @@ impl TestRunSummary {
                 continue;
             }
             if request.catalog {
-                print_test_catalog(&name, &artifact, request.filter, toolchain, true)?;
+                print_test_catalog(&name, &artifact, request.filter, request.tags, toolchain, true)?;
                 continue;
             }
-            if request.list && print_test_catalog(&name, &artifact, request.filter, toolchain, false)? {
+            if request.list && print_test_catalog(&name, &artifact, request.filter, request.tags, toolchain, false)? {
                 continue;
             }
             let mut host_variables = std::collections::BTreeMap::new();
@@ -4707,6 +4723,7 @@ fn print_test_catalog(
     target: &str,
     artifact: &Path,
     filter: Option<&str>,
+    tags: &[String],
     toolchain: &Toolchain,
     include_ids: bool,
 ) -> Result<bool, ArchonError> {
@@ -4716,7 +4733,9 @@ fn print_test_catalog(
     if let Some(catalog) = catalog_v2 {
         for entry in &catalog.registrations {
             let name = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
-            if filter.is_none_or(|filter| target.contains(filter) || name.contains(filter)) {
+            let selected_by_text = filter.is_none_or(|filter| target.contains(filter) || name.contains(filter));
+            let selected_by_tags = tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
+            if selected_by_text && selected_by_tags {
                 if include_ids {
                     let kind = match entry.kind {
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
@@ -4731,6 +4750,11 @@ fn print_test_catalog(
         return Ok(true);
     }
 
+    if !tags.is_empty() {
+        return Err(ArchonError::Run(format!(
+            "target `{target}` has no V2 test catalog; --tag cannot be evaluated against the V1 catalog"
+        )));
+    }
     let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
     for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
@@ -4759,6 +4783,7 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         list: args.list,
         catalog: args.catalog,
         ids: &args.ids,
+        tags: &args.tags,
         timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
     };
     let mut summary = TestRunSummary::default();
