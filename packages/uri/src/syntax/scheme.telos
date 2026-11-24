@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import validateScheme, lowercaseAscii
+from uri.errors import URIParseError
+from uri.lexical import validateScheme, lowercaseAscii
 
 /// An open scheme value, not a closed catalogue.
 export data Scheme private(_ encodedValue: String)

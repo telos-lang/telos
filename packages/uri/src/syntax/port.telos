@@ -1,5 +1,5 @@
-from ..errors import URIParseError, PortError
-from ..lexical import byteAt, isDigit
+from uri.errors import URIParseError, PortError
+from uri.lexical import byteAt, isDigit
 
 /// Generic URI ports preserve digits, including the explicitly empty port.
 export data Port private(_ digits: String)

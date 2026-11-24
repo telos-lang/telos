@@ -1,5 +1,5 @@
-from ..errors import URIConstructionError
-from ..lexical import hasPrefix, byteAt
+from uri.errors import URIConstructionError
+from uri.lexical import hasPrefix, byteAt
 from .authority import Authority
 from .path import Path
 

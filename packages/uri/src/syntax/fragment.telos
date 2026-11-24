@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import validateFragment, normalizePercentEscapes, validateAsciiInput, encodeText
+from uri.errors import URIParseError
+from uri.lexical import validateFragment, normalizePercentEscapes, validateAsciiInput, encodeText
 
 export data Fragment private(_ encodedValue: String)
 impl Fragment {

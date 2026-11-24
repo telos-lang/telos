@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import byteAt, isValidIpv4, isValidIpv6, isValidIpvFuture, validateRegisteredName, normalizeRegisteredName, lowercaseAscii
+from uri.errors import URIParseError
+from uri.lexical import byteAt, isValidIpv4, isValidIpv6, isValidIpvFuture, validateRegisteredName, normalizeRegisteredName, lowercaseAscii
 
 export data RegisteredName private(_ encodedValue: String)
 export data IPv4Literal private(_ encodedValue: String)

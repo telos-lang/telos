@@ -1,0 +1,236 @@
+//! Explicit locator profiles layered on the generic URI representation.
+from .uri import URI, URIReference
+from .syntax import Scheme, Body, Authority, Host, Port, Path, PathSegment, Query, Fragment, UserInfo
+from .errors import URIParseError, URIConstructionError, URIResolveError
+from .lexical import byteAt, isDigit, isIpv4Candidate
+from testkit import example, bench
+
+export data URLParseError {
+  Syntax(_ cause: URIParseError)
+  Construction(_ cause: URIConstructionError)
+  UnsupportedScheme(_ scheme: Scheme)
+  MissingAuthority
+  MissingHost
+  InvalidTransportPort
+  AmbiguousHost
+  ForbiddenUserInfo
+  ForbiddenQuery
+  ForbiddenFragment
+  InvalidSchemePath
+  InvalidSegment
+}
+impl URLParseError {
+  const toString -> String {
+    match self {
+      URLParseError::Syntax(cause) => cause.toString
+      URLParseError::Construction(cause) => cause.toString
+      URLParseError::UnsupportedScheme(scheme) => "unsupported locator scheme: " + scheme.name
+      URLParseError::MissingAuthority => "locator requires an authority"
+      URLParseError::MissingHost => "locator requires a nonempty host"
+      URLParseError::InvalidTransportPort => "invalid transport port"
+      URLParseError::AmbiguousHost => "ambiguous numeric host"
+      URLParseError::ForbiddenUserInfo => "userinfo is forbidden by this locator profile"
+      URLParseError::ForbiddenQuery => "query is forbidden by this locator profile"
+      URLParseError::ForbiddenFragment => "fragment is forbidden by this locator profile"
+      URLParseError::InvalidSchemePath => "invalid path for locator scheme"
+      URLParseError::InvalidSegment => "dot segments are not application resource names"
+    }
+  }
+}
+export data URLResolveError {
+  Resolution(_ cause: URIResolveError)
+  Locator(_ cause: URLParseError)
+}
+impl URLResolveError {
+  const toString -> String {
+    match self {
+      URLResolveError::Resolution(cause) => cause.toString
+      URLResolveError::Locator(cause) => cause.toString
+    }
+  }
+}
+
+/// A URI validated against a supported locator profile.
+export data URL private(_ identifierValue: URI)
+impl URL {
+  const toURI -> URI = self.identifierValue
+  const scheme -> Scheme = self.identifierValue.scheme
+  const body -> Body = self.identifierValue.body
+  const authority -> Option<Authority> = self.identifierValue.authority
+  const host -> Option<Host> = self.identifierValue.host
+  const port -> Option<Port> = self.identifierValue.port
+  const userInfo -> Option<UserInfo> = self.identifierValue.userInfo
+  const path -> Path = self.identifierValue.path
+  const query -> Option<Query> = self.identifierValue.query
+  const fragment -> Option<Fragment> = self.identifierValue.fragment
+  const hasAuthority -> Bool = self.identifierValue.hasAuthority
+  const encodedPath -> String = self.identifierValue.encodedPath
+  const encodedQuery -> Option<String> = self.identifierValue.encodedQuery
+  const encodedFragment -> Option<String> = self.identifierValue.encodedFragment
+  const toString -> String = self.identifierValue.toString
+  const ==(_ other: Any) -> Bool {
+    if not URL.hasInstance(other) { return false }
+    self.toString == other.toString
+  }
+  hash -> Int = self.toString.hash
+  const Self.parse(_ source: String) -> Result<URL, URLParseError> {
+    match URI.parse(source) {
+      Result::Ok(value) => URL.fromURI(value)
+      Result::Error(error) => Result::Error(URLParseError::Syntax(error))
+    }
+  }
+  const Self.fromURI(_ identifier: URI) -> Result<URL, URLParseError> {
+    match validateLocator(identifier) {
+      Result::Ok(_) => Result::Ok(URL(identifier))
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+  const withScheme(_ value: Scheme) -> Result<URL, URLParseError> = URL.fromURI(self.identifierValue.withScheme(value))
+  const withQuery(_ value: Query) -> Result<URL, URLParseError> = URL.fromURI(self.identifierValue.withQuery(value))
+  const withFragment(_ value: Fragment) -> Result<URL, URLParseError> = URL.fromURI(self.identifierValue.withFragment(value))
+  const withBody(_ value: Body) -> Result<URL, URLParseError> = URL.fromURI(self.identifierValue.withBody(value))
+  const withPath(_ value: Path) -> Result<URL, URLParseError> {
+    match self.identifierValue.withPath(value) {
+      Result::Ok(identifier) => URL.fromURI(identifier)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
+    }
+  }
+  const withAuthority(_ value: Authority) -> Result<URL, URLParseError> {
+    match self.identifierValue.withAuthority(value) {
+      Result::Ok(identifier) => URL.fromURI(identifier)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
+    }
+  }
+  const withoutQuery -> URL = URL(self.identifierValue.withoutQuery)
+  const withoutFragment -> URL = URL(self.identifierValue.withoutFragment)
+  const withoutUserInfo -> URL = URL(self.identifierValue.withoutUserInfo)
+  const appendingPathSegment(_ text: String) -> Result<URL, URLParseError> {
+    if text == "." or text == ".." { return Result::Error(URLParseError::InvalidSegment) }
+    let segment = PathSegment.fromText(text)
+    if self.path.isEmpty {
+      match Path.parse("/" + segment.encoded) {
+        Result::Ok(path) => return self.withPath(path)
+        Result::Error(error) => return Result::Error(URLParseError::Syntax(error))
+      }
+    }
+    self.withPath(self.path.appending(segment))
+  }
+  const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = self.identifierValue.resolve(reference)
+  const resolveURL(_ reference: URIReference) -> Result<URL, URLResolveError> {
+    match self.resolve(reference) {
+      Result::Error(error) => Result::Error(URLResolveError::Resolution(error))
+      Result::Ok(value) => match URL.fromURI(value) {
+        Result::Ok(locator) => Result::Ok(locator)
+        Result::Error(error) => Result::Error(URLResolveError::Locator(error))
+      }
+    }
+  }
+}
+const fn allDigits(_ text: String) -> Bool {
+  if text == "" { return false }
+  let mut i = 0
+  while i < text.byteCount {
+    if not isDigit(byteAt(text, i)) { return false }
+    i = i + 1
+  }
+  true
+}
+/// Conservative network profile; this is not a DNS or retrieval policy.
+const fn validateNetwork(_ value: URI, _ websocket: Bool) -> Result<Unit, URLParseError> {
+  let authority = match value.authority {
+    Option::Some(authority) => authority
+    Option::None => return Result::Error(URLParseError::MissingAuthority)
+  }
+  if authority.host.isEmpty { return Result::Error(URLParseError::MissingHost) }
+  match authority.host {
+    Host::Registered(name) => {
+      if allDigits(name.encoded) or isIpv4Candidate(name.encoded) { return Result::Error(URLParseError::AmbiguousHost) }
+    }
+    _ => ()
+  }
+  match authority.userInfo {
+    Option::Some(_) => return Result::Error(URLParseError::ForbiddenUserInfo)
+    Option::None => ()
+  }
+  match authority.port {
+    Option::Some(port) => match port.asTransportPort() {
+      Result::Error(_) => return Result::Error(URLParseError::InvalidTransportPort)
+      Result::Ok(_) => ()
+    }
+    Option::None => ()
+  }
+  if websocket {
+    match value.fragment {
+      Option::Some(_) => return Result::Error(URLParseError::ForbiddenFragment)
+      Option::None => ()
+    }
+  }
+  Result::Ok(())
+}
+const fn validateFile(_ value: URI) -> Result<Unit, URLParseError> {
+  if not value.path.isAbsolute { return Result::Error(URLParseError::InvalidSchemePath) }
+  match value.authority {
+    Option::Some(authority) => {
+      match authority.userInfo {
+        Option::Some(_) => return Result::Error(URLParseError::ForbiddenUserInfo)
+        Option::None => ()
+      }
+      match authority.port {
+        Option::Some(_) => return Result::Error(URLParseError::InvalidTransportPort)
+        Option::None => ()
+      }
+    }
+    Option::None => ()
+  }
+  match value.query {
+    Option::Some(_) => return Result::Error(URLParseError::ForbiddenQuery)
+    Option::None => ()
+  }
+  Result::Ok(())
+}
+const fn validateLocator(_ value: URI) -> Result<Unit, URLParseError> {
+  match value.scheme.name {
+    "http" => validateNetwork(value, false)
+    "https" => validateNetwork(value, false)
+    "ws" => validateNetwork(value, true)
+    "wss" => validateNetwork(value, true)
+    "file" => validateFile(value)
+    _ => Result::Error(URLParseError::UnsupportedScheme(value.scheme))
+  }
+}
+const fn parseURL(_ source: String) -> Result<URL, URLParseError> = URL.parse(source)
+const fn url(_ source: String) -> URL {
+  match URL.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn asURL(_ identifier: URI) -> Result<URL, URLParseError> = URL.fromURI(identifier)
+export parseURL(_), url(_), asURL(_)
+
+/// Build an endpoint from application text without injecting URI delimiters.
+@example
+fn constructingResourceEndpoint() -> Unit {
+  let base = url("https://api.example.com/v1/users")
+  let endpoint = match base.appendingPathSegment("john/doe?view=full") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  System.print(base.toString)
+  System.print(endpoint.toString)
+  System.print(endpoint.path.encoded)
+}
+@bench
+fn parseHTTPSLocator() -> Unit {
+  match URL.parse("https://api.example.com:8443/v1/resources?format=json") {
+    Result::Ok(value) => { if not value.hasAuthority { throw Error("missing authority") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+@bench
+fn parseIPv6Locator() -> Unit {
+  match URL.parse("https://[2001:db8::1]:443/v1/items%2F42") {
+    Result::Ok(value) => { if not value.hasAuthority { throw Error("missing authority") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}

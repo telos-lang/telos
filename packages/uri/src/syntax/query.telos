@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import validateQuery, normalizePercentEscapes, validateAsciiInput, encodeText
+from uri.errors import URIParseError
+from uri.lexical import validateQuery, normalizePercentEscapes, validateAsciiInput, encodeText
 
 export data Query private(_ encodedValue: String)
 impl Query {

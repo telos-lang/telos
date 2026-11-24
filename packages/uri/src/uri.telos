@@ -1,4 +1,5 @@
 //! Generic URI and reference values. No scheme-specific parsing policy.
+from testkit import example, bench
 from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
 from .errors import URIParseError, URIConstructionError, URIResolveError
 from .lexical import validateAsciiInput, findByte, byteAt, potentialSchemeColon
@@ -113,7 +114,7 @@ impl URI {
     if not URI.hasInstance(other) { return false }
     self.toString == other.toString
   }
-  const hash -> Int = self.toString.hash
+  hash -> Int = self.toString.hash
   const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(self, reference)
 }
 impl RelativeReference {
@@ -154,13 +155,16 @@ impl URIReference {
   }
   const resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self)
 }
-export const fn parseReference(_ source: String) -> Result<URIReference, URIParseError> {
+const fn parseReference(_ source: String) -> Result<URIReference, URIParseError> {
   match validateAsciiInput(source) {
     Result::Error(error) => return Result::Error(error)
     Result::Ok(_) => ()
   }
   let fragmentMark = findByte(source, 35, 0, source.byteCount)
-  let fragmentEnd = fragmentMark.unwrapOr(source.byteCount)
+  let fragmentEnd = match fragmentMark {
+    Option::Some(at) => at
+    Option::None => source.byteCount
+  }
   let fragment: Option<Fragment> = match fragmentMark {
     Option::None => None
     Option::Some(at) => match Fragment.parseAt(source.byteSlice(at + 1, source.byteCount), at + 1) {
@@ -169,7 +173,10 @@ export const fn parseReference(_ source: String) -> Result<URIReference, URIPars
     }
   }
   let queryMark = findByte(source, 63, 0, fragmentEnd)
-  let bodyEnd = queryMark.unwrapOr(fragmentEnd)
+  let bodyEnd = match queryMark {
+    Option::Some(at) => at
+    Option::None => fragmentEnd
+  }
   let query: Option<Query> = match queryMark {
     Option::None => None
     Option::Some(at) => match Query.parseAt(source.byteSlice(at + 1, fragmentEnd), at + 1) {
@@ -192,7 +199,10 @@ export const fn parseReference(_ source: String) -> Result<URIReference, URIPars
   let authority: Option<Authority>
   let pathStart: Int
   if start + 1 < bodyEnd and byteAt(source, start) == 47 and byteAt(source, start + 1) == 47 {
-    pathStart = findByte(source, 47, start + 2, bodyEnd).unwrapOr(bodyEnd)
+    pathStart = match findByte(source, 47, start + 2, bodyEnd) {
+      Option::Some(at) => at
+      Option::None => bodyEnd
+    }
     match Authority.parseAt(source.byteSlice(start + 2, pathStart), start + 2) {
       Result::Ok(value) => authority = Some(value)
       Result::Error(error) => return Result::Error(error)
@@ -226,7 +236,7 @@ const fn normalizeTarget(_ scheme: Scheme, _ authority: Option<Authority>, _ pat
     Result::Error(error) => Result::Error(URIResolveError::InvalidTarget(error))
   }
 }
-export const fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
+const fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
   match reference {
     URIReference::Absolute(value) => {
       // Rootless schemes such as URN and mailto have no generic path semantics.
@@ -259,16 +269,61 @@ export const fn resolveReference(_ base: URI, _ reference: URIReference) -> Resu
     }
   }
 }
-export const fn parseURI(_ source: String) -> Result<URI, URIParseError> = URI.parse(source)
-export const fn uri(_ source: String) -> URI {
+const fn parseURI(_ source: String) -> Result<URI, URIParseError> = URI.parse(source)
+const fn uri(_ source: String) -> URI {
   match URI.parse(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
-export const fn reference(_ source: String) -> URIReference {
+const fn reference(_ source: String) -> URIReference {
   match parseReference(source) {
     Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+
+export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)
+
+/// Resolves document-relative resources without network or filesystem I/O.
+@example
+fn resolvingDocumentAssets() -> Unit {
+  let document = uri("https://docs.example.com/guides/compiler/index.html?lang=en")
+  for asset in ["../images/architecture.svg", "../../styles/main.css", "//cdn.example.com/runtime.js", "#type-system"] {
+    match document.resolve(reference(asset)) {
+      Result::Ok(target) => System.print(asset + " => " + target.toString)
+      Result::Error(error) => throw Error(error.toString)
+    }
+  }
+}
+@example
+fn constructingGenericResource() -> Unit {
+  let identifier = uri("telos:modules/universe?version=next#String")
+  let modified = identifier.withFragment(Fragment.fromText("byte count"))
+  System.print(identifier.scheme.name)
+  System.print(identifier.path.encoded)
+  System.print(modified.toString)
+}
+@bench
+fn parseHierarchicalURI() -> Unit {
+  match URI.parse("https://user@example.com:8443/api/v1/items%2F42?page=2#results") {
+    Result::Ok(value) => { if not value.hasAuthority { throw Error("missing authority") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+@bench
+fn parseRootlessURI() -> Unit {
+  match URI.parse("telos:module/universe?version=next#String") {
+    Result::Ok(value) => { if value.path.isEmpty { throw Error("missing path") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+@bench
+fn parseAndResolveRelativeDocumentPath() -> Unit {
+  let base = uri("https://example.com/a/b/c/index.html?old=1")
+  let relative = reference("../../assets/./images/../logo.svg?v=2")
+  match base.resolve(relative) {
+    Result::Ok(value) => { if value.path.isEmpty { throw Error("empty path") } }
     Result::Error(error) => throw Error(error.toString)
   }
 }

@@ -1,11 +1,14 @@
-@!documentation("Strict resource identifiers and references.")
+@!documentation("Strict resource identifiers, locators, names and references.")
 expose .syntax
 expose .errors
 expose .uri
-from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
-from .errors import URIParseError, URIConstructionError, URIResolveError, PortError
-from .uri import URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)
-export Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
-export URIParseError, URIConstructionError, URIResolveError, PortError
-export URI, RelativeReference, URIReference
-export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)
+expose .url
+expose .urn
+expose .classification
+
+export (Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath) from .syntax
+export (URIParseError, URIConstructionError, URIResolveError, PortError) from .errors
+export (URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)) from .uri
+export (URL, URLParseError, URLResolveError, parseURL(_), url(_), asURL(_)) from .url
+export (URN, URNParseError, Namespace, Name, ResolutionComponent, QueryComponent, parseURN(_), urn(_), asURN(_)) from .urn
+export (URIKind, classify(_)) from .classification

@@ -1,5 +1,5 @@
 from .lexical import byteAt, findByte, findLastByte, hasPrefix
-export const fn mergePaths(
+const fn mergePaths(
   _ base: String,
   _ reference: String,
   _ baseHasAuthority: Bool
@@ -23,7 +23,7 @@ export const fn mergePaths(
 /// RFC-style dot-segment elimination.
 ///
 /// Parsing itself deliberately does not perform this transformation.
-export const fn removeDotSegments(
+const fn removeDotSegments(
   _ path: String
 ) -> String {
   let mut input = path
@@ -125,10 +125,5 @@ const fn removeLastOutputSegment(
 }
 
 
-// -----------------------------------------------------------------------------
-// Scheme discovery
-// -----------------------------------------------------------------------------
 
-/// Finds a scheme colon if one appears before the first slash.
-///
-/// Query and fragment syntax have already been removed by the caller.
+export mergePaths(_, _, _), removeDotSegments(_)

@@ -1,0 +1,19 @@
+from .uri import URI
+from .url import URL
+from .urn import URN
+export data URIKind {
+  Locator(_ value: URL)
+  Name(_ value: URN)
+  Other(_ value: URI)
+}
+const fn classify(_ value: URI) -> URIKind {
+  match URN.fromURI(value) {
+    Result::Ok(name) => return URIKind::Name(name)
+    Result::Error(_) => ()
+  }
+  match URL.fromURI(value) {
+    Result::Ok(locator) => URIKind::Locator(locator)
+    Result::Error(_) => URIKind::Other(value)
+  }
+}
+export classify(_)

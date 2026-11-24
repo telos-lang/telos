@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import validatePath, normalizePercentEscapes, validateAsciiInput, encodePathSegment, findByte
+from uri.errors import URIParseError
+from uri.lexical import validatePath, normalizePercentEscapes, validateAsciiInput, encodePathSegment, findByte
 
 export data PathSegment private(_ encodedValue: String)
 impl PathSegment {

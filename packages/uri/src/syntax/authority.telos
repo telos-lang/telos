@@ -1,5 +1,5 @@
-from ..errors import URIParseError
-from ..lexical import byteAt, findByte
+from uri.errors import URIParseError
+from uri.lexical import byteAt, findByte
 from .host import Host
 from .port import Port
 from .userinfo import UserInfo

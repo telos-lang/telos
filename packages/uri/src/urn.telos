@@ -1,1 +1,257 @@
-//! URN specialization is introduced in the next implementation slice.
+//! RFC 8141 lexical structure; namespace registration and assignment are external.
+from .uri import URI
+from .syntax import Scheme, Body, RootlessPath, Path, Query, Fragment
+from .errors import URIParseError
+from .lexical import byteAt, findByte, isAlpha, isDigit, isPchar, hasValidEscape, normalizePercentEscapes, lowercaseAscii
+from testkit import example, bench
+
+export data URNParseError {
+  Syntax(_ cause: URIParseError)
+  InvalidScheme
+  InvalidBody
+  InvalidNamespace(_ position: Int)
+  InvalidName(_ position: Int)
+  InvalidResolution(_ position: Int)
+  InvalidQuery(_ position: Int)
+}
+impl URNParseError {
+  const toString -> String {
+    match self {
+      URNParseError::Syntax(cause) => cause.toString
+      URNParseError::InvalidScheme => "URN requires the urn scheme"
+      URNParseError::InvalidBody => "URN requires a rootless assigned name"
+      URNParseError::InvalidNamespace(position) => "invalid URN namespace at byte " + position.toString
+      URNParseError::InvalidName(position) => "invalid URN name at byte " + position.toString
+      URNParseError::InvalidResolution(position) => "invalid URN resolution at byte " + position.toString
+      URNParseError::InvalidQuery(position) => "invalid URN query at byte " + position.toString
+    }
+  }
+}
+export data Namespace private(_ value: String)
+impl Namespace {
+  const name -> String = self.value
+  const toString -> String = self.value
+  const Self.isbn -> Namespace = Namespace("isbn")
+  const Self.issn -> Namespace = Namespace("issn")
+  const Self.uuid -> Namespace = Namespace("uuid")
+  const Self.oid -> Namespace = Namespace("oid")
+  const Self.ietf -> Namespace = Namespace("ietf")
+  const Self.example -> Namespace = Namespace("example")
+  const Self.parse(_ source: String) -> Result<Namespace, URNParseError> = Namespace.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Namespace, URNParseError> {
+    if source.byteCount < 2 or source.byteCount > 32 { return Result::Error(URNParseError::InvalidNamespace(offset)) }
+    let mut i = 0
+    while i < source.byteCount {
+      let byte = byteAt(source, i)
+      if not (isAlpha(byte) or isDigit(byte) or (byte == 45 and i > 0 and i + 1 < source.byteCount)) {
+        return Result::Error(URNParseError::InvalidNamespace(offset + i))
+      }
+      i = i + 1
+    }
+    Result::Ok(Namespace(lowercaseAscii(source)))
+  }
+}
+const fn invalidPayload(_ source: String, _ questions: Bool, _ resolution: Bool) -> Option<Int> {
+  if source.byteCount == 0 { return Some(0) }
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
+    if byte == 37 {
+      if not hasValidEscape(source, i) { return Some(i) }
+      i = i + 3
+    } else {
+      if not (isPchar(byte) or (i > 0 and (byte == 47 or (questions and byte == 63)))) { return Some(i) }
+      if resolution and byte == 63 and byteAt(source, i + 1) == 61 { return Some(i) }
+      i = i + 1
+    }
+  }
+  None
+}
+export data Name private(_ namespaceValue: Namespace, _ encodedValue: String)
+impl Name {
+  const namespace -> Namespace = self.namespaceValue
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.namespaceValue.name + ":" + self.encodedValue
+  const assignedName -> String = "urn:" + self.toString
+  const Self.of(_ namespace: Namespace, _ encoded: String) -> Result<Name, URNParseError> = Name.parseAt(namespace, encoded, 0)
+  internal const Self.parseAt(_ namespace: Namespace, _ encoded: String, _ offset: Int) -> Result<Name, URNParseError> {
+    match invalidPayload(encoded, false, false) {
+      Option::Some(position) => Result::Error(URNParseError::InvalidName(offset + position))
+      Option::None => Result::Ok(Name(namespace, normalizePercentEscapes(encoded)))
+    }
+  }
+  const ==(_ other: Any) -> Bool {
+    if not Name.hasInstance(other) { return false }
+    self.toString == other.toString
+  }
+  hash -> Int = self.toString.hash
+}
+export data ResolutionComponent private(_ encodedValue: String)
+impl ResolutionComponent {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<ResolutionComponent, URNParseError> = ResolutionComponent.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<ResolutionComponent, URNParseError> {
+    match invalidPayload(source, true, true) {
+      Option::Some(position) => Result::Error(URNParseError::InvalidResolution(offset + position))
+      Option::None => Result::Ok(ResolutionComponent(normalizePercentEscapes(source)))
+    }
+  }
+}
+export data QueryComponent private(_ encodedValue: String)
+impl QueryComponent {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<QueryComponent, URNParseError> = QueryComponent.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<QueryComponent, URNParseError> {
+    match invalidPayload(source, true, false) {
+      Option::Some(position) => Result::Error(URNParseError::InvalidQuery(offset + position))
+      Option::None => Result::Ok(QueryComponent(normalizePercentEscapes(source)))
+    }
+  }
+}
+export data URN private(_ nameValue: Name, _ resolutionValue: Option<ResolutionComponent>, _ queryValue: Option<QueryComponent>, _ fragmentValue: Option<Fragment>)
+impl URN {
+  const scheme -> Scheme = Scheme.urn
+  const name -> Name = self.nameValue
+  const namespace -> Namespace = self.nameValue.namespace
+  const namespaceSpecificName -> String = self.nameValue.encoded
+  const assignedName -> String = self.nameValue.assignedName
+  const identity -> Name = self.nameValue
+  const resolution -> Option<ResolutionComponent> = self.resolutionValue
+  const query -> Option<QueryComponent> = self.queryValue
+  const fragment -> Option<Fragment> = self.fragmentValue
+  const Self.of(_ name: Name) -> URN = URN(name, None, None, None)
+  const Self.of(_ name: Name, resolution: Option<ResolutionComponent>, query: Option<QueryComponent>, fragment: Option<Fragment>) -> URN = URN(name, resolution, query, fragment)
+  const withResolution(_ value: ResolutionComponent) -> URN = URN(self.nameValue, Some(value), self.queryValue, self.fragmentValue)
+  const withoutResolution -> URN = URN(self.nameValue, None, self.queryValue, self.fragmentValue)
+  const withQuery(_ value: QueryComponent) -> URN = URN(self.nameValue, self.resolutionValue, Some(value), self.fragmentValue)
+  const withoutQuery -> URN = URN(self.nameValue, self.resolutionValue, None, self.fragmentValue)
+  const withFragment(_ value: Fragment) -> URN = URN(self.nameValue, self.resolutionValue, self.queryValue, Some(value))
+  const withoutFragment -> URN = URN(self.nameValue, self.resolutionValue, self.queryValue, None)
+  const toString -> String {
+    let fragment = match self.fragmentValue {
+      Option::Some(value) => "#" + value.encoded
+      Option::None => ""
+    }
+    let query = renderQuery(self.resolutionValue, self.queryValue)
+    if query == "" { return self.assignedName + fragment }
+    self.assignedName + "?" + query + fragment
+  }
+  const toURI -> URI {
+    let path = match Path.parse(self.nameValue.toString) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw Error(error.toString)
+    }
+    let rootless = match RootlessPath.of(path) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw Error(error.toString)
+    }
+    let encoded = renderQuery(self.resolutionValue, self.queryValue)
+    let query: Option<Query> = if encoded == "" { None } else {
+      match Query.parse(encoded) {
+        Result::Ok(value) => Some(value)
+        Result::Error(error) => throw Error(error.toString)
+      }
+    }
+    URI.of(Scheme.urn, Body::RootlessPath(rootless), query: query, fragment: self.fragmentValue)
+  }
+  const ==(_ other: Any) -> Bool {
+    if not URN.hasInstance(other) { return false }
+    self.toString == other.toString
+  }
+  hash -> Int = self.toString.hash
+  const isEquivalentTo(_ other: URN) -> Bool = self.assignedName == other.assignedName
+  const Self.parse(_ source: String) -> Result<URN, URNParseError> {
+    match URI.parse(source) {
+      Result::Ok(value) => URN.fromURI(value)
+      Result::Error(error) => Result::Error(URNParseError::Syntax(error))
+    }
+  }
+  const Self.fromURI(_ value: URI) -> Result<URN, URNParseError> {
+    if value.scheme.name != "urn" { return Result::Error(URNParseError::InvalidScheme) }
+    let raw = match value.body {
+      Body::RootlessPath(path) => path.encoded
+      _ => return Result::Error(URNParseError::InvalidBody)
+    }
+    let colon = match findByte(raw, 58, 0, raw.byteCount) {
+      Option::Some(at) => at
+      Option::None => return Result::Error(URNParseError::InvalidName(4 + raw.byteCount))
+    }
+    let namespace = match Namespace.parseAt(raw.byteSlice(0, colon), 4) {
+      Result::Ok(value) => value
+      Result::Error(error) => return Result::Error(error)
+    }
+    let name = match Name.parseAt(namespace, raw.byteSlice(colon + 1, raw.byteCount), 5 + colon) {
+      Result::Ok(value) => value
+      Result::Error(error) => return Result::Error(error)
+    }
+    let mut resolution: Option<ResolutionComponent> = None
+    let mut query: Option<QueryComponent> = None
+    match value.query {
+      Option::Some(component) => {
+        let encoded = component.encoded
+        let start = 5 + raw.byteCount
+        if byteAt(encoded, 0) == 43 {
+          let mut end = 1
+          while end < encoded.byteCount and not (byteAt(encoded, end) == 63 and byteAt(encoded, end + 1) == 61) {
+            end = end + 1
+          }
+          match ResolutionComponent.parseAt(encoded.byteSlice(1, end), start + 1) {
+            Result::Ok(value) => resolution = Some(value)
+            Result::Error(error) => return Result::Error(error)
+          }
+          if end < encoded.byteCount {
+            match QueryComponent.parseAt(encoded.byteSlice(end + 2, encoded.byteCount), start + end + 2) {
+              Result::Ok(value) => query = Some(value)
+              Result::Error(error) => return Result::Error(error)
+            }
+          }
+        } else if byteAt(encoded, 0) == 61 {
+          match QueryComponent.parseAt(encoded.byteSlice(1, encoded.byteCount), start + 1) {
+            Result::Ok(value) => query = Some(value)
+            Result::Error(error) => return Result::Error(error)
+          }
+        } else { return Result::Error(URNParseError::InvalidQuery(start)) }
+      }
+      Option::None => ()
+    }
+    Result::Ok(URN(name, resolution, query, value.fragment))
+  }
+}
+const fn renderQuery(_ resolution: Option<ResolutionComponent>, _ query: Option<QueryComponent>) -> String {
+  let r = match resolution {
+    Option::Some(value) => "+" + value.encoded
+    Option::None => ""
+  }
+  match query {
+    Option::Some(value) => if r == "" { "=" + value.encoded } else { r + "?=" + value.encoded }
+    Option::None => r
+  }
+}
+const fn parseURN(_ source: String) -> Result<URN, URNParseError> = URN.parse(source)
+const fn urn(_ source: String) -> URN {
+  match URN.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn asURN(_ identifier: URI) -> Result<URN, URNParseError> = URN.fromURI(identifier)
+export parseURN(_), urn(_), asURN(_)
+
+@example
+fn comparingPersistentIdentifiers() -> Unit {
+  let chapter = urn("urn:isbn:9780131103627#chapter-1")
+  let appendix = urn("urn:ISBN:9780131103627#appendix")
+  System.print(chapter.assignedName)
+  System.print(chapter == appendix)
+  System.print(chapter.isEquivalentTo(appendix))
+  System.print(appendix.toURI.toString)
+}
+@bench
+fn parseURNWithComponents() -> Unit {
+  match URN.parse("urn:example:resource:42?+resolver?=format=json#metadata") {
+    Result::Ok(value) => { if value.namespaceSpecificName == "" { throw Error("empty name") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
