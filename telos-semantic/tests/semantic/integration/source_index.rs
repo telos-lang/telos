@@ -383,10 +383,7 @@ fn type_member_product(
 
 #[test]
 fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() {
-    let module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collection").unwrap(),
-        ModuleComponent::from_identifier("tuple").unwrap(),
-    ]));
+    let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
     let source: Arc<str> = Arc::from(
         "intrinsic type data TypePack\nintrinsic type data LabeledTypePack\nintrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack\n intrinsic type At<I: Int>: Type\n [_ index: Int] -> Dynamic { Dynamic } }\n",
     );

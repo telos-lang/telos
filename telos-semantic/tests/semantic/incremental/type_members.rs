@@ -25,7 +25,10 @@ fn getter_callable(module: &ModuleId, owner: &str, name: &str) -> CallableId {
 #[test]
 fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
     use telos_common::modifier::ImplementationKind;
-    use telos_semantic::types::type_member::{IntrinsicTypeOperation, lookup_intrinsic_type_operation};
+    use telos_common::selector::SelectorBase;
+    use telos_semantic::associated::{AssociatedFamilyKind, AssociatedMemberId};
+    use telos_semantic::core_surface::{CoreDeclarationIds, StructuralUniverseIds};
+    use telos_semantic::types::type_member::{IntrinsicTypeOperation, TypeMemberDomain, lookup_intrinsic_type_operation};
 
     // SemanticWorkspaceSession bootstraps these products by parsing the actual
     // canonical Universe sources and passing each TypeMemberDef through the
@@ -37,6 +40,20 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
         .expect("semantic test update should succeed");
     let snapshot = update.snapshot;
     let mut store = (*snapshot.store).clone();
+
+    let core_ids = CoreDeclarationIds::default();
+    let structural_ids = StructuralUniverseIds::new();
+    let expected_int = snapshot.declarations.form(&core_ids.int).expect("canonical Int form");
+    let expected_field_key = store.field_key_type(&snapshot.declarations);
+    let expected_field_lookup = snapshot.declarations.form(&structural_ids.field_lookup).expect("canonical FieldLookup form");
+    let expected_shape_view = snapshot
+        .declarations
+        .form(&structural_ids.unordered_shape_view)
+        .expect("canonical UnorderedShapeView form");
+    let expected_unordered_tail = snapshot
+        .declarations
+        .form(&structural_ids.unordered_tail)
+        .expect("canonical UnorderedTail form");
 
     let mut discrepancies = Vec::new();
 
@@ -62,6 +79,18 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
             discrepancies.push(format!("duplicate source declaration: {}", operation.name()));
         }
 
+        let Some(canonical_owner) = snapshot.declarations.intrinsic_type_owner_declaration(operation.owner()) else {
+            discrepancies.push(format!("missing canonical reverse-lookup owner for {:?}", operation.owner()));
+            continue;
+        };
+        if member_id.owner != canonical_owner {
+            discrepancies.push(format!(
+                "{} has noncanonical source owner: actual={:?}, canonical={canonical_owner:?}",
+                operation.name(),
+                member_id.owner
+            ));
+        }
+
         let Some(owner) = snapshot.declarations.intrinsic_type_owner(&member_id.owner) else {
             discrepancies.push(format!(
                 "owner identity mismatch: {} is not attached to a canonical intrinsic owner ({:?})",
@@ -70,6 +99,13 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
             ));
             continue;
         };
+        if owner != operation.owner() {
+            discrepancies.push(format!(
+                "owner family mismatch for {}: actual={owner:?}, expected={:?}",
+                operation.name(),
+                operation.owner()
+            ));
+        }
         if lookup_intrinsic_type_operation(owner, &member_id.selector) != Some(operation) {
             discrepancies.push(format!(
                 "owner/selector lookup mismatch for {}: owner={owner:?}, selector={:?}",
@@ -78,46 +114,71 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
             ));
         }
 
-        // UnorderedShape operations are value-typed by design: their domains
-        // name `FieldKey`/`FieldInfo`-style value types rather than kinds, so
-        // `signature_kinds` does not describe them.
+        let base = match &member_id.selector {
+            telos_semantic::types::type_member::TypeMemberSelector::Named(name) => SelectorBase::Named(name.to_string()),
+            telos_semantic::types::type_member::TypeMemberSelector::Subscript => SelectorBase::Subscript,
+        };
+        let admitted = snapshot
+            .associated_surfaces
+            .surfaces
+            .get(&member_id.owner)
+            .and_then(|surface| surface.families.get(&base))
+            .is_some_and(|family| {
+                family.kind == AssociatedFamilyKind::IntrinsicTypeMember && family.members.contains(&AssociatedMemberId::TypeMember(member_id.clone()))
+            });
+        if !admitted {
+            discrepancies.push(format!(
+                "{} is not admitted into its canonical owner's AssociatedSurface ({:?})",
+                operation.name(),
+                member_id
+            ));
+        }
+
         match operation {
             IntrinsicTypeOperation::TupleAt => {
                 if product.signature.parameters.len() != 1
-                    || !matches!(
-                        product.signature.parameters[0].domain,
-                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                    )
-                    || !matches!(
-                        product.signature.result_domain,
-                        telos_semantic::types::type_member::TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
-                    )
+                    || product.signature.parameters[0].domain != TypeMemberDomain::ValueType(expected_int)
+                    || product.signature.result_domain != TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
                 {
-                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+                    discrepancies.push(format!(
+                        "signature domain mismatch for {}: actual={:?} -> {:?}, expected Int -> Type",
+                        operation.name(),
+                        product.signature.parameters,
+                        product.signature.result_domain
+                    ));
                 }
             }
             IntrinsicTypeOperation::UnorderedShapeLookup => {
                 if product.signature.parameters.len() != 1
-                    || !matches!(
-                        product.signature.parameters[0].domain,
-                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                    )
-                    || !matches!(
-                        product.signature.result_domain,
-                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                    )
+                    || product.signature.parameters[0].domain != TypeMemberDomain::ValueType(expected_field_key)
+                    || product.signature.result_domain != TypeMemberDomain::ValueType(expected_field_lookup)
                 {
-                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+                    discrepancies.push(format!(
+                        "signature domain mismatch for {}: actual={:?} -> {:?}, expected FieldKey -> FieldLookup",
+                        operation.name(),
+                        product.signature.parameters,
+                        product.signature.result_domain
+                    ));
                 }
             }
-            IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => {
-                if !product.signature.parameters.is_empty()
-                    || !matches!(
-                        product.signature.result_domain,
-                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                    )
-                {
-                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+            IntrinsicTypeOperation::UnorderedShapeView => {
+                if !product.signature.parameters.is_empty() || product.signature.result_domain != TypeMemberDomain::ValueType(expected_shape_view) {
+                    discrepancies.push(format!(
+                        "signature domain mismatch for {}: actual={:?} -> {:?}, expected () -> UnorderedShapeView",
+                        operation.name(),
+                        product.signature.parameters,
+                        product.signature.result_domain
+                    ));
+                }
+            }
+            IntrinsicTypeOperation::UnorderedShapeTail => {
+                if !product.signature.parameters.is_empty() || product.signature.result_domain != TypeMemberDomain::ValueType(expected_unordered_tail) {
+                    discrepancies.push(format!(
+                        "signature domain mismatch for {}: actual={:?} -> {:?}, expected () -> UnorderedTail",
+                        operation.name(),
+                        product.signature.parameters,
+                        product.signature.result_domain
+                    ));
                 }
             }
             _ => {
@@ -132,10 +193,7 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
                     })
                     .collect::<Vec<_>>();
                 if actual_parameters.len() != product.signature.parameters.len() {
-                    discrepancies.push(format!(
-                        "signature domain mismatch (unexpected ValueType parameter): {}",
-                        operation.name()
-                    ));
+                    discrepancies.push(format!("signature domain mismatch (unexpected ValueType parameter): {}", operation.name()));
                 } else if actual_parameters.as_slice() != expected_parameters.as_ref() {
                     discrepancies.push(format!(
                         "signature parameter kinds mismatch for {}: actual={actual_parameters:?}, expected={expected_parameters:?}",
@@ -152,10 +210,7 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
                         }
                     }
                     telos_semantic::types::type_member::TypeMemberDomain::ValueType(_) => {
-                        discrepancies.push(format!(
-                            "signature result domain mismatch (expected Kind): {}",
-                            operation.name()
-                        ));
+                        discrepancies.push(format!("signature result domain mismatch (expected Kind): {}", operation.name()));
                     }
                 }
             }
@@ -173,10 +228,7 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
         .collect::<Vec<_>>();
     for product in intrinsic_products {
         let Some(owner) = snapshot.declarations.intrinsic_type_owner(&product.id.owner) else {
-            discrepancies.push(format!(
-                "unsupported source intrinsic owner: {:?}",
-                product.id
-            ));
+            discrepancies.push(format!("unsupported source intrinsic owner: {:?}", product.id));
             continue;
         };
         let Some(operation) = lookup_intrinsic_type_operation(owner, &product.id.selector) else {
@@ -190,15 +242,11 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
         if product.signature.intrinsic != Some(operation) {
             discrepancies.push(format!(
                 "intrinsic identity mismatch for {:?}: signature={:?}, evaluator={operation:?}",
-                product.id,
-                product.signature.intrinsic
+                product.id, product.signature.intrinsic
             ));
         }
         if !IntrinsicTypeOperation::ALL.contains(&operation) || !operation.is_universe_declared() {
-            discrepancies.push(format!(
-                "non-Universe operation published as source intrinsic: {}",
-                operation.name()
-            ));
+            discrepancies.push(format!("non-Universe operation published as source intrinsic: {}", operation.name()));
         }
     }
 

@@ -26,15 +26,14 @@ use im::Vector;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use telos_common::selector::{SelectorKind, SelectorSlot};
-use telos_modules::{ModuleComponent, ModuleId, ModulePath};
+use telos_modules::ModuleId;
 use telos_type_meta::allocation::BudgetedSortedMap;
 
 fn canonical_complete_pack_source_member(selector: &TypeMemberSelector) -> TypeMemberDeclarationId {
-    let module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collection").expect("canonical Universe module component"),
-        ModuleComponent::from_identifier("tuple").expect("canonical Universe module component"),
-    ]));
-    TypeMemberDeclarationId::new(DeclarationId::new(module, "CompleteTypePack".into()), selector.clone())
+    TypeMemberDeclarationId::new(
+        crate::core_surface::StructuralDomainUniverseIds::canonical().complete_type_pack.clone(),
+        selector.clone(),
+    )
 }
 
 /// Source-less lane projections are emitted only by the internal TypeStore helpers.
@@ -3848,13 +3847,7 @@ mod tests {
         let first_lab = store.project_labeled(first).expect("labeled lane");
         let second_lab = store.project_labeled(second).expect("second labeled lane");
 
-        let complete_pack_owner = DeclarationId::new(
-            telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
-                telos_modules::ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
-                telos_modules::ModuleComponent::from_identifier("tuple").expect("canonical Universe component"),
-            ])),
-            "CompleteTypePack".into(),
-        );
+        let complete_pack_owner = crate::core_surface::StructuralDomainUniverseIds::canonical().complete_type_pack.clone();
         let positionals_selector = TypeMemberSelector::named("Positionals");
         let labeled_selector = TypeMemberSelector::named("Labeled");
         let positionals_member = TypeMemberDeclarationId::new(complete_pack_owner.clone(), positionals_selector.clone());

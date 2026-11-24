@@ -242,6 +242,47 @@ impl CoreDeclarationIds {
     }
 }
 
+/// Canonical declaration IDs for structural types and compiler-owned static-domain facades.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StructuralDomainUniverseIds {
+    pub tuple: DeclarationId,
+    pub record: DeclarationId,
+    pub pack: DeclarationId,
+    pub type_pack: DeclarationId,
+    pub labeled_type_pack: DeclarationId,
+    pub complete_type_pack: DeclarationId,
+    pub record_fields: DeclarationId,
+    pub field_key: DeclarationId,
+}
+
+impl Default for StructuralDomainUniverseIds {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl StructuralDomainUniverseIds {
+    pub fn new() -> Self {
+        let tuple_module = universe_module(&["tuple"]);
+        let record_module = universe_module(&["record"]);
+        Self {
+            tuple: universe_declaration(UniverseKey::Tuple),
+            record: universe_declaration(UniverseKey::Record),
+            pack: universe_declaration(UniverseKey::Pack),
+            type_pack: DeclarationId::new(tuple_module.clone(), "TypePack".into()),
+            labeled_type_pack: DeclarationId::new(tuple_module.clone(), "LabeledTypePack".into()),
+            complete_type_pack: DeclarationId::new(tuple_module, "CompleteTypePack".into()),
+            record_fields: DeclarationId::new(record_module.clone(), "RecordFields".into()),
+            field_key: DeclarationId::new(record_module, "FieldKey".into()),
+        }
+    }
+
+    pub fn canonical() -> &'static Self {
+        static IDS: std::sync::OnceLock<StructuralDomainUniverseIds> = std::sync::OnceLock::new();
+        IDS.get_or_init(StructuralDomainUniverseIds::new)
+    }
+}
+
 /// Canonical declaration IDs for normative structural capabilities and reflection forms.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructuralUniverseIds {

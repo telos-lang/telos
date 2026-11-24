@@ -2,10 +2,11 @@
 //! source target identity, associated compatibility, structural algebra composition,
 //! zero products, metadata persistence, and bounded resource behavior.
 
+use crate::semantic::support::{setup_structural_type_member_env, structural_test_decl};
 use telos_ast::ast::{StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr, TypeMemberArgumentSyntax, TypeMemberSelectorSyntax, TypeTupleElement};
 use telos_common::range::SourceRange;
 use telos_modules::identity::ModuleId;
-use telos_semantic::declarations::{DeclarationTypeTable, bootstrap_universe_declarations};
+use telos_semantic::declarations::DeclarationTypeTable;
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::metadata::MetadataExporter;
 use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef};
@@ -36,32 +37,7 @@ struct TestEnv {
 }
 
 fn decl(name: &str) -> DeclarationId {
-    match name {
-        "Tuple" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
-        "Record" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Record),
-        "Int" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int),
-        "String" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String),
-        "Bool" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool),
-        "List" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::List),
-        "Array" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Array),
-        "Map" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Map),
-        "Option" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option),
-        "TypePack" | "LabeledTypePack" | "CompleteTypePack" => DeclarationId::new(
-            ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
-                telos_modules::identity::ModuleComponent::from_identifier("tuple").unwrap(),
-            ])),
-            name.into(),
-        ),
-        "RecordFields" => DeclarationId::new(
-            ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
-                telos_modules::identity::ModuleComponent::from_identifier("record").unwrap(),
-            ])),
-            name.into(),
-        ),
-        other => DeclarationId::new(ModuleId::universe_root(), other.into()),
-    }
+    structural_test_decl(name)
 }
 
 fn ref_ann(name: &str) -> TypeAnnotation {
@@ -152,171 +128,12 @@ fn at_ann(subject: TypeAnnotation, index: i64) -> TypeAnnotation {
 }
 
 fn setup() -> TestEnv {
-    let mut store = TypeStore::new();
-    let declarations = bootstrap_universe_declarations(&mut store, &telos_semantic::core_surface::universe_declaration);
-    let mut resolver = SimpleTypeResolver::new();
-    for name in [
-        "Int",
-        "String",
-        "Bool",
-        "List",
-        "Map",
-        "Option",
-        "Tuple",
-        "Record",
-        "TypePack",
-        "LabeledTypePack",
-        "CompleteTypePack",
-        "RecordFields",
-    ] {
-        resolver.insert(name, decl(name));
-    }
-    install_intrinsic_source_members(&mut store, &mut resolver);
-    let site = TypeFormationSite::module(ModuleId::universe_root());
+    let (store, declarations, resolver, site) = setup_structural_type_member_env();
     TestEnv {
         store,
         declarations,
         resolver,
         site,
-    }
-}
-
-fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut SimpleTypeResolver) {
-    use telos_common::modifier::ImplementationKind;
-    use telos_common::selector::SelectorBase;
-    use telos_semantic::associated::{AssociatedFamilyInfo, AssociatedFamilyKind, AssociatedMemberId, AssociatedSurface};
-    use telos_semantic::db::product::TypeMemberDeclarationProduct;
-    use telos_semantic::types::type_member::{TypeMemberDeclarationId, TypeMemberDomain, TypeMemberParameter, TypeMemberSignature};
-
-    fn add(
-        resolver: &mut SimpleTypeResolver,
-        owner: DeclarationId,
-        selector: TypeMemberSelector,
-        operation: IntrinsicTypeOperation,
-        parameters: Vec<(&str, KindId)>,
-        result_kind: KindId,
-    ) {
-        let parameters = parameters.into_iter().map(|(name, kind)| (name, TypeMemberDomain::Kind(kind))).collect();
-        add_domain(resolver, owner, selector, operation, parameters, TypeMemberDomain::Kind(result_kind));
-    }
-
-    fn add_domain(
-        resolver: &mut SimpleTypeResolver,
-        owner: DeclarationId,
-        selector: TypeMemberSelector,
-        operation: IntrinsicTypeOperation,
-        parameters: Vec<(&str, TypeMemberDomain)>,
-        result_domain: TypeMemberDomain,
-    ) {
-        let base = match &selector {
-            TypeMemberSelector::Named(name) => SelectorBase::Named(name.to_string()),
-            TypeMemberSelector::Subscript => SelectorBase::Subscript,
-        };
-        let id = TypeMemberDeclarationId::new(owner.clone(), selector.clone());
-        let product = std::sync::Arc::new(TypeMemberDeclarationProduct {
-            id: id.clone(),
-            signature: TypeMemberSignature {
-                selector,
-                parameters: parameters
-                    .into_iter()
-                    .map(|(name, domain)| TypeMemberParameter { name: name.into(), domain })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-                result_domain,
-                intrinsic: Some(operation),
-                implementation: ImplementationKind::Intrinsic,
-                associated_data: None,
-            },
-            source_range: RANGE,
-        });
-        let mut surface = resolver
-            .associated_surfaces
-            .get(&owner)
-            .map(|surface| (**surface).clone())
-            .unwrap_or_else(|| AssociatedSurface::new(owner.clone()));
-        surface.families.insert(
-            base.clone(),
-            AssociatedFamilyInfo {
-                id: telos_semantic::identity::AssociatedFamilyId::new(owner.clone(), base),
-                kind: AssociatedFamilyKind::IntrinsicTypeMember,
-                members: Box::new([AssociatedMemberId::TypeMember(id.clone())]),
-            },
-        );
-        resolver.associated_surfaces.insert(owner, std::sync::Arc::new(surface));
-        resolver.type_member_declarations.insert(id, product);
-    }
-
-    let type_to_type = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
-    let int_value = TypeMemberDomain::ValueType(store.nominal(decl("Int")));
-    let tuple = decl("Tuple");
-    for (name, operation, result) in [
-        ("Positionals", IntrinsicTypeOperation::TuplePositionals, KindId::TYPE_PACK),
-        ("Labeled", IntrinsicTypeOperation::TupleLabeled, KindId::LABELED_TYPE_PACK),
-        ("Entries", IntrinsicTypeOperation::TupleEntries, KindId::COMPLETE_TYPE_PACK),
-        ("Element", IntrinsicTypeOperation::TupleElement, KindId::TYPE),
-        ("Map", IntrinsicTypeOperation::TupleMap, KindId::TYPE),
-    ] {
-        let parameters = if name == "Map" { vec![("F", type_to_type)] } else { Vec::new() };
-        add(&mut *resolver, tuple.clone(), TypeMemberSelector::named(name), operation, parameters, result);
-    }
-    add_domain(
-        resolver,
-        tuple.clone(),
-        TypeMemberSelector::named("At"),
-        IntrinsicTypeOperation::TupleAt,
-        vec![("index", int_value)],
-        TypeMemberDomain::Kind(KindId::TYPE),
-    );
-    add_domain(
-        resolver,
-        tuple,
-        TypeMemberSelector::subscript(),
-        IntrinsicTypeOperation::TupleAt,
-        vec![("index", int_value)],
-        TypeMemberDomain::Kind(KindId::TYPE),
-    );
-
-    let record = decl("Record");
-    for (name, operation, result) in [
-        ("Fields", IntrinsicTypeOperation::RecordFields, KindId::RECORD_ROW),
-        ("Value", IntrinsicTypeOperation::RecordValue, KindId::TYPE),
-        ("Map", IntrinsicTypeOperation::RecordMap, KindId::TYPE),
-    ] {
-        let parameters = if name == "Map" { vec![("F", type_to_type)] } else { Vec::new() };
-        add(resolver, record.clone(), TypeMemberSelector::named(name), operation, parameters, result);
-    }
-
-    for (owner_name, selector_name, operation, result_kind) in [
-        ("TypePack", "Map", IntrinsicTypeOperation::TypePackMap, KindId::TYPE_PACK),
-        ("LabeledTypePack", "Map", IntrinsicTypeOperation::LabeledTypePackMap, KindId::LABELED_TYPE_PACK),
-        (
-            "CompleteTypePack",
-            "Positionals",
-            IntrinsicTypeOperation::CompleteTypePackPositionals,
-            KindId::TYPE_PACK,
-        ),
-        (
-            "CompleteTypePack",
-            "Labeled",
-            IntrinsicTypeOperation::CompleteTypePackLabeled,
-            KindId::LABELED_TYPE_PACK,
-        ),
-        (
-            "CompleteTypePack",
-            "Map",
-            IntrinsicTypeOperation::CompleteTypePackMap,
-            KindId::COMPLETE_TYPE_PACK,
-        ),
-        ("RecordFields", "Map", IntrinsicTypeOperation::RecordRowMap, KindId::RECORD_ROW),
-    ] {
-        add(
-            resolver,
-            decl(owner_name),
-            TypeMemberSelector::named(selector_name),
-            operation,
-            if selector_name == "Map" { vec![("F", type_to_type)] } else { Vec::new() },
-            result_kind,
-        );
     }
 }
 
@@ -1272,4 +1089,115 @@ fn test_moderate_density_tuple_indexing_and_mapping() {
     let mapped_res = resolve_type_annotation(&mut env.store, &env.declarations, &env.resolver, &env.site, &map_ann, &mut diags);
     assert!(mapped_res.ty().is_some());
     assert!(diags.is_empty());
+}
+
+#[test]
+fn canonical_structural_projection_metadata_round_trips_preserve_source_owners() {
+    use telos_semantic::types::row::RecordRowTail;
+    use telos_semantic::types::type_member::TypeMemberDeclarationId;
+
+    let mut env = setup();
+    let owner_param_decl = decl("SymbolicMetadataOwner");
+    let ts_param = env.store.intern_type_parameter(TypeParameterData::new(
+        TypeParameterOwner::Declaration(owner_param_decl.clone()),
+        0,
+        "Ts",
+        KindId::TYPE_PACK,
+    ));
+    let es_param = env.store.intern_type_parameter(TypeParameterData::new(
+        TypeParameterOwner::Declaration(owner_param_decl.clone()),
+        1,
+        "Es",
+        KindId::COMPLETE_TYPE_PACK,
+    ));
+    let fs_param = env.store.intern_type_parameter(TypeParameterData::new(
+        TypeParameterOwner::Declaration(owner_param_decl),
+        2,
+        "Fs",
+        KindId::RECORD_ROW,
+    ));
+
+    let open_row = env.store.record_row_checked(Vec::new(), RecordRowTail::Parameter(fs_param)).expect("open row");
+    let open_record = env
+        .store
+        .record_row_type_checked(Vec::new(), RecordRowTail::Parameter(fs_param))
+        .expect("open record");
+    env.resolver.insert_parameter("Ts", env.store.parameter_form(ts_param));
+    env.resolver.insert_parameter("Es", env.store.parameter_form(es_param));
+    env.resolver.insert_type_form_binding("OpenRec", open_record);
+    env.resolver.insert_record_row_binding("Fs", fs_param);
+
+    let mut diagnostics = Vec::new();
+    let ts_map = proj_ann(ref_ann("Ts"), "Map", vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))]);
+    let rec_fields_map = proj_ann(
+        proj_ann(ref_ann("OpenRec"), "Fields", vec![]),
+        "Map",
+        vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))],
+    );
+    let fs_map = proj_ann(ref_ann("Fs"), "Map", vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))]);
+    let es_pos = proj_ann(ref_ann("Es"), "Positionals", vec![]);
+    let es_lab = proj_ann(ref_ann("Es"), "Labeled", vec![]);
+
+    let TypeFormResolution::Ready(ts_map_ty) = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &ts_map, &mut diagnostics) else {
+        panic!("Ts::Map<List> must resolve: {diagnostics:?}");
+    };
+    let TypeFormResolution::Ready(rec_fields_map_ty) =
+        resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &rec_fields_map, &mut diagnostics)
+    else {
+        panic!("OpenRec::Fields::Map<List> must resolve: {diagnostics:?}");
+    };
+    let TypeFormResolution::Ready(fs_map_ty) = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &fs_map, &mut diagnostics) else {
+        panic!("Fs::Map<List> must resolve: {diagnostics:?}");
+    };
+    let TypeFormResolution::Ready(es_pos_ty) = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &es_pos, &mut diagnostics) else {
+        panic!("Es::Positionals must resolve: {diagnostics:?}");
+    };
+    let TypeFormResolution::Ready(es_lab_ty) = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &es_lab, &mut diagnostics) else {
+        panic!("Es::Labeled must resolve: {diagnostics:?}");
+    };
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let type_pack_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::TypePack)
+        .expect("canonical TypePack owner");
+    let complete_pack_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack)
+        .expect("canonical CompleteTypePack owner");
+    let record_fields_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::RecordRow)
+        .expect("canonical RecordFields owner");
+
+    assert!(matches!(
+        env.store.get(fs_map_ty),
+        TypeData::TypeMemberProjection(proj)
+            if proj.subject == ProjectionSubject::RecordRow(open_row)
+                && proj.source_declaration.as_ref() == Some(&TypeMemberDeclarationId::new(record_fields_owner.clone(), TypeMemberSelector::named("Map")))
+    ));
+
+    for (ty, expected_owner, expected_selector, expected_path) in [
+        (ts_map_ty, type_pack_owner, "Map", vec!["tuple"]),
+        (rec_fields_map_ty, record_fields_owner, "Map", vec!["record"]),
+        (es_pos_ty, complete_pack_owner.clone(), "Positionals", vec!["tuple"]),
+        (es_lab_ty, complete_pack_owner, "Labeled", vec!["tuple"]),
+    ] {
+        let mut exporter = MetadataExporter::new(&env.store, None, None, None, MetadataProfile::RuntimePublic);
+        let node_id = exporter.export_type_form(ty).expect("export symbolic structural projection");
+        let bundle = exporter.build_bundle(&[]).expect("build metadata bundle");
+        validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("validate projection bundle");
+        let TypeNode::TypeMemberProjection(exported) = &bundle.types[node_id.0 as usize].form else {
+            panic!("expected TypeNode::TypeMemberProjection");
+        };
+        let stable_member = exported.source_declaration.as_ref().expect("canonical source_declaration retained");
+        assert_eq!(stable_member.selector.as_ref(), expected_selector);
+        let expected_member = TypeMemberDeclarationId::new(expected_owner, TypeMemberSelector::named(expected_selector));
+        assert_eq!(
+            stable_member.owner,
+            telos_semantic::metadata::stable_identity::to_stable_declaration(&expected_member.owner)
+        );
+        let exported_module_segments: Vec<&str> = stable_member.owner.module.path.iter().map(AsRef::as_ref).collect();
+        assert_eq!(exported_module_segments, expected_path);
+    }
 }

@@ -1059,10 +1059,7 @@ fn unit_and_empty_record_alias_metadata_round_trip_as_structural_zero_forms() {
         .get("Unit")
         .cloned()
         .expect("Unit keeps its source-owned prelude declaration");
-    let record_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collection").unwrap(),
-        ModuleComponent::from_identifier("record").unwrap(),
-    ]));
+    let record_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("record").unwrap()]));
     let empty_record_declaration = DeclarationId::new(record_module.clone(), "EmptyRecord".into());
 
     let mut store = TypeStore::new();
