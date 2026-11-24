@@ -1,4 +1,4 @@
-from uri import URL, URI, Scheme, Authority, Path, Query, Fragment, URLParseError, URLResolveError, Parameter, parameters(_), url(_), url(_:host:path:), host(_), path(_), port(_), authority(_), query(_), fragment(_), uri(_), reference(_), asURL(_)
+from uri import URL, URI, Scheme, Authority, Path, Query, Fragment, URLParseError, URLResolveError, Parameter, parameters(_), url(_), url(_,host,path), host(_), path(_), port(_), authority(_), query(_), fragment(_), uri(_), reference(_), asURL(_)
 from testkit import test
 from testkit.assertions import expect, expectEqual
 

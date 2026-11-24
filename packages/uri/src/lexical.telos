@@ -1,8 +1,11 @@
 //! Internal byte-oriented RFC 3986 character rules; no network or I/O.
+
 from .errors import URIParseError
 
-const fn validateAsciiInput(_ source: String) -> Result<Unit, URIParseError> = validateAsciiInputAt(source, 0)
-const fn validateAsciiInputAt(_ source: String, _ offset: Int) -> Result<Unit, URIParseError> {
+export fn validateAsciiInput(_ source: String) -> Result<Unit, URIParseError>
+  = validateAsciiInputAt(source, 0)
+
+export fn validateAsciiInputAt(_ source: String, _ offset: Int) -> Result<Unit, URIParseError> {
   let mut index = 0
 
   while index < source.byteCount {
@@ -40,8 +43,7 @@ const fn validateAsciiInputAt(_ source: String, _ offset: Int) -> Result<Unit, U
   Result::Ok(())
 }
 
-
-const fn validateScheme(
+export fn validateScheme(
   _ source: String,
   _ end: Int
 ) -> Result<Unit, URIParseError> {
@@ -80,8 +82,7 @@ const fn validateScheme(
   Result::Ok(())
 }
 
-
-const fn validateUserInfo(
+export fn validateUserInfo(
   _ source: String,
   _ sourceOffset: Int
 ) -> Result<Unit, URIParseError> {
@@ -121,7 +122,7 @@ const fn validateUserInfo(
 }
 
 
-const fn validateRegisteredName(
+export fn validateRegisteredName(
   _ source: String,
   _ sourceOffset: Int
 ) -> Result<Unit, URIParseError> {
@@ -160,7 +161,7 @@ const fn validateRegisteredName(
 }
 
 
-const fn validatePath(
+export fn validatePath(
   _ source: String,
   _ sourceOffset: Int
 ) -> Result<Unit, URIParseError> {
@@ -199,7 +200,7 @@ const fn validatePath(
 }
 
 
-const fn validateQuery(
+export fn validateQuery(
   _ source: String,
   _ sourceOffset: Int
 ) -> Result<Unit, URIParseError> {
@@ -239,7 +240,7 @@ const fn validateQuery(
 }
 
 
-const fn validateFragment(
+export fn validateFragment(
   _ source: String,
   _ sourceOffset: Int
 ) -> Result<Unit, URIParseError> {
@@ -252,7 +253,7 @@ const fn validateFragment(
 // IPv4
 // -----------------------------------------------------------------------------
 
-const fn isIpv4Candidate(
+export fn isIpv4Candidate(
   _ source: String
 ) -> Bool {
   if source.byteCount == 0 {
@@ -282,7 +283,7 @@ const fn isIpv4Candidate(
 ///
 /// Historical integer, octal, hexadecimal, abbreviated, and leading-zero
 /// spellings are deliberately rejected.
-const fn isValidIpv4(
+export const fn isValidIpv4(
   _ source: String
 ) -> Bool {
   let mut index = 0
@@ -342,7 +343,7 @@ const fn isValidIpv4(
 // IPv6 / IPvFuture
 // -----------------------------------------------------------------------------
 
-const fn isValidIpvFuture(
+export fn isValidIpvFuture(
   _ source: String
 ) -> Bool {
   if source.byteCount < 4 {
@@ -399,7 +400,7 @@ const fn isValidIpvFuture(
 /// This intentionally does not attempt RFC 5952 re-rendering. The generic URL
 /// layer validates address syntax and lowercases hexadecimal letters; `IpAddr`
 /// may later own canonical address display semantics.
-const fn isValidIpv6(
+export fn isValidIpv6(
   _ source: String
 ) -> Bool {
   if source.byteCount == 0 {
@@ -512,7 +513,7 @@ const fn isValidIpv6(
 
 /// Canonicalizes ASCII components using bounded leaves and balanced concatenation.
 /// Mode 0: percent hex only; mode 1: ASCII lowercase; mode 2: both (reg-name).
-const fn normalizeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
+export const fn normalizeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
   if end - start > 64 {
     let middle = start + (end - start) ~/ 2
     return normalizeRange(source, start, middle, mode) + normalizeRange(source, middle, end, mode)
@@ -536,7 +537,7 @@ const fn normalizeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int)
   }
   result + source.byteSlice(run, end)
 }
-const fn normalizePercentEscapes(_ source: String) -> String {
+export const fn normalizePercentEscapes(_ source: String) -> String {
   // Fast path for the overwhelmingly common already-canonical spelling.
   let mut i = 0
   while i < source.byteCount {
@@ -549,7 +550,7 @@ const fn normalizePercentEscapes(_ source: String) -> String {
   }
   source
 }
-const fn lowercaseAscii(_ source: String) -> String {
+export const fn lowercaseAscii(_ source: String) -> String {
   let mut i = 0
   while i < source.byteCount {
     let byte = byteAt(source, i)
@@ -558,7 +559,7 @@ const fn lowercaseAscii(_ source: String) -> String {
   }
   source
 }
-const fn normalizeRegisteredName(_ source: String) -> String {
+export const fn normalizeRegisteredName(_ source: String) -> String {
   let mut i = 0
   while i < source.byteCount {
     let byte = byteAt(source, i)
@@ -576,7 +577,7 @@ const fn normalizeRegisteredName(_ source: String) -> String {
 }
 
 /// Encoding mode 0 = unreserved, 1 = pchar, 2 = HTML form.
-const fn encodeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
+export const fn encodeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
   if end - start > 64 {
     let middle = start + (end - start) ~/ 2
     return encodeRange(source, start, middle, mode) + encodeRange(source, middle, end, mode)
@@ -596,10 +597,10 @@ const fn encodeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) ->
   }
   result
 }
-const fn encodePathSegment(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 1)
-const fn encodeFormText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 2)
+export const fn encodePathSegment(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 1)
+export const fn encodeFormText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 2)
 
-const fn potentialSchemeColon(
+export const fn potentialSchemeColon(
   _ source: String,
   _ end: Int
 ) -> Option<Int> {
@@ -627,7 +628,7 @@ const fn potentialSchemeColon(
 // Character classes
 // -----------------------------------------------------------------------------
 
-const fn isAlpha(
+export const fn isAlpha(
   _ byte: Int
 ) -> Bool {
   (byte >= 65 and byte <= 90) or
@@ -635,14 +636,14 @@ const fn isAlpha(
 }
 
 
-const fn isDigit(
+export const fn isDigit(
   _ byte: Int
 ) -> Bool {
   byte >= 48 and byte <= 57
 }
 
 
-const fn isHexDigit(
+export const fn isHexDigit(
   _ byte: Int
 ) -> Bool {
   isDigit(byte) or
@@ -651,7 +652,7 @@ const fn isHexDigit(
 }
 
 
-const fn isUnreserved(
+export const fn isUnreserved(
   _ byte: Int
 ) -> Bool {
   isAlpha(byte) or
@@ -663,7 +664,7 @@ const fn isUnreserved(
 }
 
 
-const fn isSubDelimiter(
+export const fn isSubDelimiter(
   _ byte: Int
 ) -> Bool {
   byte == 33 or
@@ -680,7 +681,7 @@ const fn isSubDelimiter(
 }
 
 
-const fn isPchar(
+export const fn isPchar(
   _ byte: Int
 ) -> Bool {
   isUnreserved(byte) or
@@ -690,7 +691,7 @@ const fn isPchar(
 }
 
 
-const fn hasValidEscape(
+export const fn hasValidEscape(
   _ source: String,
   _ position: Int
 ) -> Bool {
@@ -708,7 +709,7 @@ const fn hasValidEscape(
 // Byte/string helpers
 // -----------------------------------------------------------------------------
 
-const fn byteAt(
+export const fn byteAt(
   _ source: String,
   _ position: Int
 ) -> Int {
@@ -719,7 +720,7 @@ const fn byteAt(
 }
 
 
-const fn containsByte(
+export const fn containsByte(
   _ source: String,
   _ expected: Int
 ) -> Bool {
@@ -735,7 +736,7 @@ const fn containsByte(
 }
 
 
-const fn findByte(
+export const fn findByte(
   _ source: String,
   _ expected: Int,
   _ start: Int,
@@ -755,7 +756,7 @@ const fn findByte(
 }
 
 
-const fn findLastByte(
+export const fn findLastByte(
   _ source: String,
   _ expected: Int,
   _ start: Int,
@@ -774,8 +775,7 @@ const fn findLastByte(
   Option::None
 }
 
-
-const fn uppercaseHexByte(
+export const fn uppercaseHexByte(
   _ byte: Int
 ) -> Int {
   if byte >= 97 and byte <= 102 {
@@ -785,24 +785,23 @@ const fn uppercaseHexByte(
   }
 }
 
-
-const fn hexDigitUpper(
+export const fn hexDigitUpper(
   _ value: Int
 ) -> String {
-  if value < 10 {
+  if value < 10 then
     asciiByte(48 + value)
-  } else {
+  else
     asciiByte(65 + value - 10)
-  }
 }
 
-
-const fn asciiByte(_ byte: Int) -> String {
-  if byte < 32 or byte > 126 { return "" }
+export const fn asciiByte(_ byte: Int) -> String {
+  if byte < 32 or byte > 126
+    then return ""
   let alphabet = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
   alphabet.byteSlice(byte - 32, byte - 31)
 }
-const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
+
+export const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
   if prefix.byteCount > source.byteCount { return false }
   let mut i = 0
   while i < prefix.byteCount {
@@ -812,6 +811,5 @@ const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
   true
 }
 
-const fn encodeText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 0)
-
-export validateAsciiInputAt(_, _), encodeFormText(_), validateAsciiInput(_), validateScheme(_, _), validateUserInfo(_, _), validateRegisteredName(_, _), validatePath(_, _), validateQuery(_, _), validateFragment(_, _), isIpv4Candidate(_), isValidIpv4(_), isValidIpvFuture(_), isValidIpv6(_), normalizePercentEscapes(_), lowercaseAscii(_), normalizeRegisteredName(_), encodePathSegment(_), potentialSchemeColon(_, _), isAlpha(_), isDigit(_), isHexDigit(_), isUnreserved(_), isSubDelimiter(_), isPchar(_), hasValidEscape(_, _), byteAt(_, _), containsByte(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), uppercaseHexByte(_), hexDigitUpper(_), asciiByte(_), hasPrefix(_, _), encodeText(_)
+export const fn encodeText(_ source: String) -> String
+  = encodeRange(source, 0, source.byteCount, 0)

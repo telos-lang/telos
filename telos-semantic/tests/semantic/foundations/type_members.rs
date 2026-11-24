@@ -1452,3 +1452,321 @@ fn concrete_and_composed_record_row_maps_preserve_keys_presence_and_openness() {
     assert_eq!(fields_proj.subject, ProjectionSubject::Type(expected_typed_rec));
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn record_row_map_normalization_is_status_and_identity_idempotent() {
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowTail};
+    use telos_semantic::types::store::StaticArgument;
+    use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
+
+    let mut env = setup();
+    let int_ty = env.store.nominal(decl("Int"));
+    let string_ty = env.store.nominal(decl("String"));
+    let bool_ty = env.store.nominal(decl("Bool"));
+    let list_form = env.declarations.form(&decl("List")).expect("List form");
+    let record_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(telos_semantic::types::type_member::IntrinsicTypeOwner::Record)
+        .expect("canonical Record owner");
+    let row_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(telos_semantic::types::type_member::IntrinsicTypeOwner::RecordRow)
+        .expect("canonical RecordFields owner");
+
+    let closed_row = env
+        .store
+        .record_row_checked(
+            vec![
+                RecordRowField::symbol_required("id", int_ty),
+                RecordRowField::symbol_optional("name", string_ty),
+            ],
+            RecordRowTail::Closed,
+        )
+        .expect("closed row");
+    let typed_open_row = env
+        .store
+        .record_row_checked(
+            vec![RecordRowField::symbol_required("id", int_ty)],
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: string_ty,
+                value_type: bool_ty,
+            }),
+        )
+        .expect("typed open row");
+
+    let mut budget = QueryBudget::new(200);
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
+    let empty_hier = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let mode = ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index,
+        witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces,
+        derived_rules: None,
+        declarations: &env.declarations,
+        hierarchy: &empty_hier,
+    };
+    let mut context = ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+
+    for row in [closed_row, typed_open_row] {
+        let row_map = env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::RecordRow(row),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(row_owner.clone(), TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::RECORD_ROW,
+        );
+        let first = normalize_type(&mut env.store, row_map, &mut context);
+        let ProjectionNormalizationResult::Normalized(mapped_carrier) = first else {
+            panic!("concrete RecordFields::Map must normalize cleanly, got {first:?}");
+        };
+        let second = normalize_type(&mut env.store, mapped_carrier, &mut context);
+        assert_eq!(
+            second,
+            ProjectionNormalizationResult::Normalized(mapped_carrier),
+            "synthesized authenticated Record::Fields projection must normalize idempotently in both status and identity"
+        );
+    }
+
+    // Authenticated Record<**row>::Fields must also normalize to the canonical row carrier and stay idempotent.
+    let record_family = env.declarations.form(&decl("Record")).expect("Record form");
+    let applied_record = env
+        .store
+        .apply_static_form(record_family, &[StaticArgument::RecordRow(closed_row)])
+        .expect("applied Record");
+    let applied_fields = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(applied_record),
+            selector: TypeMemberSelector::named("Fields"),
+            arguments: Box::new([]),
+            source_declaration: Some(TypeMemberDeclarationId::new(record_owner.clone(), TypeMemberSelector::named("Fields"))),
+            viewer: None,
+        },
+        KindId::RECORD_ROW,
+    );
+    let ProjectionNormalizationResult::Normalized(applied_carrier) = normalize_type(&mut env.store, applied_fields, &mut context) else {
+        panic!("authenticated Record<**row>::Fields must return Normalized");
+    };
+    assert_eq!(
+        normalize_type(&mut env.store, applied_carrier, &mut context),
+        ProjectionNormalizationResult::Normalized(applied_carrier)
+    );
+
+    // Unauthenticated Record::Fields (source_declaration: None) must remain symbolic.
+    let concrete_record = env
+        .store
+        .record_row_type_checked(
+            vec![
+                RecordRowField::symbol_required("id", int_ty),
+                RecordRowField::symbol_optional("name", string_ty),
+            ],
+            RecordRowTail::Closed,
+        )
+        .expect("concrete record");
+    let unauthenticated_fields = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(concrete_record),
+            selector: TypeMemberSelector::named("Fields"),
+            arguments: Box::new([]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::RECORD_ROW,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, unauthenticated_fields, &mut context),
+        ProjectionNormalizationResult::Symbolic(unauthenticated_fields)
+    );
+}
+
+#[test]
+fn open_tuple_lane_projections_preserve_remainders_symbolically() {
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::store::{AnonymousTupleRemainder, PackTypeElement};
+    use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
+
+    let mut env = setup();
+    let int_ty = env.store.nominal(decl("Int"));
+    let string_ty = env.store.nominal(decl("String"));
+    let bool_ty = env.store.nominal(decl("Bool"));
+    let tuple_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(telos_semantic::types::type_member::IntrinsicTypeOwner::Tuple)
+        .expect("canonical Tuple owner");
+
+    let pos_member = TypeMemberDeclarationId::new(tuple_owner.clone(), TypeMemberSelector::named("Positionals"));
+    let lab_member = TypeMemberDeclarationId::new(tuple_owner.clone(), TypeMemberSelector::named("Labeled"));
+    let entries_member = TypeMemberDeclarationId::new(tuple_owner, TypeMemberSelector::named("Entries"));
+
+    let elements = Box::new([TupleTypeElement::unlabeled(int_ty), TupleTypeElement::labeled("name".into(), bool_ty)]);
+    let open_pos_tuple = env
+        .store
+        .open_tuple(elements.clone(), AnonymousTupleRemainder::Typed(string_ty), AnonymousTupleRemainder::None);
+    let open_lab_tuple = env
+        .store
+        .open_tuple(elements.clone(), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(string_ty));
+    let open_both_tuple = env
+        .store
+        .open_tuple(elements, AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::Unconstrained);
+
+    let lane_proj = |store: &mut TypeStore, subject: telos_semantic::types::id::TypeId, selector: &str, member: &TypeMemberDeclarationId, kind: KindId| {
+        store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(subject),
+                selector: TypeMemberSelector::named(selector),
+                arguments: Box::new([]),
+                source_declaration: Some(member.clone()),
+                viewer: None,
+            },
+            kind,
+        )
+    };
+
+    let mut budget = QueryBudget::new(200);
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
+    let empty_hier = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let mode = ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index,
+        witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces,
+        derived_rules: None,
+        declarations: &env.declarations,
+        hierarchy: &empty_hier,
+    };
+    let mut context = ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+
+    let expected_closed_pos = env.store.type_pack(Box::new([int_ty])).expect("closed positional pack");
+    let expected_closed_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "name".into(),
+            element: bool_ty,
+        }]))
+        .expect("closed labeled pack");
+
+    // 1. Open positional remainder, closed labeled lane
+    let open_pos_proj = lane_proj(&mut env.store, open_pos_tuple, "Positionals", &pos_member, KindId::TYPE_PACK);
+    let open_pos_lab_proj = lane_proj(&mut env.store, open_pos_tuple, "Labeled", &lab_member, KindId::LABELED_TYPE_PACK);
+    let open_pos_entries_proj = lane_proj(&mut env.store, open_pos_tuple, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
+    assert_eq!(
+        normalize_type(&mut env.store, open_pos_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(open_pos_proj),
+        "open positional lane must stay symbolic instead of truncating remainder"
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, open_pos_lab_proj, &mut context),
+        ProjectionNormalizationResult::Normalized(expected_closed_lab),
+        "closed labeled lane projects even when positional lane is open"
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, open_pos_entries_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(open_pos_entries_proj),
+        "Entries with open positional remainder must stay symbolic"
+    );
+    assert!(env.store.try_project_closed_positionals(open_pos_tuple).is_err());
+    assert!(env.store.project_positionals(open_pos_tuple).is_err());
+    assert_eq!(
+        env.store.try_project_closed_labeled(open_pos_tuple).expect("closed labeled lane"),
+        expected_closed_lab
+    );
+    assert_eq!(env.store.project_labeled(open_pos_tuple).expect("closed labeled lane"), expected_closed_lab);
+    assert!(env.store.project_complete(open_pos_tuple).is_err());
+
+    // 2. Closed positional lane, open labeled remainder
+    let open_lab_pos_proj = lane_proj(&mut env.store, open_lab_tuple, "Positionals", &pos_member, KindId::TYPE_PACK);
+    let open_lab_proj = lane_proj(&mut env.store, open_lab_tuple, "Labeled", &lab_member, KindId::LABELED_TYPE_PACK);
+    let open_lab_entries_proj = lane_proj(&mut env.store, open_lab_tuple, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
+    assert_eq!(
+        normalize_type(&mut env.store, open_lab_pos_proj, &mut context),
+        ProjectionNormalizationResult::Normalized(expected_closed_pos),
+        "closed positional lane projects even when labeled lane is open"
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, open_lab_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(open_lab_proj),
+        "open labeled lane must stay symbolic instead of truncating remainder"
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, open_lab_entries_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(open_lab_entries_proj),
+        "Entries with open labeled remainder must stay symbolic"
+    );
+    assert_eq!(
+        env.store.try_project_closed_positionals(open_lab_tuple).expect("closed positional lane"),
+        expected_closed_pos
+    );
+    assert_eq!(
+        env.store.project_positionals(open_lab_tuple).expect("closed positional lane"),
+        expected_closed_pos
+    );
+    assert!(env.store.try_project_closed_labeled(open_lab_tuple).is_err());
+    assert!(env.store.project_labeled(open_lab_tuple).is_err());
+    assert!(env.store.project_complete(open_lab_tuple).is_err());
+
+    // 3. Both lanes unconstrained open: all three projections preserve source identity symbolically
+    for (selector, member, kind) in [
+        ("Positionals", &pos_member, KindId::TYPE_PACK),
+        ("Labeled", &lab_member, KindId::LABELED_TYPE_PACK),
+        ("Entries", &entries_member, KindId::COMPLETE_TYPE_PACK),
+    ] {
+        let proj = lane_proj(&mut env.store, open_both_tuple, selector, member, kind);
+        let result = normalize_type(&mut env.store, proj, &mut context);
+        assert_eq!(result, ProjectionNormalizationResult::Symbolic(proj));
+        let TypeData::TypeMemberProjection(retained) = env.store.get(proj) else {
+            panic!("expected canonical symbolic lane projection");
+        };
+        assert_eq!(retained.source_declaration.as_ref(), Some(member));
+    }
+    assert!(env.store.try_project_closed_positionals(open_both_tuple).is_err());
+    assert!(env.store.try_project_closed_labeled(open_both_tuple).is_err());
+    assert!(env.store.project_positionals(open_both_tuple).is_err());
+    assert!(env.store.project_labeled(open_both_tuple).is_err());
+    assert!(env.store.project_complete(open_both_tuple).is_err());
+
+    // 4. Open proper Pack types also refuse silent truncation in store lane helpers
+    let open_pack = env
+        .store
+        .open_pack(
+            Box::new([PackTypeElement::unlabeled(int_ty), PackTypeElement::labeled("name".into(), bool_ty)]),
+            AnonymousTupleRemainder::Typed(string_ty),
+            AnonymousTupleRemainder::Unconstrained,
+        )
+        .expect("open pack");
+    assert!(env.store.try_project_closed_positionals(open_pack).is_err());
+    assert!(env.store.try_project_closed_labeled(open_pack).is_err());
+    assert!(env.store.project_positionals(open_pack).is_err());
+    assert!(env.store.project_labeled(open_pack).is_err());
+    assert!(env.store.project_complete(open_pack).is_err());
+
+    // 5. TupleFromPacks with canonical pack parameters still projects completely
+    let owner = TypeParameterOwner::Declaration(decl("OpenTupleFromPacksOwner"));
+    let p_param = env
+        .store
+        .intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "P", KindId::TYPE_PACK));
+    let l_param = env
+        .store
+        .intern_type_parameter(TypeParameterData::new(owner, 1, "L", KindId::LABELED_TYPE_PACK));
+    let p_form = env.store.parameter_form(p_param);
+    let l_form = env.store.parameter_form(l_param);
+    let tuple_from_packs = env.store.tuple_from_packs(p_form, l_form).expect("tuple from packs");
+    let expected_complete = env.store.complete_type_pack(p_form, l_form).expect("complete pack");
+    let entries_from_packs = lane_proj(&mut env.store, tuple_from_packs, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
+    assert_eq!(
+        normalize_type(&mut env.store, entries_from_packs, &mut context),
+        ProjectionNormalizationResult::Normalized(expected_complete)
+    );
+}

@@ -1,5 +1,5 @@
-from uri.errors import URIParseError, PortError, decimalText
-from uri.lexical import byteAt, isDigit
+from uri.errors import URIParseError, PortError, decimalText(_)
+from uri.lexical import byteAt(_, _), isDigit(_)
 
 /// Generic URI ports preserve digits, including the explicitly empty port.
 export data Port private(_ digits: String)
@@ -8,8 +8,8 @@ impl Port {
   const toString -> String = self.digits
   const isEmpty -> Bool = self.digits == ""
   const Self.empty -> Port = Port("")
-  const Self.parse(_ source: String) -> Result<Port, URIParseError> = Port.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Port, URIParseError> {
+  Self.parse(_ source: String) -> Result<Port, URIParseError> = Port.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<Port, URIParseError> {
     let mut i = 0
     while i < source.byteCount {
       if not isDigit(byteAt(source, i)) { return Result::Error(URIParseError::InvalidPort(offset + i)) }

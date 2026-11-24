@@ -1099,13 +1099,14 @@ fn normalize_type_member_projection(
     projection: TypeLevelProjection,
     context: &mut ProjectionNormalizationContext<'_>,
 ) -> ProjectionNormalizationResult {
-    let normalized_subject = match &projection.subject {
+    let (normalized_subject, subject_symbolic) = match &projection.subject {
         ProjectionSubject::Type(ty) => {
             let res = normalize_type(store, *ty, context);
+            let symbolic = res.is_symbolic();
             let Some(norm_ty) = res.type_id() else { return res };
-            ProjectionSubject::Type(norm_ty)
+            (ProjectionSubject::Type(norm_ty), symbolic)
         }
-        ProjectionSubject::RecordRow(r) => ProjectionSubject::RecordRow(*r),
+        ProjectionSubject::RecordRow(r) => (ProjectionSubject::RecordRow(*r), false),
     };
 
     let mut normalized_arguments = Vec::with_capacity(projection.arguments.len());
@@ -1137,6 +1138,7 @@ fn normalize_type_member_projection(
     if let Some(res) = normalize_intrinsic_projection(
         store,
         &normalized_subject,
+        subject_symbolic,
         &projection.selector,
         &normalized_arguments,
         projection.source_declaration.as_ref(),
@@ -1281,6 +1283,7 @@ fn tuple_linear_index(tuple: &TupleType, idx: &num_bigint::BigInt) -> TupleIndex
 fn normalize_intrinsic_projection(
     store: &mut TypeStore,
     subject: &ProjectionSubject,
+    subject_symbolic: bool,
     selector: &TypeMemberSelector,
     arguments: &[TypeMemberArgument],
     source_declaration: Option<&TypeMemberDeclarationId>,
@@ -1351,24 +1354,53 @@ fn normalize_intrinsic_projection(
 
     match intrinsic {
         IntrinsicTypeOperation::TuplePositionals => match subject {
-            ProjectionSubject::Type(subject_ty) => match store.project_positionals(*subject_ty) {
-                Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
-                Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-            },
+            ProjectionSubject::Type(subject_ty) => {
+                if matches!(
+                    store.get(*subject_ty),
+                    TypeData::Tuple(tuple) if tuple.positional_remainder != AnonymousTupleRemainder::None
+                ) {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                }
+                match store.try_project_closed_positionals(*subject_ty) {
+                    Ok(pack) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(pack)),
+                    Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
+                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                }
+            }
             ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         },
         IntrinsicTypeOperation::TupleLabeled => match subject {
-            ProjectionSubject::Type(subject_ty) => match store.project_labeled(*subject_ty) {
-                Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
-                Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-            },
+            ProjectionSubject::Type(subject_ty) => {
+                if matches!(
+                    store.get(*subject_ty),
+                    TypeData::Tuple(tuple) if tuple.labeled_remainder != AnonymousTupleRemainder::None
+                ) {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                }
+                match store.try_project_closed_labeled(*subject_ty) {
+                    Ok(pack) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(pack)),
+                    Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
+                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                }
+            }
             ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         },
         IntrinsicTypeOperation::TupleEntries => match subject {
-            ProjectionSubject::Type(subject_ty) => match store.project_complete(*subject_ty) {
-                Ok(entries) => Some(ProjectionNormalizationResult::Normalized(entries)),
-                Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-            },
+            ProjectionSubject::Type(subject_ty) => {
+                let complete_allowed = match store.get(*subject_ty) {
+                    TypeData::Tuple(tuple) => tuple.is_closed(),
+                    TypeData::Unit | TypeData::TupleFromPacks { .. } | TypeData::PackFromPacks { .. } | TypeData::CompleteTypePack { .. } => true,
+                    _ => store.kind_of(*subject_ty) == crate::types::id::KindId::COMPLETE_TYPE_PACK,
+                };
+                if !complete_allowed {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                }
+                match store.project_complete(*subject_ty) {
+                    Ok(entries) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(entries)),
+                    Ok(entries) => Some(ProjectionNormalizationResult::Normalized(entries)),
+                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                }
+            }
             ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         },
         IntrinsicTypeOperation::TupleElement => {
@@ -1496,10 +1528,48 @@ fn normalize_intrinsic_projection(
             normalize_labeled_type_pack_lane(store, &elems, transform_fn, context)
         }
         IntrinsicTypeOperation::RecordFields => {
-            // The projection remains a TypeId here because normalization is
-            // TypeId-valued. Record-row consumers recover an exact known row
-            // through the row-conversion seam in type annotation formation.
-            Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback))
+            if source_declaration.is_none() {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            }
+            let Some(row_id) = selected_record_fields_row(store, symbolic_fallback) else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            let ProjectionSubject::Type(subject_ty) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            match store.get(*subject_ty) {
+                TypeData::Record(_) => {
+                    if subject_symbolic {
+                        Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback))
+                    } else {
+                        Some(ProjectionNormalizationResult::Normalized(symbolic_fallback))
+                    }
+                }
+                TypeData::Applied { .. } => {
+                    let record_ty = store.record_type(row_id);
+                    let norm_record = normalize_type(store, record_ty, context);
+                    let norm_symbolic = norm_record.is_symbolic();
+                    let Some(norm_record_ty) = norm_record.type_id() else {
+                        return Some(norm_record);
+                    };
+                    let carrier = store.type_member_projection(
+                        TypeLevelProjection {
+                            subject: ProjectionSubject::Type(norm_record_ty),
+                            selector: selector.clone(),
+                            arguments: Box::new([]),
+                            source_declaration: source_declaration.cloned(),
+                            viewer: None,
+                        },
+                        crate::types::id::KindId::RECORD_ROW,
+                    );
+                    if norm_symbolic || subject_symbolic {
+                        Some(ProjectionNormalizationResult::Symbolic(carrier))
+                    } else {
+                        Some(ProjectionNormalizationResult::Normalized(carrier))
+                    }
+                }
+                _ => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            }
         }
         IntrinsicTypeOperation::RecordValue => {
             let row_id = match subject_data? {
