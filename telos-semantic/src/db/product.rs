@@ -685,6 +685,7 @@ impl SemanticProduct {
             Self::DeclarationSurface(_) => b"declaration-surface".as_slice(),
             Self::TraitHeader(_) => b"trait-header".as_slice(),
             Self::TraitSurface(_) => b"trait-surface".as_slice(),
+            Self::EffectiveWitnessRoute(_) => b"effective-witness-route".as_slice(),
             Self::GenericConformance(_) => b"generic-conformance".as_slice(),
             Self::CallableDefinition(_) => b"callable-definition".as_slice(),
             Self::HierarchyEdge(_) => b"hierarchy-edge".as_slice(),
