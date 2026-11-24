@@ -3149,9 +3149,15 @@ fn publish_memoized_generic_conformance_node(
         }
     }
 
+    dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
+    let same_observations = db
+        .index()
+        .dependencies_of(&query_key)
+        .is_some_and(|current| current == dependencies.as_slice());
     let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
     let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
-    let already_current = db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
+    let already_current = same_observations
+        && db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
         && db.validate_reuse(&query_key, input_fingerprint)
         && db
             .product(&query_key)
