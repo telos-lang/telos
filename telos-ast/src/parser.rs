@@ -4848,6 +4848,7 @@ impl<'source> Parser<'source> {
                 | Token::Ampersand
                 | Token::LBrace
                 | Token::Pipe
+                | Token::Match
                 | Token::If
                 | Token::While
                 | Token::Let
@@ -11505,6 +11506,19 @@ impl<'source> Parser<'source> {
     fn parse_conditional_branch(&mut self) -> ParserResult<Expr> {
         if matches!(self.peek(), Token::LBrace) && !self.brace_opens_labelled_record() {
             return Ok(Expr::LexicalBlock(Box::new(self.parse_lexical_block()?)));
+        }
+        if matches!(self.peek(), Token::Throw | Token::Return) {
+            let start = self.cur_start();
+            let stmt = match self.peek() {
+                Token::Throw => self.parse_throw()?,
+                Token::Return => self.parse_return()?,
+                _ => unreachable!(),
+            };
+            let range = (start..self.prev_end).into();
+            return Ok(Expr::LexicalBlock(Box::new(crate::ast::LexicalBlock {
+                body: vec![stmt],
+                range,
+            })));
         }
         self.parse_expr()
     }

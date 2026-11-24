@@ -408,14 +408,12 @@ mod tests {
     #[test]
     fn list_decomposition_preserves_known_parent_authority() {
         let mut store = TypeStore::new();
-        let declarations = crate::declarations::bootstrap_universe_declarations(&mut store, &|key| {
-            crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), key.name().into())
-        });
+        let declarations = crate::declarations::bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let list_origin = declarations
-            .form(&crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "List".into()))
+            .form(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::List))
             .expect("List form");
         let int_ty = declarations
-            .form(&crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "Int".into()))
+            .form(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int))
             .expect("Int form");
         let list_ty = store.apply_type_form(list_origin, &[int_ty]).expect("List<Int>");
         let parent = TypeKnowledge::established(list_ty, EvidenceOrigin::Syntax);

@@ -24,12 +24,24 @@ struct TestEnv {
 }
 
 fn setup() -> TestEnv {
+    use telos_native_meta::universe::UniverseKey;
+    use telos_semantic::core_surface::universe_declaration;
+
     let mut store = TypeStore::new();
     let module = ModuleId::universe_root();
-    let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
     let mut resolver = SimpleTypeResolver::new();
-    for name in ["Int", "String", "Bool", "Symbol", "List", "Map", "Object", "Tuple"] {
-        resolver.insert(name, DeclarationId::new(module.clone(), name.into()));
+    for key in [
+        UniverseKey::Int,
+        UniverseKey::String,
+        UniverseKey::Bool,
+        UniverseKey::Symbol,
+        UniverseKey::List,
+        UniverseKey::Map,
+        UniverseKey::Object,
+        UniverseKey::Tuple,
+    ] {
+        resolver.insert(key.name(), universe_declaration(key));
     }
     TestEnv {
         store,
@@ -153,7 +165,7 @@ fn static_definition_value_parameter_has_no_fake_type_parameter_id() {
     assert_eq!(product.definition.signature.parameters.len(), 1);
     let param = &product.definition.signature.parameters[0];
     assert_eq!(param.name, "N");
-    let int_id = DeclarationId::new(env.module.clone(), "Int".into());
+    let int_id = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
     let int_type = env.store.nominal_type(int_id);
     assert_eq!(param.domain, StaticValueDomain::ValueType(int_type));
     assert_eq!(param.type_parameter_id, None, "value parameter must have no TypeParameterId");
@@ -205,7 +217,7 @@ fn static_definition_variadic_value_parameter_has_pack_mode_and_no_fake_type_par
     assert_eq!(product.definition.signature.parameters.len(), 1);
     let param = &product.definition.signature.parameters[0];
     assert_eq!(param.name, "Nums");
-    let int_id = DeclarationId::new(env.module.clone(), "Int".into());
+    let int_id = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
     let int_type = env.store.nominal_type(int_id);
     assert_eq!(param.domain, StaticValueDomain::ValueType(int_type));
     assert_eq!(param.mode, telos_semantic::types::parameter::GenericParameterMode::PositionalPack);
@@ -381,7 +393,7 @@ fn static_definition_legacy_alias_compatibility_projection() {
     assert_eq!(info.declaration.name.as_ref(), "MyInt");
     assert_eq!(info.kind, KindId::TYPE);
     assert_eq!(info.generic_signature, None);
-    let int_id = DeclarationId::new(env.module.clone(), "Int".into());
+    let int_id = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
     let expected_type = env.store.nominal_type(int_id);
     assert_eq!(info.form, expected_type);
 }

@@ -8,7 +8,7 @@ use telos_semantic::types::parameter::TypeParameterOwner;
 use telos_semantic::types::store::TypeStore;
 
 fn test_universe_resolver(key: UniverseKey) -> DeclarationId {
-    DeclarationId::new(ModuleId::universe_root(), key.name().into())
+    universe_declaration(key)
 }
 
 #[test]
@@ -60,11 +60,11 @@ fn declaration_kinds_and_forms_are_correct() {
 #[test]
 fn option_case_behavior_classes_are_not_semantic_declarations() {
     let mut store = TypeStore::new();
-    let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(ModuleId::universe_root(), key.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
 
-    let option = DeclarationId::new(ModuleId::universe_root(), "Option".into());
-    let some = DeclarationId::new(ModuleId::universe_root(), "Some".into());
-    let none = DeclarationId::new(ModuleId::universe_root(), "None".into());
+    let option = universe_declaration(UniverseKey::Option);
+    let some = universe_declaration(UniverseKey::Some);
+    let none = universe_declaration(UniverseKey::None);
 
     assert!(declarations.get(&option).is_some());
     assert!(declarations.get(&some).is_none());
@@ -118,7 +118,7 @@ fn runtime_owner_registration_preserves_intrinsic_semantic_application() {
 
     let mut store = TypeStore::new();
     let mut declarations = telos_semantic::declarations::DeclarationTypeTable::new();
-    let tuple = DeclarationId::new(ModuleId::universe_root(), "TupleFacade".into());
+    let tuple = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().tuple.clone();
     let form = store.nominal_type(tuple.clone());
     declarations.replace_authoritative(DeclarationTypeInfo {
         declaration: tuple.clone(),
@@ -176,7 +176,7 @@ fn static_domain_projection_survives_shell_refresh_and_authoritative_replacement
 
     let mut store = TypeStore::new();
     let mut declarations = telos_semantic::declarations::DeclarationTypeTable::new();
-    let fields = DeclarationId::new(ModuleId::universe_root(), "RecordFields".into());
+    let fields = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record_fields.clone();
     declarations.register_intrinsic_static_domain(fields.clone(), KindId::RECORD_ROW);
 
     let mut ordinary_shell = || DeclarationTypeInfo {
@@ -352,14 +352,19 @@ fn register_same_owner_different_declaration_is_rejected() {
         .expect("canonical owner succeeds");
     let err = table
         .try_register_intrinsic_type_owner(obsolete.clone(), IntrinsicTypeOwner::CompleteTypePack)
-        .expect_err("duplicate owner on distinct declaration must be rejected");
+        .expect_err("non-canonical owner on distinct declaration must be rejected");
     assert_eq!(
         err,
-        IntrinsicOwnerRegistrationError::ConflictingOwner {
+        IntrinsicOwnerRegistrationError::NonCanonicalOwner {
             owner: IntrinsicTypeOwner::CompleteTypePack,
-            existing: canonical,
-            requested: obsolete,
+            expected: canonical.clone(),
+            actual: obsolete.clone(),
         }
+    );
+    assert_eq!(table.intrinsic_type_owner(&obsolete), None);
+    assert_eq!(
+        table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack),
+        Some(canonical)
     );
 }
 
@@ -369,20 +374,24 @@ fn register_same_declaration_different_owner_is_rejected() {
 
     let mut table = DeclarationTypeTable::new();
     let decl = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().type_pack.clone();
+    let canonical_labeled = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical()
+        .labeled_type_pack
+        .clone();
     table
         .try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::TypePack)
         .expect("initial registration succeeds");
     let err = table
         .try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::LabeledTypePack)
-        .expect_err("conflicting owner for same declaration must be rejected");
+        .expect_err("non-canonical owner for declaration must be rejected");
     assert_eq!(
         err,
-        IntrinsicOwnerRegistrationError::ConflictingDeclaration {
-            declaration: decl,
-            existing: IntrinsicTypeOwner::TypePack,
-            requested: IntrinsicTypeOwner::LabeledTypePack,
+        IntrinsicOwnerRegistrationError::NonCanonicalOwner {
+            owner: IntrinsicTypeOwner::LabeledTypePack,
+            expected: canonical_labeled,
+            actual: decl.clone(),
         }
     );
+    assert_eq!(table.intrinsic_type_owner(&decl), Some(IntrinsicTypeOwner::TypePack));
 }
 
 #[test]
@@ -414,15 +423,17 @@ fn parent_intrinsic_owner_conflict_is_rejected() {
     let other = DeclarationId::new(ModuleId::universe_root(), "OtherRecordFields".into());
     let err = child
         .try_register_intrinsic_type_owner(other.clone(), IntrinsicTypeOwner::RecordRow)
-        .expect_err("child must not override parent canonical owner with different declaration");
+        .expect_err("child must not register non-canonical owner");
     assert_eq!(
         err,
-        IntrinsicOwnerRegistrationError::ConflictingOwner {
+        IntrinsicOwnerRegistrationError::NonCanonicalOwner {
             owner: IntrinsicTypeOwner::RecordRow,
-            existing: canonical,
-            requested: other,
+            expected: canonical.clone(),
+            actual: other.clone(),
         }
     );
+    assert_eq!(child.intrinsic_type_owner(&other), None);
+    assert_eq!(child.intrinsic_type_owner_declaration(IntrinsicTypeOwner::RecordRow), Some(canonical));
 }
 
 #[test]
