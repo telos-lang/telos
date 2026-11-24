@@ -907,6 +907,36 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// Verifies observations against current local or immutable authority
+    /// before any publication-side graph or product mutation.
+    ///
+    /// Providers using provisional aggregate evidence must establish its
+    /// authority before opting into this boundary.
+    pub(crate) fn validate_publication_dependencies(&self, key: &QueryKey, dependencies: &[DependencyEdge]) -> Result<(), String> {
+        let mut observations = BTreeMap::new();
+        for edge in dependencies {
+            if &edge.dependent != key {
+                return Err(format!("publication {key:?} contains an edge owned by {:?}", edge.dependent));
+            }
+            if &edge.dependency == key {
+                return Err(format!("publication {key:?} contains a self-dependency"));
+            }
+            if let Some(previous) = observations.insert(&edge.dependency, edge.observed_fingerprint)
+                && previous != edge.observed_fingerprint
+            {
+                return Err(format!("publication {key:?} contains conflicting observations of {:?}", edge.dependency));
+            }
+            let current = self.dependency_fingerprint(&edge.dependency);
+            if current != Some(edge.observed_fingerprint) {
+                return Err(format!(
+                    "publication {key:?} observed {:?} as {:?}, but current authority is {current:?}",
+                    edge.dependency, edge.observed_fingerprint
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn publish_ready(
         &mut self,
         key: QueryKey,
