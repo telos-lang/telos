@@ -9443,7 +9443,7 @@ impl SemanticWorkspaceSession {
             &data_semantics,
             &trait_surfaces,
             &mut diags_by_module,
-            true,
+            false,
             &diagnostic_work_modules,
         )?;
         // Proof rows can have been created or validated against the provisional
@@ -9504,50 +9504,61 @@ impl SemanticWorkspaceSession {
                 _ => None,
             })
             .collect::<BTreeSet<_>>();
-        let affected_plan_clients = prior_conformance_clients
+        let mut affected_plan_clients = prior_conformance_clients
             .into_iter()
             .chain(changed_plan_clients)
             .filter(|callable| current_modules.contains(callable.module()))
             .collect::<BTreeSet<_>>();
-        if !affected_plan_clients.is_empty() {
-            let reanalysis_signature_snapshot = callable_signatures.clone();
-            let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-                trait_dispatch: &trait_dispatch_index,
-                conformance_index: &conformance_index,
-                witness_plans: &conformance_witness_plans,
-                trait_surfaces: &trait_surfaces,
-                derived_conformance_rules: &derived_conformance_rules,
-                callable_signatures: Some(&reanalysis_signature_snapshot),
-            };
-            let formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(module_behaviors.as_ref()),
-                static_values: &self.static_values,
-                imported_static_constants: imported_static_constants.as_deref(),
-                sources: &retained_sources,
-                source_resolution_input,
-                linked_component_product,
-                linked: &input.linked,
-                topology: semantic_topology.as_ref(),
-                import_products: &input.import_products,
-                hierarchy: &hierarchy,
-                base_resolver: &resolver,
-                declarations: &declarations,
-                type_aliases: &type_aliases,
-                field_signatures: Some(&field_signatures),
-                field_lifecycle: Some(&field_lifecycle),
-                constructor_initializations: Some(&constructor_initializations),
-                callable_signatures: Some(&reanalysis_signature_snapshot),
-                data_semantics: Some(&data_semantics),
-                enum_semantics: Some(&enum_semantics),
-                associated_families: Some(&associated_surfaces_table),
-                type_member_declarations: Some(&type_member_declarations_table),
-                conformance_semantics: Some(&reanalysis_conformance_semantics),
-                module_values: None,
-                semantic_linked: input.semantic_linked.as_deref(),
-            };
-            for callable in &affected_plan_clients {
+        let mut plan_convergence_budget = budget;
+        plan_convergence_budget.begin_scc_round();
+        let mut plan_change_cursor = self.db.revision_product_changes().len();
+        while !affected_plan_clients.is_empty() {
+            if cancel.is_cancelled() {
+                return Err(QueryOutcome::Cancelled);
+            }
+            plan_convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            let round_clients = std::mem::take(&mut affected_plan_clients);
+            for callable in &round_clients {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
+                };
+                // A previous client may have published a new signature in
+                // this round. The checker and the DB must consume the same
+                // signature view, not a snapshot taken before that publication.
+                let reanalysis_signature_snapshot = callable_signatures.clone();
+                let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                    trait_dispatch: &trait_dispatch_index,
+                    conformance_index: &conformance_index,
+                    witness_plans: &conformance_witness_plans,
+                    trait_surfaces: &trait_surfaces,
+                    derived_conformance_rules: &derived_conformance_rules,
+                    callable_signatures: Some(&reanalysis_signature_snapshot),
+                };
+                let formal_inputs = FormalQueryInputs {
+                    module_behaviors: Some(module_behaviors.as_ref()),
+                    static_values: &self.static_values,
+                    imported_static_constants: imported_static_constants.as_deref(),
+                    sources: &retained_sources,
+                    source_resolution_input,
+                    linked_component_product,
+                    linked: &input.linked,
+                    topology: semantic_topology.as_ref(),
+                    import_products: &input.import_products,
+                    hierarchy: &hierarchy,
+                    base_resolver: &resolver,
+                    declarations: &declarations,
+                    type_aliases: &type_aliases,
+                    field_signatures: Some(&field_signatures),
+                    field_lifecycle: Some(&field_lifecycle),
+                    constructor_initializations: Some(&constructor_initializations),
+                    callable_signatures: Some(&reanalysis_signature_snapshot),
+                    data_semantics: Some(&data_semantics),
+                    enum_semantics: Some(&enum_semantics),
+                    associated_families: Some(&associated_surfaces_table),
+                    type_member_declarations: Some(&type_member_declarations_table),
+                    conformance_semantics: Some(&reanalysis_conformance_semantics),
+                    module_values: None,
+                    semantic_linked: input.semantic_linked.as_deref(),
                 };
                 semantic_work_modules.insert(callable.module().clone());
                 diagnostic_work_modules.insert(callable.module().clone());
@@ -9570,7 +9581,96 @@ impl SemanticWorkspaceSession {
                     },
                 )?;
             }
+
+            // Publish inferred results only after this batch has checked
+            // its bodies. The direct-result SCC retraction remains the
+            // authority for unseeded cycles.
+            for callable in &round_clients {
+                if withheld_cycle_callables.contains(callable) {
+                    continue;
+                }
+                let Some(analysis) = callable_analyses.get(callable) else { continue };
+                refresh_body_inferred_result(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    callable,
+                    analysis,
+                    &mut callable_signatures,
+                    &mut dispatch,
+                    &trait_default_callables,
+                )?;
+            }
+            // Reconsider the admitted plans if any client published a new
+            // signature. The admission inputs for these implementations are
+            // complete; retained unrelated plans remain untouched.
+            let signatures_changed = self.db.revision_product_changes()[plan_change_cursor..]
+                .iter()
+                .any(|change| matches!(&change.key, QueryKey::CallableSignature(_)));
+            if signatures_changed {
+                let changed = publish_conformance_witness_plans(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &declarations,
+                    &conformance_index,
+                    &conformance_witness_rebuild_impls,
+                    &callable_signatures,
+                    &mut conformance_witness_plans,
+                    &conformance_witness_bodies,
+                    &conformance_witness_visibilities,
+                    &conformance_invalid_witnesses,
+                    &conformance_invalid_members,
+                    &conformance_associated_type_plans,
+                    &data_semantics,
+                    &trait_surfaces,
+                    &mut diags_by_module,
+                    false,
+                    &diagnostic_work_modules,
+                )?;
+                diagnostic_work_modules.extend(changed.iter().map(|head| head.source_impl.module.clone()));
+                let view = crate::trait_dispatch::ConformanceSemanticView {
+                    trait_dispatch: &trait_dispatch_index,
+                    conformance_index: &conformance_index,
+                    witness_plans: &conformance_witness_plans,
+                    trait_surfaces: &trait_surfaces,
+                    derived_conformance_rules: &derived_conformance_rules,
+                    callable_signatures: Some(&callable_signatures),
+                };
+                refresh_observed_generic_conformance_roots(
+                    &mut self.db,
+                    &view,
+                    &declarations,
+                    &hierarchy,
+                    Arc::make_mut(&mut self.store),
+                )?;
+            }
+            let direct_clients = self.db.changed_direct_consumers_since(&mut plan_change_cursor);
+            affected_plan_clients = direct_clients
+                .into_iter()
+                .chain(self.db.current_revalidation_candidates().cloned())
+                .filter_map(|key| match key {
+                    QueryKey::CallableBody(callable)
+                        if current_modules.contains(callable.module())
+                            && callable_analyses.contains_key(&callable)
+                            && callable_signatures.get_for_body(&callable).is_some()
+                            && retained_sources.get(callable.module()).is_some_and(|unit| {
+                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
+                            }) => Some(callable),
+                    _ => None,
+                })
+                .collect();
         }
+        // Emit diagnostics once from the settled plan view.
+        for (head, contribution) in conformance_index.iter() {
+            if conformance_witness_rebuild_impls.contains(&head.source_impl)
+                && diagnostic_work_modules.contains(&contribution.source.module)
+                && let Some(plan) = conformance_witness_plans.get(head)
+            {
+                emit_incomplete_conformance_diagnostic(contribution, plan, &mut diags_by_module);
+            }
+        }
+        refresh_unresolved_callable_result_cycle_diagnostics(&callable_analyses, &callable_signatures, &mut diags_by_module);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -16591,6 +16691,40 @@ fn publishable_inferred_return(
     }
 }
 
+/// Publish the inferred result of a body rechecked after the main inferred
+/// result pass. The caller excludes withheld direct-result SCC members.
+fn refresh_body_inferred_result(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    callable: &CallableId,
+    analysis: &crate::checker::analysis::CallableAnalysis,
+    signatures: &mut CallableSignatureTable,
+    dispatch: &mut SurfaceDispatchResolver,
+    trait_defaults: &BTreeSet<CallableId>,
+) -> Result<(), QueryOutcome<()>> {
+    let Some(signature) = signatures.get_for_body(callable) else { return Ok(()) };
+    if signature.callable.try_declaration_owner().is_none() || !signature.declared_return.is_unknown() {
+        return Ok(());
+    }
+    let signature_id = signature.callable.clone();
+    let summary = normal_return_summary(store, &analysis.exits.normal_returns);
+    let inferred = publishable_inferred_return(analysis.status, summary);
+    if signature.inferred_return == inferred {
+        return Ok(());
+    }
+    let Some(signature) = signatures.get_mut(&signature_id) else { return Ok(()) };
+    signature.inferred_return = inferred;
+    let published = signature.published_return_knowledge();
+    let updated = Arc::new(signature.clone());
+    if trait_defaults.contains(&signature_id) {
+        ready_or_error(query_bootstrap_callable_signature(db, store, updated))?;
+    } else {
+        ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated))?;
+    }
+    dispatch.update_callable_return_type(&signature_id, published);
+    Ok(())
+}
+
 /// Finds current direct-result SCCs that are not grounded by a declared result
 /// and retracts any prior inferred-only signature products they contain.
 ///
@@ -17121,6 +17255,38 @@ fn refresh_observed_generic_conformance_roots(
     Ok(changed)
 }
 
+/// Emit the diagnostic from a settled plan, never from a provisional round.
+fn emit_incomplete_conformance_diagnostic(
+    contribution: &crate::impls::ConformanceContribution,
+    plan: &crate::impls::ConformanceWitnessPlan,
+    diags_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
+) {
+    if let crate::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness {
+        let mut diagnostic = SemanticDiagnostic::error_in(
+            contribution.source.module.clone(),
+            DiagnosticCode::ImplConformanceIncomplete,
+            format!(
+                "conformance for `{}` does not satisfy all requirements",
+                contribution.trait_ref.declaration.name
+            ),
+            contribution.source.range,
+        );
+        for failure in failures {
+            match failure {
+                crate::impls::ConformanceFailure::Behavioral(failure) => diagnostic.labels.push(DiagnosticLabel::new(
+                    SemanticSourceSpan::new(contribution.source.module.clone(), contribution.source.range),
+                    format!("requirement `{}`: {}", failure.requirement.selector, failure.reason),
+                )),
+                crate::impls::ConformanceFailure::AssociatedType(failure) => diagnostic.labels.push(DiagnosticLabel::new(
+                    failure.source.clone(),
+                    format!("associated type `{}`: {}", failure.name, failure.reason),
+                )),
+            }
+        }
+        diags_by_module.entry(contribution.source.module.clone()).or_default().push(diagnostic);
+    }
+}
+
 fn publish_conformance_witness_plans(
     db: &mut SemanticDb,
     store: &mut TypeStore,
@@ -17448,32 +17614,8 @@ fn publish_conformance_witness_plans(
             )
             .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {impl_id:?}: {error:?}")))?;
         }
-        if emit_incomplete_diagnostics
-            && diagnostic_work_modules.contains(&contribution.source.module)
-            && let crate::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness
-        {
-            let mut diagnostic = SemanticDiagnostic::error_in(
-                contribution.source.module.clone(),
-                DiagnosticCode::ImplConformanceIncomplete,
-                format!(
-                    "conformance for `{}` does not satisfy all requirements",
-                    contribution.trait_ref.declaration.name
-                ),
-                contribution.source.range,
-            );
-            for failure in failures {
-                match failure {
-                    crate::impls::ConformanceFailure::Behavioral(failure) => diagnostic.labels.push(DiagnosticLabel::new(
-                        SemanticSourceSpan::new(contribution.source.module.clone(), contribution.source.range),
-                        format!("requirement `{}`: {}", failure.requirement.selector, failure.reason),
-                    )),
-                    crate::impls::ConformanceFailure::AssociatedType(failure) => diagnostic.labels.push(DiagnosticLabel::new(
-                        failure.source.clone(),
-                        format!("associated type `{}`: {}", failure.name, failure.reason),
-                    )),
-                }
-            }
-            diags_by_module.entry(contribution.source.module.clone()).or_default().push(diagnostic);
+        if emit_incomplete_diagnostics && diagnostic_work_modules.contains(&contribution.source.module) {
+            emit_incomplete_conformance_diagnostic(contribution, &plan, diags_by_module);
         }
         let replacement = match conformance_witness_plans.get(impl_id) {
             Some(previous) if previous.fingerprint == plan.fingerprint => previous.clone(),
