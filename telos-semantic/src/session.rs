@@ -17444,7 +17444,7 @@ fn publish_conformance_witness_plans(
         // Route identity is now an exact query product, including absence.
         // Definitions/signatures below are compatibility dependencies only;
         // they no longer stand in for the candidate-set lookup itself.
-        let mut observed_routes = BTreeSet::new();
+        let mut observed_routes = BTreeMap::new();
         let mut observed_definitions = BTreeSet::new();
         let mut inherent_candidates = BTreeMap::new();
         let mut inherent_mismatches = BTreeMap::new();
@@ -17464,7 +17464,12 @@ fn publish_conformance_witness_plans(
                 conformance_index,
                 route_id.clone(),
             ))?;
-            observed_routes.insert(QueryKey::EffectiveWitnessRoute(route_id));
+            let route_key = QueryKey::EffectiveWitnessRoute(route_id);
+            let route_observation = match db.observe_dependency(&route_key) {
+                Ok(observation) => observation,
+                Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+            };
+            observed_routes.insert(route_key, route_observation);
 
             match &route_product.fact {
                 crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
@@ -17695,14 +17700,12 @@ fn publish_conformance_witness_plans(
         // Exact route products carry candidate selection and absence. This is
         // what makes a negative route becoming present invalidate only plans
         // that consumed that exact lookup.
-        for route_key in observed_routes {
-            let Some(observed_fingerprint) = db.dependency_fingerprint(&route_key) else {
-                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
-            };
+        for (route_key, observation) in observed_routes {
+            debug_assert_eq!(route_key, observation.dependency);
             dependencies.push(crate::db::DependencyEdge {
                 dependent: plan_key.clone(),
-                dependency: route_key,
-                observed_fingerprint,
+                dependency: observation.dependency,
+                observed_fingerprint: observation.observed_fingerprint,
             });
         }
         // Use the body-independent admitted definition authority here.

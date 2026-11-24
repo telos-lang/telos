@@ -1097,7 +1097,7 @@ fn check_subtype_impl(
             }
             // Nominal behavior relates to protocols through its viewer surface
             // (PROT-NOT-CONFORMANCE: `<:` only, never `|=`).
-            (TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. }, TypeData::Surface(_) | TypeData::RecursiveSurface(_)) => {
+            (TypeData::Nominal { .. } | TypeData::Applied { .. }, TypeData::Surface(_) | TypeData::RecursiveSurface(_)) => {
                 match hierarchy.behavioral_surface(store, sub) {
                     Some(surface) if surface != sub => check_subtype_impl(store, hierarchy, surface, sup, budget, cancellation, visited, depth + 1),
                     _ => RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup }),
