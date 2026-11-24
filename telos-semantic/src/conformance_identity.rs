@@ -26,7 +26,8 @@ use crate::derived_conformance::DerivedConformanceRule;
 use crate::impls::ExactAssociatedTypeBinding;
 use crate::impls::{
     AssociatedTypeBindingFailure, AssociatedTypeBindingTemplate, AssociatedTypeBindingValue, ConformanceAssociatedTypePlan, ConformanceCompleteness,
-    ConformanceFailure, ConformanceWitnessPlan, EffectiveInherentWitness, InherentImplDomain, InherentImplSpecialization, RequirementSelectionTemplate,
+    ConformanceFailure, ConformanceWitnessPlan, EffectiveInherentWitness, EffectiveWitnessRouteCandidate, EffectiveWitnessRouteFact, InherentImplDomain,
+    InherentImplSpecialization, RequirementSelectionTemplate,
 };
 use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, ParameterContract, RestValueContract, ReturnContractValidation};
 use crate::traits::{AssociatedTypeRequirementId, InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
@@ -1943,6 +1944,52 @@ fn conformance_source_kind(source: &crate::checker::analysis::GenericCallConform
         GenericCallConformanceSource::CompilerDerived { .. } => 3u8.hash(&mut hasher),
     }
     hasher.finish()
+}
+
+fn witness_route_candidate_identity(candidate: &EffectiveWitnessRouteCandidate, identity: &PortableIdentity<'_>) -> u64 {
+    let mut hasher = StableHasher::new();
+    candidate.callable.hash(&mut hasher);
+    candidate.visibility.hash(&mut hasher);
+    candidate.owner.hash(&mut hasher);
+    candidate.conditional_impl.hash(&mut hasher);
+    optional(candidate.applicability.as_ref().map(|specialization| identity.inherent_specialization(specialization))).hash(&mut hasher);
+    optional(candidate.conditional_domain.as_ref().map(|domain| identity.inherent_domain(domain))).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Portable semantic identity of one exact inherent-witness route result.
+///
+/// Effective callable signature state is intentionally excluded. Consumers
+/// that compare behavioral compatibility observe `CallableSignature` as a
+/// separate dependency, so route invalidation is about selection/applicability
+/// only—including the transition from `NotFound` to a candidate.
+pub(crate) fn witness_route_identity(
+    key: &crate::db::key::EffectiveWitnessRouteKey,
+    fact: &EffectiveWitnessRouteFact,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new(store);
+    let mut hasher = StableHasher::new();
+    "EffectiveWitnessRoute/v1".hash(&mut hasher);
+    key.head.hash(&mut hasher);
+    key.requirement.hash(&mut hasher);
+    match fact {
+        EffectiveWitnessRouteFact::Candidate(candidate) => {
+            0u8.hash(&mut hasher);
+            witness_route_candidate_identity(candidate, &identity).hash(&mut hasher);
+        }
+        EffectiveWitnessRouteFact::Deferred { candidate, state } => {
+            1u8.hash(&mut hasher);
+            witness_route_candidate_identity(candidate, &identity).hash(&mut hasher);
+            identity.completeness(state).hash(&mut hasher);
+        }
+        EffectiveWitnessRouteFact::NotFound => 2u8.hash(&mut hasher),
+        EffectiveWitnessRouteFact::Terminal(state) => {
+            3u8.hash(&mut hasher);
+            identity.completeness(state).hash(&mut hasher);
+        }
+    }
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 /// Portable semantic fingerprint of one conformance witness plan.
