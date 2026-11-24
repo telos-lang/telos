@@ -484,28 +484,34 @@ impl<'a> MetadataExporter<'a> {
         self
     }
 
-    fn algebraic_shape(&self, declaration: &crate::identity::DeclarationId) -> Option<AlgebraicShapeRef> {
-        if self.algebraic_data.is_some_and(|table| table.data_info(declaration).is_some()) {
-            Some(AlgebraicShapeRef::Product)
-        } else if self.algebraic_enums.is_some_and(|table| table.enum_info(declaration).is_some()) {
-            Some(AlgebraicShapeRef::Sum)
-        } else {
-            None
-        }
-    }
-
-    fn algebraic_phase(&self, kind: KindId) -> AlgebraicPhaseRef {
-        let mut current = kind;
-        loop {
-            match self.store.get_kind(current) {
-                KindData::StaticDomain(_) => return AlgebraicPhaseRef::TypeOnly,
-                KindData::Arrow { result, .. } => match self.store.get(*result) {
-                    TypeData::TypeForm(k) => current = *k,
-                    _ => return AlgebraicPhaseRef::Runtime,
+    /// Projects algebraic metadata from declaration-owned semantic products.
+    /// Kind nodes remain representation/type-formation authority, but they do
+    /// not independently decide whether an algebraic declaration is runtime or
+    /// type-only. That phase is already classified by DataInfo/EnumInfo.
+    fn algebraic_declaration(
+        &self,
+        declaration: &crate::identity::DeclarationId,
+    ) -> Option<AlgebraicDeclarationRecord> {
+        if let Some(info) = self.algebraic_data.and_then(|table| table.data_info(declaration)) {
+            return Some(AlgebraicDeclarationRecord {
+                phase: if info.static_data.is_some() {
+                    AlgebraicPhaseRef::TypeOnly
+                } else {
+                    AlgebraicPhaseRef::Runtime
                 },
-                _ => return AlgebraicPhaseRef::Runtime,
-            }
+                shape: AlgebraicShapeRef::Product,
+            });
         }
+        self.algebraic_enums
+            .and_then(|table| table.enum_info(declaration))
+            .map(|info| AlgebraicDeclarationRecord {
+                phase: if info.static_data.is_some() {
+                    AlgebraicPhaseRef::TypeOnly
+                } else {
+                    AlgebraicPhaseRef::Runtime
+                },
+                shape: AlgebraicShapeRef::Sum,
+            })
     }
 
     fn export_static_domain(&mut self, domain: StaticDomainId) -> Result<StaticDomainRef, MetadataExportError> {
@@ -3065,10 +3071,7 @@ impl<'a> MetadataExporter<'a> {
                             .is_some_and(|product| product.is_effectively_abstract()),
                         ..DeclarationTypeFlags::default()
                     },
-                    algebraic: self.algebraic_shape(decl_id).map(|shape| AlgebraicDeclarationRecord {
-                        phase: self.algebraic_phase(info.kind),
-                        shape,
-                    }),
+                    algebraic: self.algebraic_declaration(decl_id),
                     source: None,
                 });
             }
