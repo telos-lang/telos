@@ -7,7 +7,8 @@ use crate::module_world::{Decode, ModuleWorldV1, Wire};
 use crate::module_world_v5::ModuleWorldV5;
 use crate::semantic::aggregates::{DataInfoV1, EnumInfoV1, VariantInfoV1};
 use crate::semantic::world::{
-    AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, SemanticWorldV3, SemanticWorldV4, StableConformanceHeadRefV1, TypeMemberDeclarationRecordV1,
+    AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, CallableSignatureRecordV1, SemanticWorldV3, SemanticWorldV4, StableConformanceHeadRefV1,
+    TypeMemberDeclarationRecordV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{
@@ -84,6 +85,9 @@ pub enum PortableQueryKindV1 {
     ModuleBehaviorRoute = 48,
     /// Declaration-scoped normalized attribute publication product.
     AttributePublication = 49,
+    /// Declaration-owned callable contract. The logical query is independent
+    /// even though it reuses the callable-signature physical row.
+    CallableDeclarationContract = 50,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -142,7 +146,8 @@ impl PortableQueryKindV1 {
             | Self::StaticConstant
             | Self::ModuleStaticBindingCatalog
             | Self::CheckedStaticBody
-            | Self::AttributePublication => QueryProfileSupport::RepresentedBySemanticWorld,
+            | Self::AttributePublication
+            | Self::CallableDeclarationContract => QueryProfileSupport::RepresentedBySemanticWorld,
             Self::AdvisoryCallable | Self::AdvisoryModule => QueryProfileSupport::OmittedAdvisoryOnly,
             Self::ModuleBehaviorCatalog | Self::ModuleBehaviorRoute => QueryProfileSupport::Unsupported,
         }
@@ -199,6 +204,7 @@ impl PortableQueryKindV1 {
             47 => Some(Self::ModuleBehaviorCatalog),
             48 => Some(Self::ModuleBehaviorRoute),
             49 => Some(Self::AttributePublication),
+            50 => Some(Self::CallableDeclarationContract),
             _ => None,
         }
     }
@@ -289,7 +295,7 @@ pub const fn product_family_is_valid_for_query_kind(kind: PortableQueryKindV1, f
             | (K::DeclarationShell, F::NominalDeclarationShell | F::TypeAlias)
             | (K::AttributePublication, F::NominalDeclarationShell)
             | (K::CallableDefinition, F::CallableDefinition)
-            | (K::CallableSignature, F::CallableSignature)
+            | (K::CallableDeclarationContract | K::CallableSignature, F::CallableSignature)
             | (K::DeclarationSurface | K::FieldSignature, F::DispatchSurface)
             | (K::TraitHeader | K::TraitSurface, F::TraitSurface)
             | (K::DataDeclaration, F::DataDeclaration)
@@ -694,6 +700,58 @@ fn portable_callable_definition_digest64(
     Ok(u64::from_le_bytes(digest.0[..8].try_into().expect("digest prefix is eight bytes")))
 }
 
+fn callable_signature_row_matches_owner(row: &CallableSignatureRecordV1, owner: &StableCallableRef) -> bool {
+    &row.callable == owner
+}
+
+fn write_callable_declaration_contract_row(out: &mut BinaryWriter, row: &CallableSignatureRecordV1) -> Result<(), ArtifactError> {
+    row.callable.write(out)?;
+    row.owner.write(out)?;
+    row.side.write(out)?;
+    row.selector.write(out)?;
+    row.generics.write(out)?;
+    row.parameters.write(out)?;
+    row.declared_return.write(out)?;
+    // Effective/body-derived fields deliberately do not participate:
+    // row.return_validation
+    // row.inferred_return
+    row.source.write(out)?;
+    row.implementation.write(out)?;
+    row.native_id.write(out)?;
+    row.effects.write(out)?;
+    row.raises.write(out)?;
+    row.flow.write(out)?;
+    row.lifecycle.write(out)?;
+    row.static_call_contract.write(out)?;
+    row.is_final.write(out)?;
+    row.is_intrinsic.write(out)?;
+    Ok(())
+}
+
+fn portable_callable_declaration_contract_digest64(
+    domain: &str,
+    family: PortableQueryProductFamilyV1,
+    row_index: usize,
+    owner: &StableCallableRef,
+    rows: &[CallableSignatureRecordV1],
+) -> Result<u64, ArtifactError> {
+    let mut out = BinaryWriter::digest(domain);
+    out.write_u16(PortableQueryKindV1::CallableDeclarationContract as u16);
+    out.write_u16(family as u16);
+    let row = rows
+        .get(row_index)
+        .ok_or_else(|| ValidationError::ReferentialIntegrity("callable-declaration-contract query product row is out of bounds".into()))?;
+    if !callable_signature_row_matches_owner(row, owner) {
+        return Err(ValidationError::ReferentialIntegrity(
+            "callable-declaration-contract query product row owner differs from query owner".into(),
+        )
+        .into());
+    }
+    write_callable_declaration_contract_row(&mut out, row)?;
+    let digest = out.into_digest();
+    Ok(u64::from_le_bytes(digest.0[..8].try_into().expect("digest prefix is eight bytes")))
+}
+
 fn type_member_row_matches_owner(row: &TypeMemberDeclarationRecordV1, owner: &StableTypeMemberRef) -> bool {
     if row.owner != owner.owner {
         return false;
@@ -735,6 +793,7 @@ trait StructuralWorldRows {
     fn associated_surfaces(&self) -> &[AssociatedSurfaceRecordV1];
     fn type_member_declarations(&self) -> &[TypeMemberDeclarationRecordV1];
     fn callable_definitions(&self) -> &[CallableDefinitionRecordV1];
+    fn callable_signatures(&self) -> &[CallableSignatureRecordV1];
 }
 
 impl StructuralWorldRows for SemanticWorldV3 {
@@ -756,6 +815,9 @@ impl StructuralWorldRows for SemanticWorldV3 {
     fn callable_definitions(&self) -> &[CallableDefinitionRecordV1] {
         &self.callable_definitions
     }
+    fn callable_signatures(&self) -> &[CallableSignatureRecordV1] {
+        &self.callable_signatures
+    }
 }
 
 impl StructuralWorldRows for SemanticWorldV4 {
@@ -776,6 +838,9 @@ impl StructuralWorldRows for SemanticWorldV4 {
     }
     fn callable_definitions(&self) -> &[CallableDefinitionRecordV1] {
         &self.callable_definitions
+    }
+    fn callable_signatures(&self) -> &[CallableSignatureRecordV1] {
+        &self.callable_signatures
     }
 }
 
@@ -962,6 +1027,8 @@ fn portable_structural_root_fingerprints_for_world(root: &QueryRootEntryV4, worl
             | PortableQueryKindV1::AssociatedSurface
             | PortableQueryKindV1::TypeMemberDeclaration
             | PortableQueryKindV1::CallableDefinition
+            | PortableQueryKindV1::CallableDeclarationContract
+            | PortableQueryKindV1::CallableDeclarationContract
     ) {
         return Ok(None);
     }
@@ -969,6 +1036,31 @@ fn portable_structural_root_fingerprints_for_world(root: &QueryRootEntryV4, worl
         return Err(ValidationError::ReferentialIntegrity("query root product family is incompatible with its key kind".into()).into());
     }
     let row_index = root.product.row_index as usize;
+    if root.key.kind == PortableQueryKindV1::CallableDeclarationContract {
+        let owner = callable_owner(&root.key.owner)?;
+        if root.product.family != PortableQueryProductFamilyV1::CallableSignature {
+            return Err(ValidationError::ReferentialIntegrity(
+                "callable-declaration-contract query has the wrong physical product family".into(),
+            )
+            .into());
+        }
+        return Ok(Some((
+            portable_callable_declaration_contract_digest64(
+                DOMAIN_STRUCTURAL_QUERY_INPUT_V3,
+                PortableQueryProductFamilyV1::CallableSignature,
+                row_index,
+                owner,
+                world.callable_signatures(),
+            )?,
+            portable_callable_declaration_contract_digest64(
+                DOMAIN_STRUCTURAL_QUERY_PRODUCT_V3,
+                PortableQueryProductFamilyV1::CallableSignature,
+                row_index,
+                owner,
+                world.callable_signatures(),
+            )?,
+        )));
+    }
     if root.key.kind == PortableQueryKindV1::TypeMemberDeclaration {
         let owner = type_member_owner(&root.key.owner)?;
         if root.product.family != PortableQueryProductFamilyV1::TypeMemberDeclaration {
@@ -1081,6 +1173,32 @@ fn portable_structural_dependency_product_fingerprint_for_world(
     ) {
         return Ok(None);
     }
+    if key.kind == PortableQueryKindV1::CallableDeclarationContract {
+        let owner = callable_owner(&key.owner)?;
+        let mut matches = world
+            .callable_signatures()
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| callable_signature_row_matches_owner(row, owner));
+        let (row_index, _) = matches
+            .next()
+            .ok_or_else(|| ValidationError::ReferentialIntegrity(
+                "callable-declaration-contract dependency evidence has no semantic product row".into(),
+            ))?;
+        if matches.next().is_some() {
+            return Err(ValidationError::ReferentialIntegrity(
+                "callable-declaration-contract dependency evidence semantic owner is ambiguous".into(),
+            )
+            .into());
+        }
+        return Ok(Some(portable_callable_declaration_contract_digest64(
+            DOMAIN_STRUCTURAL_QUERY_PRODUCT_V3,
+            PortableQueryProductFamilyV1::CallableSignature,
+            row_index,
+            owner,
+            world.callable_signatures(),
+        )?));
+    }
     if key.kind == PortableQueryKindV1::TypeMemberDeclaration {
         let owner = type_member_owner(&key.owner)?;
         let mut matches = world
@@ -1190,6 +1308,7 @@ impl QueryImageV4 {
                     | PortableQueryKindV1::AssociatedSurface
                     | PortableQueryKindV1::TypeMemberDeclaration
                     | PortableQueryKindV1::CallableDefinition
+                    | PortableQueryKindV1::CallableDeclarationContract
             ) {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
@@ -1220,6 +1339,7 @@ impl QueryImageV4 {
                     | PortableQueryKindV1::AssociatedSurface
                     | PortableQueryKindV1::TypeMemberDeclaration
                     | PortableQueryKindV1::CallableDefinition
+                    | PortableQueryKindV1::CallableDeclarationContract
             ) {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
@@ -1268,6 +1388,7 @@ impl QueryImageV4 {
                     | PortableQueryKindV1::AssociatedSurface
                     | PortableQueryKindV1::TypeMemberDeclaration
                     | PortableQueryKindV1::CallableDefinition
+                    | PortableQueryKindV1::CallableDeclarationContract
             ) {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
@@ -1318,6 +1439,7 @@ impl QueryImageV4 {
                     | PortableQueryKindV1::AssociatedSurface
                     | PortableQueryKindV1::TypeMemberDeclaration
                     | PortableQueryKindV1::CallableDefinition
+                    | PortableQueryKindV1::CallableDeclarationContract
             ) {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
@@ -1634,7 +1756,9 @@ fn validate_v4_semantic_query_product_owner(root: &QueryRootEntryV4, world: &Sem
                 && !world.structural_contracts.declaration_shells.iter().any(|row| &row.declaration == owner)
         }
         (K::CallableDefinition, F::CallableDefinition, O::Callable(owner)) => world.callable_definitions.get(index).is_some_and(|row| &row.callable == owner),
-        (K::CallableSignature, F::CallableSignature, O::Callable(owner)) => world.callable_signatures.get(index).is_some_and(|row| &row.callable == owner),
+        (K::CallableDeclarationContract | K::CallableSignature, F::CallableSignature, O::Callable(owner)) => {
+            world.callable_signatures.get(index).is_some_and(|row| &row.callable == owner)
+        }
         (K::DeclarationSurface, F::DispatchSurface, O::Declaration(owner)) => world.dispatch_surfaces.get(index).is_some_and(|row| &row.declaration == owner),
         (K::FieldSignature, F::DispatchSurface, O::Field(owner)) => world.dispatch_surfaces.get(index).is_some_and(|row| {
             row.declaration == owner.owner
@@ -1906,7 +2030,7 @@ fn semantic_product_row_count(kind: PortableQueryKindV1, world: &SemanticWorldV3
         PortableQueryKindV1::TraitDispatchBucket | PortableQueryKindV1::GenericConformance => world.witness_plans.len(),
         PortableQueryKindV1::CallableDefinition => world.callable_definitions.len(),
         PortableQueryKindV1::ConstructorInitialization => world.constructor_initializations.len(),
-        PortableQueryKindV1::CallableSignature => world.callable_signatures.len(),
+        PortableQueryKindV1::CallableDeclarationContract | PortableQueryKindV1::CallableSignature => world.callable_signatures.len(),
         PortableQueryKindV1::CallableEffects => world.callable_signatures.len(),
         PortableQueryKindV1::CallableBody
         | PortableQueryKindV1::CallableControl
