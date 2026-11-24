@@ -24,8 +24,8 @@ pub enum CanonicalQueryRootRequirement {
     NotReusable,
 }
 
-pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
-    match kind {
+pub const fn portable_query_kind(kind: QueryKind) -> Option<PortableQueryKindV1> {
+    Some(match kind {
         QueryKind::ParsedModule => PortableQueryKindV1::ParsedModule,
         QueryKind::UnlinkedInterface => PortableQueryKindV1::UnlinkedInterface,
         QueryKind::ResolvedImports => PortableQueryKindV1::ResolvedImports,
@@ -36,6 +36,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
         QueryKind::TraitHeader => PortableQueryKindV1::TraitHeader,
         QueryKind::TraitSurface => PortableQueryKindV1::TraitSurface,
         QueryKind::ConformanceDispatch => PortableQueryKindV1::ConformanceDispatch,
+        QueryKind::EffectiveWitnessRoute => return None,
         QueryKind::TraitDispatchBucket => PortableQueryKindV1::TraitDispatchBucket,
         QueryKind::GenericConformance => PortableQueryKindV1::GenericConformance,
         QueryKind::CallableDefinition => PortableQueryKindV1::CallableDefinition,
@@ -76,7 +77,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
         QueryKind::ModuleStaticBindingCatalog => PortableQueryKindV1::ModuleStaticBindingCatalog,
         QueryKind::ModuleStaticBindings => PortableQueryKindV1::ModuleStaticBindings,
         QueryKind::CheckedStaticBody => PortableQueryKindV1::CheckedStaticBody,
-    }
+    })
 }
 
 pub const fn query_kind_from_portable(kind: PortableQueryKindV1) -> QueryKind {
@@ -135,7 +136,10 @@ pub const fn query_kind_from_portable(kind: PortableQueryKindV1) -> QueryKind {
 }
 
 pub const fn query_kind_profile_support(kind: QueryKind) -> QueryProfileSupport {
-    portable_query_kind(kind).profile_support()
+    match portable_query_kind(kind) {
+        Some(kind) => kind.profile_support(),
+        None => QueryProfileSupport::Unsupported,
+    }
 }
 
 /// Returns whether a query family may be imported as a reusable root.
@@ -195,12 +199,14 @@ mod tests {
 
     #[test]
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
-        let mapped = QueryKind::ALL.map(portable_query_kind);
-        let unique = mapped.into_iter().collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 50);
-        assert_eq!(unique.len(), QueryKind::count());
-        assert!(unique.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
-        assert!(QueryKind::ALL.iter().all(|kind| query_kind_from_portable(portable_query_kind(*kind)) == *kind));
+        let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
+        assert_eq!(QueryKind::count(), 51);
+        assert_eq!(mapped.len(), 50);
+        assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
+        assert!(QueryKind::ALL.iter().all(|kind| {
+            portable_query_kind(*kind).is_none_or(|portable| query_kind_from_portable(portable) == *kind)
+        }));
+        assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
     }
 
     #[test]
@@ -211,8 +217,8 @@ mod tests {
     }
 
     #[test]
-    fn all_50_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 50);
+    fn all_51_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 51);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
@@ -236,6 +242,7 @@ mod tests {
         for kind in [
             QueryKind::GenericConformance,
             QueryKind::ConformanceDispatch,
+            QueryKind::EffectiveWitnessRoute,
             QueryKind::TraitDispatchBucket,
             QueryKind::CallableBody,
             QueryKind::CheckedStaticBody,
