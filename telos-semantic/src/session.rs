@@ -10265,21 +10265,22 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        let mut diagnostic_callables = callable_analyses.keys().collect::<Vec<_>>();
-        diagnostic_callables.sort_unstable();
-        for callable in diagnostic_callables {
-            let analysis = &callable_analyses[callable];
-            let module = analysis.callable.module();
-            if !semantic_work_modules.contains(module)
-                || !current_modules.contains(module)
-                || analysis
-                    .callable
-                    .try_declaration_owner()
-                    .is_some_and(|owner| !analysis.callable.is_module_function() && owner.name.as_ref() != "<main>" && !current_declarations.contains(owner))
-            {
-                continue;
+        // Rebuild diagnostics for semantically active modules from current
+        // owner products rather than from phase-local analysis tables. The
+        // subtraction above is retained only as a compatibility bridge for a
+        // module that entered semantic work after its previous aggregate had
+        // already been retained at the start of this update.
+        for (_query, diagnostics) in self.db.current_query_diagnostics() {
+            for diagnostic in diagnostics.iter() {
+                let module = &diagnostic.primary.module;
+                if !semantic_work_modules.contains(module) || !current_modules.contains(module) {
+                    continue;
+                }
+                let module_diagnostics = diags_by_module.entry(module.clone()).or_default();
+                if !module_diagnostics.contains(diagnostic) {
+                    module_diagnostics.push(diagnostic.clone());
+                }
             }
-            diags_by_module.entry(module.clone()).or_default().extend(analysis.diagnostics.iter().cloned());
         }
 
         // 8. Freeze and Publish Immutable Snapshot
