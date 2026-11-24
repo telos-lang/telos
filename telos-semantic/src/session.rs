@@ -2898,6 +2898,7 @@ impl SemanticWorkspaceSession {
             for (callable, _) in previous.callable_signatures.iter() {
                 if semantic_work_modules.contains(callable.module()) {
                     changed_contract_products.insert(QueryKey::CallableSignature(callable.clone()));
+                    changed_contract_products.insert(QueryKey::CallableDefinition(callable.clone()));
                 }
             }
             for (declaration, _) in previous.trait_surfaces.iter() {
@@ -17337,6 +17338,11 @@ fn publish_conformance_witness_plans(
                 &mut requirement_views,
             );
         }
+        // Record the admitted declarations actually considered by witness
+        // selection, not merely the final selected callable. Rejected earlier
+        // route arms and a deferred conditional candidate can become viable
+        // after their declaration contract changes.
+        let mut observed_definitions = BTreeSet::new();
         let mut inherent_candidates = BTreeMap::new();
         let mut inherent_mismatches = BTreeMap::new();
         let mut deferred_inherent_candidates = BTreeMap::new();
@@ -17381,6 +17387,7 @@ fn publish_conformance_witness_plans(
                     let mut selected = None;
                     let mut first_failure = None;
                     for arm in arms {
+                        observed_definitions.insert(arm.callable.clone());
                         let outcome = crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
                             .map(|signature| {
                                 // A conditional impl's own parameters bind
@@ -17424,6 +17431,7 @@ fn publish_conformance_witness_plans(
                     }
                 }
                 crate::impls::EffectiveInherentWitnessResolution::Deferred { candidate, state } => {
+                    observed_definitions.insert(candidate.callable.clone());
                     let Some(required) = requirement_views.get(requirement) else { continue };
                     let candidate_signature = match crate::impls::specialize_witness_signature(
                         store,
@@ -17527,6 +17535,17 @@ fn publish_conformance_witness_plans(
                 }
             }
         }
+        // Explicit witness compatibility is evaluated independently of
+        // inherent lookup, including when an explicit declaration loses.
+        for (requirement, _) in surface.iter() {
+            if let Some(signature) = callable_signatures.get_conformance_witness(
+                &contribution.impl_id,
+                requirement.side,
+                &requirement.selector,
+            ) {
+                observed_definitions.insert(signature.callable.clone());
+            }
+        }
         let invalid_requirements = conformance_invalid_witnesses.get(impl_id).cloned().unwrap_or_default();
         let plan = crate::impls::build_conformance_witness_plan(
             contribution,
@@ -17591,6 +17610,25 @@ fn publish_conformance_witness_plans(
                 dependency: signature_key,
                 observed_fingerprint,
             });
+        }
+        // Use the body-independent admitted definition authority here.
+        // Publishing inferred return evidence must not revoke a provisional
+        // plan in the middle of a body round; signature-result changes are
+        // handled by the explicit settlement frontier.
+        for callable in observed_definitions {
+            let definition_key = QueryKey::CallableDefinition(callable);
+            if db.dependency_fingerprint(&definition_key).is_none()
+                && db.product(&definition_key).is_some()
+            {
+                db.validate_ready(&definition_key);
+            }
+            if let Some(observed_fingerprint) = db.dependency_fingerprint(&definition_key) {
+                dependencies.push(crate::db::DependencyEdge {
+                    dependent: plan_key.clone(),
+                    dependency: definition_key,
+                    observed_fingerprint,
+                });
+            }
         }
         let mut plan_identity_hasher = StableHasher::new();
         impl_id.hash(&mut plan_identity_hasher);
