@@ -955,3 +955,78 @@ export Consumer
     assert_eq!(inc_rules.len(), cold_rules.len());
     assert_eq!(inc_rules[0].fingerprint, cold_rules[0].fingerprint);
 }
+
+
+#[test]
+fn consumer_body_edit_reuses_generic_conformance_before_provider_execution() {
+    use telos_semantic::db::QueryKind;
+
+    let root = tempfile::tempdir().expect("tempdir");
+    std::fs::write(root.path().join(".telos"), "").expect("package marker");
+    let provider_path = root.path().join("provider.telos");
+    let consumer_path = root.path().join("consumer.telos");
+    let provider_source = location(&provider_path);
+    let consumer_source = location(&consumer_path);
+
+    let provider = r#"
+trait Gate {}
+class Input {}
+impl Gate for Input {}
+export Gate
+export Input
+"#;
+    let consumer_before = r#"
+from .provider import Gate, Input
+class Caller {
+  Self.require<T>(_ value: T) -> Int where T |= Gate { 1 }
+  Self.run(_ value: Input) -> Int { Caller.require(value) }
+}
+"#;
+    let consumer_after = r#"
+from .provider import Gate, Input
+class Caller {
+  Self.require<T>(_ value: T) -> Int where T |= Gate { 1 }
+  Self.run(_ value: Input) -> Int { Caller.require(value) + 1 }
+}
+"#;
+
+    let provider_mutation = WorkspaceSourceBatchMutation::SetOverlay {
+        source: provider_source,
+        text: Arc::from(provider),
+        revision: SourceRevision(1),
+        recovered_program: None,
+    };
+    let consumer_mutation = |revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
+        source: consumer_source.clone(),
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
+    };
+    let execution_count = |session: &SemanticWorkspaceSession| {
+        session
+            .db()
+            .metrics()
+            .provider_executions()
+            .get(&QueryKind::GenericConformance)
+            .copied()
+            .unwrap_or(0)
+    };
+
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session
+        .apply_module_mutations([provider_mutation, consumer_mutation(1, consumer_before)])
+        .expect("initial exact generic proof");
+    assert!(!initial.snapshot.has_errors(), "{:?}", initial.snapshot.diagnostics);
+    let before = execution_count(&session);
+    assert!(before > 0, "fixture must execute at least one global conformance proof");
+
+    let incremental = session
+        .apply_module_mutations([consumer_mutation(2, consumer_after)])
+        .expect("consumer body-only edit");
+    assert!(!incremental.snapshot.has_errors(), "{:?}", incremental.snapshot.diagnostics);
+    let after = execution_count(&session);
+    assert_eq!(
+        after, before,
+        "an unchanged exact conformance root must reuse before entering the proof evaluator"
+    );
+}

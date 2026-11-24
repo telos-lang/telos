@@ -1460,6 +1460,65 @@ mod transaction_tests {
     }
 
     #[test]
+    fn observed_blocked_state_retains_wakeup_dependencies() {
+        use crate::db::state::QueryValue;
+        use crate::types::outcome::BlockReason;
+
+        let module = ModuleId::universe_root();
+        let dependency = QueryKey::PublicExport(module.clone(), "proof-authority".to_owned());
+        let suspended = QueryKey::PublicExport(module, "suspended-proof".to_owned());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+
+        db.publish_ready(
+            dependency.clone(),
+            revision,
+            InputFingerprint::new(1),
+            ProductFingerprint::new(11),
+            QueryValue::from_bytes([]),
+            [],
+        )
+        .expect("authority publishes");
+        let observation = db.observe_dependency(&dependency).expect("current authority observation");
+        db.publish_observed_blocked(
+            suspended.clone(),
+            revision,
+            BlockReason::RecursiveFixpoint,
+            [observation],
+        )
+        .expect("suspended query publishes observations");
+
+        assert!(matches!(
+            db.query_state(&suspended),
+            Some(QueryState::Blocked {
+                reason: BlockReason::RecursiveFixpoint,
+                ..
+            })
+        ));
+        let edges = db.index().dependencies_of(&suspended).expect("suspension dependency frontier");
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].dependency, dependency);
+        assert_eq!(edges[0].observed_fingerprint, ProductFingerprint::new(11));
+
+        let mut cursor = db.revision_product_changes().len();
+        db.publish_ready(
+            dependency,
+            revision,
+            InputFingerprint::new(1),
+            ProductFingerprint::new(12),
+            QueryValue::from_bytes([]),
+            [],
+        )
+        .expect("authority transition publishes");
+
+        assert_eq!(
+            db.changed_direct_consumers_since(&mut cursor),
+            BTreeSet::from([suspended]),
+            "an observed authority transition must wake the suspended provider"
+        );
+    }
+
+    #[test]
     fn rollback_restores_query_products_dependencies_indexes_revision_and_scheduler() {
         let module = ModuleId::universe_root();
         let key = QueryKey::ModuleDiagnostics(module.clone());

@@ -4302,7 +4302,7 @@ impl<'a> CheckingContext<'a> {
             proof,
             GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::Derived(_))
         );
-        if !context_sensitive && matches!(key.subject, crate::types::parameter::TypeTerm::Canonical(_)) {
+        if !context_sensitive && matches!(&key.subject, crate::types::parameter::TypeTerm::Canonical(_)) {
             self.record_semantic_dependency(SemanticDependency::GenericConformance(key.clone()));
         }
     }
