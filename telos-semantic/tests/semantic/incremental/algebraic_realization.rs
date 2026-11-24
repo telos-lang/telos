@@ -282,11 +282,17 @@ fn unrelated_conformance_keeps_realization_consumer_reusable() {
 
     let first = update(&mut session, module.clone(), &source_before, 1);
     let callable = build_callable(&module);
-    first.snapshot.callable_analyses.get(&callable).expect("initial consumer analysis");
+    let initial_analysis = first.snapshot.callable_analyses.get(&callable).expect("initial consumer analysis");
+    let key = telos_semantic::db::QueryKey::CallableBody(callable.clone());
+    let initial_revision = session.db().query_state(&key).and_then(|state| state.revision()).expect("initial consumer revision");
+    let initial_product = session.db().ready_product_fingerprint(&key).expect("initial consumer fingerprint");
     assert!(realization(&first.snapshot, &module, &source_before).is_some());
 
     let updated = update(&mut session, module.clone(), &source_after, 2);
-    updated.snapshot.callable_analyses.get(&callable).expect("updated consumer analysis");
+    let updated_analysis = updated.snapshot.callable_analyses.get(&callable).expect("updated consumer analysis");
+    assert_eq!(session.db().query_state(&key).and_then(|state| state.revision()), Some(initial_revision), "consumer computation must remain unchanged");
+    assert_eq!(session.db().ready_product_fingerprint(&key), Some(initial_product));
+    assert!(Arc::ptr_eq(initial_analysis, updated_analysis), "unchanged consumer must retain its analysis");
     assert!(
         !updated.recomputed.contains(&telos_semantic::db::QueryKey::CallableBody(callable.clone())),
         "a conformance in another target-family bucket must not re-execute this consumer; recomputed={:?}",

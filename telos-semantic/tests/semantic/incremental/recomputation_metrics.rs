@@ -692,6 +692,24 @@ fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute()
 }
 
 #[test]
+fn a6_high_fanout_inheritance_policy_edit_matches_cold_hierarchy() {
+    let before = "base class Provider { Self.value() -> Int { 1 } }\nexport Provider\n";
+    let after = "class Provider { Self.value() -> Int { 1 } }\nexport Provider\n";
+    let mut incremental = SemanticWorkspaceSession::new();
+    incremental.update(high_fanout_input(before, 1)).expect("initial policy");
+    let key = QueryKey::HierarchyEdge(DeclarationId::new(module("fanout_provider"), "Provider".into()));
+    let previous = incremental.db().ready_product_fingerprint(&key).expect("initial hierarchy");
+    let updated = incremental.update(high_fanout_input(after, 2)).expect("updated policy");
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_update = cold.update(high_fanout_input(after, 1)).expect("cold policy");
+    assert!(!updated.snapshot.has_errors());
+    assert!(!cold_update.snapshot.has_errors());
+    let current = incremental.db().ready_product_fingerprint(&key).expect("updated hierarchy");
+    assert_ne!(current, previous, "inheritance policy belongs to hierarchy authority");
+    assert_eq!(Some(current), cold.db().ready_product_fingerprint(&key));
+}
+
+#[test]
 fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session

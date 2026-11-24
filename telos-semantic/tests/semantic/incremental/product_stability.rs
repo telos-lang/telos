@@ -1048,9 +1048,22 @@ class Consumer {
 
 #[test]
 fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
+    pa8_intermediate_product_case(false);
+}
+
+#[test]
+fn pa8_changed_intermediate_body_preserves_public_contract_consumers() {
+    pa8_intermediate_product_case(true);
+}
+
+fn pa8_intermediate_product_case(widen_parameter: bool) {
     let (_a, b, c) = layered_modules();
     let source_a_v1 = "class Api { Self.value(_ first: Int) -> Int { 1 } }\nexport Api\n";
-    let source_a_v2 = "class Api { Self.value(_ second: Any) -> Int { 2 } }\nexport Api\n";
+    let source_a_v2 = if widen_parameter {
+        "class Api { Self.value(_ second: Any) -> Int { 2 } }\nexport Api\n"
+    } else {
+        "class Api { Self.value(_ second: Int) -> Int { 2 } }\nexport Api\n"
+    };
     let source_b = "import stable_a.Api\nclass Middle { Self.value() -> Int { Api.value(0) } }\nexport Middle\n";
     let source_c = "import stable_b.Middle\nclass Top { Self.value() -> Int { Middle.value() } }\n";
     let mut session = SemanticWorkspaceSession::new();
@@ -1073,6 +1086,8 @@ fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
     let top_key = QueryKey::CallableBody(top.clone());
     let top_v1 = first.snapshot.callable_analyses.get(&top).cloned().expect("Top v1");
     let middle_product_v1 = session.db().ready_product_fingerprint(&middle_key).expect("Middle product v1");
+    let middle_signature_key = QueryKey::CallableSignature(middle.clone());
+    let middle_signature_v1 = session.db().ready_product_fingerprint(&middle_signature_key).expect("Middle signature v1");
     let top_revision_v1 = session.db().query_state(&top_key).and_then(|state| state.revision()).expect("Top revision v1");
 
     let second = session
@@ -1088,11 +1103,13 @@ fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
         "B must actually recompute in the new revision"
     );
     assert_eq!(middle_state.validated_revision(), Some(second.snapshot.id.revision()));
-    assert_eq!(
-        session.db().ready_product_fingerprint(&middle_key),
-        Some(middle_product_v1),
-        "B must republish the same product fingerprint"
-    );
+    let middle_product_v2 = session.db().ready_product_fingerprint(&middle_key).expect("Middle product v2");
+    if widen_parameter {
+        assert_ne!(middle_product_v2, middle_product_v1, "the widened formal argument pack changes the body call boundary");
+    } else {
+        assert_eq!(middle_product_v2, middle_product_v1, "a parameter rename must preserve the intermediate body product");
+    }
+    assert_eq!(session.db().ready_product_fingerprint(&middle_signature_key), Some(middle_signature_v1), "B publishes the same caller contract");
 
     let top_state = session.db().query_state(&top_key).expect("Top state v2");
     assert_eq!(top_state.revision(), Some(top_revision_v1), "C computation must remain at v1");
