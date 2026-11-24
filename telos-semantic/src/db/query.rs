@@ -2436,8 +2436,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             match sig_outcome {
                 QueryOutcome::Ready(signature) => {
                     if let Some(table_sig) = inputs.callable_signatures.and_then(|table| table.get(callable))
-                        && crate::db::fingerprint::callable_declaration_contract_fingerprint(table_sig, store)
-                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
+                        && table_sig.declaration_contract() == signature.declaration_contract()
                         && (table_sig.return_validation != signature.return_validation || table_sig.inferred_return != signature.inferred_return)
                     {
                         refresh_callable_signature_in_db(db, store, Arc::new(table_sig.clone()))
@@ -3433,31 +3432,19 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
             product_fingerprint: current,
             ..
         }) if *validated_revision == db.revision() && *current == product_fingerprint
-    ) && db.is_dependency_current(&key) {
-        return QueryOutcome::Ready(());
-    }
-    let prior_dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
-    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-    let mut visiting = BTreeSet::new();
-    for edge in &prior_dependencies {
-        if !revalidate_existing_query_dependency(db, &edge.dependency, &mut visiting) {
-            return query_failure(db, key, format!("query dependency {:?} could not be revalidated", edge.dependency));
-        }
-        if let Err(error) = db.record_dependency(&mut recorder, edge.dependency.clone()) {
-            return query_failure(db, key, error);
-        }
-    }
-    let dependencies = recorder.finish();
-    if matches!(
-        db.query_state(&key),
-        Some(QueryState::Ready {
-            product_fingerprint: current,
-            ..
-        }) if *current == product_fingerprint
-    ) && db.validate_ready(&key)
+    ) && db.is_dependency_current(&key)
     {
         return QueryOutcome::Ready(());
     }
+
+    // Preserve the exact observations made by the provider that produced the
+    // current effective signature. Refresh must never advance an observation
+    // merely because the dependency has since published a newer fingerprint.
+    let dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    if db.validate_publication_dependencies(&key, &dependencies).is_err() {
+        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+    }
+
     let diagnostics = db
         .product(&key)
         .and_then(|product| match product.as_ref() {
@@ -3465,14 +3452,6 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
             _ => None,
         })
         .unwrap_or_else(|| Arc::from([]));
-    let callable_for_sync = signature.callable.clone();
-    let declaration_unchanged = db
-        .product(&key)
-        .and_then(|product| product.as_callable_signature())
-        .is_some_and(|previous| {
-            crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, store)
-                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
-        });
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
@@ -3485,9 +3464,6 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
         dependencies,
     ) {
         return query_failure(db, key, error);
-    }
-    if declaration_unchanged {
-        db.sync_body_self_signature_edge(&callable_for_sync, product_fingerprint);
     }
     QueryOutcome::Ready(())
 }
