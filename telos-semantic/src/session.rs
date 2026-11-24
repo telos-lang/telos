@@ -8505,13 +8505,11 @@ impl SemanticWorkspaceSession {
             ))?;
         }
 
-        // Generic-conformance roots include negative proof rows and nested
-        // obligations whose own candidate slices may have changed. Refresh
-        // every previously observed exact proposition against the rebuilt
-        // conformance view before cached bodies replay their dependencies.
-        // This is necessary for negative-to-positive transitions: a missing
-        // proof has no selected ConformanceDispatch edge to seed its clients.
-        let mut changed_generic_conformance_roots = refresh_observed_generic_conformance_roots(
+        // Generic proofs retain exact source/dispatch wake-up edges, including
+        // negative and recursively suspended roots. Consume only the product
+        // transition frontier instead of rescanning every cached proposition.
+        let mut generic_conformance_change_cursor = 0;
+        let mut changed_generic_conformance_roots = refresh_pending_generic_conformance_roots(
             &mut self.db,
             &conformance_semantics,
             &declarations,
@@ -8519,6 +8517,7 @@ impl SemanticWorkspaceSession {
             Arc::make_mut(&mut self.store),
             budget,
             cancel,
+            &mut generic_conformance_change_cursor,
         )?;
 
         // Trait defaults are checked once against the complete abstract
@@ -9490,7 +9489,7 @@ impl SemanticWorkspaceSession {
             derived_conformance_rules: &derived_conformance_rules,
             callable_signatures: Some(&callable_signatures),
         };
-        changed_generic_conformance_roots.extend(refresh_observed_generic_conformance_roots(
+        changed_generic_conformance_roots.extend(refresh_pending_generic_conformance_roots(
             &mut self.db,
             &settled_conformance_semantics,
             &declarations,
@@ -9498,6 +9497,7 @@ impl SemanticWorkspaceSession {
             Arc::make_mut(&mut self.store),
             budget,
             cancel,
+            &mut generic_conformance_change_cursor,
         )?);
 
         // Compare the settled plans to the prior published snapshot, not to
@@ -9688,7 +9688,7 @@ impl SemanticWorkspaceSession {
                     derived_conformance_rules: &derived_conformance_rules,
                     callable_signatures: Some(&callable_signatures),
                 };
-                refresh_observed_generic_conformance_roots(
+                refresh_pending_generic_conformance_roots(
                     &mut self.db,
                     &view,
                     &declarations,
@@ -9696,6 +9696,7 @@ impl SemanticWorkspaceSession {
                     Arc::make_mut(&mut self.store),
                     budget,
                     cancel,
+                    &mut generic_conformance_change_cursor,
                 )?;
             }
             let direct_clients = self.db.changed_direct_consumers_since(&mut plan_change_cursor);
@@ -17308,10 +17309,11 @@ fn publish_rebuilt_conformance_signature(
     }
 }
 
-/// Refresh previously observed context-independent proof roots against a
-/// single coherent conformance view. The root census deliberately includes
-/// negative proofs and proofs first observed earlier in the current revision.
-fn refresh_observed_generic_conformance_roots(
+/// Refreshes only generic-conformance providers reached by exact product
+/// transitions since `change_cursor`, plus current validation-only candidates.
+/// Suspended roots retain outgoing authority edges, so they re-enter this
+/// frontier only after a dependency transition can change their result.
+fn refresh_pending_generic_conformance_roots(
     db: &mut SemanticDb,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     declarations: &DeclarationTypeTable,
@@ -17319,41 +17321,48 @@ fn refresh_observed_generic_conformance_roots(
     store: &mut TypeStore,
     budget: QueryBudget,
     cancel: &CancellationToken,
+    change_cursor: &mut usize,
 ) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
-    let roots = db
-        .query_keys()
-        .filter_map(|key| match key {
-            QueryKey::GenericConformance(conformance_key) => Some(conformance_key.clone()),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>();
     let mut changed = BTreeSet::new();
-    for conformance_key in roots {
-        let query_key = QueryKey::GenericConformance(conformance_key.clone());
-        let previous = db.ready_product_fingerprint(&query_key);
-        match crate::db::query::refresh_generic_conformance_root(
-            db,
-            &conformance_key,
-            view,
-            declarations,
-            hierarchy,
-            store,
-            budget,
-            cancel,
-        ) {
-            QueryOutcome::Ready(()) => {}
-            QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                // Retain the operational blocked row as a suspended proof
-                // root. Later semantic transitions in this update will revisit
-                // the same key; there is no final negative proof product.
-            }
-            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+    loop {
+        let roots = db
+            .changed_direct_consumers_since(change_cursor)
+            .into_iter()
+            .chain(db.current_revalidation_candidates().cloned())
+            .filter_map(|key| match key {
+                QueryKey::GenericConformance(conformance_key) => Some(conformance_key),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+        if roots.is_empty() {
+            break;
         }
-        if previous != db.ready_product_fingerprint(&query_key) {
-            changed.insert(query_key);
+
+        for conformance_key in roots {
+            let query_key = QueryKey::GenericConformance(conformance_key.clone());
+            let previous = db.ready_product_fingerprint(&query_key);
+            match crate::db::query::refresh_generic_conformance_root(
+                db,
+                &conformance_key,
+                view,
+                declarations,
+                hierarchy,
+                store,
+                budget,
+                cancel,
+            ) {
+                QueryOutcome::Ready(()) => {}
+                QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
+                    // Exact wake-up observations remain installed on the row.
+                }
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            }
+            if previous != db.ready_product_fingerprint(&query_key) {
+                changed.insert(query_key);
+            }
         }
     }
     Ok(changed)

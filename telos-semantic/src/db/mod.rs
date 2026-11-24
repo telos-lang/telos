@@ -1076,6 +1076,40 @@ impl SemanticDb {
         })
     }
 
+    /// Publishes a live blocked/suspended state together with the exact
+    /// observations that can make the provider runnable again. Unlike
+    /// `discard_for_recompute`, this retains an outgoing wake-up frontier even
+    /// though no semantic product is currently publishable.
+    pub(crate) fn publish_observed_blocked(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        reason: crate::types::outcome::BlockReason,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<(), LivePublicationError> {
+        let edges = self.checked_observation_edges(&key, revision, observations)?;
+        self.remember_query_state(&key);
+        self.remember_query_products(&key);
+        self.index_query_key(&key);
+        let immutable = self.canonical.as_ref();
+        let local_states = &self.query_states;
+        self.index.replace_dependencies_with_leaves(key.clone(), edges, |dependency| {
+            !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
+        });
+        self.record_product_transition(&key, None);
+        self.dirty_current.remove(&key);
+        self.products.remove(&key);
+        self.query_states.insert(
+            key.clone(),
+            QueryState::Blocked {
+                revision,
+                reason,
+            },
+        );
+        self.record_query_recompute_finish(&key, QueryLifecycleEvent::Blocked);
+        Ok(())
+    }
+
     /// Publishes a mutable live semantic product only if every supplied
     /// observation still names the exact current product fingerprint consumed
     /// by the provider. Validation is mutation-free.

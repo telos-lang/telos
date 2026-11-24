@@ -3042,8 +3042,8 @@ fn generic_conformance_input_fingerprint(
     // target/TraitRef and impl substitution. This makes a newly added exact
     // candidate visible even when the previous proof was negative and had no
     // selected ConformanceDispatch edge.
-    if let crate::types::parameter::TypeTerm::Canonical(target) = key.subject {
-        let matches = view.conformance_index.query_exact(store, target, &key.trait_ref);
+    if let crate::types::parameter::TypeTerm::Canonical(target) = &key.subject {
+        let matches = view.conformance_index.query_exact(store, *target, &key.trait_ref);
         matches.len().hash(&mut hasher);
         for head in matches {
             head.head_id.hash(&mut hasher);
@@ -3074,6 +3074,116 @@ fn generic_conformance_input_fingerprint(
     }
 
     InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+}
+
+/// Builds the dependency frontier for one context-independent conformance
+/// proposition. Existing candidate semantics are observed through exact
+/// `ConformanceDispatch` roots. Candidate emergence is observed through the
+/// only mutable source modules that may legally introduce such evidence: the
+/// trait owner and, for declaration-backed subjects, the target owner.
+fn generic_conformance_direct_dependency_edges(
+    db: &mut SemanticDb,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    store: &mut TypeStore,
+    dependent: &QueryKey,
+) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
+    let mut recorder = crate::db::DependencyRecorder::new(dependent.clone());
+
+    if let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) {
+        match unit_outcome(query_bootstrap_trait_surface(db, surface.clone(), store)) {
+            QueryOutcome::Ready(()) => {}
+            other => return Err(other),
+        }
+        if let Err(error) = db.record_dependency(
+            &mut recorder,
+            QueryKey::TraitSurface(key.trait_ref.declaration.clone()),
+        ) {
+            return Err(query_failure(db, dependent.clone(), error));
+        }
+    }
+
+    let mut candidate_source_modules = BTreeSet::from([key.trait_ref.declaration.module.clone()]);
+    let exact_target = match &key.subject {
+        crate::types::parameter::TypeTerm::Canonical(target) => {
+            if let Some((declaration, _)) = store.applied_nominal_static_parts(*target) {
+                candidate_source_modules.insert(declaration.module);
+            }
+            Some(*target)
+        }
+        crate::types::parameter::TypeTerm::SelfType(_) | crate::types::parameter::TypeTerm::Infer(_) => None,
+    };
+    for module in candidate_source_modules {
+        let source_key = QueryKey::SourceStructure(module);
+        // SourceStructure is a live emergence root when this workspace owns it.
+        // Imported/canonical semantic authority may intentionally have no source
+        // product in the current DB and is immutable for this session.
+        if db.query_state(&source_key).is_some() || db.is_canonical_query(&source_key) {
+            if let Err(error) = db.record_dependency(&mut recorder, source_key) {
+                return Err(query_failure(db, dependent.clone(), error));
+            }
+        }
+    }
+
+    if let Some(target) = exact_target {
+        for head in view.conformance_index.query_exact(store, target, &key.trait_ref) {
+            let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
+            let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
+            let observation = match db.observe_dependency(&dispatch_key) {
+                Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
+                Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+            };
+            recorder.record_observation(observation);
+        }
+    }
+
+    // Guarded generic-target rules are trait-owned. Existing rules have exact
+    // dispatch roots; a newly introduced rule is caught by the trait module's
+    // SourceStructure edge above.
+    for rule in view.derived_conformance_rules.rules_for_trait(&key.trait_ref.declaration) {
+        match refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
+            QueryOutcome::Ready(()) => {}
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+        }
+        let dispatch_key = QueryKey::ConformanceDispatch(rule.head_id.clone());
+        let observation = match db.observe_dependency(&dispatch_key) {
+            Ok(observation) if observation.observed_fingerprint == rule.fingerprint => observation,
+            Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+        };
+        recorder.record_observation(observation);
+    }
+
+    Ok(recorder.finish())
+}
+
+fn publish_generic_conformance_suspension(
+    db: &mut SemanticDb,
+    query_key: QueryKey,
+    reason: BlockReason,
+    dependencies: Vec<DependencyEdge>,
+) -> QueryOutcome<()> {
+    let mut normalized = crate::db::DependencyRecorder::new(query_key.clone());
+    for edge in dependencies {
+        normalized.record(edge.dependency, edge.observed_fingerprint);
+    }
+    let observations = normalized.finish().into_iter().map(|edge| crate::db::SemanticObservation {
+        dependency: edge.dependency,
+        observed_fingerprint: edge.observed_fingerprint,
+    });
+    if let Err(error) = db.publish_observed_blocked(
+        query_key.clone(),
+        db.revision(),
+        reason.clone(),
+        observations,
+    ) {
+        return query_failure(db, query_key, error);
+    }
+    QueryOutcome::Blocked(reason)
 }
 
 fn generic_conformance_proof_fingerprint(
@@ -3172,7 +3282,7 @@ fn publish_memoized_generic_conformance_node(
     }
 
     let query_key = QueryKey::GenericConformance(key.clone());
-    let mut dependencies = Vec::new();
+    let mut dependencies = generic_conformance_direct_dependency_edges(db, key, view, store, &query_key)?;
     if let Some(children) = edges.get(key) {
         for child in children {
             if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(
@@ -3266,12 +3376,23 @@ pub(crate) fn refresh_generic_conformance_root(
         return QueryOutcome::Ready(());
     }
 
-    if db.query_state(&query_key).is_some() {
-        db.discard_for_recompute(&query_key);
-    }
     if cancel.is_cancelled() {
         return query_cancelled(db, query_key);
     }
+
+    // Capture direct authority before proof execution. The prior dependency
+    // frontier remains installed until this provider reaches a new terminal
+    // state, so recursive suspension cannot erase the edges that wake it.
+    let mut dependencies = match generic_conformance_direct_dependency_edges(
+        db,
+        key,
+        view,
+        store,
+        &query_key,
+    ) {
+        Ok(dependencies) => dependencies,
+        Err(outcome) => return outcome,
+    };
 
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
         None,
@@ -3298,13 +3419,39 @@ pub(crate) fn refresh_generic_conformance_root(
         Proof::BudgetExceeded(report) => {
             return query_budget_exceeded(db, query_key, report.clone());
         }
-        // RecursiveFixpoint is scheduler suspension, not a published terminal
-        // state. Keeping the row absent lets the convergence driver retry it
-        // after a relevant proof/conformance transition.
-        Proof::Blocked(BlockReason::RecursiveFixpoint) => {
-            return query_blocked(db, query_key, BlockReason::RecursiveFixpoint);
+        Proof::Blocked(reason) => {
+            // A blocked global proof is a suspended provider, not a semantic
+            // negative. Flatten the direct authorities of every nested global
+            // proposition it reached into the wake-up frontier; additionally
+            // retain exact child proof products that are already publishable.
+            for proposition in &observations.propositions {
+                let nested = match generic_conformance_direct_dependency_edges(
+                    db,
+                    proposition,
+                    view,
+                    store,
+                    &query_key,
+                ) {
+                    Ok(dependencies) => dependencies,
+                    Err(outcome) => return outcome,
+                };
+                dependencies.extend(nested);
+                let nested_key = QueryKey::GenericConformance(proposition.clone());
+                if let Ok(observation) = db.observe_dependency(&nested_key) {
+                    dependencies.push(DependencyEdge {
+                        dependent: query_key.clone(),
+                        dependency: observation.dependency,
+                        observed_fingerprint: observation.observed_fingerprint,
+                    });
+                }
+            }
+            return publish_generic_conformance_suspension(
+                db,
+                query_key,
+                reason.clone(),
+                dependencies,
+            );
         }
-        Proof::Blocked(reason) => return query_blocked(db, query_key, reason.clone()),
         Proof::InternalFailure(message) => {
             return query_failure(db, query_key, message.to_string());
         }
@@ -3314,7 +3461,6 @@ pub(crate) fn refresh_generic_conformance_root(
     let normalized_root = observations.root.as_ref().unwrap_or(key);
     let mut published = BTreeMap::new();
     let mut visiting = BTreeSet::new();
-    let mut dependencies = Vec::new();
     if let Some(children) = observations.edges.get(normalized_root) {
         for child in children {
             if let Some(observed_fingerprint) = match publish_memoized_generic_conformance_node(
@@ -3330,7 +3476,25 @@ pub(crate) fn refresh_generic_conformance_root(
             ) {
                 Ok(fingerprint) => fingerprint,
                 Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint)) => {
-                    return query_blocked(db, query_key, BlockReason::RecursiveFixpoint);
+                    for proposition in &observations.propositions {
+                        let nested = match generic_conformance_direct_dependency_edges(
+                            db,
+                            proposition,
+                            view,
+                            store,
+                            &query_key,
+                        ) {
+                            Ok(dependencies) => dependencies,
+                            Err(outcome) => return outcome,
+                        };
+                        dependencies.extend(nested);
+                    }
+                    return publish_generic_conformance_suspension(
+                        db,
+                        query_key,
+                        BlockReason::RecursiveFixpoint,
+                        dependencies,
+                    );
                 }
                 Err(other) => return other,
             } {
