@@ -1412,15 +1412,30 @@ pub(crate) fn query_effective_witness_route(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
     dispatch: &SurfaceDispatchResolver,
-    callable_signatures: &crate::signature::CallableSignatureTable,
+    conformance_index: &crate::impls::ConformanceIndex,
     key: EffectiveWitnessRouteKey,
-    receiver_type: TypeId,
-    lookup_owner: &DeclarationId,
-    ambient_constraints: &[crate::types::parameter::GenericConstraint],
 ) -> QueryOutcome<Arc<EffectiveWitnessRouteProduct>> {
     let query_start = Instant::now();
     let query_key = QueryKey::EffectiveWitnessRoute(key.clone());
-    let input_fingerprint = crate::db::fingerprint::effective_witness_route_input_fingerprint(&key);
+    let Some(contribution) = conformance_index.get(&key.head) else {
+        return query_blocked(db, query_key, BlockReason::SuppressedDependency);
+    };
+    if !contribution.is_lookup_eligible() {
+        return query_blocked(db, query_key, BlockReason::SuppressedDependency);
+    }
+    if key.requirement.owner != contribution.trait_ref.declaration {
+        return query_failure(
+            db,
+            query_key,
+            format!(
+                "witness-route requirement owner {:?} does not match conformance trait {:?}",
+                key.requirement.owner, contribution.trait_ref.declaration
+            ),
+        );
+    }
+
+    let input_fingerprint =
+        crate::db::fingerprint::effective_witness_route_input_fingerprint(&key, contribution);
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) {
         if let Some(product) = db
@@ -1435,6 +1450,14 @@ pub(crate) fn query_effective_witness_route(
         db.discard_for_recompute(&query_key);
     }
     db.metrics().record_miss();
+
+    let receiver_type = contribution.target_head;
+    let lookup_owner = contribution.target.declaration();
+    let ambient_constraints = contribution
+        .generic_signature
+        .as_ref()
+        .map(|signature| signature.constraints.as_ref())
+        .unwrap_or(&[]);
 
     let mut recorder = crate::db::DependencyRecorder::new(query_key.clone());
     let mut owners = dispatch.dispatch_owners(hierarchy, lookup_owner, key.requirement.side);
@@ -1477,18 +1500,28 @@ pub(crate) fn query_effective_witness_route(
         }
     }
 
-    let resolution = crate::impls::resolve_effective_inherent_witness(
+    // A conformance may be declared from the trait side rather than the target
+    // side. Ambient constraints participate in conditional applicability, so
+    // retain source-structure evidence for the source impl module as well.
+    if observed_modules.insert(contribution.source_module.clone()) {
+        let source_key = QueryKey::SourceStructure(contribution.source_module.clone());
+        if db.dependency_fingerprint(&source_key).is_some()
+            && let Err(error) = db.record_dependency(&mut recorder, source_key)
+        {
+            return query_failure(db, query_key, error);
+        }
+    }
+
+    let fact = match crate::impls::resolve_effective_inherent_witness_route(
         store,
         hierarchy,
         dispatch,
-        callable_signatures,
         receiver_type,
         lookup_owner,
         &key.requirement.selector,
         key.requirement.side,
         ambient_constraints,
-    );
-    let fact = match crate::impls::EffectiveWitnessRouteFact::from_resolution(resolution) {
+    ) {
         Ok(fact) => fact,
         Err(crate::impls::EffectiveWitnessRouteTerminal::Cancelled) => {
             return query_cancelled(db, query_key);
@@ -1516,6 +1549,7 @@ pub(crate) fn query_effective_witness_route(
     }
     QueryOutcome::Ready(product)
 }
+
 
 pub fn query_data_declaration(
     db: &mut SemanticDb,

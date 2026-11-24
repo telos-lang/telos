@@ -163,16 +163,6 @@ impl EffectiveWitnessRouteCandidate {
         }
     }
 
-    fn from_effective(candidate: EffectiveInherentWitness) -> Self {
-        Self {
-            callable: candidate.callable,
-            visibility: candidate.visibility,
-            owner: candidate.owner,
-            conditional_impl: candidate.conditional_impl,
-            applicability: candidate.applicability,
-            conditional_domain: candidate.conditional_domain,
-        }
-    }
 }
 
 /// Fingerprintable result of one exact inherent-witness route lookup.
@@ -191,37 +181,6 @@ pub enum EffectiveWitnessRouteFact {
     Terminal(ConformanceCompleteness),
 }
 
-impl EffectiveWitnessRouteFact {
-    pub fn from_resolution(resolution: EffectiveInherentWitnessResolution) -> Result<Self, EffectiveWitnessRouteTerminal> {
-        match resolution {
-            EffectiveInherentWitnessResolution::Candidate(candidate) => {
-                Ok(Self::Candidate(EffectiveWitnessRouteCandidate::from_effective(candidate)))
-            }
-            EffectiveInherentWitnessResolution::Deferred { candidate, state } => Ok(Self::Deferred {
-                candidate: EffectiveWitnessRouteCandidate::from_effective(candidate),
-                state,
-            }),
-            EffectiveInherentWitnessResolution::NotFound => Ok(Self::NotFound),
-            EffectiveInherentWitnessResolution::Unknown(reason) => {
-                Ok(Self::Terminal(ConformanceCompleteness::Unknown(reason)))
-            }
-            EffectiveInherentWitnessResolution::Blocked(reason) => {
-                Ok(Self::Terminal(ConformanceCompleteness::Blocked(reason)))
-            }
-            EffectiveInherentWitnessResolution::Dynamic(obligation) => {
-                Ok(Self::Terminal(ConformanceCompleteness::Dynamic(obligation)))
-            }
-            EffectiveInherentWitnessResolution::Cancelled => Err(EffectiveWitnessRouteTerminal::Cancelled),
-            EffectiveInherentWitnessResolution::BudgetExceeded(report) => {
-                Err(EffectiveWitnessRouteTerminal::BudgetExceeded(report))
-            }
-            EffectiveInherentWitnessResolution::InternalFailure(message) => {
-                Err(EffectiveWitnessRouteTerminal::InternalFailure(message))
-            }
-        }
-    }
-}
-
 /// Operational terminal from route evaluation that must not be cached as a
 /// semantic lookup result.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -231,79 +190,57 @@ pub enum EffectiveWitnessRouteTerminal {
     InternalFailure(Box<str>),
 }
 
-/// Proof-aware result of resolving one inherent witness candidate. A terminal
-/// applicability result is distinct from `NotFound`, because conformance
-/// completeness must not turn an unresolved C2 query into a false absence.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum EffectiveInherentWitnessResolution {
-    Candidate(EffectiveInherentWitness),
-    Deferred {
-        candidate: EffectiveInherentWitness,
-        state: ConformanceCompleteness,
-    },
-    NotFound,
-    Unknown(UnknownReason),
-    Blocked(BlockReason),
-    Dynamic(DynamicBoundaryObligation),
-    Cancelled,
-    BudgetExceeded(BudgetReport),
-    InternalFailure(Box<str>),
-}
-
-/// Resolves one effective inherent member without scanning source syntax.
-/// Conditional candidates are ordered by precedence: exact-case first, then
-/// declaration-owner candidates whose selector no ordinary member shadows.
-/// Ordinary dispatch follows them, so a terminal conditional candidate blocks
-/// the ordinary member it would otherwise be shadowed by.
-pub fn resolve_effective_inherent_witness(
+/// Resolves one exact inherent witness route without consulting effective
+/// callable signatures. Route existence is owned by dispatch/conditional
+/// applicability; body-derived result semantics are observed separately by
+/// the conformance-plan consumer.
+pub fn resolve_effective_inherent_witness_route(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
     dispatch: &crate::dispatch::SurfaceDispatchResolver,
-    callable_signatures: &crate::signature::CallableSignatureTable,
     receiver_type: TypeId,
     lookup_owner: &DeclarationId,
     selector: &telos_common::selector::Selector,
     side: DispatchSide,
     ambient_constraints: &[GenericConstraint],
-) -> EffectiveInherentWitnessResolution {
+) -> Result<EffectiveWitnessRouteFact, EffectiveWitnessRouteTerminal> {
     // The first candidate that is not proven `NotApplicable` decides the
     // selector, so a terminal state blocks every lower-precedence candidate.
-    let conditional = receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints);
+    let conditional =
+        receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints);
     if let Some((owner, member, applicability)) = conditional
         .into_iter()
         .find(|(_, member, _)| member.callable.selector == *selector && member.callable.side == side)
     {
-        let signature = callable_signatures
-            .get(&member.callable)
-            .cloned()
-            .unwrap_or_else(|| member.signature_template.to_initial_effective_signature());
+        let candidate = EffectiveWitnessRouteCandidate {
+            callable: member.callable,
+            visibility: member.visibility,
+            owner,
+            conditional_impl: Some(member.impl_id),
+            applicability: None,
+            conditional_domain: Some(member.domain),
+        };
         return match applicability {
-            ImplApplicabilityResult::Applicable(applicability) => EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
-                callable: member.callable,
-                signature,
-                visibility: member.visibility,
-                owner,
-                conditional_impl: Some(member.impl_id),
-                applicability: Some(applicability),
-                conditional_domain: Some(member.domain),
-            }),
-            terminal => EffectiveInherentWitnessResolution::Deferred {
-                candidate: EffectiveInherentWitness {
-                    callable: member.callable,
-                    signature,
-                    visibility: member.visibility,
-                    owner,
-                    conditional_impl: Some(member.impl_id),
-                    applicability: None,
-                    conditional_domain: Some(member.domain),
-                },
+            ImplApplicabilityResult::Applicable(applicability) => {
+                let mut candidate = candidate;
+                candidate.applicability = Some(applicability);
+                Ok(EffectiveWitnessRouteFact::Candidate(candidate))
+            }
+            ImplApplicabilityResult::Cancelled => Err(EffectiveWitnessRouteTerminal::Cancelled),
+            ImplApplicabilityResult::BudgetExceeded(report) => {
+                Err(EffectiveWitnessRouteTerminal::BudgetExceeded(report))
+            }
+            ImplApplicabilityResult::InternalFailure(message) => {
+                Err(EffectiveWitnessRouteTerminal::InternalFailure(message.into_boxed_str()))
+            }
+            terminal => Ok(EffectiveWitnessRouteFact::Deferred {
+                candidate,
                 state: applicability_to_completeness(terminal),
-            },
+            }),
         };
     }
 
     if let Some(callable) = dispatch.resolve_callable_id(hierarchy, lookup_owner, side, selector)
-        && let Some(signature) = callable_signatures.get(&callable)
         && let Some(owner) = callable.try_declaration_owner().cloned()
     {
         let visibility = dispatch
@@ -311,18 +248,17 @@ pub fn resolve_effective_inherent_witness(
             .and_then(|surface| surface.surface(side).callable_visibility.get(selector))
             .copied()
             .unwrap_or_default();
-        return EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
+        return Ok(EffectiveWitnessRouteFact::Candidate(EffectiveWitnessRouteCandidate {
             callable,
-            signature: signature.clone(),
             visibility,
             owner,
             conditional_impl: None,
             applicability: None,
             conditional_domain: None,
-        });
+        }));
     }
 
-    EffectiveInherentWitnessResolution::NotFound
+    Ok(EffectiveWitnessRouteFact::NotFound)
 }
 
 fn applicability_to_completeness(outcome: ImplApplicabilityResult) -> ConformanceCompleteness {

@@ -2430,15 +2430,32 @@ pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface, st
     finish_input(hasher)
 }
 
-/// Input identity for an exact witness-route lookup. The key identifies the
-/// admitted conformance head and exact trait requirement; mutable route state is
-/// represented exclusively by observed dependencies.
+/// Input identity for an exact witness-route lookup. The stable key identifies
+/// the admitted head/requirement while the canonical contribution supplies the
+/// receiver, lookup owner, and ambient generic constraints for this revision.
+/// Mutable dispatch state remains represented by observed dependencies.
 pub fn effective_witness_route_input_fingerprint(
     key: &crate::db::key::EffectiveWitnessRouteKey,
+    contribution: &crate::impls::ConformanceContribution,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    "EffectiveWitnessRouteInput/v1".hash(&mut hasher);
+    "EffectiveWitnessRouteInput/v2".hash(&mut hasher);
     key.hash(&mut hasher);
+    // A head id is source identity, not the complete semantic lookup context.
+    // Hash the canonical values from which the provider derives its hidden
+    // execution arguments so an edited retained head cannot reuse an old route.
+    contribution.target.hash(&mut hasher);
+    contribution.target_head.hash(&mut hasher);
+    contribution.trait_ref.hash(&mut hasher);
+    contribution.authorized.hash(&mut hasher);
+    contribution.eligible.hash(&mut hasher);
+    match contribution.generic_signature.as_ref() {
+        Some(signature) => {
+            1u8.hash(&mut hasher);
+            signature.constraints.hash(&mut hasher);
+        }
+        None => 0u8.hash(&mut hasher),
+    }
     finish_input(hasher)
 }
 

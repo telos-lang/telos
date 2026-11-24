@@ -17452,11 +17452,6 @@ fn publish_conformance_witness_plans(
         let mut data_candidates = BTreeMap::new();
         let mut terminal_candidates = BTreeMap::new();
         for (requirement, _member) in surface.iter() {
-            let ambient_constraints = contribution
-                .generic_signature
-                .as_ref()
-                .map(|signature| signature.constraints.as_ref())
-                .unwrap_or(&[]);
             let route_id = crate::db::key::EffectiveWitnessRouteKey {
                 head: head_id.clone(),
                 requirement: requirement.clone(),
@@ -17466,11 +17461,8 @@ fn publish_conformance_witness_plans(
                 store,
                 hierarchy,
                 dispatch,
-                callable_signatures,
+                conformance_index,
                 route_id.clone(),
-                contribution.target_head,
-                contribution.target.declaration(),
-                ambient_constraints,
             ))?;
             observed_routes.insert(QueryKey::EffectiveWitnessRoute(route_id));
 
