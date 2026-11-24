@@ -2551,7 +2551,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
     has_module_value_environment.hash(&mut hasher);
     if let Some(signature) = declared_signature {
         1u8.hash(&mut hasher);
-        callable_declaration_contract_fingerprint(signature, store).raw().hash(&mut hasher);
+        callable_declaration_contract_fingerprint(signature, store).hash(&mut hasher);
     } else {
         0u8.hash(&mut hasher);
     }
