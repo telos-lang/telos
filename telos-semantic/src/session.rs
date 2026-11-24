@@ -8484,30 +8484,13 @@ impl SemanticWorkspaceSession {
         // conformance view before cached bodies replay their dependencies.
         // This is necessary for negative-to-positive transitions: a missing
         // proof has no selected ConformanceDispatch edge to seed its clients.
-        let generic_conformance_roots = self
-            .db
-            .query_keys()
-            .filter_map(|key| match key {
-                QueryKey::GenericConformance(conformance_key) => Some(conformance_key.clone()),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        let mut changed_generic_conformance_roots = BTreeSet::new();
-        for conformance_key in generic_conformance_roots {
-            let query_key = QueryKey::GenericConformance(conformance_key.clone());
-            let previous_fingerprint = self.db.ready_product_fingerprint(&query_key);
-            ready_or_error(crate::db::query::refresh_generic_conformance_root(
-                &mut self.db,
-                &conformance_key,
-                &conformance_semantics,
-                &declarations,
-                &hierarchy,
-                Arc::make_mut(&mut self.store),
-            ))?;
-            if previous_fingerprint != self.db.ready_product_fingerprint(&query_key) {
-                changed_generic_conformance_roots.insert(query_key);
-            }
-        }
+        let mut changed_generic_conformance_roots = refresh_observed_generic_conformance_roots(
+            &mut self.db,
+            &conformance_semantics,
+            &declarations,
+            &hierarchy,
+            Arc::make_mut(&mut self.store),
+        )?;
 
         // Trait defaults are checked once against the complete abstract
         // contract. They receive the trait header directly instead of
@@ -9463,6 +9446,26 @@ impl SemanticWorkspaceSession {
             true,
             &diagnostic_work_modules,
         )?;
+        // Proof rows can have been created or validated against the provisional
+        // plan view in this very revision. Refresh the complete observed set
+        // against settled plans before scheduling their body clients. Include
+        // negative proofs: they may have no selected dispatch edge.
+        let settled_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+            trait_dispatch: &trait_dispatch_index,
+            conformance_index: &conformance_index,
+            witness_plans: &conformance_witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_conformance_rules: &derived_conformance_rules,
+            callable_signatures: Some(&callable_signatures),
+        };
+        changed_generic_conformance_roots.extend(refresh_observed_generic_conformance_roots(
+            &mut self.db,
+            &settled_conformance_semantics,
+            &declarations,
+            &hierarchy,
+            Arc::make_mut(&mut self.store),
+        )?);
+
         // Compare the settled plans to the prior published snapshot, not to
         // the provisional plans used to analyze bodies earlier in this pass.
         // Otherwise a plan that changed during the provisional publication
@@ -9806,19 +9809,39 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        // Visit every retained source body once under the module value
-        // environment, then revisit precisely those participating bodies whose
-        // dependencies changed. Never publish solely because a pass cap elapsed.
+        // A current, unchanged analysis retained from the previous completed
+        // snapshot already participated in module-value refinement. Its exact
+        // module binding edges were checked before this point; a changed
+        // publication revoked its current validation. Do not request the
+        // provider again merely to rediscover that refined body.
+        let mut participating_bodies = module_body_callables
+            .iter()
+            .filter(|callable| {
+                let key = QueryKey::CallableBody((*callable).clone());
+                self.db.is_current(&key)
+                    && !self.db.recomputed_this_revision(&key)
+                    && !self.db.has_stale_dependency_edge(&key)
+                    && previous_snapshot.as_ref().is_some_and(|previous| {
+                        previous.callable_analyses.get(*callable).is_some_and(|old| {
+                            old.status.is_complete()
+                                && callable_analyses.get(*callable).is_some_and(|current| Arc::ptr_eq(old, current))
+                        })
+                    })
+            })
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        // New, recomputed, provisional, or invalidated bodies must still see
+        // the complete value environment. Retained participants also remain
+        // eligible for later same-revision invalidation.
         let mut module_body_budget = budget;
         module_body_budget.begin_scc_round();
         let mut first_module_body_pass = true;
-        let mut participating_bodies = BTreeSet::new();
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
             let pass_callables: Vec<CallableId> = if first_module_body_pass {
-                module_body_callables.iter().cloned().collect()
+                module_body_callables.difference(&participating_bodies).cloned().collect()
             } else {
                 participating_bodies
                     .iter()
@@ -9935,10 +9958,9 @@ impl SemanticWorkspaceSession {
                     },
                 )?;
                 participating_bodies.insert(callable.clone());
-                // This pass visits every retained body. Only a body that actually
-                // recomputed under the module value environment makes its module
-                // semantic/diagnostic work; a revalidated body keeps its module's
-                // retained diagnostics untouched.
+                // Only a body that actually recomputed under the module value
+                // environment makes its module semantic/diagnostic work; a
+                // revalidated body keeps its retained diagnostics untouched.
                 if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
                     semantic_work_modules.insert(callable.module().clone());
                     diagnostic_work_modules.insert(callable.module().clone());
@@ -17061,6 +17083,42 @@ fn publish_rebuilt_conformance_signature(
             unreachable!("non-ready signature publication")
         }
     }
+}
+
+/// Refresh previously observed context-independent proof roots against a
+/// single coherent conformance view. The root census deliberately includes
+/// negative proofs and proofs first observed earlier in the current revision.
+fn refresh_observed_generic_conformance_roots(
+    db: &mut SemanticDb,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    declarations: &DeclarationTypeTable,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    store: &mut TypeStore,
+) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
+    let roots = db
+        .query_keys()
+        .filter_map(|key| match key {
+            QueryKey::GenericConformance(conformance_key) => Some(conformance_key.clone()),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+    let mut changed = BTreeSet::new();
+    for conformance_key in roots {
+        let query_key = QueryKey::GenericConformance(conformance_key.clone());
+        let previous = db.ready_product_fingerprint(&query_key);
+        ready_or_error(crate::db::query::refresh_generic_conformance_root(
+            db,
+            &conformance_key,
+            view,
+            declarations,
+            hierarchy,
+            store,
+        ))?;
+        if previous != db.ready_product_fingerprint(&query_key) {
+            changed.insert(query_key);
+        }
+    }
+    Ok(changed)
 }
 
 fn publish_conformance_witness_plans(
