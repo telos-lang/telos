@@ -8520,6 +8520,8 @@ impl SemanticWorkspaceSession {
             &declarations,
             &hierarchy,
             Arc::make_mut(&mut self.store),
+            budget,
+            cancel,
         )?;
 
         // Trait defaults are checked once against the complete abstract
@@ -9497,6 +9499,8 @@ impl SemanticWorkspaceSession {
             &declarations,
             &hierarchy,
             Arc::make_mut(&mut self.store),
+            budget,
+            cancel,
         )?);
 
         // Compare the settled plans to the prior published snapshot, not to
@@ -9693,6 +9697,8 @@ impl SemanticWorkspaceSession {
                     &declarations,
                     &hierarchy,
                     Arc::make_mut(&mut self.store),
+                    budget,
+                    cancel,
                 )?;
             }
             let direct_clients = self.db.changed_direct_consumers_since(&mut plan_change_cursor);
@@ -17314,6 +17320,8 @@ fn refresh_observed_generic_conformance_roots(
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn crate::types::relation::TypeHierarchy,
     store: &mut TypeStore,
+    budget: QueryBudget,
+    cancel: &CancellationToken,
 ) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
     let roots = db
         .query_keys()
@@ -17333,6 +17341,8 @@ fn refresh_observed_generic_conformance_roots(
             declarations,
             hierarchy,
             store,
+            budget,
+            cancel,
         ))?;
         if previous != db.ready_product_fingerprint(&query_key) {
             changed.insert(query_key);
