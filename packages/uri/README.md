@@ -27,7 +27,10 @@ encoding functions, query operations and HTTP-specific functions. The
 
 - `URI` validates generic syntax and supports unknown schemes. It does not
   establish a scheme-specific identifier's semantic validity.
-- `URL` supports conservative HTTP, HTTPS, WS, WSS and file profiles. Network
+- `URL` independently owns its validated scheme, optional authority, path, query
+  and fragment. It does not contain a URI; conversion to URI is structural.
+  Parsing and resolution share the URI grammar, and component types are shared.
+  URL supports conservative HTTP, HTTPS, WS, WSS and file profiles. Network
   profiles require an authority, nonempty host and numeric transport port if
   present; they reject userinfo, percent-encoded hosts and ambiguous legacy
   numeric host spellings. WebSocket fragments and file queries are rejected.
@@ -83,10 +86,9 @@ IPv6, percent codecs, ordered parameters and origin comparison. Benchmarks
 include parsing at 64, 256, 1024 and 4096 bytes, UTF-8 encoding, decoding,
 authority parsing, URN/URL parsing and resolution with preconstructed operands.
 
-The older standalone url package is a compatibility projection over the canonical
-URI parser. Its generic URL contract is not the same as the specialized URL
-here; migrate generic uses to URI and locator uses to URL. No compiler special
-cases are required.
+The former standalone url package has been removed. Import URL and URL-related
+functions from uri. Use URI for generic schemes and URL for supported locator
+profiles. There is no compatibility package or duplicate parser.
 
 ## Checked component constructors
 
@@ -102,3 +104,24 @@ The root also exports the exact `call(_)` selector as an alias of `uri(_)`.
 The ordinary `uri.uri(...)` and selective `uri(...)` forms remain available.
 Direct imported-module invocation and tagged string syntax depend on the
 compiler's callable/literal dispatch support and need separate verification.
+
+## Constructing and modifying locators
+
+```telos
+from uri import URL, Scheme, host(_), path(_), url(_:host:path:)
+
+const endpoint = url(Scheme.https, host: host("api.example.com"), path: path("/v1"))
+let alternate = endpoint.withPort(8443)
+let resource = endpoint.appendingPathSegment("a/b")
+let filtered = endpoint.withEncodedQuery("page=2&tag=compiler")
+```
+
+For fully specified construction use
+`URL.of(scheme, authority: Option<Authority>, path: Path, query: Option<Query>, fragment: Option<Fragment>)`.
+It validates both structural compatibility and scheme policy. The typed and
+encoded replacement methods use the same validation boundary. Direct getters
+include encodedScheme, encodedAuthority, encodedHost, encodedPort,
+encodedPath, encodedQuery, encodedFragment and transportPort. The last one
+returns only an explicitly specified numeric port, not the scheme default.
+Use the HTTP module's effectivePort for HTTP defaults. Query interpretation is
+opt-in via the parameters getter and withParameters; URI syntax is not a map.

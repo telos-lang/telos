@@ -1,0 +1,107 @@
+from uri import URL, URI, Scheme, Authority, Path, Query, Fragment, URLParseError, URLResolveError, Parameter, parameters(_), url(_), url(_:host:path:), host(_), path(_), port(_), authority(_), query(_), fragment(_), uri(_), reference(_), asURL(_)
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+fn checked<T, E>(_ result: Result<T, E>) -> T {
+  match result {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+
+const componentEndpoint = url(Scheme.https, host: host("EXAMPLE.com"), path: path("/v1"))
+
+@test
+fn constructsIndependentlyFromValidatedComponents() -> Unit {
+  let value = checked(URL.of(Scheme.https, authority: Some(authority("EXAMPLE.com:00443")), path: path("/a%2fb"), query: Some(query("")), fragment: Some(fragment(""))))
+  expectEqual(value.encodedScheme, "https")
+  expectEqual(value.encodedAuthority, Some("example.com:00443"))
+  expectEqual(value.encodedHost, Some("example.com"))
+  expectEqual(value.encodedPort, Some("00443"))
+  expectEqual(value.transportPort, Some(443))
+  expectEqual(value.encodedPath, "/a%2Fb")
+  expectEqual(value.encodedQuery, Some(""))
+  expectEqual(value.encodedFragment, Some(""))
+  expectEqual(value.toString, "https://example.com:00443/a%2Fb?#")
+  expectEqual(value.toURI.toString, value.toString)
+  expectEqual(checked(asURL(value.toURI)), value)
+  expectEqual(checked(URL.parse(value.toString)), value)
+  expectEqual(componentEndpoint.toString, "https://example.com/v1")
+  expect(value.isNetwork)
+  expect(value.isSecure)
+  expect(not value.isFile)
+}
+@test
+fn directConstructionEnforcesAllLocatorInvariants() -> Unit {
+  expect(URL.of(Scheme.https, authority: None, path: Path.root, query: None, fragment: None).isErr)
+  expect(URL.of(Scheme.https, host: host(""), path: Path.root).isErr)
+  expect(URL.of(Scheme.https, host: host("127.1"), path: Path.root).isErr)
+  expect(URL.of(Scheme.https, host: host("example.com"), path: path("rootless")).isErr)
+  expect(URL.of(Scheme.urn, host: host("example.com"), path: Path.root).isErr)
+  expect(URL.of(Scheme.file, authority: None, path: path("//host/a"), query: None, fragment: None).isErr)
+  expect(URL.of(Scheme.file, authority: None, path: Path.root, query: Some(Query.empty), fragment: None).isErr)
+  expect(URL.of(Scheme.wss, authority: Some(authority("example.com")), path: Path.root, query: None, fragment: Some(Fragment.empty)).isErr)
+}
+@test
+fn immutableEncodedAndNumericMutations() -> Unit {
+  let base = url("https://example.com")
+  let alternate = checked(base.withPort(8443))
+  let changed = checked(checked(checked(alternate.withEncodedHost("API.EXAMPLE.COM")).withEncodedPath("/a%2fb")).withEncodedQuery("x=1"))
+  expectEqual(changed.toString, "https://api.example.com:8443/a%2Fb?x=1")
+  expectEqual(changed.withoutPort.withoutQuery.toString, "https://api.example.com/a%2Fb")
+  expectEqual(base.toString, "https://example.com")
+  expect(base.withPort(-1).isErr)
+  expect(base.withPort(65536).isErr)
+  expect(base.withEncodedPort("").isErr)
+  expect(base.withEncodedHost("%65xample.com").isErr)
+  expect(base.withEncodedAuthority("account@example.com").isErr)
+  expect(base.withEncodedPath("a").isErr)
+  expect(base.withEncodedQuery("a#b").isErr)
+  expect(base.withEncodedFragment("%xx").isErr)
+  expectEqual(checked(base.appendingPathSegment("a/b?c#d")).toString, "https://example.com/a%2Fb%3Fc%23d")
+  expect(base.appendingPathSegment(".").isErr)
+}
+@test
+fn fileAuthorityDistinguishesMissingAndExplicitEmpty() -> Unit {
+  let local = url("file:/tmp/data")
+  let explicit = url("file:///tmp/data")
+  expect(local.isFile)
+  expect(not local.isNetwork)
+  expect(not local.isSecure)
+  expect(not local.hasAuthority)
+  expect(explicit.hasAuthority)
+  expectEqual(explicit.encodedHost, Some(""))
+  expectEqual(local.encodedHost, Option<String>::None)
+  expect(local != explicit)
+  expectEqual(checked(explicit.withoutAuthority()), local)
+  expectEqual(checked(local.withAuthority(authority(""))), explicit)
+  expect(explicit.withPort(80).isErr)
+  expect(explicit.withEncodedQuery("").isErr)
+  expect(url("file:////a").withoutAuthority().isErr)
+}
+@test
+fn queryInterpretationAndResolutionStayExplicit() -> Unit {
+  let base = url("https://example.com/a/b/c?tag=compiler&tag=runtime#old")
+  let values = checked(base.parameters)
+  expectEqual(values.all("tag").size, 2)
+  let changed = checked(base.withParameters(values.setting("page", "2")))
+  expectEqual(changed.encodedQuery, Some("tag=compiler&tag=runtime&page=2"))
+  expectEqual(checked(base.resolveURL(reference("../d/./e?k=2#h"))).toString, "https://example.com/a/d/e?k=2#h")
+  expectEqual(checked(base.resolveURL(reference("//cdn.example.com/app.js"))).toString, "https://cdn.example.com/app.js")
+  expectEqual(checked(base.resolveURL(reference("#section"))).toString, "https://example.com/a/b/c?tag=compiler&tag=runtime#section")
+  expectEqual(checked(base.resolve(reference("urn:example:resource"))).toString, "urn:example:resource")
+  expect(base.resolveURL(reference("urn:example:resource")).isErr)
+  expect(base.resolveURL(reference("//")).isErr)
+  expect(url("https://example.com/?value=%FF").parameters.isErr)
+  expectEqual(checked(url("https://example.com").parameters).size, 0)
+}
+@test
+fn formerGenericUrlCasesBelongToURI() -> Unit {
+  let value = uri("https://alice:secret@Example.COM:8443/v1/items%2f1?page=2#top")
+  expectEqual(value.toString, "https://alice:secret@example.com:8443/v1/items%2F1?page=2#top")
+  expectEqual(value.encodedUserInfo, Some("alice:secret"))
+  expectEqual(value.withoutUserInfo.toString, "https://example.com:8443/v1/items%2F1?page=2#top")
+  expect(URL.fromURI(value).isErr)
+  expectEqual(uri("mailto:alice@example.com").encodedPath, "alice@example.com")
+  expectEqual(uri("http://[v1.fe80]/future").toString, "http://[v1.fe80]/future")
+}

@@ -13,7 +13,7 @@ export data URIReference {
   Relative(_ reference: RelativeReference)
 }
 
-const fn suffix(_ query: Option<Query>, _ fragment: Option<Fragment>) -> String {
+const fn renderSuffix(_ query: Option<Query>, _ fragment: Option<Fragment>) -> String {
   let q = match query {
     Option::Some(value) => "?" + value.encoded
     Option::None => ""
@@ -147,7 +147,7 @@ impl URI {
   }
   const toURI -> URI = self
   const toReference -> URIReference = URIReference::Absolute(self)
-  const toString -> String = self.schemeValue.name + ":" + self.bodyValue.toString + suffix(self.queryValue, self.fragmentValue)
+  const toString -> String = self.schemeValue.name + ":" + self.bodyValue.toString + renderSuffix(self.queryValue, self.fragmentValue)
   const ==(_ other: Any) -> Bool {
     if other is not URI { return false }
     self.toString == other.toString
@@ -198,7 +198,7 @@ impl RelativeReference {
     }
   }
   const resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self.toReference)
-  const toString -> String = self.bodyValue.toString + suffix(self.queryValue, self.fragmentValue)
+  const toString -> String = self.bodyValue.toString + renderSuffix(self.queryValue, self.fragmentValue)
   const ==(_ other: Any) -> Bool {
     if other is not RelativeReference { return false }
     self.toString == other.toString
@@ -418,7 +418,7 @@ const fn relativeReference(_ source: String) -> RelativeReference {
     Result::Error(error) => throw Error(error.toString)
   }
 }
-export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), resolveGenericReference(_, _), parseRelativeReference(_), relativeReference(_)
+export renderSuffix(_, _), parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), resolveGenericReference(_, _), parseRelativeReference(_), relativeReference(_)
 
 /// Resolves document-relative resources without network or filesystem I/O.
 @example
