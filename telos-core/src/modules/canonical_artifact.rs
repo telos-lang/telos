@@ -282,9 +282,23 @@ pub struct LoadedUniverseArtifact {
     pub timings: TeloscLoadTimings,
     availability: Arc<telos_modules::AvailabilityContract>,
     executable: Option<crate::artifact::validate::ValidatedExecutableImage>,
+    pub(crate) testing_framework_authority: super::testing_framework_authority::TestingFrameworkArtifactAuthority,
 }
 
 impl LoadedUniverseArtifact {
+    /// Pins one exact testing-framework artifact digest at the trusted caller
+    /// boundary. A package or artifact cannot designate itself.
+    pub fn pin_testing_framework_artifact(&self, kind: telos_modules::TestingFrameworkPackage, digest: ArtifactDigest) {
+        self.testing_framework_authority.pin(kind, digest);
+    }
+
+    /// Configure persistent compiler-issued receipts under a trusted toolchain
+    /// directory. The caller must protect this directory as toolchain state.
+    /// Universe identity scopes the receipts independently of host paths.
+    pub fn configure_testing_framework_receipts(&self, trusted_root: &Path) -> Result<(), &'static str> {
+        self.testing_framework_authority.set_receipt_root(trusted_root.join(self.artifact_digest().to_string()))
+    }
+
     pub(crate) fn header(&self) -> &TeloscHeaderV2 {
         &self.header
     }
@@ -1118,6 +1132,7 @@ pub(crate) fn finish_loaded_universe_telosc(
                 timings
             },
             executable,
+            testing_framework_authority: Default::default(),
         })
         .map_err(|error| allocation_error(error, transaction_limit))?;
     Ok(artifact)

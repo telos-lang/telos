@@ -856,6 +856,20 @@ mod tests {
             );
         }
 
+        // A source-free receiver must obtain explicit framework provenance:
+        // no authority is reconstructed from the bytes' claimed source digest.
+        let receiver = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+        assert!(crate::modules::load_package_telosc_from_bytes(
+            &built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,
+        ).is_err(), "untrusted framework dependency cannot authenticate typed registrations");
+        receiver.pin_testing_framework_artifact(
+            telos_modules::TestingFrameworkPackage::Testkit,
+            telos_compiler_artifact::digest::ArtifactDigest::from_bytes(testkit_built.summary.artifact_digest),
+        );
+        assert!(crate::modules::load_package_telosc_from_bytes(
+            &built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,
+        ).is_ok(), "exact toolchain pin permits source-free admission");
+
         // T15 protocol validation and private adapter execution
         let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes], &limits).unwrap();
         assert_eq!(

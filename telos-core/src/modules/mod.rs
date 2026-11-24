@@ -28,6 +28,7 @@ mod static_constant;
 mod telosc_compiler_wire;
 mod telosc_dependency_plan;
 mod telosc_staging;
+pub(crate) mod testing_framework_authority;
 pub mod universe_artifact_store;
 
 pub use crate::heap::RuntimeAttributeRegistration;

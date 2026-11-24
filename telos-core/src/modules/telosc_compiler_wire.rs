@@ -270,10 +270,6 @@ impl StagedTeloscCompilerWire {
         self.header.artifact_digest
     }
 
-    pub(crate) fn source_digest(&self) -> telos_compiler_artifact::digest::ArtifactDigest {
-        self.header.source_digest
-    }
-
     /// Portable module authority of this artifact.
     pub(crate) fn module_world(&self) -> &ModuleWorldV5 {
         &self.module_world.module_world.module_world

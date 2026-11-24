@@ -53,6 +53,30 @@ struct RawToolchain {
     universe: PathBuf,
     /// Prepared documentation renderer supplied by this toolchain.
     docsite: Option<PathBuf>,
+    /// Exact artifact digests distributed by the trusted toolchain owner.
+    #[serde(default, rename = "testing-framework-artifacts")]
+    testing_framework_artifacts: RawTestingFrameworkArtifacts,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTestingFrameworkArtifacts {
+    #[serde(default)]
+    testkit: Vec<String>,
+    #[serde(default)]
+    hypothesis: Vec<String>,
+}
+
+fn parse_framework_digest(text: &str) -> Result<telos_compiler_artifact::digest::ArtifactDigest, ToolchainError> {
+    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(ToolchainError::Invalid("testing-framework-artifacts entries must be 64 hexadecimal digits".into()));
+    }
+    let mut bytes = [0u8; 32];
+    for (index, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16)
+            .map_err(|_| ToolchainError::Invalid("malformed testing framework artifact digest".into()))?;
+    }
+    Ok(telos_compiler_artifact::digest::ArtifactDigest::from_bytes(bytes))
 }
 
 /// A selected toolchain with its Universe loaded and authenticated.
@@ -126,6 +150,23 @@ impl Toolchain {
             .header()
             .artifact_digest;
         let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
+        for (kind, digests) in [
+            (telos_modules::TestingFrameworkPackage::Testkit, raw.testing_framework_artifacts.testkit),
+            (telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis),
+        ] {
+            for digest in digests {
+                universe.pin_testing_framework_artifact(kind, parse_framework_digest(&digest)?);
+            }
+        }
+        // Local compiler receipts live under the explicitly selected, trusted
+        // toolchain, not a dependency-controlled project or build directory.
+        // Loading a toolchain is read-only; a canonical framework build may
+        // create a receipt, and subprocesses can subsequently read it.
+        let receipt_root = directory.canonicalize()
+            .map_err(|error| ToolchainError::Invalid(error.to_string()))?
+            .join(".telos").join("testing-framework-receipts-v1");
+        universe.configure_testing_framework_receipts(&receipt_root)
+            .map_err(|error| ToolchainError::Invalid(error.into()))?;
         let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
         Ok(Self {
             directory: directory.to_path_buf(),
@@ -148,6 +189,14 @@ impl Toolchain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn framework_pins_require_exact_container_digest() {
+        let hex = "ab".repeat(32);
+        assert_eq!(parse_framework_digest(&hex).unwrap().as_bytes(), &[0xab; 32]);
+        assert!(parse_framework_digest("abcd").is_err());
+        assert!(parse_framework_digest(&"g".repeat(64)).is_err());
+    }
 
     #[test]
     fn selection_is_explicit_and_never_searched() {

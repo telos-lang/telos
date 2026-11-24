@@ -418,6 +418,16 @@ fn freeze_full_package(
     summary.attributes_bytes = final_attributes_bytes;
     summary.executable_bytes = staged.payload().len();
     summary.artifact_digest = *parsed.header().artifact_digest.as_bytes();
+    // Issue provenance from the actual resolved source root and completed
+    // compiler output, not from an artifact's source digest claim.
+    if let Some(project) = image.projects.get_project(image.project)
+        && let Some(kind) = super::testing_framework_authority::framework_for_source(
+            &project.name, project.namespace.as_str(), &project.source_root,
+        )
+        && image.projects.testing_framework_projects(kind).any(|owner| owner == image.project)
+    {
+        universe.testing_framework_authority.record_compiler_output(kind, parsed.header().artifact_digest)?;
+    }
     Ok(BuiltPackageTelosc {
         bytes,
         summary,
@@ -576,76 +586,6 @@ impl TrustedPackageResolver for ArtifactDigestResolver {
     }
 }
 
-fn collect_canonical_framework_modules(
-    root: &Path,
-    dir: &Path,
-    prefix: &mut Vec<String>,
-    out: &mut BTreeMap<Vec<String>, std::path::PathBuf>,
-) -> Option<()> {
-    for entry in std::fs::read_dir(dir).ok()? {
-        let entry = entry.ok()?;
-        let path = entry.path();
-        let file_name = entry.file_name();
-        let name = file_name.to_str()?;
-        if path.is_dir() {
-            prefix.push(name.replace('-', "_"));
-            collect_canonical_framework_modules(root, &path, prefix, out)?;
-            prefix.pop();
-        } else if name == ".telos" {
-            out.insert(prefix.clone(), path);
-        } else if let Some(stem) = name.strip_suffix(".telos") {
-            let mut key = prefix.clone();
-            key.push(stem.replace('-', "_"));
-            out.insert(key, path);
-        }
-    }
-    Some(())
-}
-
-/// Authenticates whether an admitted package artifact was compiled from the
-/// toolchain's canonical `testkit` or `hypothesis` source tree by verifying its
-/// cryptographic `source_digest` against the canonical framework source files.
-fn authenticate_canonical_testing_framework_artifact(
-    package: &str,
-    namespace: &ModuleComponent,
-    wire: &StagedTeloscCompilerWire,
-) -> Option<telos_modules::TestingFrameworkPackage> {
-    use telos_compiler_artifact::codec::BinaryWriter;
-    use telos_compiler_artifact::digest::DOMAIN_PACKAGE_SOURCE;
-    use telos_modules::TestingFrameworkPackage;
-
-    let kind = match (package, namespace.as_str()) {
-        ("testkit", "testkit") => TestingFrameworkPackage::Testkit,
-        ("hypothesis", "hypothesis") => TestingFrameworkPackage::Hypothesis,
-        _ => return None,
-    };
-    let canonical_src = telos_modules::canonical_testing_framework_source_root(kind)?;
-    let mut canonical_files = BTreeMap::new();
-    let mut prefix = Vec::new();
-    collect_canonical_framework_modules(&canonical_src, &canonical_src, &mut prefix, &mut canonical_files)?;
-
-    let mut modules = wire
-        .module_world()
-        .modules
-        .iter()
-        .map(|module| module.identity.path.iter().map(|c| c.to_string()).collect::<Vec<_>>())
-        .collect::<Vec<_>>();
-    modules.sort_unstable();
-
-    let mut writer = BinaryWriter::digest(DOMAIN_PACKAGE_SOURCE);
-    writer.write_u32(u32::try_from(modules.len()).ok()?);
-    for components in modules {
-        writer.write_u32(u32::try_from(components.len()).ok()?);
-        for component in &components {
-            writer.write_str(component);
-        }
-        let source_path = canonical_files.get(&components)?;
-        let text = std::fs::read_to_string(source_path).ok()?;
-        writer.write_str(&text);
-    }
-    (writer.into_digest() == wire.source_digest()).then_some(kind)
-}
-
 /// Admits package artifacts over `universe` without reading package source.
 ///
 /// Every artifact receives a project in one catalog extending Universe's and
@@ -701,7 +641,8 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             "telos-artifact://{package}@{version}/{}",
             digest.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>()
         );
-        let testing_framework = authenticate_canonical_testing_framework_artifact(&package, &namespace, &wire);
+        let testing_framework = super::testing_framework_authority::framework_for_package(&package, namespace.as_str())
+            .filter(|kind| universe.testing_framework_authority.contains(*kind, digest));
         let project = projects
             .register_artifact_package(&package, &version, namespace, &uri)
             .map_err(TeloscArtifactError::Project)?;

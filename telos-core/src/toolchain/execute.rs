@@ -90,6 +90,11 @@ pub fn build_package_artifact_incremental(
     let ProjectInputAuthority::Source(source) = &root.input else {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
     };
+    let canonical_framework = crate::modules::testing_framework_authority::framework_for_source(
+        &root.package.name,
+        root.package.namespace.as_str(),
+        &source.source_root,
+    );
     let destination = match &resolved.outputs {
         OutputRequest::FreezePackageArtifact { artifact } => artifact,
         OutputRequest::EmitExecutable { executable } => executable,
@@ -167,7 +172,7 @@ pub fn build_package_artifact_incremental(
         let mut rejection = None;
         if let Some(prior) = prior {
             match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
-                Ok(loaded) if loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
+                Ok(loaded) if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
                     let view = TeloscContainerView::parse(prior.bytes, limits).map_err(TeloscArtifactError::Artifact)?;
                     if view.header().source_digest != prior.manifest.source_digest {
                         rejection = Some("prior package source provenance disagrees with its manifest".into());
@@ -227,11 +232,19 @@ pub fn build_package_artifact_incremental(
     };
     let builder = IncrementalBuilder::new();
     Ok(builder.build_with_validated_incremental_compiler(&request, &mut compile, |manifest, bytes| {
+        let view = TeloscContainerView::parse(bytes, limits).map_err(|error| error.to_string())?;
+        if let Some(kind) = canonical_framework
+            && !universe.testing_framework_authority.contains(kind, view.header().artifact_digest)
+        {
+            // A cache hit is not a compiler-issued framework receipt. Rebuild
+            // the canonical source once instead of granting it authority from
+            // an old manifest or from the source digest asserted by the bytes.
+            return Err("cached testing framework artifact has no trusted compiler receipt".into());
+        }
         let loaded = crate::modules::load_package_telosc_from_bytes(bytes, universe, &dependencies, limits).map_err(|error| error.to_string())?;
         if !loaded.is_executable() {
             return Err("prior package lacks executable products".into());
         }
-        let view = TeloscContainerView::parse(bytes, limits).map_err(|error| error.to_string())?;
         if view.header().source_digest != manifest.source_digest {
             return Err("prior package source provenance disagrees with its manifest".into());
         }
