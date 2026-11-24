@@ -2430,6 +2430,27 @@ pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface, st
     finish_input(hasher)
 }
 
+/// Input identity for an exact witness-route lookup. The key identifies the
+/// admitted conformance head and exact trait requirement; mutable route state is
+/// represented exclusively by observed dependencies.
+pub fn effective_witness_route_input_fingerprint(
+    key: &crate::db::key::EffectiveWitnessRouteKey,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "EffectiveWitnessRouteInput/v1".hash(&mut hasher);
+    key.hash(&mut hasher);
+    finish_input(hasher)
+}
+
+/// Product identity for exact witness routing, including proven absence.
+pub fn effective_witness_route_product_fingerprint(
+    key: &crate::db::key::EffectiveWitnessRouteKey,
+    fact: &crate::impls::EffectiveWitnessRouteFact,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    crate::conformance_identity::witness_route_identity(key, fact, store)
+}
+
 /// Computes semantic product identity for a complete trait surface. Full
 /// default bodies are intentionally not present in this product.
 pub fn trait_surface_product_fingerprint(surface: &crate::traits::TraitSurface, store: &TypeStore) -> ProductFingerprint {
