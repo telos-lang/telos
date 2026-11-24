@@ -78,7 +78,7 @@ pub(crate) struct FunctionState {
     /// false for `HiddenModule` (and blocks inside `HiddenModule`) and `ModuleInit`.
     pub(super) has_source_self: bool,
     /// Whether this block body inherits source `self` capture from an enclosing method.
-    pub(super) _captures_source_self: bool,
+    pub(super) captures_source_self: bool,
     /// All local variable names declared inside this function.
     pub(super) local_names: Vec<Symbol>,
     /// Active virtual products currently living across frame slots in this function body.

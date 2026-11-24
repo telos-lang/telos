@@ -1474,6 +1474,7 @@ mod temporary_loaded_publication_allocation_census {
     use super::*;
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use telos_semantic::artifact::import::validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget;
 
     struct CountingAllocator;
 
