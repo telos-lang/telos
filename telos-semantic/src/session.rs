@@ -9411,8 +9411,8 @@ impl SemanticWorkspaceSession {
         //
         // This is a specialized session-level loop: body inference and
         // interface publication iterate until return contracts stabilize.
-        // During each iteration, we only run inference and update dispatch; we
-        // do not run full checking or re-emit diagnostics.
+        // During each iteration, changed return contracts re-enter the canonical
+        // body provider; stable results stop propagation.
         let inference_formal_inputs = FormalQueryInputs {
             module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &self.static_values,
@@ -17053,7 +17053,6 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 }
             }
         }
-
     }
 
     Ok(())
@@ -17084,7 +17083,7 @@ fn publish_rebuilt_conformance_signature(
                 == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
             {
                 signature.return_validation = previous.return_validation;
-                signature.inferred_return = previous.inferred_return;
+                signature.inferred_return = previous.inferred_return.clone();
                 crate::db::fingerprint::callable_signature_input_fingerprint(previous, store)
                     == crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store)
             } else {

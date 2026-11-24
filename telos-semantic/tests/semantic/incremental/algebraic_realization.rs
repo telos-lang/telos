@@ -287,8 +287,25 @@ fn unrelated_conformance_keeps_realization_consumer_reusable() {
     let initial_revision = session.db().query_state(&key).and_then(|state| state.revision()).expect("initial consumer revision");
     let initial_product = session.db().ready_product_fingerprint(&key).expect("initial consumer fingerprint");
     assert!(realization(&first.snapshot, &module, &source_before).is_some());
+    let witness = first.snapshot.callable_definitions.iter()
+        .find_map(|(id, _)| (id.module() == &module && matches!(&id.owner, telos_semantic::identity::CallableOwnerId::Conformance(_))).then(|| id.clone()))
+        .expect("initial explicit conformance witness");
+    let witness_key = telos_semantic::db::QueryKey::CallableBody(witness);
+    let witness_revision = session.db().query_state(&witness_key).and_then(|state| state.revision()).expect("initial witness revision");
+    let witness_product = session.db().ready_product_fingerprint(&witness_key).expect("initial witness fingerprint");
+    let bucket_edges = session.db().index().dependencies_of(&key).expect("consumer dependencies").iter()
+        .filter(|edge| matches!(&edge.dependency, telos_semantic::db::QueryKey::TraitDispatchBucket(_)))
+        .map(|edge| (edge.dependency.clone(), edge.observed_fingerprint))
+        .collect::<Vec<_>>();
+    assert!(!bucket_edges.is_empty(), "realization must observe an exact dispatch bucket");
 
     let updated = update(&mut session, module.clone(), &source_after, 2);
+    assert_eq!(session.db().query_state(&witness_key).and_then(|state| state.revision()), Some(witness_revision));
+    assert_eq!(session.db().ready_product_fingerprint(&witness_key), Some(witness_product));
+    assert!(!updated.recomputed.contains(&witness_key), "retained witness must not execute");
+    for (bucket, fingerprint) in bucket_edges {
+        assert_eq!(session.db().ready_product_fingerprint(&bucket), Some(fingerprint), "unrelated conformance must not alter {bucket:?}");
+    }
     let updated_analysis = updated.snapshot.callable_analyses.get(&callable).expect("updated consumer analysis");
     assert_eq!(session.db().query_state(&key).and_then(|state| state.revision()), Some(initial_revision), "consumer computation must remain unchanged");
     assert_eq!(session.db().ready_product_fingerprint(&key), Some(initial_product));
@@ -299,4 +316,6 @@ fn unrelated_conformance_keeps_realization_consumer_reusable() {
         updated.recomputed
     );
     assert!(realization(&updated.snapshot, &module, &source_after).is_some());
+    let cold = update(&mut SemanticWorkspaceSession::new(), module.clone(), &source_after, 2);
+    assert_eq!(realization(&updated.snapshot, &module, &source_after), realization(&cold.snapshot, &module, &source_after));
 }
