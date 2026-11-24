@@ -769,6 +769,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         QueryKind::HierarchyEdge => (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire),
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
+        | QueryKind::EffectiveWitnessRoute
         | QueryKind::TraitDispatchBucket
         | QueryKind::CallableBody
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
@@ -808,7 +809,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 50] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 51] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -819,6 +820,7 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 50] = [
     query_kind_disposition(QueryKind::TraitHeader),
     query_kind_disposition(QueryKind::TraitSurface),
     query_kind_disposition(QueryKind::ConformanceDispatch),
+    query_kind_disposition(QueryKind::EffectiveWitnessRoute),
     query_kind_disposition(QueryKind::TraitDispatchBucket),
     query_kind_disposition(QueryKind::GenericConformance),
     query_kind_disposition(QueryKind::CallableDefinition),
@@ -1180,7 +1182,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 50);
+        assert_eq!(QueryKind::ALL.len(), 51);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);
