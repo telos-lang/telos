@@ -17659,28 +17659,41 @@ fn publish_conformance_witness_plans(
             dependency: trait_surface_key,
             observed_fingerprint: surface_fingerprint,
         });
-        let mut seen_signatures = BTreeSet::new();
+        // Required behavior contracts are declaration authority. Do not make
+        // the plan observe trait-member effective signatures merely because a
+        // body may later refine their result knowledge.
+        let mut seen_contracts = BTreeSet::new();
         for (_, member) in surface.iter() {
-            if !seen_signatures.insert(member.callable.clone()) {
+            if !seen_contracts.insert(member.callable.clone()) {
                 continue;
             }
-            let Some(signature) = callable_signatures.get(&member.callable) else {
-                // Bodyless declarations have no callable-body signature row;
-                // their declared contract is already covered by the exact
-                // TraitSurface dependency above.
-                continue;
-            };
-            ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
-            let signature_key = QueryKey::CallableSignature(member.callable.clone());
-            let Some(observed_fingerprint) = db.ready_product_fingerprint(&signature_key) else {
-                return Err(QueryOutcome::Failed(format!(
-                    "canonical callable signature {:?} was not published before conformance plan {head_id:?}",
-                    member.callable
-                )));
+            let contract = Arc::new(member.signature.declaration_contract());
+            ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(
+                db,
+                store,
+                contract,
+            ))?;
+            let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
+            let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             };
             dependencies.push(crate::db::DependencyEdge {
                 dependent: plan_key.clone(),
-                dependency: signature_key,
+                dependency: contract_key,
+                observed_fingerprint,
+            });
+        }
+
+        // Exact route products carry candidate selection and absence. This is
+        // what makes a negative route becoming present invalidate only plans
+        // that consumed that exact lookup.
+        for route_key in observed_routes {
+            let Some(observed_fingerprint) = db.dependency_fingerprint(&route_key) else {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
+            dependencies.push(crate::db::DependencyEdge {
+                dependent: plan_key.clone(),
+                dependency: route_key,
                 observed_fingerprint,
             });
         }
@@ -17731,15 +17744,29 @@ fn publish_conformance_witness_plans(
             || !same_observations
             || !db.validate_reuse(&plan_key, input_fingerprint)
         {
-            db.publish_ready(
+            let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
+                dependency: edge.dependency.clone(),
+                observed_fingerprint: edge.observed_fingerprint,
+            });
+            match db.publish_observed_ready(
                 plan_key,
                 db.revision(),
                 input_fingerprint,
                 plan.fingerprint,
                 crate::db::state::QueryValue::from_bytes([]),
-                dependencies,
-            )
-            .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {head_id:?}: {error:?}")))?;
+                observations,
+            ) {
+                Ok(()) => {}
+                Err(
+                    crate::db::LivePublicationError::StaleObservation { .. }
+                    | crate::db::LivePublicationError::StaleRevision { .. },
+                ) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                Err(error) => {
+                    return Err(QueryOutcome::Failed(format!(
+                        "failed to publish conformance plan {head_id:?}: {error}"
+                    )))
+                }
+            }
         }
         if emit_incomplete_diagnostics && diagnostic_work_modules.contains(&contribution.source.module) {
             emit_incomplete_conformance_diagnostic(contribution, &plan, diags_by_module);
