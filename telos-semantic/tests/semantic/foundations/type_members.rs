@@ -1610,3 +1610,821 @@ fn forged_record_fields_source_owner_cannot_reduce_intrinsic_projection() {
         );
     }
 }
+
+#[test]
+fn structural_maps_never_treat_transform_application_failure_as_identity() {
+    use telos_common::selector::{Selector, SelectorSlot};
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::row::{RecordRowTail, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry};
+    use telos_semantic::types::store::{CallableParameterType, CallableType};
+    use telos_semantic::types::type_lambda::ScopedTypeData;
+    use telos_semantic::types::type_member::{
+        IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
+    };
+
+    let mut env = setup();
+    let int_ty = env.store.nominal(decl("Int"));
+    let string_ty = env.store.nominal(decl("String"));
+
+    // Construct a Type -> Type lambda whose body fails application with TypeApplicationError
+    // (Record expects RecordFields, not Type).
+    let record_form = env.declarations.form(&decl("Record")).expect("canonical Record form");
+    let origin_scoped = env.store.arena_mut().intern_scoped(ScopedTypeData::Free(record_form));
+    let bound_arg = env.store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+    let bad_body = env.store.arena_mut().intern_scoped(ScopedTypeData::Applied {
+        origin: origin_scoped,
+        arguments: Box::new([bound_arg]),
+    });
+    let bad_transform = env.store.lambda(Box::new([KindId::TYPE]), bad_body, KindId::TYPE);
+    let type_to_type = env.store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+    assert_eq!(env.store.kind_of(bad_transform), type_to_type);
+    assert!(env.store.apply_type_form(bad_transform, &[int_ty]).is_err());
+
+    let mut budget = QueryBudget::new(200);
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
+    let empty_hier = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let mode = ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index,
+        witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces,
+        derived_rules: None,
+        declarations: &env.declarations,
+        hierarchy: &empty_hier,
+    };
+    let mut context = ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+
+    // 1. Positional pack map: TypePack([Int])::Map<Bad>
+    let pos_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::TypePack)
+        .expect("canonical TypePack owner");
+    let pos_pack = env.store.type_pack(Box::new([int_ty])).expect("positional pack");
+    let pos_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(pos_pack),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(pos_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE_PACK,
+    );
+    let pos_result = normalize_type(&mut env.store, pos_proj, &mut context);
+    assert_ne!(
+        pos_result,
+        ProjectionNormalizationResult::Normalized(pos_pack),
+        "positional pack map must never return original pack as identity"
+    );
+    assert!(
+        matches!(pos_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "positional pack map application error must report InternalFailure, got {pos_result:?}"
+    );
+
+    // 2. Labeled pack map: LabeledTypePack([a: String])::Map<Bad>
+    let lab_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::LabeledTypePack)
+        .expect("canonical LabeledTypePack owner");
+    let lab_pack = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "a".into(),
+            element: string_ty,
+        }]))
+        .expect("labeled pack");
+    let lab_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(lab_pack),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(lab_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::LABELED_TYPE_PACK,
+    );
+    let lab_result = normalize_type(&mut env.store, lab_proj, &mut context);
+    assert_ne!(
+        lab_result,
+        ProjectionNormalizationResult::Normalized(lab_pack),
+        "labeled pack map must never return original pack as identity"
+    );
+    assert!(
+        matches!(lab_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "labeled pack map application error must report InternalFailure, got {lab_result:?}"
+    );
+
+    // 3. Complete pack map: CompleteTypePack(pos, lab)::Map<Bad>
+    let complete_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack)
+        .expect("canonical CompleteTypePack owner");
+    let complete_pack = env.store.complete_type_pack(pos_pack, lab_pack).expect("complete pack");
+    let complete_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(complete_pack),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(complete_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::COMPLETE_TYPE_PACK,
+    );
+    let complete_result = normalize_type(&mut env.store, complete_proj, &mut context);
+    assert_ne!(
+        complete_result,
+        ProjectionNormalizationResult::Normalized(complete_pack),
+        "complete pack map must never return original pack as identity"
+    );
+    assert!(
+        matches!(complete_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "complete pack map application error must report InternalFailure, got {complete_result:?}"
+    );
+
+    // 4. Tuple map: (Int, a: String)::Map<Bad>
+    let tuple_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::Tuple)
+        .expect("canonical Tuple owner");
+    let tuple_ty = env.store.tuple(Box::new([
+        TupleTypeElement::unlabeled(int_ty),
+        TupleTypeElement::labeled("a".into(), string_ty),
+    ]));
+    let tuple_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(tuple_ty),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(tuple_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let tuple_result = normalize_type(&mut env.store, tuple_proj, &mut context);
+    assert_ne!(tuple_result, ProjectionNormalizationResult::Normalized(tuple_ty));
+    assert!(
+        matches!(tuple_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "tuple map application error must report InternalFailure, got {tuple_result:?}"
+    );
+
+    // 5. Record row map: { id: Int }::Fields::Map<Bad> and Record map: { id: Int }::Map<Bad>
+    let row_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::RecordRow)
+        .expect("canonical RecordRow owner");
+    let record_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::Record)
+        .expect("canonical Record owner");
+    let record_ty = env
+        .store
+        .record_row_type_checked(vec![RecordRowField::symbol_required("id", int_ty)], RecordRowTail::Closed)
+        .expect("closed record");
+    let TypeData::Record(row_id) = env.store.get(record_ty) else {
+        panic!("expected record type");
+    };
+    let row_id = *row_id;
+    let row_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::RecordRow(row_id),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(row_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::RECORD_ROW,
+    );
+    let row_result = normalize_type(&mut env.store, row_proj, &mut context);
+    assert!(
+        matches!(row_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "record row map application error must report InternalFailure, got {row_result:?}"
+    );
+
+    let record_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(record_ty),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(record_owner, TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let record_result = normalize_type(&mut env.store, record_proj, &mut context);
+    assert_ne!(record_result, ProjectionNormalizationResult::Normalized(record_ty));
+    assert!(
+        matches!(record_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "record map application error must report InternalFailure, got {record_result:?}"
+    );
+
+    // 6. Surface / protocol route payload map: protocol { ping(_ x: String) -> Int }::MapResults<Bad> and MapArguments<Bad>
+    let route_sig = env.store.callable(CallableType {
+        parameters: Box::new([CallableParameterType::new(string_ty)]),
+        return_type: int_ty,
+    });
+    let surface_row = SurfaceRowData::closed(vec![SurfaceRowEntry {
+        selector: Selector::method("ping", [SelectorSlot::Positional]).expect("selector"),
+        optional: false,
+        arms: Box::new([SurfaceRouteArm {
+            signature: route_sig,
+            is_final: false,
+            routable: true,
+        }]),
+    }])
+    .expect("surface row");
+    let surface_ty = env.store.surface(surface_row);
+
+    let surface_results_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(surface_ty),
+            selector: TypeMemberSelector::named("MapResults"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let surface_results_result = normalize_type(&mut env.store, surface_results_proj, &mut context);
+    assert_ne!(surface_results_result, ProjectionNormalizationResult::Normalized(surface_ty));
+    assert!(
+        matches!(surface_results_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "surface MapResults application error must report InternalFailure, got {surface_results_result:?}"
+    );
+
+    let surface_args_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(surface_ty),
+            selector: TypeMemberSelector::named("MapArguments"),
+            arguments: Box::new([TypeMemberArgument::Type(bad_transform)]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let surface_args_result = normalize_type(&mut env.store, surface_args_proj, &mut context);
+    assert_ne!(surface_args_result, ProjectionNormalizationResult::Normalized(surface_ty));
+    assert!(
+        matches!(surface_args_result, ProjectionNormalizationResult::InternalFailure(_)),
+        "surface MapArguments application error must report InternalFailure, got {surface_args_result:?}"
+    );
+}
+
+#[test]
+fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() {
+    use std::sync::Arc;
+    use telos_common::selector::{Selector, SelectorBase, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurface, TraitSurfaceTable};
+    use telos_semantic::types::evidence::UnknownReason;
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry};
+    use telos_semantic::types::store::{AnonymousTupleRemainder, CallableParameterType, CallableType};
+    use telos_semantic::types::type_lambda::ScopedTypeData;
+    use telos_semantic::types::type_member::{
+        IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
+    };
+
+    let mut env = setup();
+    let int_ty = env.store.nominal(decl("Int"));
+    let string_ty = env.store.nominal(decl("String"));
+    let list_form = env.declarations.form(&decl("List")).expect("canonical List form");
+
+    let param_owner = TypeParameterOwner::Declaration(decl("SymbolicMapStatusTest"));
+    let param = env
+        .store
+        .intern_type_parameter(TypeParameterData::new(param_owner.clone(), 0, "T", KindId::TYPE));
+    let param_ty = env.store.parameter_form(param);
+    // `T::Surface` remains Symbolic(T::Surface) under Exact normalization.
+    let sym_child = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(param_ty),
+            selector: TypeMemberSelector::named("Surface"),
+            arguments: Box::new([]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let expected_list_sym = env.store.apply_type_form(list_form, &[sym_child]).expect("List<T::Surface>");
+    let expected_list_int = env.store.apply_type_form(list_form, &[int_ty]).expect("List<Int>");
+    let expected_list_str = env.store.apply_type_form(list_form, &[string_ty]).expect("List<String>");
+
+    // Identity lambda (X => X) vs constant symbolic lambda (X => T::Surface).
+    let id_body = env.store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+    let id_transform = env.store.lambda(Box::new([KindId::TYPE]), id_body, KindId::TYPE);
+    let const_sym_body = env.store.arena_mut().intern_scoped(ScopedTypeData::Free(sym_child));
+    let const_sym_transform = env.store.lambda(Box::new([KindId::TYPE]), const_sym_body, KindId::TYPE);
+
+    // Unknown child: `Int as MarkerTrait::Item` where MarkerTrait has a surface but no impl for Int.
+    let marker_decl = decl("MarkerTrait");
+    let marker_ref = TraitRef::new(marker_decl.clone(), Vec::<telos_semantic::types::id::TypeId>::new());
+    let marker_req = AssociatedTypeRequirementId::new(marker_decl.clone(), 0);
+    let unknown_child = env.store.associated_projection(int_ty, marker_ref, marker_req);
+    let mut trait_surfaces = TraitSurfaceTable::new();
+    trait_surfaces.insert(Arc::new(TraitSurface::new(marker_decl, None)));
+
+    let mut budget = QueryBudget::new(400);
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let empty_hier = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let mode = ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index,
+        witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces,
+        derived_rules: None,
+        declarations: &env.declarations,
+        hierarchy: &empty_hier,
+    };
+    let mut context = ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+
+    let pos_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::TypePack)
+        .expect("TypePack owner");
+    let lab_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::LabeledTypePack)
+        .expect("LabeledTypePack owner");
+    let complete_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack)
+        .expect("CompleteTypePack owner");
+    let tuple_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::Tuple)
+        .expect("Tuple owner");
+    let record_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::Record)
+        .expect("Record owner");
+    let row_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(IntrinsicTypeOwner::RecordRow)
+        .expect("RecordRow owner");
+
+    // A. Identity transform on concrete pack preserves Normalized (not inferred via ID equality).
+    let concrete_pos = env.store.type_pack(Box::new([int_ty])).expect("concrete pos pack");
+    let id_pos_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(concrete_pos),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(id_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(pos_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE_PACK,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, id_pos_proj, &mut context),
+        ProjectionNormalizationResult::Normalized(concrete_pos)
+    );
+
+    // Constant symbolic transform on concrete pack yields Symbolic(TypePack([sym_child])).
+    let sym_from_const_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(concrete_pos),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(const_sym_transform)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(pos_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE_PACK,
+    );
+    let expected_const_sym_pack = env.store.type_pack(Box::new([sym_child])).expect("const sym pack");
+    assert_eq!(
+        normalize_type(&mut env.store, sym_from_const_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(expected_const_sym_pack)
+    );
+
+    // B. Symbolic child status propagates through every reconstructed container.
+    let sym_pos = env.store.type_pack(Box::new([sym_child, int_ty])).expect("sym pos pack");
+    let mapped_sym_pos = env.store.type_pack(Box::new([expected_list_sym, expected_list_int])).expect("mapped sym pos");
+    let sym_pos_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_pos),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(pos_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE_PACK,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_pos_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_sym_pos)
+    );
+
+    let sym_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "s".into(),
+            element: sym_child,
+        }]))
+        .expect("sym lab pack");
+    let mapped_sym_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "s".into(),
+            element: expected_list_sym,
+        }]))
+        .expect("mapped sym lab");
+    let sym_lab_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_lab),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(lab_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::LABELED_TYPE_PACK,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_lab_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_sym_lab)
+    );
+
+    let concrete_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "a".into(),
+            element: string_ty,
+        }]))
+        .expect("concrete lab");
+    let mapped_concrete_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "a".into(),
+            element: expected_list_str,
+        }]))
+        .expect("mapped concrete lab");
+    let sym_complete = env.store.complete_type_pack(sym_pos, concrete_lab).expect("sym complete pack");
+    let mapped_sym_complete = env
+        .store
+        .complete_type_pack(mapped_sym_pos, mapped_concrete_lab)
+        .expect("mapped sym complete pack");
+    let sym_complete_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_complete),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(complete_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::COMPLETE_TYPE_PACK,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_complete_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_sym_complete)
+    );
+
+    // Open tuple with typed remainder normalizing to Symbolic.
+    let sym_tuple = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(int_ty)]),
+        AnonymousTupleRemainder::Typed(sym_child),
+        AnonymousTupleRemainder::None,
+    );
+    let mapped_sym_tuple = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(expected_list_int)]),
+        AnonymousTupleRemainder::Typed(expected_list_sym),
+        AnonymousTupleRemainder::None,
+    );
+    let sym_tuple_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_tuple),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(tuple_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_tuple_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_sym_tuple)
+    );
+
+    // Record and RecordRow with typed remainder normalizing to Symbolic.
+    let sym_rec = env
+        .store
+        .record_row_type_checked(
+            vec![RecordRowField::symbol_required("id", int_ty)],
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: string_ty,
+                value_type: sym_child,
+            }),
+        )
+        .expect("sym record");
+    let TypeData::Record(sym_row_id) = env.store.get(sym_rec) else {
+        panic!("expected record");
+    };
+    let sym_row_id = *sym_row_id;
+    let mapped_sym_rec = env
+        .store
+        .record_row_type_checked(
+            vec![RecordRowField::symbol_required("id", expected_list_int)],
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: string_ty,
+                value_type: expected_list_sym,
+            }),
+        )
+        .expect("mapped sym record");
+    let sym_rec_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_rec),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(record_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_rec_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_sym_rec)
+    );
+
+    let sym_row_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::RecordRow(sym_row_id),
+            selector: TypeMemberSelector::named("Map"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: Some(TypeMemberDeclarationId::new(row_owner.clone(), TypeMemberSelector::named("Map"))),
+            viewer: None,
+        },
+        KindId::RECORD_ROW,
+    );
+    let expected_fields_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(mapped_sym_rec),
+            selector: TypeMemberSelector::named("Fields"),
+            arguments: Box::new([]),
+            source_declaration: Some(TypeMemberDeclarationId::new(record_owner.clone(), TypeMemberSelector::named("Fields"))),
+            viewer: None,
+        },
+        KindId::RECORD_ROW,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_row_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(expected_fields_proj)
+    );
+
+    // Surface MapResults (via rest_entries) and MapArguments (via entries) propagate Symbolic.
+    let rest_pattern = SelectorPattern {
+        base: SelectorBase::Named("extra".into()),
+        kind: SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Getter),
+        prefix: Box::new([]),
+        suffix: Box::new([]),
+        has_gap: true,
+    };
+    let sym_surface_row = SurfaceRowData::new(
+        vec![SurfaceRowEntry {
+            selector: Selector::method("ping", [SelectorSlot::Positional]).expect("selector"),
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: env.store.callable(CallableType {
+                    parameters: Box::new([CallableParameterType::new(sym_child)]),
+                    return_type: int_ty,
+                }),
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        vec![SurfaceRestEntry {
+            pattern: rest_pattern.clone(),
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: env.store.callable(CallableType {
+                    parameters: Box::new([]),
+                    return_type: sym_child,
+                }),
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        telos_semantic::types::row::SurfaceRowTail::Closed,
+    )
+    .expect("sym surface");
+    let sym_surface = env.store.surface(sym_surface_row);
+
+    let mapped_results_entry_sig = env.store.callable(CallableType {
+        parameters: Box::new([CallableParameterType::new(sym_child)]),
+        return_type: expected_list_int,
+    });
+    let mapped_results_rest_sig = env.store.callable(CallableType {
+        parameters: Box::new([]),
+        return_type: expected_list_sym,
+    });
+    let mapped_results_surface_row = SurfaceRowData::new(
+        vec![SurfaceRowEntry {
+            selector: Selector::method("ping", [SelectorSlot::Positional]).expect("selector"),
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: mapped_results_entry_sig,
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        vec![SurfaceRestEntry {
+            pattern: rest_pattern.clone(),
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: mapped_results_rest_sig,
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        telos_semantic::types::row::SurfaceRowTail::Closed,
+    )
+    .expect("mapped results surface");
+    let mapped_results_surface = env.store.surface(mapped_results_surface_row);
+    let sym_surface_results_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_surface),
+            selector: TypeMemberSelector::named("MapResults"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_surface_results_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_results_surface)
+    );
+
+    let mapped_args_entry_sig = env.store.callable(CallableType {
+        parameters: Box::new([CallableParameterType::new(expected_list_sym)]),
+        return_type: int_ty,
+    });
+    let mapped_args_rest_sig = env.store.callable(CallableType {
+        parameters: Box::new([]),
+        return_type: sym_child,
+    });
+    let mapped_args_surface_row = SurfaceRowData::new(
+        vec![SurfaceRowEntry {
+            selector: Selector::method("ping", [SelectorSlot::Positional]).expect("selector"),
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: mapped_args_entry_sig,
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        vec![SurfaceRestEntry {
+            pattern: rest_pattern,
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature: mapped_args_rest_sig,
+                is_final: false,
+                routable: true,
+            }]),
+        }],
+        telos_semantic::types::row::SurfaceRowTail::Closed,
+    )
+    .expect("mapped args surface");
+    let mapped_args_surface = env.store.surface(mapped_args_surface_row);
+    let sym_surface_args_proj = env.store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(sym_surface),
+            selector: TypeMemberSelector::named("MapArguments"),
+            arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        normalize_type(&mut env.store, sym_surface_args_proj, &mut context),
+        ProjectionNormalizationResult::Symbolic(mapped_args_surface)
+    );
+
+    // C. Terminal outcomes (Unknown) propagate unchanged instead of collapsing to Symbolic.
+    let unk_pos = env.store.type_pack(Box::new([unknown_child])).expect("unk pos");
+    let unk_lab = env
+        .store
+        .labeled_type_pack(Box::new([LabeledTypePackElement {
+            label: "u".into(),
+            element: unknown_child,
+        }]))
+        .expect("unk lab");
+    let unk_complete = env.store.complete_type_pack(unk_pos, concrete_lab).expect("unk complete");
+    let unk_tuple = env.store.tuple(Box::new([TupleTypeElement::unlabeled(unknown_child)]));
+    let unk_rec = env
+        .store
+        .record_row_type_checked(vec![RecordRowField::symbol_required("u", unknown_child)], RecordRowTail::Closed)
+        .expect("unk record");
+    let TypeData::Record(unk_row_id) = env.store.get(unk_rec) else {
+        panic!("expected record");
+    };
+    let unk_row_id = *unk_row_id;
+    let unk_surface_sig = env.store.callable(CallableType {
+        parameters: Box::new([CallableParameterType::new(unknown_child)]),
+        return_type: unknown_child,
+    });
+    let unk_surface_row = SurfaceRowData::closed(vec![SurfaceRowEntry {
+        selector: Selector::method("ping", [SelectorSlot::Positional]).expect("selector"),
+        optional: false,
+        arms: Box::new([SurfaceRouteArm {
+            signature: unk_surface_sig,
+            is_final: false,
+            routable: true,
+        }]),
+    }])
+    .expect("unk surface");
+    let unk_surface = env.store.surface(unk_surface_row);
+
+    for proj in [
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_pos),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(pos_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::TYPE_PACK,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_lab),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(lab_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::LABELED_TYPE_PACK,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_complete),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(complete_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::COMPLETE_TYPE_PACK,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_tuple),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(tuple_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::TYPE,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_rec),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(record_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::TYPE,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::RecordRow(unk_row_id),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(TypeMemberDeclarationId::new(row_owner, TypeMemberSelector::named("Map"))),
+                viewer: None,
+            },
+            KindId::RECORD_ROW,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_surface),
+                selector: TypeMemberSelector::named("MapResults"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: None,
+                viewer: None,
+            },
+            KindId::TYPE,
+        ),
+        env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(unk_surface),
+                selector: TypeMemberSelector::named("MapArguments"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: None,
+                viewer: None,
+            },
+            KindId::TYPE,
+        ),
+    ] {
+        assert_eq!(
+            normalize_type(&mut env.store, proj, &mut context),
+            ProjectionNormalizationResult::Unknown(UnknownReason::UnderconstrainedTypeVariable)
+        );
+    }
+}
