@@ -3256,7 +3256,7 @@ pub(crate) fn refresh_generic_conformance_root(
         // state. Keeping the row absent lets the convergence driver retry it
         // after a relevant proof/conformance transition.
         Proof::Blocked(BlockReason::RecursiveFixpoint) => {
-            return QueryOutcome::Blocked(BlockReason::RecursiveFixpoint);
+            return query_blocked(db, query_key, BlockReason::RecursiveFixpoint);
         }
         Proof::Blocked(reason) => return query_blocked(db, query_key, reason.clone()),
         Proof::InternalFailure(message) => {
@@ -3284,7 +3284,7 @@ pub(crate) fn refresh_generic_conformance_root(
             ) {
                 Ok(fingerprint) => fingerprint,
                 Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint)) => {
-                    return QueryOutcome::Blocked(BlockReason::RecursiveFixpoint);
+                    return query_blocked(db, query_key, BlockReason::RecursiveFixpoint);
                 }
                 Err(other) => return other,
             } {
