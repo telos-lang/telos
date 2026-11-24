@@ -634,13 +634,14 @@ impl<'a> ArtifactImportTransaction<'a> {
                 &owners,
                 child,
             )?;
-            let needs_attribute_query_import = attributes.is_some()
-                || payload
-                    .query_image
-                    .supported_roots
-                    .iter()
-                    .any(|root| root.key.kind == PortableQueryKindV1::AttributePublication);
-            let (loaded_structural, imported_attributes) = if needs_attribute_query_import {
+            let needs_structural_query_import = attributes.is_some()
+                || payload.query_image.supported_roots.iter().any(|root| {
+                    matches!(
+                        root.key.kind,
+                        PortableQueryKindV1::AttributePublication | PortableQueryKindV1::CallableDeclarationContract
+                    )
+                });
+            let (loaded_structural, imported_attributes) = if needs_structural_query_import {
                 let type_relocation = reconstructed.to_type_relocation();
                 let loaded_structural = import::import_structural_primary_contracts_with_owner_catalog(
                     &payload.semantic_world.structural_contracts,
