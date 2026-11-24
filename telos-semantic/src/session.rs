@@ -8433,7 +8433,7 @@ impl SemanticWorkspaceSession {
             &dispatch,
             &declarations,
             &conformance_index,
-            &conformance_witness_rebuild_impls,
+            &conformance_work.plan_reconsiderations,
             &callable_signatures,
             &mut conformance_witness_plans,
             &conformance_witness_bodies,
@@ -9695,7 +9695,7 @@ impl SemanticWorkspaceSession {
         }
         // Emit diagnostics once from the settled plan view.
         for (head, contribution) in conformance_index.iter() {
-            if conformance_witness_rebuild_impls.contains(&head.source_impl)
+            if conformance_work.plan_reconsiderations.contains(head)
                 && diagnostic_work_modules.contains(&contribution.source.module)
                 && let Some(plan) = conformance_witness_plans.get(head)
             {
@@ -17361,7 +17361,7 @@ fn publish_conformance_witness_plans(
     dispatch: &SurfaceDispatchResolver,
     declarations: &DeclarationTypeTable,
     conformance_index: &crate::impls::ConformanceIndex,
-    rebuild_impls: &BTreeSet<crate::identity::ImplId>,
+    reconsider_heads: &BTreeSet<crate::identity::ConformanceHeadId>,
     callable_signatures: &crate::signature::CallableSignatureTable,
     conformance_witness_plans: &mut crate::impls::ConformanceWitnessPlans,
     conformance_witness_bodies: &BTreeSet<CallableId>,
@@ -17376,8 +17376,8 @@ fn publish_conformance_witness_plans(
     diagnostic_work_modules: &BTreeSet<ModuleId>,
 ) -> Result<BTreeSet<crate::identity::ConformanceHeadId>, QueryOutcome<()>> {
     let mut changed_plans = BTreeSet::new();
-    for (impl_id, contribution) in conformance_index.iter() {
-        if !rebuild_impls.contains(&impl_id.source_impl) {
+    for (head_id, contribution) in conformance_index.iter() {
+        if !reconsider_heads.contains(head_id) {
             continue;
         }
         if !contribution.is_lookup_eligible() {
@@ -17395,7 +17395,7 @@ fn publish_conformance_witness_plans(
             &HashMap::new(),
             callable_signatures,
         );
-        if let Some(associated_type_plan) = conformance_associated_type_plans.get(impl_id) {
+        if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
             crate::impls::normalize_source_requirement_views(
                 store,
                 &contribution.trait_ref,
@@ -17612,7 +17612,7 @@ fn publish_conformance_witness_plans(
                 observed_definitions.insert(signature.callable.clone());
             }
         }
-        let invalid_requirements = conformance_invalid_witnesses.get(impl_id).cloned().unwrap_or_default();
+        let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
         let plan = crate::impls::build_conformance_witness_plan(
             contribution,
             store,
@@ -17623,27 +17623,27 @@ fn publish_conformance_witness_plans(
             conformance_witness_bodies,
             conformance_witness_visibilities,
             &invalid_requirements,
-            conformance_invalid_members.contains(impl_id),
+            conformance_invalid_members.contains(head_id),
             &inherent_candidates,
             &inherent_mismatches,
             &deferred_inherent_candidates,
             &data_candidates,
             &terminal_candidates,
             conformance_associated_type_plans
-                .get(impl_id)
+                .get(head_id)
                 .cloned()
-                .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(impl_id.source_impl.clone(), store)),
+                .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(head_id.source_impl.clone(), store)),
             conformance_index,
             trait_surfaces,
             conformance_associated_type_plans,
         );
-        let plan_key = QueryKey::ConformanceDispatch(impl_id.clone());
+        let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
         let mut dependencies = Vec::new();
         let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
         ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
         let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
             return Err(QueryOutcome::Failed(format!(
-                "trait surface {:?} was not published before conformance plan {impl_id:?}",
+                "trait surface {:?} was not published before conformance plan {head_id:?}",
                 contribution.trait_ref.declaration
             )));
         };
@@ -17667,7 +17667,7 @@ fn publish_conformance_witness_plans(
             let signature_key = QueryKey::CallableSignature(member.callable.clone());
             let Some(observed_fingerprint) = db.ready_product_fingerprint(&signature_key) else {
                 return Err(QueryOutcome::Failed(format!(
-                    "canonical callable signature {:?} was not published before conformance plan {impl_id:?}",
+                    "canonical callable signature {:?} was not published before conformance plan {head_id:?}",
                     member.callable
                 )));
             };
@@ -17697,7 +17697,7 @@ fn publish_conformance_witness_plans(
             }
         }
         let mut plan_identity_hasher = StableHasher::new();
-        impl_id.hash(&mut plan_identity_hasher);
+        head_id.hash(&mut plan_identity_hasher);
         let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
         // A plan can be reconsidered repeatedly while callable results
         // settle. Reuse its current row only when both the published
@@ -17716,23 +17716,23 @@ fn publish_conformance_witness_plans(
                 crate::db::state::QueryValue::from_bytes([]),
                 dependencies,
             )
-            .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {impl_id:?}: {error:?}")))?;
+            .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {head_id:?}: {error:?}")))?;
         }
         if emit_incomplete_diagnostics && diagnostic_work_modules.contains(&contribution.source.module) {
             emit_incomplete_conformance_diagnostic(contribution, &plan, diags_by_module);
         }
-        let replacement = match conformance_witness_plans.get(impl_id) {
+        let replacement = match conformance_witness_plans.get(head_id) {
             Some(previous) if previous.fingerprint == plan.fingerprint => previous.clone(),
             Some(_) => {
-                changed_plans.insert(impl_id.clone());
+                changed_plans.insert(head_id.clone());
                 Arc::new(plan)
             }
             None => {
-                changed_plans.insert(impl_id.clone());
+                changed_plans.insert(head_id.clone());
                 Arc::new(plan)
             }
         };
-        conformance_witness_plans.insert(impl_id.clone(), replacement);
+        conformance_witness_plans.insert(head_id.clone(), replacement);
     }
     Ok(changed_plans)
 }
