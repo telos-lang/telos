@@ -2133,6 +2133,7 @@ fn callable_body_accepts_explicit_trait_owner_generics_without_nominal_entry() {
     let mut store = (*snapshot.store).clone();
     let resolver = SimpleTypeResolver::new();
     let cancel = CancellationToken::new();
+    let declaration_contract = callable.signature.declaration_contract();
     let analysis = analyze_callable_body(
         BodyAnalysisContext {
             store: &mut store,
@@ -2156,7 +2157,7 @@ fn callable_body_accepts_explicit_trait_owner_generics_without_nominal_entry() {
             owner_generic_signature: header.generic_signature.as_ref(),
             receiver_value_override: None,
             instance_self_override: None,
-            declared_signature: Some((&callable.callable, &callable.signature)),
+            declared_contract: Some((&callable.callable, &declaration_contract)),
             budget: QueryBudget::default(),
             cancel: &cancel,
             field_signatures: None,
