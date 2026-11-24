@@ -5543,24 +5543,7 @@ fn resolve_type_member_projection(
             TypeFormResolution::Ready(ty) => ty,
             other => return other,
         };
-        let intrinsic_owner = match store.get(subject_ty) {
-            TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit => Some(crate::types::type_member::IntrinsicTypeOwner::Tuple),
-            TypeData::Record(_) => Some(crate::types::type_member::IntrinsicTypeOwner::Record),
-            TypeData::TypePack(_) => Some(crate::types::type_member::IntrinsicTypeOwner::TypePack),
-            TypeData::LabeledTypePack(_) => Some(crate::types::type_member::IntrinsicTypeOwner::LabeledTypePack),
-            TypeData::CompleteTypePack { .. } => Some(crate::types::type_member::IntrinsicTypeOwner::CompleteTypePack),
-            // Domain-native members belong to the subject's kind, including
-            // symbolic binders, concatenations, and earlier projections.
-            _ if store.kind_of(subject_ty) == KindId::TYPE_PACK => Some(crate::types::type_member::IntrinsicTypeOwner::TypePack),
-            _ if store.kind_of(subject_ty) == KindId::LABELED_TYPE_PACK => Some(crate::types::type_member::IntrinsicTypeOwner::LabeledTypePack),
-            _ if store.kind_of(subject_ty) == KindId::COMPLETE_TYPE_PACK => Some(crate::types::type_member::IntrinsicTypeOwner::CompleteTypePack),
-            _ if store.kind_of(subject_ty) == KindId::RECORD_ROW => Some(crate::types::type_member::IntrinsicTypeOwner::RecordRow),
-            TypeData::Nominal { declaration } => declarations.intrinsic_type_owner(declaration),
-            TypeData::Applied { .. } => store
-                .nominal_origin_declaration(subject_ty)
-                .and_then(|declaration| declarations.intrinsic_type_owner(declaration)),
-            _ => None,
-        };
+        let intrinsic_owner = crate::types::type_member::intrinsic_owner_for_type(store, Some(declarations), subject_ty);
         (Some(subject_ty), ProjectionSubject::Type(subject_ty), intrinsic_owner)
     };
 

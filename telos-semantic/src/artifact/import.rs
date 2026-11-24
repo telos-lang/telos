@@ -1640,6 +1640,9 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             crate::declarations::FrozenDeclarationTypeTableError::DuplicateIntrinsicTypeOwner => {
                 referential("intrinsic type-owner declaration is duplicated after stable-identity relocation")
             }
+            crate::declarations::FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(error) => {
+                referential(format!("conflicting intrinsic type-owner authority after relocation: {error}"))
+            }
             crate::declarations::FrozenDeclarationTypeTableError::DuplicateDeclaration => {
                 referential("declaration shell owner is duplicated after stable-identity relocation")
             }
@@ -8695,6 +8698,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         callable_definitions: snap_callable_definitions,
         conformance_index: snap_conformance_index,
         conformance_witness_plans: snap_conformance_witness_plans,
+        conformance_admission: allocations.arc(crate::impls::ConformanceAdmissionFacts::default()).map_err(allocation_error)?,
         derived_conformance_rules: snap_derived_conformance_rules,
         trait_dispatch_index: snap_trait_dispatch_index,
         field_signatures: snap_field_signatures,

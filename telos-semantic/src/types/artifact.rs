@@ -3531,6 +3531,14 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     proper(*return_type)?;
                 }
             }
+            TypeData::TypeMemberProjection(projection)
+                if projection
+                    .source_declaration
+                    .as_ref()
+                    .is_some_and(|source| source.selector != projection.selector) =>
+            {
+                return Err(invalid("type-member source identity disagrees with its projection selector"));
+            }
             _ => {}
         }
         Ok(())

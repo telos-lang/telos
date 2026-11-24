@@ -269,12 +269,31 @@ pub struct DeclarationTypeTable {
     module_declarations: HashMap<ModuleId, std::collections::BTreeSet<DeclarationId>>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum IntrinsicOwnerRegistrationError {
+    #[error("declaration {declaration:?} already owns intrinsic family {existing:?}; cannot re-register as {requested:?}")]
+    ConflictingDeclaration {
+        declaration: DeclarationId,
+        existing: IntrinsicTypeOwner,
+        requested: IntrinsicTypeOwner,
+    },
+    #[error("intrinsic family {owner:?} is already owned by {existing:?}; cannot also register {requested:?}")]
+    ConflictingOwner {
+        owner: IntrinsicTypeOwner,
+        existing: DeclarationId,
+        requested: DeclarationId,
+    },
+    #[error("compiler-derived intrinsic family {owner:?} cannot be registered as an authored source owner")]
+    DerivedOwnerCannotBeSourceRegistered { owner: IntrinsicTypeOwner },
+}
+
 #[derive(Debug)]
 pub(crate) enum FrozenDeclarationTypeTableError {
     Allocation(AllocationError),
     DuplicateDeclaration,
     DuplicateIntrinsicStaticDomain,
     DuplicateIntrinsicTypeOwner,
+    ConflictingIntrinsicTypeOwner(IntrinsicOwnerRegistrationError),
 }
 
 impl DeclarationTypeTable {
@@ -332,6 +351,49 @@ impl DeclarationTypeTable {
             self.frozen_intrinsic_static_domains = Some(allocations.arc(static_domains).map_err(FrozenDeclarationTypeTableError::Allocation)?);
         }
         if !type_owners.is_empty() {
+            let mut seen_owners: Vec<(IntrinsicTypeOwner, &DeclarationId)> = Vec::with_capacity(type_owners.len());
+            for (declaration, owner) in &type_owners {
+                if !owner.is_universe_declared() {
+                    return Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                        IntrinsicOwnerRegistrationError::DerivedOwnerCannotBeSourceRegistered { owner: *owner },
+                    ));
+                }
+                if let Some((_, existing_decl)) = seen_owners.iter().find(|(seen_owner, _)| seen_owner == owner) {
+                    if *existing_decl != declaration {
+                        return Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                            IntrinsicOwnerRegistrationError::ConflictingOwner {
+                                owner: *owner,
+                                existing: (*existing_decl).clone(),
+                                requested: declaration.clone(),
+                            },
+                        ));
+                    }
+                } else {
+                    seen_owners.push((*owner, declaration));
+                }
+                if let Some(existing_owner) = self.intrinsic_type_owner(declaration)
+                    && existing_owner != *owner
+                {
+                    return Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                        IntrinsicOwnerRegistrationError::ConflictingDeclaration {
+                            declaration: declaration.clone(),
+                            existing: existing_owner,
+                            requested: *owner,
+                        },
+                    ));
+                }
+                if let Some(existing_decl) = self.intrinsic_type_owner_declaration(*owner)
+                    && &existing_decl != declaration
+                {
+                    return Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                        IntrinsicOwnerRegistrationError::ConflictingOwner {
+                            owner: *owner,
+                            existing: existing_decl,
+                            requested: declaration.clone(),
+                        },
+                    ));
+                }
+            }
             let type_owners = BudgetedSortedMap::from_sorted_entries(type_owners).map_err(|error| match error {
                 SortedMapEntriesError::DuplicateKey => FrozenDeclarationTypeTableError::DuplicateIntrinsicTypeOwner,
                 SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
@@ -394,7 +456,8 @@ impl DeclarationTypeTable {
             self.intrinsic_static_domains.insert(declaration.clone(), kind);
         }
         if let Some(owner) = preserve_type_owner {
-            self.intrinsic_type_owners.insert(declaration, owner);
+            self.try_register_intrinsic_type_owner(declaration, owner)
+                .expect("preserved intrinsic type owner must remain uniquely registered");
         }
     }
 
@@ -414,7 +477,8 @@ impl DeclarationTypeTable {
                 IntrinsicRuntimeOwner::Pack => None,
             };
             if let Some(type_owner) = type_owner {
-                self.intrinsic_type_owners.insert(info.declaration.clone(), type_owner);
+                self.try_register_intrinsic_type_owner(info.declaration.clone(), type_owner)
+                    .expect("runtime owner declaration must have unique intrinsic type ownership");
             }
         }
         self.module_declarations
@@ -427,25 +491,49 @@ impl DeclarationTypeTable {
     /// Registers an authored intrinsic facade against an existing compiler-owned kind.
     /// This deliberately does not create a type form or nominal static domain.
     pub fn register_intrinsic_static_domain(&mut self, declaration: DeclarationId, kind: KindId) {
+        if let Some(owner) = IntrinsicTypeOwner::from_static_domain(kind) {
+            self.try_register_intrinsic_type_owner(declaration.clone(), owner)
+                .expect("static domain declaration must have unique intrinsic type ownership");
+        }
         if let Some(set) = self.module_declarations.get_mut(&declaration.module) {
             set.remove(&declaration);
         }
         self.entries.remove(&declaration);
-        let owner = match kind {
-            KindId::TYPE_PACK => Some(IntrinsicTypeOwner::TypePack),
-            KindId::LABELED_TYPE_PACK => Some(IntrinsicTypeOwner::LabeledTypePack),
-            KindId::COMPLETE_TYPE_PACK => Some(IntrinsicTypeOwner::CompleteTypePack),
-            KindId::RECORD_ROW => Some(IntrinsicTypeOwner::RecordRow),
-            _ => None,
-        };
-        if let Some(owner) = owner {
-            self.intrinsic_type_owners.insert(declaration.clone(), owner);
-        }
         self.intrinsic_static_domains.insert(declaration, kind);
     }
 
-    pub fn register_intrinsic_type_owner(&mut self, declaration: DeclarationId, owner: IntrinsicTypeOwner) {
+    /// Checks and registers a canonical declaration as the unique source owner
+    /// of a Universe-declared intrinsic type-member family.
+    pub fn try_register_intrinsic_type_owner(&mut self, declaration: DeclarationId, owner: IntrinsicTypeOwner) -> Result<(), IntrinsicOwnerRegistrationError> {
+        if !owner.is_universe_declared() {
+            return Err(IntrinsicOwnerRegistrationError::DerivedOwnerCannotBeSourceRegistered { owner });
+        }
+        if let Some(existing) = self.intrinsic_type_owner(&declaration) {
+            if existing != owner {
+                return Err(IntrinsicOwnerRegistrationError::ConflictingDeclaration {
+                    declaration,
+                    existing,
+                    requested: owner,
+                });
+            }
+            return Ok(());
+        }
+        if let Some(existing) = self.intrinsic_type_owner_declaration(owner)
+            && existing != declaration
+        {
+            return Err(IntrinsicOwnerRegistrationError::ConflictingOwner {
+                owner,
+                existing,
+                requested: declaration,
+            });
+        }
         self.intrinsic_type_owners.insert(declaration, owner);
+        Ok(())
+    }
+
+    pub fn register_intrinsic_type_owner(&mut self, declaration: DeclarationId, owner: IntrinsicTypeOwner) {
+        self.try_register_intrinsic_type_owner(declaration, owner)
+            .expect("intrinsic type owner registration must preserve canonical uniqueness");
     }
 
     /// Installs an independently transported intrinsic static-domain
@@ -479,7 +567,8 @@ impl DeclarationTypeTable {
             IntrinsicRuntimeOwner::Pack => None,
         };
         if let Some(type_owner) = type_owner {
-            self.intrinsic_type_owners.insert(declaration.clone(), type_owner);
+            self.try_register_intrinsic_type_owner(declaration.clone(), type_owner)
+                .expect("runtime owner declaration must have unique intrinsic type ownership");
         }
         true
     }
@@ -938,12 +1027,11 @@ pub fn bootstrap_universe_declarations_with_provider(
                             table.register_intrinsic_runtime_owner(&declaration, owner);
                         }
                     }
-                    let tuple_module = source_module_id(&["tuple"]);
-                    let record_module = source_module_id(&["record"]);
-                    match (module.eq(&tuple_module), module.eq(&record_module), class_def.name.as_str()) {
-                        (true, _, "Tuple") => table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Tuple),
-                        (_, true, "Record") => table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Record),
-                        _ => {}
+                    let domain_ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
+                    if module == domain_ids.tuple.module && class_def.name == domain_ids.tuple.name.as_ref() {
+                        table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Tuple);
+                    } else if module == domain_ids.record.module && class_def.name == domain_ids.record.name.as_ref() {
+                        table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Record);
                     }
                 }
                 Statement::Data(data_def) => {
@@ -1014,19 +1102,17 @@ pub fn bootstrap_universe_declarations_with_provider(
 }
 
 pub(crate) fn intrinsic_binding_for_source(module: &ModuleId, name: &str) -> Option<DeclarationTypeBinding> {
-    let tuple_module = source_module_id(&["tuple"]);
-    let record_module = source_module_id(&["record"]);
-    let pack_module = source_module_id(&["pack"]);
+    let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
     match (module, name) {
-        (module, "Tuple") if module == &tuple_module => Some(DeclarationTypeBinding {
+        (module, "Tuple") if module == &ids.tuple.module => Some(DeclarationTypeBinding {
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Tuple),
             runtime_owner: Some(IntrinsicRuntimeOwner::Tuple),
         }),
-        (module, "Record") if module == &record_module => Some(DeclarationTypeBinding {
+        (module, "Record") if module == &ids.record.module => Some(DeclarationTypeBinding {
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Record),
             runtime_owner: Some(IntrinsicRuntimeOwner::Record),
         }),
-        (module, "Pack") if module == &pack_module => Some(DeclarationTypeBinding {
+        (module, "Pack") if module == &ids.pack.module => Some(DeclarationTypeBinding {
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Pack),
             runtime_owner: Some(IntrinsicRuntimeOwner::Pack),
         }),
@@ -1035,13 +1121,66 @@ pub(crate) fn intrinsic_binding_for_source(module: &ModuleId, name: &str) -> Opt
 }
 
 fn intrinsic_static_facade_kind(module: &ModuleId, name: &str) -> Option<KindId> {
-    let tuple_module = source_module_id(&["tuple"]);
-    let record_module = source_module_id(&["record"]);
-    match (module, name) {
-        (module, "TypePack") if module == &tuple_module => Some(KindId::TYPE_PACK),
-        (module, "LabeledTypePack") if module == &tuple_module => Some(KindId::LABELED_TYPE_PACK),
-        (module, "CompleteTypePack") if module == &tuple_module => Some(KindId::COMPLETE_TYPE_PACK),
-        (module, "RecordFields") if module == &record_module => Some(KindId::RECORD_ROW),
-        _ => None,
+    let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
+    if module == &ids.type_pack.module && name == ids.type_pack.name.as_ref() {
+        Some(KindId::TYPE_PACK)
+    } else if module == &ids.labeled_type_pack.module && name == ids.labeled_type_pack.name.as_ref() {
+        Some(KindId::LABELED_TYPE_PACK)
+    } else if module == &ids.complete_type_pack.module && name == ids.complete_type_pack.name.as_ref() {
+        Some(KindId::COMPLETE_TYPE_PACK)
+    } else if module == &ids.record_fields.module && name == ids.record_fields.name.as_ref() {
+        Some(KindId::RECORD_ROW)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frozen_intrinsic_owner_conflict_is_rejected() {
+        let mut table = DeclarationTypeTable::new();
+        let mut allocations = AllocationBudget::new(64 * 1024);
+        let tuple_mod = source_module_id(&["tuple"]);
+        let obsolete_mod = source_module_id(&["collection", "tuple"]);
+        let canonical = DeclarationId::new(tuple_mod, "CompleteTypePack".into());
+        let obsolete = DeclarationId::new(obsolete_mod, "CompleteTypePack".into());
+
+        let result = table.install_frozen_intrinsic_authority_with_allocation_budget(
+            vec![],
+            vec![
+                (canonical, IntrinsicTypeOwner::CompleteTypePack),
+                (obsolete, IntrinsicTypeOwner::CompleteTypePack),
+            ],
+            &mut allocations,
+        );
+        assert!(matches!(
+            result,
+            Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                IntrinsicOwnerRegistrationError::ConflictingOwner {
+                    owner: IntrinsicTypeOwner::CompleteTypePack,
+                    ..
+                }
+            ))
+        ));
+    }
+
+    #[test]
+    fn frozen_derived_intrinsic_owner_is_rejected() {
+        let mut table = DeclarationTypeTable::new();
+        let mut allocations = AllocationBudget::new(64 * 1024);
+        let decl = DeclarationId::new(ModuleId::universe_root(), "Behavioral".into());
+
+        let result = table.install_frozen_intrinsic_authority_with_allocation_budget(vec![], vec![(decl, IntrinsicTypeOwner::Behavioral)], &mut allocations);
+        assert!(matches!(
+            result,
+            Err(FrozenDeclarationTypeTableError::ConflictingIntrinsicTypeOwner(
+                IntrinsicOwnerRegistrationError::DerivedOwnerCannotBeSourceRegistered {
+                    owner: IntrinsicTypeOwner::Behavioral,
+                }
+            ))
+        ));
     }
 }

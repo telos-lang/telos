@@ -320,3 +320,134 @@ fn complete_type_pack_kind_resolution_uses_its_canonical_facade_declaration() {
     assert_eq!(store.type_parameter(signature.parameters[0]).kind, KindId::COMPLETE_TYPE_PACK);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn register_same_owner_same_declaration_is_idempotent() {
+    use telos_semantic::declarations::{DeclarationTypeTable, IntrinsicTypeOwner};
+
+    let mut table = DeclarationTypeTable::new();
+    let decl = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().type_pack.clone();
+    assert_eq!(table.try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::TypePack), Ok(()));
+    assert_eq!(table.try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::TypePack), Ok(()));
+    assert_eq!(table.intrinsic_type_owner(&decl), Some(IntrinsicTypeOwner::TypePack));
+    assert_eq!(table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::TypePack), Some(decl));
+}
+
+#[test]
+fn register_same_owner_different_declaration_is_rejected() {
+    use telos_semantic::declarations::{DeclarationTypeTable, IntrinsicOwnerRegistrationError, IntrinsicTypeOwner};
+
+    let mut table = DeclarationTypeTable::new();
+    let canonical = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical()
+        .complete_type_pack
+        .clone();
+    let obsolete_module = ModuleId::universe(ModulePath::from_components(vec![
+        ModuleComponent::from_identifier("collection").unwrap(),
+        ModuleComponent::from_identifier("tuple").unwrap(),
+    ]));
+    let obsolete = DeclarationId::new(obsolete_module, "CompleteTypePack".into());
+
+    table
+        .try_register_intrinsic_type_owner(canonical.clone(), IntrinsicTypeOwner::CompleteTypePack)
+        .expect("canonical owner succeeds");
+    let err = table
+        .try_register_intrinsic_type_owner(obsolete.clone(), IntrinsicTypeOwner::CompleteTypePack)
+        .expect_err("duplicate owner on distinct declaration must be rejected");
+    assert_eq!(
+        err,
+        IntrinsicOwnerRegistrationError::ConflictingOwner {
+            owner: IntrinsicTypeOwner::CompleteTypePack,
+            existing: canonical,
+            requested: obsolete,
+        }
+    );
+}
+
+#[test]
+fn register_same_declaration_different_owner_is_rejected() {
+    use telos_semantic::declarations::{DeclarationTypeTable, IntrinsicOwnerRegistrationError, IntrinsicTypeOwner};
+
+    let mut table = DeclarationTypeTable::new();
+    let decl = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().type_pack.clone();
+    table
+        .try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::TypePack)
+        .expect("initial registration succeeds");
+    let err = table
+        .try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::LabeledTypePack)
+        .expect_err("conflicting owner for same declaration must be rejected");
+    assert_eq!(
+        err,
+        IntrinsicOwnerRegistrationError::ConflictingDeclaration {
+            declaration: decl,
+            existing: IntrinsicTypeOwner::TypePack,
+            requested: IntrinsicTypeOwner::LabeledTypePack,
+        }
+    );
+}
+
+#[test]
+fn compiler_derived_owner_cannot_be_registered_as_source() {
+    use telos_semantic::declarations::{DeclarationTypeTable, IntrinsicOwnerRegistrationError, IntrinsicTypeOwner};
+
+    let mut table = DeclarationTypeTable::new();
+    for derived in [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol] {
+        let decl = DeclarationId::new(ModuleId::universe_root(), format!("{derived:?}").into());
+        let err = table
+            .try_register_intrinsic_type_owner(decl, derived)
+            .expect_err("derived owner cannot be registered as authored source");
+        assert_eq!(err, IntrinsicOwnerRegistrationError::DerivedOwnerCannotBeSourceRegistered { owner: derived });
+    }
+}
+
+#[test]
+fn parent_intrinsic_owner_conflict_is_rejected() {
+    use std::sync::Arc;
+    use telos_semantic::declarations::{DeclarationTypeTable, IntrinsicOwnerRegistrationError, IntrinsicTypeOwner};
+
+    let mut parent = DeclarationTypeTable::new();
+    let canonical = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record_fields.clone();
+    parent
+        .try_register_intrinsic_type_owner(canonical.clone(), IntrinsicTypeOwner::RecordRow)
+        .expect("parent registration succeeds");
+
+    let mut child = DeclarationTypeTable::with_parent(Arc::new(parent));
+    let other = DeclarationId::new(ModuleId::universe_root(), "OtherRecordFields".into());
+    let err = child
+        .try_register_intrinsic_type_owner(other.clone(), IntrinsicTypeOwner::RecordRow)
+        .expect_err("child must not override parent canonical owner with different declaration");
+    assert_eq!(
+        err,
+        IntrinsicOwnerRegistrationError::ConflictingOwner {
+            owner: IntrinsicTypeOwner::RecordRow,
+            existing: canonical,
+            requested: other,
+        }
+    );
+}
+
+#[test]
+fn shell_refresh_preserves_intrinsic_owner() {
+    use telos_semantic::declarations::{DeclarationTypeBinding, DeclarationTypeInfo, DeclarationTypeTable, IntrinsicTypeOwner};
+
+    let mut store = TypeStore::new();
+    let mut table = DeclarationTypeTable::new();
+    let shape = telos_semantic::core_surface::StructuralUniverseIds::new().unordered_shape;
+    let info = DeclarationTypeInfo {
+        declaration: shape.clone(),
+        form: store.nominal_type(shape.clone()),
+        class_object_type: Some(store.class_object_type(shape.clone())),
+        kind: KindId::TYPE,
+        binding: DeclarationTypeBinding::ordinary(),
+        generic_binder_header: None,
+        generic_signature: None,
+        supertype_template: None,
+    };
+    table.replace_authoritative(info.clone());
+    table
+        .try_register_intrinsic_type_owner(shape.clone(), IntrinsicTypeOwner::UnorderedShape)
+        .expect("initial registration");
+
+    table.refresh_shell_preserving_registered_projections(info);
+    assert_eq!(table.intrinsic_type_owner(&shape), Some(IntrinsicTypeOwner::UnorderedShape));
+    assert_eq!(table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::UnorderedShape), Some(shape));
+}

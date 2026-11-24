@@ -221,19 +221,12 @@ impl IntrinsicTypeOperation {
 
     pub const fn owner(self) -> IntrinsicTypeOwner {
         match self {
-            Self::TuplePositionals
-            | Self::TupleLabeled
-            | Self::TupleEntries
-            | Self::TupleElement
-            | Self::TupleAt
-            | Self::TupleMap => IntrinsicTypeOwner::Tuple,
+            Self::TuplePositionals | Self::TupleLabeled | Self::TupleEntries | Self::TupleElement | Self::TupleAt | Self::TupleMap => IntrinsicTypeOwner::Tuple,
             Self::RecordFields | Self::RecordValue | Self::RecordMap => IntrinsicTypeOwner::Record,
             Self::TypePackMap => IntrinsicTypeOwner::TypePack,
             Self::LabeledTypePackMap => IntrinsicTypeOwner::LabeledTypePack,
             Self::RecordRowMap => IntrinsicTypeOwner::RecordRow,
-            Self::CompleteTypePackPositionals
-            | Self::CompleteTypePackLabeled
-            | Self::CompleteTypePackMap => IntrinsicTypeOwner::CompleteTypePack,
+            Self::CompleteTypePackPositionals | Self::CompleteTypePackLabeled | Self::CompleteTypePackMap => IntrinsicTypeOwner::CompleteTypePack,
             Self::UnorderedShapeLookup | Self::UnorderedShapeView | Self::UnorderedShapeTail => IntrinsicTypeOwner::UnorderedShape,
             Self::BehavioralSurface | Self::BehavioralAssociated => IntrinsicTypeOwner::Behavioral,
             Self::ProtocolLookup
@@ -351,6 +344,71 @@ impl IntrinsicTypeOwner {
     /// rather than a compiler-derived surface/protocol operator family.
     pub const fn is_universe_declared(self) -> bool {
         !matches!(self, Self::Behavioral | Self::Protocol)
+    }
+
+    /// Maps a compiler-owned static-domain kind to its intrinsic type-member family.
+    pub const fn from_static_domain(kind: KindId) -> Option<Self> {
+        match kind {
+            KindId::TYPE_PACK => Some(Self::TypePack),
+            KindId::LABELED_TYPE_PACK => Some(Self::LabeledTypePack),
+            KindId::COMPLETE_TYPE_PACK => Some(Self::CompleteTypePack),
+            KindId::RECORD_ROW => Some(Self::RecordRow),
+            _ => None,
+        }
+    }
+}
+
+/// Canonical Universe source declaration expected for a Universe-declared
+/// `IntrinsicTypeOwner`. Returns `None` for compiler-derived owners.
+pub(crate) fn canonical_structural_owner_declaration(owner: IntrinsicTypeOwner) -> Option<DeclarationId> {
+    let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
+    match owner {
+        IntrinsicTypeOwner::Tuple => Some(ids.tuple.clone()),
+        IntrinsicTypeOwner::Record => Some(ids.record.clone()),
+        IntrinsicTypeOwner::TypePack => Some(ids.type_pack.clone()),
+        IntrinsicTypeOwner::LabeledTypePack => Some(ids.labeled_type_pack.clone()),
+        IntrinsicTypeOwner::CompleteTypePack => Some(ids.complete_type_pack.clone()),
+        IntrinsicTypeOwner::RecordRow => Some(ids.record_fields.clone()),
+        IntrinsicTypeOwner::UnorderedShape => Some(crate::core_surface::StructuralUniverseIds::new().unordered_shape),
+        IntrinsicTypeOwner::Behavioral | IntrinsicTypeOwner::Protocol => None,
+    }
+}
+
+/// Classifies a type expression into its structural or source-registered
+/// compiler intrinsic operation family, independent of whether the type
+/// currently has enough concrete structure to reduce.
+pub(crate) fn intrinsic_owner_for_type(
+    store: &TypeStore,
+    declarations: Option<&crate::declarations::DeclarationTypeTable>,
+    subject: TypeId,
+) -> Option<IntrinsicTypeOwner> {
+    use crate::types::store::TypeData;
+
+    if let Some(owner) = IntrinsicTypeOwner::from_static_domain(store.kind_of(subject)) {
+        return Some(owner);
+    }
+    let fallback_nominal_owner = |declaration: &DeclarationId| {
+        let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
+        if declaration == &ids.tuple {
+            Some(IntrinsicTypeOwner::Tuple)
+        } else if declaration == &ids.record {
+            Some(IntrinsicTypeOwner::Record)
+        } else {
+            None
+        }
+    };
+    match store.get(subject) {
+        TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit => Some(IntrinsicTypeOwner::Tuple),
+        TypeData::Record(_) => Some(IntrinsicTypeOwner::Record),
+        TypeData::Nominal { declaration } => match declarations {
+            Some(table) => table.intrinsic_type_owner(declaration),
+            None => fallback_nominal_owner(declaration),
+        },
+        TypeData::Applied { .. } => store.nominal_origin_declaration(subject).and_then(|declaration| match declarations {
+            Some(table) => table.intrinsic_type_owner(declaration),
+            None => fallback_nominal_owner(declaration),
+        }),
+        _ => None,
     }
 }
 

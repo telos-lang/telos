@@ -16,7 +16,8 @@ use crate::impls::{AssociatedTypeBindingValue, ConformanceAssociatedTypePlan, Co
 use crate::traits::{TraitRef, TraitSurfaceTable};
 use crate::types::parameter::TypeTerm;
 use crate::types::type_member::{
-    IntrinsicTypeOperation, IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector, lookup_intrinsic_type_operation,
+    IntrinsicTypeOperation, IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
+    canonical_structural_owner_declaration, intrinsic_owner_for_type, lookup_intrinsic_type_operation,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -372,7 +373,44 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
                     presence: field.presence,
                 });
             }
-            let normalized = match store.record_row_type_checked(fields, row.tail) {
+            let tail = match row.tail {
+                crate::types::row::RecordRowTail::Projection(proj_ty) => {
+                    let result = normalize_type(store, proj_ty, context);
+                    symbolic |= result.is_symbolic();
+                    let Some(norm_proj) = result.type_id() else { return result };
+                    if let Some(tail_row_id) = selected_record_fields_row(store, norm_proj) {
+                        let tail_row = store.record_row(tail_row_id).clone();
+                        let disjoint = tail_row
+                            .fields
+                            .iter()
+                            .all(|tail_field| !fields.iter().any(|existing| existing.key == tail_field.key));
+                        if disjoint {
+                            for tail_field in tail_row.fields.iter() {
+                                let field_res = normalize_type(store, tail_field.ty, context);
+                                symbolic |= field_res.is_symbolic();
+                                let Some(ty) = field_res.type_id() else { return field_res };
+                                fields.push(RecordRowField {
+                                    key: tail_field.key.clone(),
+                                    ty,
+                                    presence: tail_field.presence,
+                                });
+                            }
+                            if !matches!(tail_row.tail, crate::types::row::RecordRowTail::Closed) {
+                                symbolic = true;
+                            }
+                            tail_row.tail
+                        } else {
+                            symbolic = true;
+                            crate::types::row::RecordRowTail::Projection(norm_proj)
+                        }
+                    } else {
+                        symbolic = true;
+                        crate::types::row::RecordRowTail::Projection(norm_proj)
+                    }
+                }
+                other => other,
+            };
+            let normalized = match store.record_row_type_checked(fields, tail) {
                 Ok(normalized) => normalized,
                 Err(error) => return ProjectionNormalizationResult::InternalFailure(format!("record rebuilding failed: {error:?}").into_boxed_str()),
             };
@@ -1096,11 +1134,76 @@ fn normalize_type_member_projection(
     let rewritten = store.type_member_projection(rewritten_proj, orig_kind);
 
     // Try intrinsic normalization
-    if let Some(res) = normalize_intrinsic_projection(store, &normalized_subject, &projection.selector, &normalized_arguments, rewritten, context) {
+    if let Some(res) = normalize_intrinsic_projection(
+        store,
+        &normalized_subject,
+        &projection.selector,
+        &normalized_arguments,
+        projection.source_declaration.as_ref(),
+        rewritten,
+        context,
+    ) {
         return res;
     }
 
     ProjectionNormalizationResult::Symbolic(rewritten)
+}
+
+fn mode_declarations<'a>(mode: &'a ProjectionNormalizationMode<'a>) -> Option<&'a DeclarationTypeTable> {
+    match mode {
+        ProjectionNormalizationMode::Exact { declarations, .. } | ProjectionNormalizationMode::Generic { declarations, .. } => Some(*declarations),
+        ProjectionNormalizationMode::AbstractTrait { .. } | ProjectionNormalizationMode::SourceConformance { .. } => None,
+    }
+}
+
+/// Maps every field payload and typed anonymous remainder of a record row,
+/// preserving field keys, optionality, and closed/open semantics.
+///
+/// Returns `Ok(None)` when the row carries an open tail that cannot be reduced
+/// or when the transform function does not reduce on a payload.
+fn map_record_row_data(
+    store: &mut TypeStore,
+    row_id: RecordRowId,
+    transform_fn: TypeId,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Result<Option<RecordRowId>, ProjectionNormalizationResult> {
+    let expected_kind = store.arrow_kind_from_kinds(&[crate::types::id::KindId::TYPE], crate::types::id::KindId::TYPE);
+    if store.kind_of(transform_fn) != expected_kind {
+        return Ok(None);
+    }
+    let row = store.record_row(row_id).clone();
+    // `MapRow({ fields | R }, F) = { map(fields, F) | MapRow(R, F) }`
+    // (TDR-0087 §6). Only a closed or typed anonymous tail reduces;
+    // any other tail keeps the whole projection symbolic rather than
+    // leaving unknown fields untransformed.
+    let tail = match row.tail {
+        crate::types::row::RecordRowTail::Closed => crate::types::row::RecordRowTail::Closed,
+        crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            let Some(value_type) = map_structural_payload(store, transform_fn, value_type, context) else {
+                return Ok(None);
+            };
+            crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type })
+        }
+        crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Unconstrained { .. })
+        | crate::types::row::RecordRowTail::Parameter(_)
+        | crate::types::row::RecordRowTail::Projection(_) => return Ok(None),
+    };
+    let mut transformed_fields = Vec::with_capacity(row.fields.len());
+    for field in row.fields.iter() {
+        let Ok(applied) = store.apply_type_form(transform_fn, &[field.ty]) else {
+            return Ok(None);
+        };
+        let norm_res = normalize_type(store, applied, context);
+        let Some(norm_ty) = norm_res.type_id() else {
+            return Err(norm_res);
+        };
+        transformed_fields.push(RecordRowField {
+            key: field.key.clone(),
+            ty: norm_ty,
+            presence: field.presence,
+        });
+    }
+    Ok(store.record_row_checked(transformed_fields, tail).ok())
 }
 
 /// Applies a structural `Map` transform to one payload type and normalizes it.
@@ -1180,12 +1283,18 @@ fn normalize_intrinsic_projection(
     subject: &ProjectionSubject,
     selector: &TypeMemberSelector,
     arguments: &[TypeMemberArgument],
+    source_declaration: Option<&TypeMemberDeclarationId>,
     symbolic_fallback: TypeId,
     context: &mut ProjectionNormalizationContext<'_>,
 ) -> Option<ProjectionNormalizationResult> {
-    let (owner, subject_data) = match subject {
+    let declarations = mode_declarations(&context.mode);
+    let owner = match subject {
+        ProjectionSubject::Type(ty) => intrinsic_owner_for_type(store, declarations, *ty),
+        ProjectionSubject::RecordRow(_) => Some(IntrinsicTypeOwner::RecordRow),
+    };
+    let subject_data = match subject {
         ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
-            TypeData::Tuple(tuple) => (Some(IntrinsicTypeOwner::Tuple), Some(TypeData::Tuple(tuple))),
+            TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
             TypeData::TupleFromPacks { positionals, labeled } => match (store.get(positionals).clone(), store.get(labeled).clone()) {
                 (TypeData::TypePack(pos), TypeData::LabeledTypePack(lab)) => {
                     let mut elems = Vec::with_capacity(pos.len() + lab.len());
@@ -1195,41 +1304,49 @@ fn normalize_intrinsic_projection(
                     for l in lab.iter() {
                         elems.push(TupleTypeElement::labeled(l.label.clone(), l.element));
                     }
-                    (
-                        Some(IntrinsicTypeOwner::Tuple),
-                        Some(TypeData::Tuple(TupleType::closed(elems.into_boxed_slice()))),
-                    )
+                    Some(TypeData::Tuple(TupleType::closed(elems.into_boxed_slice())))
                 }
-                _ => (Some(IntrinsicTypeOwner::Tuple), Some(TypeData::TupleFromPacks { positionals, labeled })),
+                _ => Some(TypeData::TupleFromPacks { positionals, labeled }),
             },
-            TypeData::Unit => (Some(IntrinsicTypeOwner::Tuple), Some(TypeData::Tuple(TupleType::closed(Box::new([]))))),
-            TypeData::Record(row_id) => (Some(IntrinsicTypeOwner::Record), Some(TypeData::Record(row_id))),
-            TypeData::TypePack(elems) => (Some(IntrinsicTypeOwner::TypePack), Some(TypeData::TypePack(elems))),
-            TypeData::LabeledTypePack(elems) => (Some(IntrinsicTypeOwner::LabeledTypePack), Some(TypeData::LabeledTypePack(elems))),
-            TypeData::CompleteTypePack { positionals, labeled } => (
-                Some(IntrinsicTypeOwner::CompleteTypePack),
-                Some(TypeData::CompleteTypePack { positionals, labeled }),
-            ),
-            TypeData::TypeMemberProjection(_) if store.kind_of(*ty) == crate::types::id::KindId::RECORD_ROW => (Some(IntrinsicTypeOwner::RecordRow), None),
-            TypeData::Nominal { declaration } if declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple) => {
-                (Some(IntrinsicTypeOwner::Tuple), None)
-            }
-            TypeData::Nominal { declaration } if declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Record) => {
-                (Some(IntrinsicTypeOwner::Record), None)
-            }
-            _ => (None, None),
+            TypeData::Unit => Some(TypeData::Tuple(TupleType::closed(Box::new([])))),
+            TypeData::Record(row_id) => Some(TypeData::Record(row_id)),
+            TypeData::TypePack(elems) => Some(TypeData::TypePack(elems)),
+            TypeData::LabeledTypePack(elems) => Some(TypeData::LabeledTypePack(elems)),
+            TypeData::CompleteTypePack { positionals, labeled } => Some(TypeData::CompleteTypePack { positionals, labeled }),
+            _ => None,
         },
-        ProjectionSubject::RecordRow(_) => (Some(IntrinsicTypeOwner::RecordRow), None),
+        ProjectionSubject::RecordRow(_) => None,
     };
 
-    // A domain-native owner answers its own selectors first; any other proper
-    // subject still carries the compiler-derived `Behavioral` / `Protocol`
-    // members (`(Int, String)::Surface`, `T::Surface::Exact`).
-    let intrinsic = match owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector)) {
-        Some(intrinsic) => intrinsic,
-        None => [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
-            .into_iter()
-            .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))?,
+    // A domain-native owner answers its own selectors first. Compiler-derived
+    // `Behavioral` / `Protocol` members (`(Int, String)::Surface`,
+    // `T::Surface::Exact`) are source-less (`SURF-DERIVED-ONLY`); when a
+    // projection carries an authored `source_declaration`, never reinterpret it
+    // as a derived operator and require its owner to match canonical authority.
+    let intrinsic = if let Some(source_decl) = source_declaration {
+        if &source_decl.selector != selector {
+            return None;
+        }
+        let operation = owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector))?;
+        let expected_owner = operation.owner();
+        let owner_authorized = if let Some(table) = declarations
+            && table.intrinsic_type_owner_declaration(expected_owner).is_some()
+        {
+            table.intrinsic_type_owner(&source_decl.owner) == Some(expected_owner)
+        } else {
+            canonical_structural_owner_declaration(expected_owner).as_ref() == Some(&source_decl.owner)
+        };
+        if !owner_authorized {
+            return None;
+        }
+        operation
+    } else {
+        match owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector)) {
+            Some(intrinsic) => intrinsic,
+            None => [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
+                .into_iter()
+                .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))?,
+        }
     };
 
     match intrinsic {
@@ -1349,38 +1466,12 @@ fn normalize_intrinsic_projection(
                 TypeData::Record(row_id) => row_id,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
-            let row = store.record_row(row_id).clone();
-            // `MapRow({ fields | R }, F) = { map(fields, F) | MapRow(R, F) }`
-            // (TDR-0087 §6). Only a closed or typed anonymous tail reduces;
-            // any other tail keeps the whole projection symbolic rather than
-            // leaving unknown fields untransformed.
-            let tail = match row.tail {
-                crate::types::row::RecordRowTail::Closed => crate::types::row::RecordRowTail::Closed,
-                crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type }) => {
-                    let Some(value_type) = map_structural_payload(store, transform_fn, value_type, context) else {
-                        return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
-                    };
-                    crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type })
-                }
-                crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Unconstrained { .. })
-                | crate::types::row::RecordRowTail::Parameter(_)
-                | crate::types::row::RecordRowTail::Projection(_) => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let mapped_row = match map_record_row_data(store, row_id, transform_fn, context) {
+                Ok(Some(row)) => row,
+                Ok(None) => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                Err(early) => return Some(early),
             };
-            let mut transformed_fields = Vec::with_capacity(row.fields.len());
-            for field in row.fields.iter() {
-                let Ok(applied) = store.apply_type_form(transform_fn, &[field.ty]) else {
-                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
-                };
-                let norm_res = normalize_type(store, applied, context);
-                let Some(norm_ty) = norm_res.type_id() else { return Some(norm_res) };
-                transformed_fields.push(RecordRowField {
-                    key: field.key.clone(),
-                    ty: norm_ty,
-                    presence: field.presence,
-                });
-            }
-            let normalized_rec = store.record_row_type_checked(transformed_fields, tail).ok()?;
-            Some(ProjectionNormalizationResult::Normalized(normalized_rec))
+            Some(ProjectionNormalizationResult::Normalized(store.record_type(mapped_row)))
         }
         IntrinsicTypeOperation::TypePackMap => {
             let transform_fn = match arguments.first()? {
@@ -1426,7 +1517,40 @@ fn normalize_intrinsic_projection(
                 Some(ProjectionNormalizationResult::Normalized(union_ty))
             }
         }
-        IntrinsicTypeOperation::RecordRowMap => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+        IntrinsicTypeOperation::RecordRowMap => {
+            let transform_fn = match arguments.first()? {
+                TypeMemberArgument::Type(ty) => *ty,
+                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            };
+            let row_id = match subject {
+                ProjectionSubject::RecordRow(row_id) => *row_id,
+                ProjectionSubject::Type(subject_ty) => match selected_record_fields_row(store, *subject_ty) {
+                    Some(row_id) => row_id,
+                    None => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                },
+            };
+            let mapped_row = match map_record_row_data(store, row_id, transform_fn, context) {
+                Ok(Some(row)) => row,
+                Ok(None) => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                Err(early) => return Some(early),
+            };
+            let record_owner = mode_declarations(&context.mode)
+                .and_then(|table| table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::Record))
+                .unwrap_or_else(|| crate::core_surface::StructuralDomainUniverseIds::canonical().record.clone());
+            let fields_selector = TypeMemberSelector::named("Fields");
+            let mapped_record = store.record_type(mapped_row);
+            let mapped_fields = store.type_member_projection(
+                TypeLevelProjection {
+                    subject: ProjectionSubject::Type(mapped_record),
+                    selector: fields_selector.clone(),
+                    arguments: Box::new([]),
+                    source_declaration: Some(TypeMemberDeclarationId::new(record_owner, fields_selector)),
+                    viewer: None,
+                },
+                crate::types::id::KindId::RECORD_ROW,
+            );
+            Some(ProjectionNormalizationResult::Normalized(mapped_fields))
+        }
         IntrinsicTypeOperation::CompleteTypePackPositionals => match subject_data? {
             TypeData::CompleteTypePack { positionals, .. } => Some(ProjectionNormalizationResult::Normalized(positionals)),
             _ => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
