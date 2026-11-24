@@ -3009,11 +3009,13 @@ fn intrinsic_type_application_for_form(store: &TypeStore, declarations: &Declara
     }
 }
 
-fn record_fields_row_from_form(store: &mut TypeStore, form: TypeId) -> Option<super::id::RecordRowId> {
+fn record_fields_row_from_form(store: &mut TypeStore, declarations: &DeclarationTypeTable, form: TypeId) -> Option<super::id::RecordRowId> {
     match store.get(form).clone() {
         TypeData::Record(row) => Some(row),
-        TypeData::TypeMemberProjection(_) if store.kind_of(form) == KindId::RECORD_ROW => crate::types::projection::selected_record_fields_row(store, form)
-            .or_else(|| store.record_row_checked(Vec::new(), RecordRowTail::Projection(form)).ok()),
+        TypeData::TypeMemberProjection(_) if store.kind_of(form) == KindId::RECORD_ROW => {
+            crate::types::projection::selected_record_fields_row(store, Some(declarations), form)
+                .or_else(|| store.record_row_checked(Vec::new(), RecordRowTail::Projection(form)).ok())
+        }
         _ => None,
     }
 }
@@ -3796,7 +3798,7 @@ pub fn resolve_type_form(
                 }
 
                 let applied_argument = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, argument, diagnostics));
-                if let Some(row) = record_fields_row_from_form(store, applied_argument) {
+                if let Some(row) = record_fields_row_from_form(store, declarations, applied_argument) {
                     // The Record family has row identity, not a labeled-pack
                     // coercion. An explicit `**` spread retains the exact row
                     // produced by the operand.
@@ -3895,7 +3897,7 @@ pub fn resolve_type_form(
                             }
                         } else {
                             let operand = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, &expansion.operand, diagnostics,));
-                            match record_fields_row_from_form(store, operand) {
+                            match record_fields_row_from_form(store, declarations, operand) {
                                 Some(row) => row,
                                 None => {
                                     diagnostics.push(SemanticDiagnostic::error_in(
