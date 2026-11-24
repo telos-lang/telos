@@ -56,7 +56,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
         QueryKind::FieldSignature => PortableQueryKindV1::FieldSignature,
         QueryKind::ConstructorInitialization => PortableQueryKindV1::ConstructorInitialization,
-        QueryKind::CallableDeclarationContract => PortableQueryKindV1::CallableSignature,
+        QueryKind::CallableDeclarationContract => PortableQueryKindV1::CallableDeclarationContract,
         QueryKind::CallableSignature => PortableQueryKindV1::CallableSignature,
         QueryKind::CallableBody => PortableQueryKindV1::CallableBody,
         QueryKind::CallableEffects => PortableQueryKindV1::CallableEffects,
@@ -102,6 +102,7 @@ pub const fn query_kind_from_portable(kind: PortableQueryKindV1) -> QueryKind {
         PortableQueryKindV1::DeclarationShell => QueryKind::DeclarationShell,
         PortableQueryKindV1::HierarchyEdge => QueryKind::HierarchyEdge,
         PortableQueryKindV1::CallableDefinition => QueryKind::CallableDefinition,
+        PortableQueryKindV1::CallableDeclarationContract => QueryKind::CallableDeclarationContract,
         PortableQueryKindV1::CallableSignature => QueryKind::CallableSignature,
         PortableQueryKindV1::FieldSignature => QueryKind::FieldSignature,
         PortableQueryKindV1::DeclarationSurface => QueryKind::DeclarationSurface,
@@ -172,7 +173,10 @@ pub const fn query_root_is_reusable(kind: QueryKind) -> bool {
 /// when that identity depends on source-only provenance.
 pub const fn canonical_query_root_requirement(kind: QueryKind) -> CanonicalQueryRootRequirement {
     match kind {
-        QueryKind::DeclarationShell | QueryKind::CallableSignature | QueryKind::DeclarationSurface => CanonicalQueryRootRequirement::Required,
+        QueryKind::DeclarationShell
+        | QueryKind::CallableDeclarationContract
+        | QueryKind::CallableSignature
+        | QueryKind::DeclarationSurface => CanonicalQueryRootRequirement::Required,
         QueryKind::UnlinkedInterface
         | QueryKind::ResolvedImports
         | QueryKind::LinkedInterface
@@ -208,6 +212,7 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::DeclarationShell
         | QueryKind::HierarchyEdge
         | QueryKind::CallableDefinition
+        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableSignature
         | QueryKind::FieldSignature
         | QueryKind::DeclarationSurface
@@ -227,7 +232,6 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
         QueryKind::SemanticComponent
         | QueryKind::ConstructorInitialization
-        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
         | QueryKind::CallableTermination
@@ -263,7 +267,7 @@ mod tests {
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
         let mapped = QueryKind::ALL.map(portable_query_kind);
         let unique = mapped.into_iter().collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 49);
+        assert_eq!(QueryKind::count(), 50);
         assert_eq!(unique.len(), QueryKind::count());
         assert!(unique.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
         assert!(QueryKind::ALL.iter().all(|kind| query_kind_from_portable(portable_query_kind(*kind)) == *kind));
@@ -277,14 +281,18 @@ mod tests {
     }
 
     #[test]
-    fn all_49_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 49);
+    fn all_50_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 50);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
         assert_eq!(
             canonical_query_persistence(QueryKind::AttributeArgument),
             CanonicalQueryPersistence::Unsupported
+        );
+        assert_eq!(
+            canonical_query_persistence(QueryKind::CallableDeclarationContract),
+            CanonicalQueryPersistence::EligibleStructural
         );
         for kind in [QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
             assert_eq!(canonical_query_persistence(kind), CanonicalQueryPersistence::Unsupported);
@@ -312,7 +320,12 @@ mod tests {
             .into_iter()
             .filter(|kind| canonical_query_root_requirement(*kind) == CanonicalQueryRootRequirement::Required)
             .collect::<BTreeSet<_>>();
-        let expected = BTreeSet::from([QueryKind::DeclarationShell, QueryKind::CallableSignature, QueryKind::DeclarationSurface]);
+        let expected = BTreeSet::from([
+            QueryKind::DeclarationShell,
+            QueryKind::CallableDeclarationContract,
+            QueryKind::CallableSignature,
+            QueryKind::DeclarationSurface,
+        ]);
         assert_eq!(required, expected);
 
         let optional = QueryKind::ALL
