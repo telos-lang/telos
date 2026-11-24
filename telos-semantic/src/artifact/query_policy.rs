@@ -7,21 +7,7 @@
 use crate::db::key::QueryKind;
 use telos_compiler_artifact::query::{PortableQueryKindV1, QueryProfileSupport};
 
-/// Current-main persistence policy for one query family.
-///
-/// This is deliberately independent from [`QueryProfileSupport`]: product
-/// location says where data is encoded, while persistence says whether a
-/// validated product can be reused in a receiving workspace.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CanonicalQueryPersistence {
-    /// A structurally positive product may be retained if its product and
-    /// dependency contracts validate during import.
-    EligibleStructural,
-    /// The result can depend on an extensible local candidate universe.
-    OpenWorld,
-    /// No current relocation/immutability contract permits importing it.
-    Unsupported,
-}
+pub use crate::canonical_image::{CanonicalQueryPersistence, canonical_query_persistence};
 
 /// Canonical Universe compiler-image root requirement.
 ///
@@ -202,62 +188,6 @@ pub const fn canonical_query_root_requirement(kind: QueryKind) -> CanonicalQuery
 /// eligible family still requires a typed product, matching fingerprints,
 /// current owner authority, and a closed acyclic dependency graph. Open-world
 /// families are retained as semantic source rows when needed but are never
-/// imported as unconditionally reusable `Ready` products.
-pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersistence {
-    match kind {
-        QueryKind::ParsedModule
-        | QueryKind::UnlinkedInterface
-        | QueryKind::ResolvedImports
-        | QueryKind::LinkedInterface
-        | QueryKind::DeclarationShell
-        | QueryKind::HierarchyEdge
-        | QueryKind::CallableDefinition
-        | QueryKind::CallableDeclarationContract
-        | QueryKind::CallableSignature
-        | QueryKind::FieldSignature
-        | QueryKind::DeclarationSurface
-        | QueryKind::TraitHeader
-        | QueryKind::TraitSurface
-        | QueryKind::DataDeclaration
-        | QueryKind::EnumDeclaration
-        | QueryKind::AssociatedSurface
-        | QueryKind::TypeMemberDeclaration
-        | QueryKind::ModuleStaticBindingCatalog
-        | QueryKind::ModuleStaticBindings
-        | QueryKind::AttributePublication => CanonicalQueryPersistence::EligibleStructural,
-        QueryKind::GenericConformance
-        | QueryKind::ConformanceDispatch
-        | QueryKind::TraitDispatchBucket
-        | QueryKind::CallableBody
-        | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
-        QueryKind::SemanticComponent
-        | QueryKind::ConstructorInitialization
-        | QueryKind::CallableEffects
-        | QueryKind::CallableControl
-        | QueryKind::CallableTermination
-        | QueryKind::CallableContracts
-        | QueryKind::AttributeArgument
-        | QueryKind::VerificationConditions
-        | QueryKind::SourceStructure
-        | QueryKind::SourceFormalAttachment
-        | QueryKind::AdvisoryCallable
-        | QueryKind::AdvisoryModule
-        | QueryKind::ModuleDiagnostics
-        | QueryKind::ModuleMetadata
-        | QueryKind::EnumRequirements
-        | QueryKind::StaticDomainCaseCatalog
-        | QueryKind::StaticCaseSignature
-        | QueryKind::AssociatedStaticDomainDeclaration
-        | QueryKind::ResolvedImport
-        | QueryKind::LinkedName
-        | QueryKind::PublicExport
-        | QueryKind::ModuleBehaviorCatalog
-        | QueryKind::ModuleBehaviorRoute
-        | QueryKind::StaticDefinition
-        | QueryKind::StaticConstant => CanonicalQueryPersistence::Unsupported,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
