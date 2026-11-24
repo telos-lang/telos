@@ -109,12 +109,9 @@ fn effectivePort(_ value: URL) -> Result<Int, HTTPURIError> {
     "https" => 443
     _ => return Result::Error(HTTPURIError::NotHTTP)
   }
-  match value.port {
+  match value.transportPort {
     Option::None => Result::Ok(defaultPort)
-    Option::Some(port) => match port.asTransportPort() {
-      Result::Ok(number) => Result::Ok(number)
-      Result::Error(_) => Result::Error(HTTPURIError::InvalidPort)
-    }
+    Option::Some(number) => Result::Ok(number)
   }
 }
 fn origin(_ value: URL) -> Result<Origin, HTTPURIError> {

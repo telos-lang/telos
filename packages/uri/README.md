@@ -111,7 +111,7 @@ compiler's callable/literal dispatch support and need separate verification.
 from uri import URL, Scheme, host(_), path(_), url(_:host:path:)
 
 const endpoint = url(Scheme.https, host: host("api.example.com"), path: path("/v1"))
-let alternate = endpoint.withPort(8443)
+let alternate = endpoint.withPort(number: 8443)
 let resource = endpoint.appendingPathSegment("a/b")
 let filtered = endpoint.withEncodedQuery("page=2&tag=compiler")
 ```
@@ -121,7 +121,9 @@ For fully specified construction use
 It validates both structural compatibility and scheme policy. The typed and
 encoded replacement methods use the same validation boundary. Direct getters
 include encodedScheme, encodedAuthority, encodedHost, encodedPort,
-encodedPath, encodedQuery, encodedFragment and transportPort. The last one
+encodedPath, encodedQuery, encodedFragment and transportPort. encodedHost
+includes brackets for literal addresses so it round-trips with withEncodedHost;
+hostText omits those brackets. The last one
 returns only an explicitly specified numeric port, not the scheme default.
 Use the HTTP module's effectivePort for HTTP defaults. Query interpretation is
 opt-in via the parameters getter and withParameters; URI syntax is not a map.

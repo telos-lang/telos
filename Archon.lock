@@ -153,13 +153,6 @@ path = "packages/universe"
 resolution-digest = "blake3:39168b3a0b04d37d1baca735697c8aa6a25f73058b75b4ad99ff452664a4842c"
 
 [[member]]
-name = "url"
-namespace = "url"
-version = "0.1.0"
-path = "packages/url"
-resolution-digest = "blake3:0ed5d2939c89299992fbb05a3425d90fccbd8479132f09be5d99d7cfcc04eb31"
-
-[[member]]
 name = "uuid"
 namespace = "uuid"
 version = "0.1.0"

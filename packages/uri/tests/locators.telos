@@ -45,13 +45,13 @@ fn directConstructionEnforcesAllLocatorInvariants() -> Unit {
 @test
 fn immutableEncodedAndNumericMutations() -> Unit {
   let base = url("https://example.com")
-  let alternate = checked(base.withPort(8443))
+  let alternate = checked(base.withPort(number: 8443))
   let changed = checked(checked(checked(alternate.withEncodedHost("API.EXAMPLE.COM")).withEncodedPath("/a%2fb")).withEncodedQuery("x=1"))
   expectEqual(changed.toString, "https://api.example.com:8443/a%2Fb?x=1")
   expectEqual(changed.withoutPort.withoutQuery.toString, "https://api.example.com/a%2Fb")
   expectEqual(base.toString, "https://example.com")
-  expect(base.withPort(-1).isErr)
-  expect(base.withPort(65536).isErr)
+  expect(base.withPort(number: -1).isErr)
+  expect(base.withPort(number: 65536).isErr)
   expect(base.withEncodedPort("").isErr)
   expect(base.withEncodedHost("%65xample.com").isErr)
   expect(base.withEncodedAuthority("account@example.com").isErr)
@@ -75,7 +75,7 @@ fn fileAuthorityDistinguishesMissingAndExplicitEmpty() -> Unit {
   expect(local != explicit)
   expectEqual(checked(explicit.withoutAuthority()), local)
   expectEqual(checked(local.withAuthority(authority(""))), explicit)
-  expect(explicit.withPort(80).isErr)
+  expect(explicit.withPort(number: 80).isErr)
   expect(explicit.withEncodedQuery("").isErr)
   expect(url("file:////a").withoutAuthority().isErr)
 }
@@ -104,4 +104,14 @@ fn formerGenericUrlCasesBelongToURI() -> Unit {
   expect(URL.fromURI(value).isErr)
   expectEqual(uri("mailto:alice@example.com").encodedPath, "alice@example.com")
   expectEqual(uri("http://[v1.fe80]/future").toString, "http://[v1.fe80]/future")
+}
+
+@test
+fn encodedHostRoundTripsLiteralBrackets() -> Unit {
+  let value = url("https://[2001:db8::1]:443/path")
+  expectEqual(value.encodedHost, Some("[2001:db8::1]"))
+  expectEqual(value.hostText, Some("2001:db8::1"))
+  expectEqual(checked(value.withEncodedHost("[2001:db8::1]")), value)
+  expectEqual(value.transportPort, Some(443))
+  expectEqual(value.withoutPort.transportPort, Option<Int>::None)
 }

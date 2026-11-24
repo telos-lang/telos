@@ -1,3 +1,0 @@
-@!documentation("Compatibility interface for historical generic URL syntax; prefer uri for new code.")
-expose .url
-export (URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError) from .url

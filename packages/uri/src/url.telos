@@ -107,8 +107,15 @@ impl URL {
       Option::None => None
     }
   }
-  /// Host spelling without the brackets used by IP literals in an authority.
+  /// The exact host grammar spelling, including brackets around IP literals.
   const encodedHost -> Option<String> {
+    match self.host {
+      Option::Some(value) => Some(value.toString)
+      Option::None => None
+    }
+  }
+  /// Host payload without literal-address brackets, for consumers of addresses.
+  const hostText -> Option<String> {
     match self.host {
       Option::Some(value) => Some(value.value)
       Option::None => None
@@ -227,7 +234,7 @@ impl URL {
       Option::None => Result::Error(URLParseError::MissingAuthority)
     }
   }
-  const withPort(_ number: Int) -> Result<URL, URLParseError> {
+  const withPort(number: Int) -> Result<URL, URLParseError> {
     match Port.fromNumber(number) {
       Result::Ok(value) => self.withPort(value)
       Result::Error(_) => Result::Error(URLParseError::InvalidTransportPort)
@@ -465,7 +472,7 @@ fn constructingLocatorFromComponents() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
   let base = url(Scheme.https, host: endpointHost, path: Path.root)
-  let endpoint = match base.withPort(8443) {
+  let endpoint = match base.withPort(number: 8443) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
