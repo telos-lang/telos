@@ -1251,6 +1251,9 @@ fn clone_loaded_query_key_with_allocation_budget(key: &QueryKey, allocations: &m
             }
         }
         Q::CallableDefinition(callable) => Q::CallableDefinition(callable.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
+        Q::CallableDeclarationContract(callable) => {
+            Q::CallableDeclarationContract(callable.clone_with_allocation_budget(allocations).map_err(allocation_error)?)
+        }
         Q::CallableSignature(callable) => Q::CallableSignature(callable.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         Q::FieldSignature(field) => Q::FieldSignature(field.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         Q::TypeMemberDeclaration(member) => Q::TypeMemberDeclaration(member.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
