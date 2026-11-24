@@ -3,7 +3,7 @@ from .uri import URI, URIReference, renderSuffix(_, _)
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, Authority, Host, Port, Path, PathSegment, Query, Fragment, UserInfo
 from .errors import URIParseError, URIConstructionError, URIResolveError
-from .lexical import byteAt, isDigit, isHexDigit, findByte
+from .lexical import byteAt(_, _), isDigit(_), isHexDigit(_), findByte(_, _, _, _)
 from .query import Parameters, parseParameters(_)
 from .encoding import PercentDecodeError
 from testkit import example, bench
@@ -79,7 +79,7 @@ impl URL {
     }
   }
   const isFile -> Bool = self.schemeValue.name == "file"
-  const isNetwork -> Bool = not self.isFile
+  isNetwork -> Bool = not self.isFile
   /// Indicates a TLS-oriented locator scheme, not a verified secure connection.
   const isSecure -> Bool = self.schemeValue.name == "https" or self.schemeValue.name == "wss"
   const host -> Option<Host> {
@@ -157,14 +157,14 @@ impl URL {
     }
   }
   /// Compatibility with generic structural APIs, not stored state.
-  const body -> Body {
+  body -> Body {
     match Body.of(self.authorityValue, self.pathValue) {
       Result::Ok(value) => value
       Result::Error(error) => throw Error(error.toString)
     }
   }
-  const toURI -> URI = URI.of(self.schemeValue, self.body, query: self.queryValue, fragment: self.fragmentValue)
-  const toReference -> URIReference = URIReference::Absolute(self.toURI)
+  toURI -> URI = URI.of(self.schemeValue, self.body, query: self.queryValue, fragment: self.fragmentValue)
+  toReference -> URIReference = URIReference::Absolute(self.toURI)
   const toString -> String {
     let authority = match self.authorityValue {
       Option::Some(value) => "//" + value.toString
@@ -172,25 +172,25 @@ impl URL {
     }
     self.schemeValue.name + ":" + authority + self.pathValue.encoded + renderSuffix(self.queryValue, self.fragmentValue)
   }
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not URL { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
 
   /// Parsing shares URI's lexical grammar. No URI value is retained.
-  const Self.parse(_ source: String) -> Result<URL, URLParseError> {
+  Self.parse(_ source: String) -> Result<URL, URLParseError> {
     match URI.parse(source) {
       Result::Ok(value) => URL.fromURI(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const Self.fromURI(_ value: URI) -> Result<URL, URLParseError> =
+  Self.fromURI(_ value: URI) -> Result<URL, URLParseError> =
     URL.of(value.scheme, authority: value.authority, path: value.path, query: value.query, fragment: value.fragment)
 
   /// Primary typed construction boundary. All cross-component and scheme
   /// invariants are checked here; callers never construct a generic URI first.
-  const Self.of(_ scheme: Scheme, authority: Option<Authority>, path: Path, query: Option<Query>, fragment: Option<Fragment>) -> Result<URL, URLParseError> {
+  Self.of(_ scheme: Scheme, authority: Option<Authority>, path: Path, query: Option<Query>, fragment: Option<Fragment>) -> Result<URL, URLParseError> {
     match Body.of(authority, path) {
       Result::Error(error) => return Result::Error(URLParseError::Construction(error))
       Result::Ok(_) => ()
@@ -200,41 +200,41 @@ impl URL {
       Result::Error(error) => Result::Error(error)
     }
   }
-  const Self.of(_ scheme: Scheme, _ body: Body) -> Result<URL, URLParseError> =
+  Self.of(_ scheme: Scheme, _ body: Body) -> Result<URL, URLParseError> =
     URL.of(scheme, authority: body.authority, path: body.path, query: None, fragment: None)
-  const Self.of(_ scheme: Scheme, _ body: Body, query: Option<Query>, fragment: Option<Fragment>) -> Result<URL, URLParseError> =
+  Self.of(_ scheme: Scheme, _ body: Body, query: Option<Query>, fragment: Option<Fragment>) -> Result<URL, URLParseError> =
     URL.of(scheme, authority: body.authority, path: body.path, query: query, fragment: fragment)
   /// A concise network constructor with no query, fragment or explicit port.
-  const Self.of(_ scheme: Scheme, host: Host, path: Path) -> Result<URL, URLParseError> =
+  Self.of(_ scheme: Scheme, host: Host, path: Path) -> Result<URL, URLParseError> =
     URL.of(scheme, authority: Some(Authority.of(host)), path: path, query: None, fragment: None)
 
-  const withScheme(_ value: Scheme) -> Result<URL, URLParseError> =
+  withScheme(_ value: Scheme) -> Result<URL, URLParseError> =
     URL.of(value, authority: self.authorityValue, path: self.pathValue, query: self.queryValue, fragment: self.fragmentValue)
-  const withBody(_ value: Body) -> Result<URL, URLParseError> =
+  withBody(_ value: Body) -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: value.authority, path: value.path, query: self.queryValue, fragment: self.fragmentValue)
-  const withPath(_ value: Path) -> Result<URL, URLParseError> =
+  withPath(_ value: Path) -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: self.authorityValue, path: value, query: self.queryValue, fragment: self.fragmentValue)
-  const withQuery(_ value: Query) -> Result<URL, URLParseError> =
+  withQuery(_ value: Query) -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: self.authorityValue, path: self.pathValue, query: Some(value), fragment: self.fragmentValue)
-  const withFragment(_ value: Fragment) -> Result<URL, URLParseError> =
+  withFragment(_ value: Fragment) -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: self.authorityValue, path: self.pathValue, query: self.queryValue, fragment: Some(value))
-  const withAuthority(_ value: Authority) -> Result<URL, URLParseError> =
+  withAuthority(_ value: Authority) -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: Some(value), path: self.pathValue, query: self.queryValue, fragment: self.fragmentValue)
-  const withoutAuthority() -> Result<URL, URLParseError> =
+  withoutAuthority() -> Result<URL, URLParseError> =
     URL.of(self.schemeValue, authority: None, path: self.pathValue, query: self.queryValue, fragment: self.fragmentValue)
-  const withHost(_ host: Host) -> Result<URL, URLParseError> {
+  withHost(_ host: Host) -> Result<URL, URLParseError> {
     match self.authorityValue {
       Option::Some(value) => self.withAuthority(value.withHost(host))
       Option::None => Result::Error(URLParseError::MissingAuthority)
     }
   }
-  const withPort(_ port: Port) -> Result<URL, URLParseError> {
+  withPort(_ port: Port) -> Result<URL, URLParseError> {
     match self.authorityValue {
       Option::Some(value) => self.withAuthority(value.withPort(port))
       Option::None => Result::Error(URLParseError::MissingAuthority)
     }
   }
-  const withPort(number: Int) -> Result<URL, URLParseError> {
+  withPort(number: Int) -> Result<URL, URLParseError> {
     match Port.fromNumber(number) {
       Result::Ok(value) => self.withPort(value)
       Result::Error(_) => Result::Error(URLParseError::InvalidTransportPort)
@@ -253,43 +253,43 @@ impl URL {
   // idempotent operation and for compatibility with ResourceIdentifier users.
   const withoutUserInfo -> URL = self
 
-  const withEncodedPath(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedPath(_ source: String) -> Result<URL, URLParseError> {
     match Path.parse(source) {
       Result::Ok(value) => self.withPath(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const withEncodedQuery(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedQuery(_ source: String) -> Result<URL, URLParseError> {
     match Query.parse(source) {
       Result::Ok(value) => self.withQuery(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const withEncodedFragment(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedFragment(_ source: String) -> Result<URL, URLParseError> {
     match Fragment.parse(source) {
       Result::Ok(value) => self.withFragment(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const withEncodedAuthority(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedAuthority(_ source: String) -> Result<URL, URLParseError> {
     match Authority.parse(source) {
       Result::Ok(value) => self.withAuthority(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const withEncodedHost(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedHost(_ source: String) -> Result<URL, URLParseError> {
     match Host.parse(source) {
       Result::Ok(value) => self.withHost(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const withEncodedPort(_ source: String) -> Result<URL, URLParseError> {
+  withEncodedPort(_ source: String) -> Result<URL, URLParseError> {
     match Port.parse(source) {
       Result::Ok(value) => self.withPort(value)
       Result::Error(error) => Result::Error(URLParseError::Syntax(error))
     }
   }
-  const appendingPathSegment(_ text: String) -> Result<URL, URLParseError> {
+  appendingPathSegment(_ text: String) -> Result<URL, URLParseError> {
     if text == "." or text == ".." { return Result::Error(URLParseError::InvalidSegment) }
     let segment = PathSegment.fromText(text)
     let path = if self.hasAuthority and self.pathValue.isEmpty { Path.root } else { self.pathValue }
@@ -307,8 +307,8 @@ impl URL {
 
   /// Resolution is shared with the generic URI implementation. An absolute
   /// reference can identify a non-locator, hence the generic return type.
-  const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = self.toURI.resolve(reference)
-  const resolveURL(_ reference: URIReference) -> Result<URL, URLResolveError> {
+  resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = self.toURI.resolve(reference)
+  resolveURL(_ reference: URIReference) -> Result<URL, URLResolveError> {
     match self.resolve(reference) {
       Result::Error(error) => Result::Error(URLResolveError::Resolution(error))
       Result::Ok(value) => match URL.fromURI(value) {
@@ -318,7 +318,7 @@ impl URL {
     }
   }
 }
-const fn allDigits(_ text: String) -> Bool {
+fn allDigits(_ text: String) -> Bool {
   if text == "" { return false }
   let mut i = 0
   while i < text.byteCount {
@@ -329,7 +329,7 @@ const fn allDigits(_ text: String) -> Bool {
 }
 /// Recognizes decimal and hexadecimal legacy IPv4 spellings, including
 /// abbreviated dotted forms. Valid four-octet IPv4 values are Host::Ipv4.
-const fn numericHost(_ text: String) -> Bool {
+fn numericHost(_ text: String) -> Bool {
   let mut start = 0
   let mut i = 0
   while i <= text.byteCount {
@@ -352,7 +352,7 @@ const fn numericHost(_ text: String) -> Bool {
   true
 }
 /// Conservative network profile; this is not a DNS or retrieval policy.
-const fn validateNetwork(_ candidate: Option<Authority>, _ fragment: Option<Fragment>, _ websocket: Bool) -> Result<Unit, URLParseError> {
+fn validateNetwork(_ candidate: Option<Authority>, _ fragment: Option<Fragment>, _ websocket: Bool) -> Result<Unit, URLParseError> {
   let authority = match candidate {
     Option::Some(authority) => authority
     Option::None => return Result::Error(URLParseError::MissingAuthority)
@@ -387,7 +387,7 @@ const fn validateNetwork(_ candidate: Option<Authority>, _ fragment: Option<Frag
   }
   Result::Ok(())
 }
-const fn validateFile(_ candidate: Option<Authority>, _ path: Path, _ query: Option<Query>) -> Result<Unit, URLParseError> {
+fn validateFile(_ candidate: Option<Authority>, _ path: Path, _ query: Option<Query>) -> Result<Unit, URLParseError> {
   if not path.isAbsolute { return Result::Error(URLParseError::InvalidSchemePath) }
   match candidate {
     Option::Some(authority) => {
@@ -408,32 +408,31 @@ const fn validateFile(_ candidate: Option<Authority>, _ path: Path, _ query: Opt
   }
   Result::Ok(())
 }
-const fn validateLocator(_ scheme: Scheme, _ authority: Option<Authority>, _ path: Path, _ query: Option<Query>, _ fragment: Option<Fragment>) -> Result<Unit, URLParseError> {
-  match scheme.name {
-    "http" => validateNetwork(authority, fragment, false)
-    "https" => validateNetwork(authority, fragment, false)
-    "ws" => validateNetwork(authority, fragment, true)
-    "wss" => validateNetwork(authority, fragment, true)
-    "file" => validateFile(authority, path, query)
-    _ => Result::Error(URLParseError::UnsupportedScheme(scheme))
-  }
+fn validateLocator(_ scheme: Scheme, _ authority: Option<Authority>, _ path: Path, _ query: Option<Query>, _ fragment: Option<Fragment>) -> Result<Unit, URLParseError> {
+  if scheme.name == "http" or scheme.name == "https"
+    then validateNetwork(authority, fragment, false)
+    else if scheme.name == "ws" or scheme.name == "wss"
+    then validateNetwork(authority, fragment, true)
+    else if scheme.name == "file"
+    then validateFile(authority, path, query)
+    else Result::Error(URLParseError::UnsupportedScheme(scheme))
 }
-const fn parseURL(_ source: String) -> Result<URL, URLParseError> = URL.parse(source)
-const fn url(_ source: String) -> URL {
+fn parseURL(_ source: String) -> Result<URL, URLParseError> = URL.parse(source)
+fn url(_ source: String) -> URL {
   match URL.parse(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
-const fn asURL(_ identifier: URI) -> Result<URL, URLParseError> = URL.fromURI(identifier)
+fn asURL(_ identifier: URI) -> Result<URL, URLParseError> = URL.fromURI(identifier)
 /// Checked construction from typed parts, mirroring the parsing factory.
-const fn url(_ scheme: Scheme, host: Host, path: Path) -> URL {
+fn url(_ scheme: Scheme, host: Host, path: Path) -> URL {
   match URL.of(scheme, host: host, path: path) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
-export parseURL(_), url(_), url(_:host:path:), asURL(_)
+export parseURL(_), url(_), url(_,host,path), asURL(_)
 
 /// Build an endpoint from application text without injecting URI delimiters.
 @example

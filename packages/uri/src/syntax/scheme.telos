@@ -1,12 +1,12 @@
 from uri.errors import URIParseError
-from uri.lexical import validateScheme, lowercaseAscii
+from uri.lexical import validateScheme(_, _), lowercaseAscii(_)
 
 /// An open scheme value, not a closed catalogue.
 export data Scheme private(_ encodedValue: String)
 impl Scheme {
   const name -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<Scheme, URIParseError> {
+  Self.parse(_ source: String) -> Result<Scheme, URIParseError> {
     match validateScheme(source, source.byteCount) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(_) => Result::Ok(Scheme(lowercaseAscii(source)))
@@ -14,7 +14,7 @@ impl Scheme {
   }
   const Self.urn -> Scheme = Scheme("urn")
   const Self.file -> Scheme = Scheme("file")
-  const Self.data -> Scheme = Scheme("data")
+  const Self.dataScheme -> Scheme = Scheme("data")
   const Self.telos -> Scheme = Scheme("telos")
   const Self.http -> Scheme = Scheme("http")
   const Self.https -> Scheme = Scheme("https")

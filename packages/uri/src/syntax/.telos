@@ -1,30 +1,32 @@
 expose .scheme
-from .scheme import Scheme
-export Scheme
 expose .host
-from .host import Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral
-export Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral
 expose .port
-from .port import Port
-export Port
 expose .userinfo
-from .userinfo import UserInfo
-export UserInfo
 expose .authority
-from .authority import Authority
-export Authority
 expose .path
-from .path import Path
-export Path
 expose .segment
-from .segment import PathSegment
-export PathSegment
 expose .query
-from .query import Query
-export Query
 expose .fragment
-from .fragment import Fragment
-export Fragment
 expose .body
+
+from .scheme import Scheme
+from .host import Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral
+from .port import Port
+from .userinfo import UserInfo
+from .authority import Authority
+from .path import Path
+from .segment import PathSegment
+from .query import Query
+from .fragment import Fragment
 from .body import Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
+
+export Scheme
+export Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral
+export Port
+export UserInfo
+export Authority
+export Path
+export PathSegment
+export Query
+export Fragment
 export Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath

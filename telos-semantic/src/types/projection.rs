@@ -1099,9 +1099,11 @@ fn normalize_type_member_projection(
     projection: TypeLevelProjection,
     context: &mut ProjectionNormalizationContext<'_>,
 ) -> ProjectionNormalizationResult {
+    let mut subject_symbolic = false;
     let normalized_subject = match &projection.subject {
         ProjectionSubject::Type(ty) => {
             let res = normalize_type(store, *ty, context);
+            subject_symbolic = res.is_symbolic();
             let Some(norm_ty) = res.type_id() else { return res };
             ProjectionSubject::Type(norm_ty)
         }
@@ -1137,6 +1139,7 @@ fn normalize_type_member_projection(
     if let Some(res) = normalize_intrinsic_projection(
         store,
         &normalized_subject,
+        subject_symbolic,
         &projection.selector,
         &normalized_arguments,
         projection.source_declaration.as_ref(),
@@ -1156,22 +1159,43 @@ fn mode_declarations<'a>(mode: &'a ProjectionNormalizationMode<'a>) -> Option<&'
     }
 }
 
+struct MappedPayload {
+    ty: TypeId,
+    symbolic: bool,
+}
+
+struct MappedRecordRow {
+    row_id: RecordRowId,
+    symbolic: bool,
+}
+
+struct MappedSurfaceArms {
+    arms: Box<[crate::types::row::SurfaceRouteArm]>,
+    symbolic: bool,
+}
+
+fn is_type_to_type_transform(store: &mut TypeStore, transform: TypeId) -> bool {
+    let expected_kind = store.arrow_kind_from_kinds(&[crate::types::id::KindId::TYPE], crate::types::id::KindId::TYPE);
+    store.kind_of(transform) == expected_kind
+}
+
 /// Maps every field payload and typed anonymous remainder of a record row,
 /// preserving field keys, optionality, and closed/open semantics.
 ///
-/// Returns `Ok(None)` when the row carries an open tail that cannot be reduced
-/// or when the transform function does not reduce on a payload.
+/// Returns `Ok(None)` when the transform is not `Type -> Type` or when the row
+/// carries an open tail that cannot be reduced. Propagates terminal outcomes
+/// and `TypeApplicationError` failures losslessly via `Err`.
 fn map_record_row_data(
     store: &mut TypeStore,
     row_id: RecordRowId,
     transform_fn: TypeId,
     context: &mut ProjectionNormalizationContext<'_>,
-) -> Result<Option<RecordRowId>, ProjectionNormalizationResult> {
-    let expected_kind = store.arrow_kind_from_kinds(&[crate::types::id::KindId::TYPE], crate::types::id::KindId::TYPE);
-    if store.kind_of(transform_fn) != expected_kind {
+) -> Result<Option<MappedRecordRow>, ProjectionNormalizationResult> {
+    if !is_type_to_type_transform(store, transform_fn) {
         return Ok(None);
     }
     let row = store.record_row(row_id).clone();
+    let mut symbolic = false;
     // `MapRow({ fields | R }, F) = { map(fields, F) | MapRow(R, F) }`
     // (TDR-0087 §6). Only a closed or typed anonymous tail reduces;
     // any other tail keeps the whole projection symbolic rather than
@@ -1179,10 +1203,12 @@ fn map_record_row_data(
     let tail = match row.tail {
         crate::types::row::RecordRowTail::Closed => crate::types::row::RecordRowTail::Closed,
         crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type }) => {
-            let Some(value_type) = map_structural_payload(store, transform_fn, value_type, context) else {
-                return Ok(None);
-            };
-            crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type })
+            let mapped = map_structural_payload(store, transform_fn, value_type, context)?;
+            symbolic |= mapped.symbolic;
+            crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed {
+                key_type,
+                value_type: mapped.ty,
+            })
         }
         crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Unconstrained { .. })
         | crate::types::row::RecordRowTail::Parameter(_)
@@ -1190,30 +1216,44 @@ fn map_record_row_data(
     };
     let mut transformed_fields = Vec::with_capacity(row.fields.len());
     for field in row.fields.iter() {
-        let Ok(applied) = store.apply_type_form(transform_fn, &[field.ty]) else {
-            return Ok(None);
-        };
-        let norm_res = normalize_type(store, applied, context);
-        let Some(norm_ty) = norm_res.type_id() else {
-            return Err(norm_res);
-        };
+        let mapped = map_structural_payload(store, transform_fn, field.ty, context)?;
+        symbolic |= mapped.symbolic;
         transformed_fields.push(RecordRowField {
             key: field.key.clone(),
-            ty: norm_ty,
+            ty: mapped.ty,
             presence: field.presence,
         });
     }
-    Ok(store.record_row_checked(transformed_fields, tail).ok())
+    let mapped_row_id = store
+        .record_row_checked(transformed_fields, tail)
+        .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("record rebuilding failed: {error:?}").into_boxed_str()))?;
+    Ok(Some(MappedRecordRow {
+        row_id: mapped_row_id,
+        symbolic,
+    }))
 }
 
-/// Applies a structural `Map` transform to one payload type and normalizes it.
-///
-/// Returns `None` when the transform cannot be applied or does not reduce to
-/// a type, so callers keep the whole projection symbolic instead of silently
-/// publishing the untransformed payload.
-fn map_structural_payload(store: &mut TypeStore, transform_fn: TypeId, payload: TypeId, context: &mut ProjectionNormalizationContext<'_>) -> Option<TypeId> {
-    let applied = store.apply_type_form(transform_fn, &[payload]).ok()?;
-    normalize_type(store, applied, context).type_id()
+/// Applies a validated `Type -> Type` structural `Map` transform to one payload
+/// type and normalizes the result without collapsing symbolic or terminal outcomes.
+fn map_structural_payload(
+    store: &mut TypeStore,
+    transform: TypeId,
+    payload: TypeId,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Result<MappedPayload, ProjectionNormalizationResult> {
+    let applied = store
+        .apply_type_form(transform, &[payload])
+        .map_err(|error| ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str()))?;
+    if store.kind_of(applied) != crate::types::id::KindId::TYPE {
+        return Err(ProjectionNormalizationResult::InternalFailure(
+            format!("structural map transform produced non-Type result kind {:?}", store.kind_of(applied)).into_boxed_str(),
+        ));
+    }
+    match normalize_type(store, applied, context) {
+        ProjectionNormalizationResult::Normalized(ty) => Ok(MappedPayload { ty, symbolic: false }),
+        ProjectionNormalizationResult::Symbolic(ty) => Ok(MappedPayload { ty, symbolic: true }),
+        terminal => Err(terminal),
+    }
 }
 
 /// Outcome of addressing a Tuple's linear component order (TDR-0086 §5–§8).
@@ -1281,6 +1321,7 @@ fn tuple_linear_index(tuple: &TupleType, idx: &num_bigint::BigInt) -> TupleIndex
 fn normalize_intrinsic_projection(
     store: &mut TypeStore,
     subject: &ProjectionSubject,
+    subject_symbolic: bool,
     selector: &TypeMemberSelector,
     arguments: &[TypeMemberArgument],
     source_declaration: Option<&TypeMemberDeclarationId>,
@@ -1420,18 +1461,24 @@ fn normalize_intrinsic_projection(
                 TypeMemberArgument::Type(ty) => *ty,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
+            if !is_type_to_type_transform(store, transform_fn) {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            }
             let tuple = match subject_data? {
                 TypeData::Tuple(tuple) => tuple,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
+            let mut symbolic = false;
             let mut transformed_elements = Vec::with_capacity(tuple.elements.len());
             for elem in tuple.elements.iter() {
-                let Some(target_ty) = map_structural_payload(store, transform_fn, elem.ty, context) else {
-                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                let mapped = match map_structural_payload(store, transform_fn, elem.ty, context) {
+                    Ok(mapped) => mapped,
+                    Err(early) => return Some(early),
                 };
+                symbolic |= mapped.symbolic;
                 transformed_elements.push(TupleTypeElement {
                     label: elem.label.clone(),
-                    ty: target_ty,
+                    ty: mapped.ty,
                 });
             }
             // Map is shape-preserving (TDR-0087): openness survives and a typed
@@ -1442,20 +1489,23 @@ fn normalize_intrinsic_projection(
                 match *remainder {
                     AnonymousTupleRemainder::None => {}
                     AnonymousTupleRemainder::Typed(element) => {
-                        let Some(mapped) = map_structural_payload(store, transform_fn, element, context) else {
-                            return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                        let mapped = match map_structural_payload(store, transform_fn, element, context) {
+                            Ok(mapped) => mapped,
+                            Err(early) => return Some(early),
                         };
-                        *remainder = AnonymousTupleRemainder::Typed(mapped);
+                        symbolic |= mapped.symbolic;
+                        *remainder = AnonymousTupleRemainder::Typed(mapped.ty);
                     }
                     AnonymousTupleRemainder::Unconstrained => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
                 }
             }
             let [positional_remainder, labeled_remainder] = remainders;
-            Some(ProjectionNormalizationResult::Normalized(store.open_tuple(
-                transformed_elements.into_boxed_slice(),
-                positional_remainder,
-                labeled_remainder,
-            )))
+            let mapped_tuple = store.open_tuple(transformed_elements.into_boxed_slice(), positional_remainder, labeled_remainder);
+            Some(if symbolic {
+                ProjectionNormalizationResult::Symbolic(mapped_tuple)
+            } else {
+                ProjectionNormalizationResult::Normalized(mapped_tuple)
+            })
         }
         IntrinsicTypeOperation::RecordMap => {
             let transform_fn = match arguments.first()? {
@@ -1471,29 +1521,40 @@ fn normalize_intrinsic_projection(
                 Ok(None) => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
                 Err(early) => return Some(early),
             };
-            Some(ProjectionNormalizationResult::Normalized(store.record_type(mapped_row)))
+            let mapped_record = store.record_type(mapped_row.row_id);
+            Some(if mapped_row.symbolic {
+                ProjectionNormalizationResult::Symbolic(mapped_record)
+            } else {
+                ProjectionNormalizationResult::Normalized(mapped_record)
+            })
         }
         IntrinsicTypeOperation::TypePackMap => {
             let transform_fn = match arguments.first()? {
                 TypeMemberArgument::Type(ty) => *ty,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
+            if !is_type_to_type_transform(store, transform_fn) {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            }
             let elems = match subject_data? {
                 TypeData::TypePack(elems) => elems,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
-            normalize_type_pack_lane(store, &elems, transform_fn, context)
+            Some(normalize_type_pack_lane(store, &elems, transform_fn, context))
         }
         IntrinsicTypeOperation::LabeledTypePackMap => {
             let transform_fn = match arguments.first()? {
                 TypeMemberArgument::Type(ty) => *ty,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
+            if !is_type_to_type_transform(store, transform_fn) {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            }
             let elems = match subject_data? {
                 TypeData::LabeledTypePack(elems) => elems,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
-            normalize_labeled_type_pack_lane(store, &elems, transform_fn, context)
+            Some(normalize_labeled_type_pack_lane(store, &elems, transform_fn, context))
         }
         IntrinsicTypeOperation::RecordFields => {
             // The projection remains a TypeId here because normalization is
@@ -1538,7 +1599,7 @@ fn normalize_intrinsic_projection(
                 .and_then(|table| table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::Record))
                 .unwrap_or_else(|| crate::core_surface::StructuralDomainUniverseIds::canonical().record.clone());
             let fields_selector = TypeMemberSelector::named("Fields");
-            let mapped_record = store.record_type(mapped_row);
+            let mapped_record = store.record_type(mapped_row.row_id);
             let mapped_fields = store.type_member_projection(
                 TypeLevelProjection {
                     subject: ProjectionSubject::Type(mapped_record),
@@ -1549,7 +1610,11 @@ fn normalize_intrinsic_projection(
                 },
                 crate::types::id::KindId::RECORD_ROW,
             );
-            Some(ProjectionNormalizationResult::Normalized(mapped_fields))
+            Some(if mapped_row.symbolic {
+                ProjectionNormalizationResult::Symbolic(mapped_fields)
+            } else {
+                ProjectionNormalizationResult::Normalized(mapped_fields)
+            })
         }
         IntrinsicTypeOperation::CompleteTypePackPositionals => match subject_data? {
             TypeData::CompleteTypePack { positionals, .. } => Some(ProjectionNormalizationResult::Normalized(positionals)),
@@ -1564,30 +1629,32 @@ fn normalize_intrinsic_projection(
                 TypeMemberArgument::Type(ty) => *ty,
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
+            if !is_type_to_type_transform(store, transform_fn) {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            }
             let (pos_ty, lab_ty) = match subject_data? {
                 TypeData::CompleteTypePack { positionals, labeled } => (positionals, labeled),
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };
-            let pos_elems = match store.get(pos_ty).clone() {
-                TypeData::TypePack(elems) => elems,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let (TypeData::TypePack(pos_elems), TypeData::LabeledTypePack(lab_elems)) = (store.get(pos_ty).clone(), store.get(lab_ty).clone()) else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            let norm_pos = match normalize_type_pack_lane(store, &pos_elems, transform_fn, context)? {
-                ProjectionNormalizationResult::Normalized(pack) => pack,
-                other => return Some(other),
+            let pos_res = normalize_type_pack_lane(store, &pos_elems, transform_fn, context);
+            let pos_symbolic = pos_res.is_symbolic();
+            let Some(norm_pos) = pos_res.type_id() else {
+                return Some(pos_res);
             };
-
-            let lab_elems = match store.get(lab_ty).clone() {
-                TypeData::LabeledTypePack(elems) => elems,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let lab_res = normalize_labeled_type_pack_lane(store, &lab_elems, transform_fn, context);
+            let lab_symbolic = lab_res.is_symbolic();
+            let Some(norm_lab) = lab_res.type_id() else {
+                return Some(lab_res);
             };
-            let norm_lab = match normalize_labeled_type_pack_lane(store, &lab_elems, transform_fn, context)? {
-                ProjectionNormalizationResult::Normalized(pack) => pack,
-                other => return Some(other),
-            };
-
-            let normalized = store.complete_type_pack(norm_pos, norm_lab).ok()?;
-            Some(ProjectionNormalizationResult::Normalized(normalized))
+            let symbolic = pos_symbolic || lab_symbolic;
+            Some(match store.complete_type_pack(norm_pos, norm_lab) {
+                Ok(normalized) if symbolic => ProjectionNormalizationResult::Symbolic(normalized),
+                Ok(normalized) => ProjectionNormalizationResult::Normalized(normalized),
+                Err(error) => ProjectionNormalizationResult::InternalFailure(format!("complete pack rebuilding failed: {error:?}").into_boxed_str()),
+            })
         }
         IntrinsicTypeOperation::UnorderedShapeLookup | IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => None,
         IntrinsicTypeOperation::BehavioralSurface => {
@@ -1617,11 +1684,14 @@ fn normalize_intrinsic_projection(
             let ProjectionSubject::Type(subject_ty) = subject else {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            let result = normalize_surface_operator(store, intrinsic, *subject_ty, arguments, context);
-            Some(match result {
-                Some(ty) => ProjectionNormalizationResult::Normalized(ty),
-                None => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
-            })
+            Some(
+                match normalize_surface_operator(store, intrinsic, *subject_ty, subject_symbolic, arguments, context) {
+                    Ok(Some(mapped)) if mapped.symbolic => ProjectionNormalizationResult::Symbolic(mapped.ty),
+                    Ok(Some(mapped)) => ProjectionNormalizationResult::Normalized(mapped.ty),
+                    Ok(None) => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
+                    Err(early) => early,
+                },
+            )
         }
     }
 }
@@ -1677,17 +1747,18 @@ pub(crate) fn behavioral_surface_subject(store: &TypeStore, ty: TypeId) -> Optio
 
 /// Evaluates a row-preserving surface operator over a ground protocol row.
 ///
-/// Returns `None` when the subject (or argument) row is not yet a concrete
-/// `Surface` with an `Open`/`Closed` tail; the projection then stays symbolic
-/// (SURF-ASSUMED). Symbolic rest clauses are carried, never enumerated
-/// (SURF-REST-OPERATORS).
+/// Returns `Ok(None)` when the subject (or argument) row is not yet a concrete
+/// `Surface` with an `Open`/`Closed` tail, or when a route cannot reduce
+/// structurally; the projection then stays symbolic (SURF-ASSUMED). Symbolic
+/// rest clauses are carried, never enumerated (SURF-REST-OPERATORS).
 fn normalize_surface_operator(
     store: &mut TypeStore,
     operation: IntrinsicTypeOperation,
     subject: TypeId,
+    subject_symbolic: bool,
     arguments: &[TypeMemberArgument],
     context: &mut ProjectionNormalizationContext<'_>,
-) -> Option<TypeId> {
+) -> Result<Option<MappedPayload>, ProjectionNormalizationResult> {
     use crate::types::row::{SurfaceRowData, SurfaceRowTail};
     let ground_row = |store: &TypeStore, ty: TypeId| -> Option<SurfaceRowData> {
         let TypeData::Surface(row_id) = store.get(ty) else {
@@ -1701,26 +1772,42 @@ fn normalize_surface_operator(
         && let TypeData::TypeMemberProjection(projection) = store.get(subject)
         && derived_surface_operation(&projection.selector) == Some(IntrinsicTypeOperation::ProtocolClosed)
     {
-        return Some(subject);
+        return Ok(Some(MappedPayload {
+            ty: subject,
+            symbolic: subject_symbolic,
+        }));
     }
-    // TMAP-IDENTITY: an identity recipe maps every surface, including a
-    // symbolic one, to itself.
-    if matches!(
-        operation,
-        IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments
-    ) && let Some(TypeMemberArgument::Type(transform)) = arguments.first()
-        && is_identity_type_map(store, *transform)
-    {
-        return Some(subject);
-    }
-    let subject = ground_behavioral_surface(store, subject, context).unwrap_or(subject);
-    let row = ground_row(store, subject)?;
     let argument_type = |index: usize| match arguments.get(index) {
         Some(TypeMemberArgument::Type(ty)) => Some(*ty),
         _ => None,
     };
+    if matches!(
+        operation,
+        IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments
+    ) {
+        let Some(transform) = argument_type(0) else {
+            return Ok(None);
+        };
+        if !is_type_to_type_transform(store, transform) {
+            return Ok(None);
+        }
+        // TMAP-IDENTITY: an identity recipe maps every surface, including a
+        // symbolic one, to itself.
+        if is_identity_type_map(store, transform) {
+            return Ok(Some(MappedPayload {
+                ty: subject,
+                symbolic: subject_symbolic,
+            }));
+        }
+    }
+    let subject = ground_behavioral_surface(store, subject, context).unwrap_or(subject);
+    let Some(row) = ground_row(store, subject) else {
+        return Ok(None);
+    };
+    let mut symbolic = false;
     let rebuilt = match operation {
-        IntrinsicTypeOperation::ProtocolClosed => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed).ok()?,
+        IntrinsicTypeOperation::ProtocolClosed => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed)
+            .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("surface rebuilding failed: {error:?}").into_boxed_str()))?,
         IntrinsicTypeOperation::ProtocolAllOptional => {
             let entries = row
                 .entries
@@ -1740,10 +1827,16 @@ fn normalize_surface_operator(
                     entry
                 })
                 .collect();
-            SurfaceRowData::new(entries, rest, row.tail).ok()?
+            SurfaceRowData::new(entries, rest, row.tail)
+                .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("surface rebuilding failed: {error:?}").into_boxed_str()))?
         }
         IntrinsicTypeOperation::ProtocolMerge | IntrinsicTypeOperation::ProtocolOverride => {
-            let other = ground_row(store, argument_type(0)?)?;
+            let Some(other_ty) = argument_type(0) else {
+                return Ok(None);
+            };
+            let Some(other) = ground_row(store, other_ty) else {
+                return Ok(None);
+            };
             let mut entries = row.entries.to_vec();
             for entry in other.entries.iter() {
                 match entries.iter().position(|existing| existing.selector == entry.selector) {
@@ -1751,7 +1844,7 @@ fn normalize_surface_operator(
                     // term stays stuck for the checker to reject.
                     Some(position) if operation == IntrinsicTypeOperation::ProtocolMerge => {
                         if entries[position] != *entry {
-                            return None;
+                            return Ok(None);
                         }
                     }
                     Some(position) => entries[position] = entry.clone(),
@@ -1765,34 +1858,50 @@ fn normalize_surface_operator(
             } else {
                 SurfaceRowTail::Open
             };
-            SurfaceRowData::new(entries, rest, tail).ok()?
+            SurfaceRowData::new(entries, rest, tail)
+                .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("surface rebuilding failed: {error:?}").into_boxed_str()))?
         }
         IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments => {
-            let transform = argument_type(0)?;
+            let Some(transform) = argument_type(0) else {
+                return Ok(None);
+            };
             let results = operation == IntrinsicTypeOperation::ProtocolMapResults;
             let mut entries = row.entries.to_vec();
             for entry in &mut entries {
-                entry.arms = map_surface_arms(store, &entry.arms, transform, results, context)?;
+                let Some(mapped_arms) = map_surface_arms(store, &entry.arms, transform, results, context)? else {
+                    return Ok(None);
+                };
+                symbolic |= mapped_arms.symbolic;
+                entry.arms = mapped_arms.arms;
             }
             let mut rest = row.rest_entries.to_vec();
             for entry in &mut rest {
-                entry.arms = map_surface_arms(store, &entry.arms, transform, results, context)?;
+                let Some(mapped_arms) = map_surface_arms(store, &entry.arms, transform, results, context)? else {
+                    return Ok(None);
+                };
+                symbolic |= mapped_arms.symbolic;
+                entry.arms = mapped_arms.arms;
             }
-            SurfaceRowData::new(entries, rest, row.tail).ok()?
+            SurfaceRowData::new(entries, rest, row.tail)
+                .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("surface rebuilding failed: {error:?}").into_boxed_str()))?
         }
-        _ => return None,
+        _ => return Ok(None),
     };
-    Some(store.surface(rebuilt))
+    Ok(Some(MappedPayload {
+        ty: store.surface(rebuilt),
+        symbolic,
+    }))
 }
 
 /// Whether `transform` is an identity type-map recipe (TMAP-IDENTITY): a
-/// one-parameter type form whose body is exactly its parameter.
+/// one-parameter `Type -> Type` form whose body is exactly its parameter.
 pub fn is_identity_type_map(store: &TypeStore, transform: TypeId) -> bool {
     let TypeData::Lambda(lambda) = store.get(transform) else {
         return false;
     };
     let lambda = store.arena().get_lambda(*lambda);
-    lambda.parameter_kinds.len() == 1
+    lambda.parameter_kinds.as_ref() == [crate::types::id::KindId::TYPE]
+        && lambda.result_kind == crate::types::id::KindId::TYPE
         && matches!(
             store.arena().get_scoped(lambda.body),
             crate::types::type_lambda::ScopedTypeData::Bound { depth: 0, index: 0 }
@@ -1853,26 +1962,30 @@ fn map_surface_arms(
     transform: TypeId,
     results: bool,
     context: &mut ProjectionNormalizationContext<'_>,
-) -> Option<Box<[crate::types::row::SurfaceRouteArm]>> {
+) -> Result<Option<MappedSurfaceArms>, ProjectionNormalizationResult> {
+    let mut symbolic = false;
     let mut mapped = Vec::with_capacity(arms.len());
     for arm in arms {
         if !arm.routable {
             mapped.push(*arm);
             continue;
         }
-        let mut apply = |store: &mut TypeStore, ty: TypeId| -> Option<TypeId> { map_structural_payload(store, transform, ty, context) };
         let signature = match store.get(arm.signature).clone() {
             TypeData::Callable(callable) => {
                 let mut callable = callable;
                 if results {
-                    callable.return_type = apply(store, callable.return_type)?;
+                    let mapped_ret = map_structural_payload(store, transform, callable.return_type, context)?;
+                    symbolic |= mapped_ret.symbolic;
+                    callable.return_type = mapped_ret.ty;
                 } else {
                     let mut parameters = callable.parameters.to_vec();
                     for parameter in &mut parameters {
                         if parameter.rest != telos_ast::ast::RestMode::None {
-                            return None;
+                            return Ok(None);
                         }
-                        parameter.ty = apply(store, parameter.ty)?;
+                        let mapped_param = map_structural_payload(store, transform, parameter.ty, context)?;
+                        symbolic |= mapped_param.symbolic;
+                        parameter.ty = mapped_param.ty;
                     }
                     callable.parameters = parameters.into_boxed_slice();
                 }
@@ -1883,14 +1996,20 @@ fn map_surface_arms(
                 labeled,
                 return_type,
             } if results => {
-                let return_type = apply(store, return_type)?;
-                store.callable_from_packs(positionals, labeled, return_type).ok()?
+                let mapped_ret = map_structural_payload(store, transform, return_type, context)?;
+                symbolic |= mapped_ret.symbolic;
+                store.callable_from_packs(positionals, labeled, mapped_ret.ty).map_err(|error| {
+                    ProjectionNormalizationResult::InternalFailure(format!("callable-from-packs rebuilding failed: {error:?}").into_boxed_str())
+                })?
             }
-            _ => return None,
+            _ => return Ok(None),
         };
         mapped.push(crate::types::row::SurfaceRouteArm { signature, ..*arm });
     }
-    Some(mapped.into_boxed_slice())
+    Ok(Some(MappedSurfaceArms {
+        arms: mapped.into_boxed_slice(),
+        symbolic,
+    }))
 }
 
 /// Applies the canonical positional pack-map operation to a concrete lane.
@@ -1900,20 +2019,22 @@ fn normalize_type_pack_lane(
     elements: &[crate::types::id::TypeId],
     transform_fn: crate::types::id::TypeId,
     context: &mut ProjectionNormalizationContext<'_>,
-) -> Option<ProjectionNormalizationResult> {
+) -> ProjectionNormalizationResult {
+    let mut symbolic = false;
     let mut transformed = Vec::with_capacity(elements.len());
     for &element in elements {
-        let applied = store.apply_type_form(transform_fn, &[element]).unwrap_or(element);
-        let normalized = normalize_type(store, applied, context);
-        let Some(normalized_type) = normalized.type_id() else {
-            return Some(normalized);
+        let mapped = match map_structural_payload(store, transform_fn, element, context) {
+            Ok(mapped) => mapped,
+            Err(early) => return early,
         };
-        transformed.push(normalized_type);
+        symbolic |= mapped.symbolic;
+        transformed.push(mapped.ty);
     }
-    store
-        .type_pack(transformed.into_boxed_slice())
-        .ok()
-        .map(ProjectionNormalizationResult::Normalized)
+    match store.type_pack(transformed.into_boxed_slice()) {
+        Ok(pack) if symbolic => ProjectionNormalizationResult::Symbolic(pack),
+        Ok(pack) => ProjectionNormalizationResult::Normalized(pack),
+        Err(error) => ProjectionNormalizationResult::InternalFailure(format!("type pack rebuilding failed: {error:?}").into_boxed_str()),
+    }
 }
 
 /// Applies the canonical labeled pack-map operation to a concrete lane while
@@ -1923,23 +2044,25 @@ fn normalize_labeled_type_pack_lane(
     elements: &[super::store::LabeledTypePackElement],
     transform_fn: crate::types::id::TypeId,
     context: &mut ProjectionNormalizationContext<'_>,
-) -> Option<ProjectionNormalizationResult> {
+) -> ProjectionNormalizationResult {
+    let mut symbolic = false;
     let mut transformed = Vec::with_capacity(elements.len());
     for element in elements {
-        let applied = store.apply_type_form(transform_fn, &[element.element]).unwrap_or(element.element);
-        let normalized = normalize_type(store, applied, context);
-        let Some(normalized_type) = normalized.type_id() else {
-            return Some(normalized);
+        let mapped = match map_structural_payload(store, transform_fn, element.element, context) {
+            Ok(mapped) => mapped,
+            Err(early) => return early,
         };
+        symbolic |= mapped.symbolic;
         transformed.push(super::store::LabeledTypePackElement {
             label: element.label.clone(),
-            element: normalized_type,
+            element: mapped.ty,
         });
     }
-    store
-        .labeled_type_pack(transformed.into_boxed_slice())
-        .ok()
-        .map(ProjectionNormalizationResult::Normalized)
+    match store.labeled_type_pack(transformed.into_boxed_slice()) {
+        Ok(pack) if symbolic => ProjectionNormalizationResult::Symbolic(pack),
+        Ok(pack) => ProjectionNormalizationResult::Normalized(pack),
+        Err(error) => ProjectionNormalizationResult::InternalFailure(format!("labeled type pack rebuilding failed: {error:?}").into_boxed_str()),
+    }
 }
 
 #[cfg(test)]
