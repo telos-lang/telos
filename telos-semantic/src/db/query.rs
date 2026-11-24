@@ -1738,7 +1738,7 @@ pub fn query_checked_static_body(
     ));
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     for semantic_dependency in semantic_dependencies {
-        match ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store) {
+        match ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, None, None) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -1856,7 +1856,7 @@ pub fn query_static_constant(
     if !matches!(product.outcome, crate::static_eval::StaticEvalOutcome::Recursive(_)) {
         if let Some(checked) = &product.checked {
             for semantic_dependency in checked.dependencies.iter() {
-                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, type_store) {
+                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, type_store, None, None) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -5406,7 +5406,7 @@ pub fn query_attribute_argument(
     body_input.hash(&mut input_hasher);
     let input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(input_hasher.finish128()));
 
-    match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store) {
+    match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(budget), Some(cancel)) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -5488,7 +5488,7 @@ pub fn query_attribute_argument(
         CallableAnalysisStatus::Complete | CallableAnalysisStatus::Partial | CallableAnalysisStatus::InternalFailure(_) => {
             let mut recorder = crate::db::DependencyRecorder::new(key.clone());
             for semantic_dependency in product.analysis.semantic_dependencies.iter() {
-                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, store) {
+                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, store, Some(budget), Some(cancel)) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -5733,7 +5733,7 @@ fn query_callable_body_with_requirement(
                 let semantic_dependency =
                     crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
                 let outcome = if let Some(inputs) = formal_inputs {
-                    ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store)
+                    ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, Some(budget), Some(cancel))
                 } else {
                     ensure_semantic_dependency_current(
                         db,
@@ -5968,7 +5968,7 @@ fn query_callable_body_with_requirement(
             // actual recursive calls remain effective-signature dependencies.
             for sem_dep in arc_analysis.semantic_dependencies.iter() {
                 let outcome = if let Some(inputs) = formal_inputs {
-                    ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
+                    ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel))
                 } else {
                     ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store), resolver)
                 };
