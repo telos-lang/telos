@@ -9448,6 +9448,12 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // Start the late convergence observation interval before inferred
+        // result publication. Signature, plan, and proof transitions emitted
+        // by the settlement below must be routed through the exact-domain
+        // convergence queue rather than disappearing before its cursor exists.
+        let mut convergence_change_cursor = self.db.revision_product_changes().len();
+
         // 8. Refine Callable Return Interfaces and Reach Fixed Point
         //
         // This is a specialized session-level loop: body inference and
@@ -9600,7 +9606,6 @@ impl SemanticWorkspaceSession {
         };
         let mut convergence_budget = budget;
         convergence_budget.begin_scc_round();
-        let mut convergence_change_cursor = self.db.revision_product_changes().len();
         convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
 
         while convergence_work.has_provider_work() {
