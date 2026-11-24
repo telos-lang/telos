@@ -448,6 +448,12 @@ impl SemanticDb {
         self.revision_recomputed.iter()
     }
 
+    /// Whether a provider executed at least once in this revision, including
+    /// replacement of another product already computed in the same revision.
+    pub(crate) fn recomputed_this_revision(&self, key: &QueryKey) -> bool {
+        self.revision_recomputed.contains(key)
+    }
+
     /// Query products reused after dependency validation during the current revision.
     pub fn revision_revalidated_keys(&self) -> impl Iterator<Item = &QueryKey> {
         self.revision_revalidated.iter()
@@ -457,6 +463,32 @@ impl SemanticDb {
     /// fingerprint within one revision. Equal replacements emit no event.
     pub fn revision_product_changes(&self) -> &[ProductChange] {
         &self.product_changes
+    }
+
+    /// Direct clients of changed publications since a caller-owned cursor.
+    /// Compare against the latest publication, not intermediate transitions
+    /// that a client may already have consumed or that have since settled.
+    /// This is a provider-candidate frontier; it never expands transitively.
+    pub(crate) fn changed_direct_consumers_since(&self, cursor: &mut usize) -> BTreeSet<QueryKey> {
+        let roots = self.product_changes[*cursor..].iter().map(|change| &change.key).collect::<BTreeSet<_>>();
+        *cursor = self.product_changes.len();
+        let mut consumers = BTreeSet::new();
+        for root in roots {
+            let current = self.ready_product_fingerprint(root);
+            for dependent in self.index.dependents_of(root).into_iter().flatten() {
+                if self.index.dependencies_of(dependent).is_some_and(|edges| {
+                    edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current)
+                }) {
+                    consumers.insert(dependent.clone());
+                }
+            }
+        }
+        consumers
+    }
+
+    /// Validation-only candidates revoked within the current revision.
+    pub(crate) fn current_revalidation_candidates(&self) -> impl Iterator<Item = &QueryKey> {
+        self.dirty_current.iter()
     }
 
     fn remember_pending_replacement(&mut self, key: &QueryKey) {
@@ -1429,7 +1461,11 @@ mod transaction_tests {
         assert!(db.is_current(&leaf));
 
         db.begin_transaction();
+        let mut cursor = db.revision_product_changes().len();
         db.publish_product_ready(root.clone(), revision, input, b, empty_diagnostics(), []).unwrap();
+        assert_eq!(db.changed_direct_consumers_since(&mut cursor), BTreeSet::from([middle.clone()]));
+        assert!(db.current_revalidation_candidates().any(|key| key == &leaf));
+        assert!(db.changed_direct_consumers_since(&mut cursor).is_empty());
         assert!(!db.is_current(&middle));
         assert!(!db.is_current(&leaf));
         assert_eq!(db.ready_product_fingerprint(&middle), Some(m));
@@ -1443,6 +1479,7 @@ mod transaction_tests {
 
         db.publish_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)]).unwrap();
         assert!(db.is_current(&middle));
+        assert!(db.changed_direct_consumers_since(&mut cursor).is_empty(), "stable intermediate must not schedule its consumers for execution");
         assert!(db.validate_ready(&leaf));
         assert!(Arc::ptr_eq(db.product(&leaf).unwrap(), &retained_leaf));
         assert_eq!(db.query_state(&leaf).and_then(QueryState::revision), Some(revision));

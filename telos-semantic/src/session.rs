@@ -8522,7 +8522,6 @@ impl SemanticWorkspaceSession {
                         continue;
                     };
                     let query_key = QueryKey::CallableBody(callable.clone());
-                    let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
                         module_behaviors: Some(module_behaviors.as_ref()),
                         static_values: &self.static_values,
@@ -8579,11 +8578,7 @@ impl SemanticWorkspaceSession {
                     };
                     match outcome {
                         QueryOutcome::Ready(analysis) => {
-                            if previous_snapshot.is_none()
-                                || self.db.query_state(&query_key).is_some_and(|state| {
-                                    state.revision() == Some(self.db.revision()) && previous_computation_revision != Some(self.db.revision())
-                                })
-                            {
+                            if self.db.recomputed_this_revision(&query_key) {
                                 callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
                             } else {
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
@@ -8700,7 +8695,6 @@ impl SemanticWorkspaceSession {
                                         continue;
                                     }
                                 }
-                                let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {
                                     callable: callable_id.clone(),
                                     body: match body_content {
@@ -8732,9 +8726,7 @@ impl SemanticWorkspaceSession {
 
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
-                                        if self.db.query_state(&query_key).is_some_and(|state| {
-                                            state.revision() == Some(self.db.revision()) && previous_computation_revision != Some(self.db.revision())
-                                        }) {
+                                        if self.db.recomputed_this_revision(&query_key) {
                                             callable_dispositions.insert(callable_id.clone(), CallableRevisionDisposition::Recomputed);
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
@@ -8889,7 +8881,6 @@ impl SemanticWorkspaceSession {
                                         continue;
                                     }
                                 }
-                                let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {
                                     callable: callable.clone(),
                                     body: match body_content {
@@ -8922,9 +8913,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
-                                        if self.db.query_state(&query_key).is_some_and(|state| {
-                                            state.revision() == Some(self.db.revision()) && previous_computation_revision != Some(self.db.revision())
-                                        }) {
+                                        if self.db.recomputed_this_revision(&query_key) {
                                             callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
                                         } else {
                                             callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
@@ -9126,7 +9115,6 @@ impl SemanticWorkspaceSession {
                                         continue;
                                     }
                                 }
-                                let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {
                                     callable: callable_id.clone(),
                                     body: match body_content {
@@ -9158,9 +9146,7 @@ impl SemanticWorkspaceSession {
 
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
-                                        if self.db.query_state(&query_key).is_some_and(|state| {
-                                            state.revision() == Some(self.db.revision()) && previous_computation_revision != Some(self.db.revision())
-                                        }) {
+                                        if self.db.recomputed_this_revision(&query_key) {
                                             callable_dispositions.insert(callable_id.clone(), CallableRevisionDisposition::Recomputed);
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
@@ -9201,33 +9187,23 @@ impl SemanticWorkspaceSession {
         // on cancellation or exhaustion.
         let mut downstream_budget = budget;
         downstream_budget.begin_scc_round();
-        let mut first_downstream_pass = true;
+        let mut downstream_change_cursor = 0;
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            let downstream_body_roots = self
-                .db
-                .revision_product_changes()
-                .iter()
-                .filter_map(|change| match &change.key {
-                    QueryKey::CallableSignature(_) | QueryKey::CallableBody(_) => Some(change.key.clone()),
-                    _ => None,
-                })
-                .collect::<BTreeSet<_>>();
-            let downstream_body_work = self
-                .db
-                .index()
-                .reverse_closure(downstream_body_roots)
-                .into_iter()
+            // Direct mismatched observations are provider candidates.
+            // Transitive validation dirtiness is independent: these bodies
+            // may simply reuse after their prerequisites become current.
+            let direct = self.db.changed_direct_consumers_since(&mut downstream_change_cursor);
+            let downstream_body_work = direct.into_iter()
+                .chain(self.db.current_revalidation_candidates().cloned())
                 .filter_map(|key| match key {
                     QueryKey::CallableBody(callable)
                         if current_modules.contains(callable.module())
-                            && retained_sources
-                                .get(callable.module())
-                                .is_some_and(|unit| source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some())
-                            && ((first_downstream_pass && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed))
-                                || self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()))) =>
+                            && retained_sources.get(callable.module()).is_some_and(|unit| {
+                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
+                            }) =>
                     {
                         Some(callable)
                     }
@@ -9238,7 +9214,6 @@ impl SemanticWorkspaceSession {
                 break;
             }
             downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
-            first_downstream_pass = false;
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
             for callable in downstream_body_work {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
@@ -9272,28 +9247,6 @@ impl SemanticWorkspaceSession {
                     module_values: None,
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
-                let has_declared_return = callable_signatures
-                    .get_for_body(&callable)
-                    .is_some_and(|signature| !signature.declared_return.is_unknown())
-                    || callable_analyses
-                        .get(&callable)
-                        .is_some_and(|analysis| matches!(analysis.return_validation, crate::signature::ReturnContractValidation::Satisfied(_)));
-                let stale_edge = self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()));
-                if !stale_edge
-                    && has_declared_return
-                    && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed)
-                    && callable_analyses.contains_key(&callable)
-                {
-                    refresh_cached_body_dependencies(
-                        &mut self.db,
-                        &QueryKey::CallableBody(callable.clone()),
-                        &formal_inputs,
-                        Arc::make_mut(&mut self.store),
-                    )?;
-                    if self.db.validate_ready(&QueryKey::CallableBody(callable.clone())) {
-                        continue;
-                    }
-                }
                 revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
@@ -9600,7 +9553,7 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&callable_signatures),
         };
 
-        let revision_recomputed_set: HashSet<QueryKey> = self.db.revision_recomputed_keys().cloned().collect();
+        let revision_changed_set: HashSet<QueryKey> = self.db.revision_product_changes().iter().map(|change| change.key.clone()).collect();
         let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
             .iter()
             .filter(|module_id| {
@@ -9618,13 +9571,13 @@ impl SemanticWorkspaceSession {
                 if old_main.dependencies.iter().any(|dep| {
                     let sig_key = QueryKey::CallableSignature(dep.clone());
                     let body_key = QueryKey::CallableBody(dep.clone());
-                    invalidated_keys.contains(&sig_key) || revision_recomputed_set.contains(&sig_key) || revision_recomputed_set.contains(&body_key)
+                    invalidated_keys.contains(&sig_key) || revision_changed_set.contains(&sig_key) || revision_changed_set.contains(&body_key)
                 }) {
                     return true;
                 }
                 old_main.semantic_dependencies.iter().any(|dep| {
                     let key = crate::db::query::semantic_dependency_query_key(dep);
-                    invalidated_keys.contains(&key) || revision_recomputed_set.contains(&key)
+                    invalidated_keys.contains(&key) || revision_changed_set.contains(&key)
                 })
             })
             .cloned()
@@ -16322,7 +16275,6 @@ fn revalidate_downstream_callable_body(
     };
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, &body_formal_inputs, store)?;
-    let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
     let signature_id = trait_member.map(|member| member.callable.clone())
         .or_else(|| crate::db::query::declaration_signature_id_for_body(db, callable, unit, formal_inputs.constructor_initializations))
         .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
@@ -16370,9 +16322,7 @@ fn revalidate_downstream_callable_body(
             // all. A later pass that revisits a body already recomputed this
             // revision must not demote it to reuse.
             let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed)
-                || db
-                    .query_state(&key)
-                    .is_some_and(|state| state.revision() == Some(db.revision()) && previous_computation_revision != Some(db.revision()));
+                || db.recomputed_this_revision(&key);
             callable_dispositions.insert(
                 callable.clone(),
                 if recomputed {
@@ -16483,7 +16433,6 @@ fn revalidate_conformance_witness_body(
     };
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
-    let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
     let query = CallableBodyQuery {
         callable: callable.clone(),
         body: match body {
@@ -16513,9 +16462,7 @@ fn revalidate_conformance_witness_body(
     match outcome {
         QueryOutcome::Ready(analysis) => {
             let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed)
-                || db
-                    .query_state(&key)
-                    .is_some_and(|state| state.revision() == Some(db.revision()) && previous_computation_revision != Some(db.revision()));
+                || db.recomputed_this_revision(&key);
             callable_dispositions.insert(
                 callable.clone(),
                 if recomputed {
@@ -17000,7 +16947,6 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         body_inputs.field_lifecycle = Some(default_field_lifecycle);
                     }
                     let key = QueryKey::CallableBody(callable.clone());
-                    let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
                     let query = CallableBodyQuery {
                         callable: callable.clone(),
                         body: match body {
@@ -17034,7 +16980,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     };
-                    if db.query_state(&key).and_then(|state| state.revision()) != previous_computation_revision {
+                    if db.recomputed_this_revision(&key) {
                         callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
                     }
                     callable_analyses.insert(callable, analysis);
