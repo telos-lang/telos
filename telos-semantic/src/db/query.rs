@@ -3085,10 +3085,112 @@ fn generic_conformance_proof_fingerprint(
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
+fn generic_conformance_proof_is_publishable(
+    proof: &crate::generic_evidence::GenericConformanceProof,
+) -> bool {
+    !matches!(
+        proof,
+        crate::generic_evidence::GenericConformanceProof::Cancelled
+            | crate::generic_evidence::GenericConformanceProof::BudgetExceeded(_)
+            | crate::generic_evidence::GenericConformanceProof::Blocked(_)
+            | crate::generic_evidence::GenericConformanceProof::InternalFailure(_)
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish_memoized_generic_conformance_node(
+    db: &mut SemanticDb,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    root: &crate::generic_evidence::GenericConformanceKey,
+    memo: &BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::ProofMemoState>,
+    edges: &BTreeMap<
+        crate::generic_evidence::GenericConformanceKey,
+        BTreeSet<crate::generic_evidence::GenericConformanceKey>,
+    >,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    store: &mut TypeStore,
+    published: &mut BTreeMap<crate::generic_evidence::GenericConformanceKey, ProductFingerprint>,
+    visiting: &mut BTreeSet<crate::generic_evidence::GenericConformanceKey>,
+) -> Result<Option<ProductFingerprint>, QueryOutcome<()>> {
+    if let Some(fingerprint) = published.get(key).copied() {
+        return Ok(Some(fingerprint));
+    }
+    let Some(crate::generic_evidence::ProofMemoState::Completed(proof)) = memo.get(key) else {
+        return Ok(None);
+    };
+    if !generic_conformance_proof_is_publishable(proof) {
+        return Ok(None);
+    }
+    if key == root || !visiting.insert(key.clone()) {
+        return Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint));
+    }
+
+    let query_key = QueryKey::GenericConformance(key.clone());
+    let mut dependencies = Vec::new();
+    if let Some(children) = edges.get(key) {
+        for child in children {
+            if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(
+                db,
+                child,
+                root,
+                memo,
+                edges,
+                view,
+                store,
+                published,
+                visiting,
+            )? {
+                dependencies.push(DependencyEdge {
+                    dependent: query_key.clone(),
+                    dependency: QueryKey::GenericConformance(child.clone()),
+                    observed_fingerprint,
+                });
+            }
+        }
+    }
+
+    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
+    let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
+    let already_current = db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
+        && db.validate_reuse(&query_key, input_fingerprint)
+        && db
+            .product(&query_key)
+            .and_then(|product| product.as_generic_conformance())
+            .is_some();
+
+    if !already_current {
+        if db.query_state(&query_key).is_some() {
+            db.discard_for_recompute(&query_key);
+        }
+        let product = Arc::new(crate::db::product::GenericConformanceQueryProduct {
+            key: key.clone(),
+            proof: proof.clone(),
+        });
+        if let Err(error) = publish_current_product(
+            db,
+            query_key.clone(),
+            input_fingerprint,
+            product_fingerprint,
+            SemanticProduct::GenericConformance(product),
+            dependencies,
+        ) {
+            visiting.remove(key);
+            return Err(query_failure(db, query_key, error));
+        }
+    }
+
+    visiting.remove(key);
+    published.insert(key.clone(), product_fingerprint);
+    Ok(Some(product_fingerprint))
+}
+
 /// Re-evaluates the globally cached, context-independent proof for one exact
-/// proposition against current session inputs. Incoming client edges remain
-/// attached when the proof row changes so clients compare result fingerprints
-/// and only recompute when their observed proof actually changed.
+/// proposition against current session inputs.
+///
+/// Reuse is decided from direct input identity plus the previously recorded
+/// dependency graph before the proof evaluator is constructed. On a miss, one
+/// proof session publishes stable nested global propositions from its memo
+/// table; lexical assumptions never become database dependencies.
 pub(crate) fn refresh_generic_conformance_root(
     db: &mut SemanticDb,
     key: &crate::generic_evidence::GenericConformanceKey,
@@ -3096,10 +3198,29 @@ pub(crate) fn refresh_generic_conformance_root(
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
     store: &mut TypeStore,
+    budget: QueryBudget,
+    cancel: &CancellationToken,
 ) -> QueryOutcome<()> {
     let query_start = Instant::now();
     let query_key = QueryKey::GenericConformance(key.clone());
     let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
+
+    if validate_reuse_timed(db, &query_key, input_fingerprint, query_start)
+        && db
+            .product(&query_key)
+            .and_then(|product| product.as_generic_conformance())
+            .is_some()
+    {
+        return QueryOutcome::Ready(());
+    }
+
+    if db.query_state(&query_key).is_some() {
+        db.discard_for_recompute(&query_key);
+    }
+    if cancel.is_cancelled() {
+        return query_cancelled(db, query_key);
+    }
+
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
         None,
         Some(view.conformance_index),
@@ -3109,33 +3230,81 @@ pub(crate) fn refresh_generic_conformance_root(
         Some(hierarchy),
         Some(store),
     )
-    .with_derived_rules(Some(view.derived_conformance_rules));
-    db.metrics().record_provider_execution(crate::db::QueryKind::GenericConformance);
+    .with_derived_rules(Some(view.derived_conformance_rules))
+    .with_budget_and_cancellation(budget, cancel.clone());
+
+    db.metrics()
+        .record_provider_execution(crate::db::QueryKind::GenericConformance);
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
+    let observations = std::mem::take(&mut proof_context.observations);
+    let memo = std::mem::take(&mut proof_context.memo);
+    drop(proof_context);
+
     use crate::generic_evidence::GenericConformanceProof as Proof;
     match &proof {
         Proof::Cancelled => return query_cancelled(db, query_key),
-        Proof::BudgetExceeded(report) => return query_budget_exceeded(db, query_key, report.clone()),
+        Proof::BudgetExceeded(report) => {
+            return query_budget_exceeded(db, query_key, report.clone());
+        }
+        // RecursiveFixpoint is scheduler suspension, not a published terminal
+        // state. Keeping the row absent lets the convergence driver retry it
+        // after a relevant proof/conformance transition.
+        Proof::Blocked(BlockReason::RecursiveFixpoint) => {
+            return QueryOutcome::Blocked(BlockReason::RecursiveFixpoint);
+        }
         Proof::Blocked(reason) => return query_blocked(db, query_key, reason.clone()),
-        Proof::InternalFailure(message) => return query_failure(db, query_key, message.to_string()),
+        Proof::InternalFailure(message) => {
+            return query_failure(db, query_key, message.to_string());
+        }
         _ => {}
     }
-    let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
 
-    if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) && db.ready_product_fingerprint(&query_key) == Some(proof_fingerprint) {
-        return QueryOutcome::Ready(());
+    let normalized_root = observations.root.as_ref().unwrap_or(key);
+    let mut published = BTreeMap::new();
+    let mut visiting = BTreeSet::new();
+    let mut dependencies = Vec::new();
+    if let Some(children) = observations.edges.get(normalized_root) {
+        for child in children {
+            if let Some(observed_fingerprint) = match publish_memoized_generic_conformance_node(
+                db,
+                child,
+                normalized_root,
+                &memo,
+                &observations.edges,
+                view,
+                store,
+                &mut published,
+                &mut visiting,
+            ) {
+                Ok(fingerprint) => fingerprint,
+                Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint)) => {
+                    return QueryOutcome::Blocked(BlockReason::RecursiveFixpoint);
+                }
+                Err(other) => return other,
+            } {
+                dependencies.push(DependencyEdge {
+                    dependent: query_key.clone(),
+                    dependency: QueryKey::GenericConformance(child.clone()),
+                    observed_fingerprint,
+                });
+            }
+        }
     }
 
-    let product = Arc::new(crate::db::product::GenericConformanceQueryProduct { key: key.clone(), proof });
+    let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
+    let product = Arc::new(crate::db::product::GenericConformanceQueryProduct {
+        key: key.clone(),
+        proof,
+    });
     if let Err(error) = publish_current_product(
         db,
         query_key.clone(),
         input_fingerprint,
         proof_fingerprint,
         SemanticProduct::GenericConformance(product),
-        Vec::new(),
+        dependencies,
     ) {
-        return query_failure(db, query_key, format!("{error:?}"));
+        return query_failure(db, query_key, error);
     }
     QueryOutcome::Ready(())
 }
