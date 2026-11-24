@@ -9941,58 +9941,59 @@ impl SemanticWorkspaceSession {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            let pass_callables: Vec<CallableId> = if first_module_body_pass {
-                module_body_callables.difference(&participating_bodies).cloned().collect()
-            } else {
-                participating_bodies
-                    .iter()
-                    .filter(|callable: &&CallableId| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
-                    .cloned()
-                    .collect()
-            };
+            let mut pass_callables = participating_bodies
+                .iter()
+                .filter(|callable: &&CallableId| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            if first_module_body_pass {
+                pass_callables.extend(module_body_callables.difference(&participating_bodies).cloned());
+            }
             if pass_callables.is_empty() {
                 break;
             }
             module_body_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             first_module_body_pass = false;
-            let module_body_signature_snapshot = callable_signatures.clone();
-            let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-                trait_dispatch: &trait_dispatch_index,
-                conformance_index: &conformance_index,
-                witness_plans: &conformance_witness_plans,
-                trait_surfaces: &trait_surfaces,
-                derived_conformance_rules: &derived_conformance_rules,
-                callable_signatures: Some(&module_body_signature_snapshot),
-            };
-            let module_body_inputs = FormalQueryInputs {
-                module_behaviors: Some(module_behaviors.as_ref()),
-                static_values: &self.static_values,
-                imported_static_constants: imported_static_constants.as_deref(),
-                sources: &retained_sources,
-                source_resolution_input,
-                linked_component_product,
-                linked: &input.linked,
-                topology: semantic_topology.as_ref(),
-                import_products: &input.import_products,
-                hierarchy: &hierarchy,
-                base_resolver: &resolver,
-                declarations: &declarations,
-                type_aliases: &type_aliases,
-                field_signatures: Some(&field_signatures),
-                field_lifecycle: Some(&field_lifecycle),
-                constructor_initializations: Some(&constructor_initializations),
-                callable_signatures: Some(&module_body_signature_snapshot),
-                data_semantics: Some(&data_semantics),
-                enum_semantics: Some(&enum_semantics),
-                associated_families: Some(&associated_surfaces_table),
-                type_member_declarations: Some(&type_member_declarations_table),
-                conformance_semantics: Some(&module_body_conformance_semantics),
-                module_values: Some(crate::module_bindings::ModuleValueEnvironment {
-                    bindings: &module_static_bindings,
-                }),
-                semantic_linked: input.semantic_linked.as_deref(),
-            };
             for callable in pass_callables {
+                // A previous body may have published a newer callable contract.
+                // Capture the signature view for this provider, not the entire pass.
+                let module_body_signature_snapshot = callable_signatures.clone();
+                let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                    trait_dispatch: &trait_dispatch_index,
+                    conformance_index: &conformance_index,
+                    witness_plans: &conformance_witness_plans,
+                    trait_surfaces: &trait_surfaces,
+                    derived_conformance_rules: &derived_conformance_rules,
+                    callable_signatures: Some(&module_body_signature_snapshot),
+                };
+                let module_body_inputs = FormalQueryInputs {
+                    module_behaviors: Some(module_behaviors.as_ref()),
+                    static_values: &self.static_values,
+                    imported_static_constants: imported_static_constants.as_deref(),
+                    sources: &retained_sources,
+                    source_resolution_input,
+                    linked_component_product,
+                    linked: &input.linked,
+                    topology: semantic_topology.as_ref(),
+                    import_products: &input.import_products,
+                    hierarchy: &hierarchy,
+                    base_resolver: &resolver,
+                    declarations: &declarations,
+                    type_aliases: &type_aliases,
+                    field_signatures: Some(&field_signatures),
+                    field_lifecycle: Some(&field_lifecycle),
+                    constructor_initializations: Some(&constructor_initializations),
+                    callable_signatures: Some(&module_body_signature_snapshot),
+                    data_semantics: Some(&data_semantics),
+                    enum_semantics: Some(&enum_semantics),
+                    associated_families: Some(&associated_surfaces_table),
+                    type_member_declarations: Some(&type_member_declarations_table),
+                    conformance_semantics: Some(&module_body_conformance_semantics),
+                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                        bindings: &module_static_bindings,
+                    }),
+                    semantic_linked: input.semantic_linked.as_deref(),
+                };
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
                 };
