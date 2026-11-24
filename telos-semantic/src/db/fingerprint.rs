@@ -2103,6 +2103,18 @@ pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignat
     finish_product(hasher)
 }
 
+/// Identity of the declaration contract, excluding evidence produced by checking
+/// its body. Restored evidence is a provisional seed, not part of this identity.
+pub(crate) fn callable_declaration_contract_fingerprint(
+    signature: &CallableSemanticSignature,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let mut declaration = signature.clone();
+    declaration.return_validation = crate::signature::ReturnContractValidation::Unchecked;
+    declaration.inferred_return = None;
+    callable_signature_product_fingerprint(&declaration, store)
+}
+
 fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {
     let signature_fingerprint = callable_signature_product_fingerprint(&definition.signature, store);
     let origin_tag = match &definition.origin {

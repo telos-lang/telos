@@ -1683,8 +1683,20 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                         for constraint in raw {
                                             match crate::impls::normalize_exact_trait_contract_constraint(store, constraint, &mut norm_ctx) {
                                                 Ok(c) => normalized.push(c),
-                                                Err(_) => {
-                                                    failure_proof = Some(GenericConformanceProof::Missing);
+                                                Err(outcome) => {
+                                                    use crate::types::ProjectionNormalizationResult as N;
+                                                    failure_proof = Some(match outcome {
+                                                        N::Cancelled => GenericConformanceProof::Cancelled,
+                                                        N::BudgetExceeded(report) => GenericConformanceProof::BudgetExceeded(report),
+                                                        N::InternalFailure(message) => GenericConformanceProof::InternalFailure(message),
+                                                        N::Blocked(reason) => GenericConformanceProof::Blocked(reason),
+                                                        N::Dynamic(obligation) => GenericConformanceProof::Dynamic(obligation),
+                                                        N::Unknown(reason) => GenericConformanceProof::Unknown(reason),
+                                                        N::Recursive => GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
+                                                        N::Incomplete => GenericConformanceProof::Incomplete(rule.impl_id.clone()),
+                                                        N::Ambiguous(_) => GenericConformanceProof::Missing,
+                                                        N::Normalized(_) | N::Symbolic(_) => unreachable!("successful normalization returned as an error"),
+                                                    });
                                                     break;
                                                 }
                                             }
@@ -1697,6 +1709,10 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     raw
                                 }
                             } else {
+                                // A nonempty trait contract cannot be proven by
+                                // treating unavailable instantiation as an empty
+                                // set of obligations.
+                                failure_proof = Some(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
                                 Vec::new()
                             };
                             if failure_proof.is_none() {
@@ -1704,9 +1720,15 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 for constraint in &contract_constraints {
                                     let obligation_proof = prove_constraint(constraint, &empty_subst, context);
                                     match obligation_proof {
-                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(_))
-                                        | GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {}
-                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {}
+                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => {
+                                            nested_evidences.push(NestedGenericEvidence::Conformance(evidence));
+                                        }
+                                        GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {
+                                            nested_evidences.push(NestedGenericEvidence::Equivalent);
+                                        }
+                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {
+                                            nested_evidences.push(NestedGenericEvidence::Subtype);
+                                        }
                                         GenericObligationProof::Conformance(failing) => {
                                             failure_proof = Some(failing);
                                             break;

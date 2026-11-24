@@ -990,8 +990,6 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         "function re-addition publishes its callable signature again"
     );
     assert!(rev4.recomputed.contains(&body_key(&read)), "function re-addition rechecks its exact caller");
-    let read_v4 = callable_analysis(&rev4.snapshot, &read);
-
     // V5: adding a valid heterogeneous typed route arm preserves the route and
     // dispatches both Int and String consumers cleanly.
     let v5 = linked_workspace_input(

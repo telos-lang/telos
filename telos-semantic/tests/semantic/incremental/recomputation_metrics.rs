@@ -1725,3 +1725,43 @@ fn production_module_delta_body_edit_reuses_structural_world() {
         );
     }
 }
+
+
+#[test]
+fn long_return_evidence_chain_matches_cold_after_retraction_and_recovery() {
+    let owner = module("return_evidence_chain");
+    let source = |terminal: &str| -> Arc<str> {
+        let mut text = String::from("class Chain {\n");
+        for index in 0..16 {
+            text.push_str(&format!(
+                "  Self.f{index:02}() -> Int {{ Chain.f{:02}() }}\n",
+                index + 1,
+            ));
+        }
+        text.push_str(&format!("  Self.f16() -> Int {{ {terminal} }}\n}}\n"));
+        Arc::from(text)
+    };
+    let mut session = SemanticWorkspaceSession::new();
+    for (generation, terminal) in [(1, "1"), (2, "\"wrong\""), (3, "2")] {
+        let input = multi_module_input(vec![(owner.clone(), source(terminal))], generation);
+        let warm = session.update(input.clone()).expect("incremental return evidence update");
+        let cold = SemanticWorkspaceSession::new().update(input).expect("cold return evidence update");
+        for index in 0..=16 {
+            let callable = CallableId::new(
+                DeclarationId::new(owner.clone(), "Chain".into()),
+                Selector::method(&format!("f{index:02}"), vec![]).unwrap(),
+                DispatchSide::Class,
+            );
+            let warm_sig = warm.snapshot.callable_signatures.get(&callable).expect("warm callable");
+            let cold_sig = cold.snapshot.callable_signatures.get(&callable).expect("cold callable");
+            assert_eq!(warm_sig.return_validation, cold_sig.return_validation, "{callable:?}");
+            assert_eq!(
+                warm_sig.published_return_knowledge().status(),
+                cold_sig.published_return_knowledge().status(),
+                "{callable:?}",
+            );
+        }
+        assert_eq!(warm.snapshot.has_errors(), cold.snapshot.has_errors());
+        assert_eq!(warm.snapshot.has_errors(), generation == 2);
+    }
+}

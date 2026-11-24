@@ -5720,7 +5720,8 @@ impl SemanticWorkspaceSession {
                 } else {
                     let mut signature = member.signature.clone();
                     if let Some(previous) = previous_callable_formal_states.get(&member.callable) {
-                        if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
+                        if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
+                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
                             signature.return_validation = previous.return_validation;
                             signature.inferred_return = previous.inferred_return.clone();
                         }
@@ -6026,7 +6027,8 @@ impl SemanticWorkspaceSession {
                         let mut signature = (*signature).clone();
                         let mut restored_post_body = false;
                         if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                            if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
+                            if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
+                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
                                 if signature.return_validation != previous.return_validation {
                                     signature.return_validation = previous.return_validation;
                                     restored_post_body = true;
@@ -7796,7 +7798,8 @@ impl SemanticWorkspaceSession {
                                 let mut signature = (*signature).clone();
                                 let mut restored_post_body = false;
                                 if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                                    if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
+                                    if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
+                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
                                         if signature.return_validation != previous.return_validation {
                                             signature.return_validation = previous.return_validation;
                                             restored_post_body = true;
@@ -9180,10 +9183,17 @@ impl SemanticWorkspaceSession {
 
         // Only a recomputed callable signature can publish a changed contract
         // to callers. A body-only recomputation with an unchanged declared
-        // signature must stop at the provider. Iterate to a bounded fixed point
-        // so callers analyzed earlier in the same revision re-observe any
-        // callee whose return_validation stabilized later in the body loop.
-        for pass in 0..8 {
+        // signature must stop at the provider. Iterate until consumers stop
+        // observing stale edges. The caller's SCC budget, not a magic pass
+        // count, bounds unsuccessful convergence; the transaction rolls back
+        // on cancellation or exhaustion.
+        let mut downstream_budget = budget;
+        downstream_budget.begin_scc_round();
+        let mut first_downstream_pass = true;
+        loop {
+            if cancel.is_cancelled() {
+                return Err(QueryOutcome::Cancelled);
+            }
             let downstream_body_roots = self
                 .db
                 .revision_recomputed_keys()
@@ -9201,7 +9211,10 @@ impl SemanticWorkspaceSession {
                 .filter_map(|key| match key {
                     QueryKey::CallableBody(callable)
                         if current_modules.contains(callable.module())
-                            && ((pass == 0
+                            && retained_sources.get(callable.module()).is_some_and(|unit| {
+                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
+                            })
+                            && ((first_downstream_pass
                                 && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed))
                                 || self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()))) =>
                     {
@@ -9213,8 +9226,9 @@ impl SemanticWorkspaceSession {
             if downstream_body_work.is_empty() {
                 break;
             }
+            downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            first_downstream_pass = false;
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
-            let mut any_revalidated = false;
             for callable in downstream_body_work {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
                     continue;
@@ -9269,7 +9283,6 @@ impl SemanticWorkspaceSession {
                         continue;
                     }
                 }
-                any_revalidated = true;
                 revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
@@ -9288,9 +9301,6 @@ impl SemanticWorkspaceSession {
                         cancel,
                     },
                 )?;
-            }
-            if !any_revalidated {
-                break;
             }
         }
 
@@ -9788,23 +9798,31 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        // Pass 0 visits every retained body under the module value environment.
-        // Subsequent bounded fixpoint passes only revisit bodies whose recorded
-        // dependency edges became stale because a callee's `return_validation`
-        // or `inferred_return` stabilized later in the same pass.
-        for pass in 0..8 {
-            let pass_callables: Vec<CallableId> = if pass == 0 {
+        // Visit every retained source body once under the module value
+        // environment, then revisit precisely those participating bodies whose
+        // dependencies changed. Never publish solely because a pass cap elapsed.
+        let mut module_body_budget = budget;
+        module_body_budget.begin_scc_round();
+        let mut first_module_body_pass = true;
+        let mut participating_bodies = BTreeSet::new();
+        loop {
+            if cancel.is_cancelled() {
+                return Err(QueryOutcome::Cancelled);
+            }
+            let pass_callables: Vec<CallableId> = if first_module_body_pass {
                 module_body_callables.iter().cloned().collect()
             } else {
-                module_body_callables
+                participating_bodies
                     .iter()
-                    .filter(|callable| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
+                    .filter(|callable: &&CallableId| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
                     .cloned()
                     .collect()
             };
             if pass_callables.is_empty() {
                 break;
             }
+            module_body_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            first_module_body_pass = false;
             let module_body_signature_snapshot = callable_signatures.clone();
             let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                 trait_dispatch: &trait_dispatch_index,
@@ -9873,6 +9891,9 @@ impl SemanticWorkspaceSession {
                             cancel,
                         },
                     )?;
+                    if callable_analyses.contains_key(&callable) {
+                        participating_bodies.insert(callable.clone());
+                    }
                     if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
                         semantic_work_modules.insert(callable.module().clone());
                         diagnostic_work_modules.insert(callable.module().clone());
@@ -9905,6 +9926,7 @@ impl SemanticWorkspaceSession {
                         cancel,
                     },
                 )?;
+                participating_bodies.insert(callable.clone());
                 // This pass visits every retained body. Only a body that actually
                 // recomputed under the module value environment makes its module
                 // semantic/diagnostic work; a revalidated body keeps its module's

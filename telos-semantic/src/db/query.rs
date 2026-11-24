@@ -2406,8 +2406,8 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             match sig_outcome {
                 QueryOutcome::Ready(signature) => {
                     if let Some(table_sig) = inputs.callable_signatures.and_then(|table| table.get(callable))
-                        && table_sig.parameters == signature.parameters
-                        && table_sig.declared_return == signature.declared_return
+                        && crate::db::fingerprint::callable_declaration_contract_fingerprint(table_sig, store)
+                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
                         && (table_sig.return_validation != signature.return_validation || table_sig.inferred_return != signature.inferred_return)
                     {
                         refresh_callable_signature_in_db(db, store, Arc::new(table_sig.clone()))
