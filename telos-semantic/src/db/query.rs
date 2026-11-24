@@ -5574,18 +5574,25 @@ fn query_callable_body_with_requirement(
                     return query_failure(db, key, error);
                 }
             }
-            let deps = recorder.finish();
-            if let Err(error) = publish_current_product(
-                db,
+            let observations = recorder.finish().into_iter().map(|edge| crate::db::SemanticObservation {
+                dependency: edge.dependency,
+                observed_fingerprint: edge.observed_fingerprint,
+            });
+            match db.publish_observed_product_ready(
                 key.clone(),
+                db.revision(),
                 input_fingerprint,
                 product_fingerprint,
                 SemanticProduct::CallableBody(arc_analysis.clone()),
-                deps,
+                observations,
             ) {
-                return query_failure(db, key, error);
+                Ok(()) => QueryOutcome::Ready(arc_analysis),
+                Err(
+                    crate::db::LivePublicationError::StaleObservation { .. }
+                    | crate::db::LivePublicationError::StaleRevision { .. },
+                ) => query_blocked(db, key, BlockReason::SuppressedDependency),
+                Err(error) => query_failure(db, key, error.to_string()),
             }
-            QueryOutcome::Ready(arc_analysis)
         }
     }
 }
