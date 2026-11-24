@@ -219,6 +219,43 @@ impl IntrinsicTypeOperation {
         Self::ProtocolMapArguments,
     ];
 
+    pub const fn owner(self) -> IntrinsicTypeOwner {
+        match self {
+            Self::TuplePositionals
+            | Self::TupleLabeled
+            | Self::TupleEntries
+            | Self::TupleElement
+            | Self::TupleAt
+            | Self::TupleMap => IntrinsicTypeOwner::Tuple,
+            Self::RecordFields | Self::RecordValue | Self::RecordMap => IntrinsicTypeOwner::Record,
+            Self::TypePackMap => IntrinsicTypeOwner::TypePack,
+            Self::LabeledTypePackMap => IntrinsicTypeOwner::LabeledTypePack,
+            Self::RecordRowMap => IntrinsicTypeOwner::RecordRow,
+            Self::CompleteTypePackPositionals
+            | Self::CompleteTypePackLabeled
+            | Self::CompleteTypePackMap => IntrinsicTypeOwner::CompleteTypePack,
+            Self::UnorderedShapeLookup | Self::UnorderedShapeView | Self::UnorderedShapeTail => IntrinsicTypeOwner::UnorderedShape,
+            Self::BehavioralSurface | Self::BehavioralAssociated => IntrinsicTypeOwner::Behavioral,
+            Self::ProtocolLookup
+            | Self::ProtocolResolve
+            | Self::ProtocolPick
+            | Self::ProtocolOmit
+            | Self::ProtocolMerge
+            | Self::ProtocolOverride
+            | Self::ProtocolOptional
+            | Self::ProtocolAllOptional
+            | Self::ProtocolClosed
+            | Self::ProtocolMapResults
+            | Self::ProtocolMapArguments => IntrinsicTypeOwner::Protocol,
+        }
+    }
+
+    /// Whether this operation is declared in canonical Universe source rather
+    /// than being a compiler-derived `Behavioral` / `Protocol` surface operator.
+    pub const fn is_universe_declared(self) -> bool {
+        self.owner().is_universe_declared()
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Self::TuplePositionals => "Tuple::Positionals",
@@ -307,6 +344,14 @@ pub enum IntrinsicTypeOwner {
     UnorderedShape,
     Behavioral,
     Protocol,
+}
+
+impl IntrinsicTypeOwner {
+    /// Whether this owner corresponds to a canonical Universe type declaration
+    /// rather than a compiler-derived surface/protocol operator family.
+    pub const fn is_universe_declared(self) -> bool {
+        !matches!(self, Self::Behavioral | Self::Protocol)
+    }
 }
 
 /// Canonical signature for a domain-native or compiler-intrinsic type member.

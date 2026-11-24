@@ -31,28 +31,19 @@ fn decl(name: &str) -> DeclarationId {
         "Option" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option),
         "TypePack" | "LabeledTypePack" | "CompleteTypePack" => DeclarationId::new(
             ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
                 telos_modules::identity::ModuleComponent::from_identifier("tuple").unwrap(),
             ])),
             name.into(),
         ),
-        "RecordFields" => DeclarationId::new(
+        "RecordFields" | "FieldKey" => DeclarationId::new(
             ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
-                telos_modules::identity::ModuleComponent::from_identifier("record").unwrap(),
-            ])),
-            name.into(),
-        ),
-        "FieldKey" => DeclarationId::new(
-            ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
                 telos_modules::identity::ModuleComponent::from_identifier("record").unwrap(),
             ])),
             name.into(),
         ),
         "UnorderedShape" | "FieldLookup" | "UnorderedShapeView" | "UnorderedTail" => DeclarationId::new(
             ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("reflection").unwrap(),
+                telos_modules::identity::ModuleComponent::from_identifier("reflect").unwrap(),
                 telos_modules::identity::ModuleComponent::from_identifier("structural").unwrap(),
             ])),
             name.into(),
@@ -244,7 +235,7 @@ fn intrinsic_type_member_source_products_match_the_evaluator_catalog() {
     use telos_semantic::types::type_member::{IntrinsicTypeOperation, lookup_intrinsic_type_operation};
 
     let mut env = setup();
-    for operation in IntrinsicTypeOperation::ALL {
+    for operation in IntrinsicTypeOperation::ALL.into_iter().filter(|op| op.is_universe_declared()) {
         let mut matching = env
             .resolver
             .type_member_declarations

@@ -38,58 +38,87 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
     let snapshot = update.snapshot;
     let mut store = (*snapshot.store).clone();
 
+    let mut discrepancies = Vec::new();
+
     for operation in IntrinsicTypeOperation::ALL {
         let mut matching = snapshot
             .type_member_declarations
             .iter()
             .filter(|(_, product)| product.signature.intrinsic == Some(operation));
-        let (member_id, product) = matching
-            .next()
-            .unwrap_or_else(|| panic!("canonical Universe source is missing {}", operation.name()));
-        assert!(
-            matching.next().is_none(),
-            "canonical Universe source declares {} more than once",
-            operation.name()
-        );
+        if !operation.is_universe_declared() {
+            if matching.next().is_some() {
+                discrepancies.push(format!(
+                    "compiler-derived operation should not have a Universe source declaration: {}",
+                    operation.name()
+                ));
+            }
+            continue;
+        }
+        let Some((member_id, product)) = matching.next() else {
+            discrepancies.push(format!("missing source declaration: {}", operation.name()));
+            continue;
+        };
+        if matching.next().is_some() {
+            discrepancies.push(format!("duplicate source declaration: {}", operation.name()));
+        }
 
-        let owner = snapshot
-            .declarations
-            .intrinsic_type_owner(&member_id.owner)
-            .unwrap_or_else(|| panic!("{} is not attached to a canonical intrinsic owner", operation.name()));
-        assert_eq!(lookup_intrinsic_type_operation(owner, &member_id.selector), Some(operation));
+        let Some(owner) = snapshot.declarations.intrinsic_type_owner(&member_id.owner) else {
+            discrepancies.push(format!(
+                "owner identity mismatch: {} is not attached to a canonical intrinsic owner ({:?})",
+                operation.name(),
+                member_id.owner
+            ));
+            continue;
+        };
+        if lookup_intrinsic_type_operation(owner, &member_id.selector) != Some(operation) {
+            discrepancies.push(format!(
+                "owner/selector lookup mismatch for {}: owner={owner:?}, selector={:?}",
+                operation.name(),
+                member_id.selector
+            ));
+        }
 
         // UnorderedShape operations are value-typed by design: their domains
         // name `FieldKey`/`FieldInfo`-style value types rather than kinds, so
         // `signature_kinds` does not describe them.
         match operation {
             IntrinsicTypeOperation::TupleAt => {
-                assert_eq!(product.signature.parameters.len(), 1, "{} parameters", operation.name());
-                assert!(matches!(
-                    product.signature.parameters[0].domain,
-                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                ));
-                assert!(matches!(
-                    product.signature.result_domain,
-                    telos_semantic::types::type_member::TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
-                ));
+                if product.signature.parameters.len() != 1
+                    || !matches!(
+                        product.signature.parameters[0].domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                    )
+                    || !matches!(
+                        product.signature.result_domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
+                    )
+                {
+                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+                }
             }
             IntrinsicTypeOperation::UnorderedShapeLookup => {
-                assert_eq!(product.signature.parameters.len(), 1, "{} parameters", operation.name());
-                assert!(matches!(
-                    product.signature.parameters[0].domain,
-                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                ));
-                assert!(matches!(
-                    product.signature.result_domain,
-                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                ));
+                if product.signature.parameters.len() != 1
+                    || !matches!(
+                        product.signature.parameters[0].domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                    )
+                    || !matches!(
+                        product.signature.result_domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                    )
+                {
+                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+                }
             }
             IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => {
-                assert!(product.signature.parameters.is_empty(), "{} parameters", operation.name());
-                assert!(matches!(
-                    product.signature.result_domain,
-                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-                ));
+                if !product.signature.parameters.is_empty()
+                    || !matches!(
+                        product.signature.result_domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                    )
+                {
+                    discrepancies.push(format!("signature domain mismatch: {}", operation.name()));
+                }
             }
             _ => {
                 let (expected_parameters, expected_result) = operation.signature_kinds(&mut store);
@@ -97,16 +126,38 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
                     .signature
                     .parameters
                     .iter()
-                    .map(|parameter| match &parameter.domain {
-                        telos_semantic::types::type_member::TypeMemberDomain::Kind(kind) => *kind,
-                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_) => panic!("unexpected ValueType in intrinsic kind test"),
+                    .filter_map(|parameter| match &parameter.domain {
+                        telos_semantic::types::type_member::TypeMemberDomain::Kind(kind) => Some(*kind),
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_) => None,
                     })
                     .collect::<Vec<_>>();
-                let telos_semantic::types::type_member::TypeMemberDomain::Kind(actual_result) = &product.signature.result_domain else {
-                    panic!("expected Kind result domain");
-                };
-                assert_eq!(actual_parameters.as_slice(), expected_parameters.as_ref(), "{} parameters", operation.name());
-                assert_eq!(*actual_result, expected_result, "{} result", operation.name());
+                if actual_parameters.len() != product.signature.parameters.len() {
+                    discrepancies.push(format!(
+                        "signature domain mismatch (unexpected ValueType parameter): {}",
+                        operation.name()
+                    ));
+                } else if actual_parameters.as_slice() != expected_parameters.as_ref() {
+                    discrepancies.push(format!(
+                        "signature parameter kinds mismatch for {}: actual={actual_parameters:?}, expected={expected_parameters:?}",
+                        operation.name()
+                    ));
+                }
+                match &product.signature.result_domain {
+                    telos_semantic::types::type_member::TypeMemberDomain::Kind(actual_result) => {
+                        if *actual_result != expected_result {
+                            discrepancies.push(format!(
+                                "signature result kind mismatch for {}: actual={actual_result:?}, expected={expected_result:?}",
+                                operation.name()
+                            ));
+                        }
+                    }
+                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_) => {
+                        discrepancies.push(format!(
+                            "signature result domain mismatch (expected Kind): {}",
+                            operation.name()
+                        ));
+                    }
+                }
             }
         }
     }
@@ -121,18 +172,42 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
         .filter(|product| product.signature.implementation == ImplementationKind::Intrinsic)
         .collect::<Vec<_>>();
     for product in intrinsic_products {
-        let owner = snapshot
-            .declarations
-            .intrinsic_type_owner(&product.id.owner)
-            .expect("source intrinsic member owner must be canonical");
-        let operation = lookup_intrinsic_type_operation(owner, &product.id.selector)
-            .unwrap_or_else(|| panic!("source intrinsic member {} has no evaluator", product.id.selector.name()));
-        assert_eq!(product.signature.intrinsic, Some(operation));
-        assert!(
-            IntrinsicTypeOperation::ALL.contains(&operation),
-            "compiler-private operations cannot be published as source intrinsic members"
-        );
+        let Some(owner) = snapshot.declarations.intrinsic_type_owner(&product.id.owner) else {
+            discrepancies.push(format!(
+                "unsupported source intrinsic owner: {:?}",
+                product.id
+            ));
+            continue;
+        };
+        let Some(operation) = lookup_intrinsic_type_operation(owner, &product.id.selector) else {
+            discrepancies.push(format!(
+                "unsupported source intrinsic operation (no evaluator): {:?}::{}",
+                owner,
+                product.id.selector.name()
+            ));
+            continue;
+        };
+        if product.signature.intrinsic != Some(operation) {
+            discrepancies.push(format!(
+                "intrinsic identity mismatch for {:?}: signature={:?}, evaluator={operation:?}",
+                product.id,
+                product.signature.intrinsic
+            ));
+        }
+        if !IntrinsicTypeOperation::ALL.contains(&operation) || !operation.is_universe_declared() {
+            discrepancies.push(format!(
+                "non-Universe operation published as source intrinsic: {}",
+                operation.name()
+            ));
+        }
     }
+
+    assert!(
+        discrepancies.is_empty(),
+        "intrinsic type-member inventory discrepancies ({}):\n  {}",
+        discrepancies.len(),
+        discrepancies.join("\n  ")
+    );
 }
 
 #[test]
