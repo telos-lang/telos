@@ -49,6 +49,12 @@ pub struct ModuleSemanticStructureShard {
     pub field_signature_fingerprints: Arc<BTreeMap<FieldId, u64>>,
     /// Callable body input fingerprints keyed by callable identity.
     pub callable_body_fingerprints: Arc<BTreeMap<CallableId, u64>>,
+    /// Exact conformance source incarnations, including behavior bodies.
+    /// Keys use statement-local identity; movement across statements is not
+    /// assumed to preserve an implementation incarnation.
+    pub conformance_source_fingerprints: Arc<BTreeMap<ImplId, u64>>,
+    /// Formal conformance contributions, including associated-type members.
+    pub conformance_formal_fingerprints: Arc<BTreeMap<ImplId, u64>>,
     /// Module-function signature fingerprints, kept separate until their
     /// canonical signatures participate in ordinary callable scheduling.
     pub module_function_signature_fingerprints: Arc<BTreeMap<CallableId, u64>>,
@@ -191,6 +197,7 @@ impl ModuleSemanticStructureShard {
         }
 
         let source_fingerprint = Self::structural_fingerprint(&source);
+        let (conformance_source_fingerprints, conformance_formal_fingerprints) = conformance_fingerprints(&source);
         Arc::new(Self {
             module: source.id.clone(),
             source: source.clone(),
@@ -201,6 +208,8 @@ impl ModuleSemanticStructureShard {
             callable_signature_fingerprints: Arc::new(callable_signature_fingerprints),
             field_signature_fingerprints: Arc::new(field_signature_fingerprints),
             callable_body_fingerprints: Arc::new(callable_body_fingerprints),
+            conformance_source_fingerprints: Arc::new(conformance_source_fingerprints),
+            conformance_formal_fingerprints: Arc::new(conformance_formal_fingerprints),
             module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints),
             module_function_body_fingerprints: Arc::new(module_function_body_fingerprints),
             module_functions: Arc::new(module_function_collection.table),
@@ -292,6 +301,7 @@ impl ModuleSemanticStructureShard {
         } else {
             Arc::from(module_function_collection.diagnostics.into_boxed_slice())
         };
+        let (conformance_source_fingerprints, conformance_formal_fingerprints) = conformance_fingerprints(&source);
         Arc::new(Self {
             module: previous.module.clone(),
             source: source.clone(),
@@ -302,6 +312,8 @@ impl ModuleSemanticStructureShard {
             callable_signature_fingerprints: previous.callable_signature_fingerprints.clone(),
             field_signature_fingerprints: previous.field_signature_fingerprints.clone(),
             callable_body_fingerprints: Arc::new(callable_body_fingerprints_for_source(&source)),
+            conformance_source_fingerprints: Arc::new(conformance_source_fingerprints),
+            conformance_formal_fingerprints: Arc::new(conformance_formal_fingerprints),
             module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints_for_source(&source, &module_functions)),
             module_function_body_fingerprints: Arc::new(module_function_body_fingerprints_for_source(&source, &module_functions)),
             module_functions,
@@ -310,6 +322,24 @@ impl ModuleSemanticStructureShard {
             source_fingerprint,
         })
     }
+}
+
+fn conformance_fingerprints(source: &ParsedModuleUnit) -> (BTreeMap<ImplId, u64>, BTreeMap<ImplId, u64>) {
+    let mut complete = BTreeMap::new();
+    let mut formal = BTreeMap::new();
+    for (index, statement) in source.program.statements.iter().enumerate() {
+        let Statement::Impl(implementation) = statement else { continue };
+        if !matches!(implementation.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
+            continue;
+        }
+        let id = ImplId::new(source.id.clone(), ImplLocalId(index as u32));
+        complete.insert(id.clone(), hash_range(source, implementation.range));
+        let body_ranges = implementation.members.iter().filter_map(|member| member.behavior().and_then(behavior_body_range)).collect();
+        // The complete impl range retains associated-type members and all
+        // other non-behavior contributions, including bodyless impls.
+        formal.insert(id, hash_range_without_bodies(source, implementation.range, body_ranges));
+    }
+    (complete, formal)
 }
 
 fn collect_class_member_fingerprints(

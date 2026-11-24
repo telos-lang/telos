@@ -748,6 +748,8 @@ struct SemanticContributionDelta {
     callable_bodies_removed: BTreeSet<CallableId>,
     aliases: BTreeSet<DeclarationId>,
     structural_modules: BTreeSet<ModuleId>,
+    conformance_sources: BTreeSet<crate::identity::ImplId>,
+    conformance_formal_contributions: BTreeSet<crate::identity::ImplId>,
     module_behavior_routes: BTreeSet<(ModuleId, telos_common::selector::Selector)>,
     module_behavior_catalogs: BTreeSet<ModuleId>,
     module_behavior_provenance: BTreeSet<(ModuleId, telos_common::selector::Selector)>,
@@ -858,6 +860,14 @@ fn contribution_delta(
         if now.map(|shard| shard.source_fingerprint) != old.map(|shard| shard.source_fingerprint) {
             delta.structural_modules.insert(module.clone());
         }
+        delta.conformance_sources.extend(changed_fingerprinted_keys(
+            now.map(|shard| shard.conformance_source_fingerprints.as_ref()),
+            old.map(|shard| shard.conformance_source_fingerprints.as_ref()),
+        ));
+        delta.conformance_formal_contributions.extend(changed_fingerprinted_keys(
+            now.map(|shard| shard.conformance_formal_fingerprints.as_ref()),
+            old.map(|shard| shard.conformance_formal_fingerprints.as_ref()),
+        ));
         delta.declarations.extend(changed_fingerprinted_keys(
             now.map(|shard| shard.declaration_header_fingerprints.as_ref()),
             old.map(|shard| shard.declaration_header_fingerprints.as_ref()),
@@ -2922,6 +2932,16 @@ impl SemanticWorkspaceSession {
                 conformance_witness_rebuild_impls.contains(impl_id).then(|| definition.callable.clone())
             })
             .collect::<BTreeSet<_>>();
+        // An aggregate may need reconstruction without retiring an unchanged
+        // source witness. Keep its DB products until re-admission determines
+        // whether the old declaration and body are still authoritative.
+        let retained_rebuild_witnesses = retired_conformance_witnesses.iter().filter(|callable| {
+            let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else { return false };
+            !contribution_delta.conformance_sources.contains(impl_id)
+                && !contribution_delta.conformance_formal_contributions.contains(impl_id)
+                && !contribution_delta.callable_bodies.contains(*callable)
+                && !contribution_delta.callable_signatures.contains(*callable)
+        }).cloned().collect::<BTreeSet<_>>();
         if !retired_conformance_witnesses.is_empty() {
             let retired_roots = retired_conformance_witnesses
                 .iter()
@@ -5563,13 +5583,14 @@ impl SemanticWorkspaceSession {
                 }
             },
         );
-        // Rebuilt witnesses usually keep their identity, so discard only their
-        // own state. Retiring would cascade through every client and destroy
-        // reusable evidence; clients instead fail dependency validation if a
-        // witness is not republished with the observed fingerprint.
+        // Reconstruct the admission tables, but retain unchanged witness
+        // query products until the replacement declaration is available.
         for callable in &retired_conformance_witnesses {
             callable_definitions.remove(callable);
             callable_signatures.remove(callable);
+            if retained_rebuild_witnesses.contains(callable) {
+                continue;
+            }
             self.db.discard_for_recompute(&QueryKey::CallableDefinition(callable.clone()));
             self.db.discard_for_recompute(&QueryKey::CallableSignature(callable.clone()));
             self.db.discard_for_recompute(&QueryKey::CallableBody(callable.clone()));
@@ -7163,8 +7184,10 @@ impl SemanticWorkspaceSession {
                                             };
                                             callable_definitions.insert(callable.clone(), definition.clone());
                                             let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
-                                            callable_signatures.insert(signature.clone());
-                                            let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
+                                            let signature = publish_rebuilt_conformance_signature(
+                                                &mut self.db, &*context.store, signature, retained_rebuild_witnesses.contains(&callable),
+                                            )?;
+                                            callable_signatures.insert(signature);
                                         }
                                     }
                                     if let Some(associated_plan) = source_associated_type_plan.take() {
@@ -7300,8 +7323,10 @@ impl SemanticWorkspaceSession {
                                         };
                                         callable_definitions.insert(callable.clone(), definition.clone());
                                         let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
-                                        callable_signatures.insert(signature.clone());
-                                        let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
+                                        let signature = publish_rebuilt_conformance_signature(
+                                            &mut self.db, &*context.store, signature, retained_rebuild_witnesses.contains(&callable),
+                                        )?;
+                                        callable_signatures.insert(signature);
 
                                         rule_requirements.insert(
                                             requirement.requirement.clone(),
@@ -7487,6 +7512,15 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // A retained candidate that failed re-admission is not live authority.
+        for callable in &retained_rebuild_witnesses {
+            if callable_definitions.get(callable).is_none() {
+                self.db.discard_for_recompute(&QueryKey::CallableDefinition(callable.clone()));
+                self.db.discard_for_recompute(&QueryKey::CallableSignature(callable.clone()));
+                self.db.discard_for_recompute(&QueryKey::CallableBody(callable.clone()));
+                self.db.discard_for_recompute(&QueryKey::AdvisoryCallable(callable.clone()));
+            }
+        }
         for (first, second) in conformance_index.overlap_conflicts(Arc::make_mut(&mut self.store)) {
             let Some(first_contribution) = conformance_index.get(&first) else { continue };
             let Some(second_contribution) = conformance_index.get(&second) else {
@@ -8325,7 +8359,8 @@ impl SemanticWorkspaceSession {
                     current_modules.contains(callable.module())
                         && !contribution_delta.callable_bodies_removed.contains(*callable)
                         && !removed_callable_bodies.contains(*callable)
-                        && !retired_conformance_witnesses.contains(*callable)
+                        && (!retired_conformance_witnesses.contains(*callable)
+                            || (retained_rebuild_witnesses.contains(*callable) && callable_definitions.get(*callable).is_some()))
                 })
                 .map(|(callable, analysis)| (callable.clone(), analysis.clone()))
                 .collect()
@@ -17035,6 +17070,39 @@ fn witness_specialization_terminal(error: crate::types::specialization::Receiver
         crate::types::specialization::ReceiverSpecializationFailure::BudgetExceeded(report) => crate::impls::ConformanceCompleteness::BudgetExceeded(report),
         other => crate::impls::ConformanceCompleteness::InternalFailure(format!("{context}: {other:?}").into_boxed_str()),
     }
+}
+
+/// Reuse body-produced evidence only for the same admitted source witness
+/// and an equivalent resolved declaration contract. This is provisional
+/// evidence: normal body dependency validation still determines reuse.
+fn publish_rebuilt_conformance_signature(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    mut signature: crate::signature::CallableSemanticSignature,
+    retained: bool,
+) -> Result<crate::signature::CallableSemanticSignature, QueryOutcome<()>> {
+    let key = QueryKey::CallableSignature(signature.callable.clone());
+    if retained {
+        let equivalent = if let Some(previous) = db.product(&key).and_then(|product| product.as_callable_signature()) {
+            if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, store)
+                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
+            {
+                signature.return_validation = previous.return_validation;
+                signature.inferred_return = previous.inferred_return;
+                crate::db::fingerprint::callable_signature_input_fingerprint(previous, store)
+                    == crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store)
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if equivalent && db.validate_ready(&key) {
+            return Ok(signature);
+        }
+    }
+    let published = ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature)))?;
+    Ok((*published).clone())
 }
 
 fn publish_conformance_witness_plans(
