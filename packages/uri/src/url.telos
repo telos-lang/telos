@@ -3,7 +3,7 @@ from .uri import URI, URIReference
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, Authority, Host, Port, Path, PathSegment, Query, Fragment, UserInfo
 from .errors import URIParseError, URIConstructionError, URIResolveError
-from .lexical import byteAt, isDigit, isIpv4Candidate
+from .lexical import byteAt, isDigit, isHexDigit, findByte
 from testkit import example, bench
 
 export data URLParseError {
@@ -14,6 +14,7 @@ export data URLParseError {
   MissingHost
   InvalidTransportPort
   AmbiguousHost
+  EncodedNetworkHost
   ForbiddenUserInfo
   ForbiddenQuery
   ForbiddenFragment
@@ -30,6 +31,7 @@ impl URLParseError {
       URLParseError::MissingHost => "locator requires a nonempty host"
       URLParseError::InvalidTransportPort => "invalid transport port"
       URLParseError::AmbiguousHost => "ambiguous numeric host"
+      URLParseError::EncodedNetworkHost => "network locator does not accept percent-encoded host names"
       URLParseError::ForbiddenUserInfo => "userinfo is forbidden by this locator profile"
       URLParseError::ForbiddenQuery => "query is forbidden by this locator profile"
       URLParseError::ForbiddenFragment => "fragment is forbidden by this locator profile"
@@ -136,6 +138,30 @@ const fn allDigits(_ text: String) -> Bool {
   }
   true
 }
+/// Recognizes decimal and hexadecimal legacy IPv4 spellings, including
+/// abbreviated dotted forms. Valid four-octet IPv4 values are Host::Ipv4.
+const fn numericHost(_ text: String) -> Bool {
+  let mut start = 0
+  let mut i = 0
+  while i <= text.byteCount {
+    if i == text.byteCount or byteAt(text, i) == 46 {
+      if i == start {
+        // A trailing DNS root dot does not turn a numeric spelling into a name.
+        return i == text.byteCount and i > 0 and byteAt(text, i - 1) == 46
+      }
+      if i - start > 2 and byteAt(text, start) == 48 and byteAt(text, start + 1) == 120 {
+        let mut p = start + 2
+        while p < i {
+          if not isHexDigit(byteAt(text, p)) { return false }
+          p = p + 1
+        }
+      } else if not allDigits(text.byteSlice(start, i)) { return false }
+      start = i + 1
+    }
+    i = i + 1
+  }
+  true
+}
 /// Conservative network profile; this is not a DNS or retrieval policy.
 const fn validateNetwork(_ value: URI, _ websocket: Bool) -> Result<Unit, URLParseError> {
   let authority = match value.authority {
@@ -145,7 +171,11 @@ const fn validateNetwork(_ value: URI, _ websocket: Bool) -> Result<Unit, URLPar
   if authority.host.isEmpty { return Result::Error(URLParseError::MissingHost) }
   match authority.host {
     Host::Registered(name) => {
-      if allDigits(name.encoded) or isIpv4Candidate(name.encoded) { return Result::Error(URLParseError::AmbiguousHost) }
+      if numericHost(name.encoded) { return Result::Error(URLParseError::AmbiguousHost) }
+      match findByte(name.encoded, 37, 0, name.encoded.byteCount) {
+        Option::Some(_) => return Result::Error(URLParseError::EncodedNetworkHost)
+        Option::None => ()
+      }
     }
     _ => ()
   }

@@ -1,26 +1,29 @@
 //! Ordered parameter interpretation layered on an opaque generic query.
 from .syntax import Query
 from .encoding import percentEncode, percentDecode, formEncode, formDecode, PercentDecodeError
-from .lexical import findByte
+from .lexical import findByte, byteAt
 from testkit import example, bench
 
 export data Parameter(_ name: String, _ value: Option<String>)
 /// Entries are copied on construction and when exposed; no caller can mutate storage.
-export data Parameters private(_ stored: List<Parameter>)
-impl Parameters {
+export class Parameters {
+  _stored: List<Parameter>
+  private init Self(_ entries: List<Parameter>) {
+    _stored = entries
+  }
   Self.of(_ entries: List<Parameter>) -> Parameters = Parameters(copyEntries(entries))
   Self.empty -> Parameters = Parameters(List<Parameter>())
-  entries -> List<Parameter> = copyEntries(self.stored)
-  size -> Int = self.stored.size
+  entries -> List<Parameter> = copyEntries(_stored)
+  size -> Int = _stored.size
   first(_ name: String) -> Option<Parameter> {
-    for entry in self.stored {
+    for entry in _stored {
       if entry.name == name { return Some(entry) }
     }
     None
   }
   all(_ name: String) -> List<Parameter> {
     let result = List<Parameter>()
-    for entry in self.stored {
+    for entry in _stored {
       if entry.name == name { result.append(entry) }
     }
     result
@@ -32,7 +35,7 @@ impl Parameters {
     }
   }
   appending(_ entry: Parameter) -> Parameters {
-    let result = copyEntries(self.stored)
+    let result = copyEntries(_stored)
     result.append(entry)
     Parameters(result)
   }
@@ -41,7 +44,7 @@ impl Parameters {
   setting(_ name: String, _ value: String) -> Parameters {
     let result = List<Parameter>()
     let mut replaced = false
-    for entry in self.stored {
+    for entry in _stored {
       if entry.name == name {
         if not replaced {
           result.append(Parameter(name, Some(value)))
@@ -54,13 +57,13 @@ impl Parameters {
   }
   removing(_ name: String) -> Parameters {
     let result = List<Parameter>()
-    for entry in self.stored {
+    for entry in _stored {
       if entry.name != name { result.append(entry) }
     }
     Parameters(result)
   }
-  toQuery -> Query = renderParameters(self.stored, false)
-  toForm -> Query = renderParameters(self.stored, true)
+  toQuery -> Query = renderParameters(_stored, false)
+  toForm -> Query = renderParameters(_stored, true)
   Self.parse(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseParameters(query)
 }
 fn copyEntries(_ source: List<Parameter>) -> List<Parameter> {
@@ -100,7 +103,7 @@ fn parseEntries(_ query: Query, _ form: Bool) -> Result<Parameters, PercentDecod
   let mut start = 0
   let mut i = 0
   while i <= raw.byteCount {
-    if i == raw.byteCount or raw.byte(at: i) == Some(38) {
+    if i == raw.byteCount or byteAt(raw, i) == 38 {
       let equals = findByte(raw, 61, start, i)
       let end = match equals {
         Option::Some(position) => position

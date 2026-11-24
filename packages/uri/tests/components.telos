@@ -1,0 +1,67 @@
+from uri import Path, PathSegment, Query, Parameter, Parameters, Port, percentEncode(_), percentEncodePathSegment(_), percentDecode(_), percentDecodeBytes(_), formEncode(_), formDecode(_), parameters(_), parseParameters(_), parseForm(_), url(_), origin(_), effectivePort(_), sameOrigin(_, _), requestTarget(_)
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+fn checked<T, E>(_ result: Result<T, E>) -> T {
+  match result {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+
+@test
+fn percentCodecDistinguishesSyntaxAndText() -> Unit {
+  expectEqual(percentEncode("café/İstanbul"), "caf%C3%A9%2F%C4%B0stanbul")
+  expectEqual(percentEncodePathSegment("a/b?c#d%"), "a%2Fb%3Fc%23d%25")
+  expectEqual(checked(percentDecode("caf%C3%A9%2F%C4%B0stanbul")), "café/İstanbul")
+  expectEqual(checked(percentDecode("+%2B%20")), "++ ")
+  expectEqual(checked(formDecode("+%2B%20")), " + ")
+  expectEqual(formEncode("a +~*"), "a+%2B%7E*")
+  expect(percentDecode("%FF").isErr)
+  expect(percentDecode("%2").isErr)
+  expectEqual(checked(percentDecodeBytes("%FF")).at(0), 255)
+  expectEqual(PathSegment.fromText("a%2Fb").encoded, "a%252Fb")
+  expect(PathSegment.parse("a/b").isErr)
+}
+@test
+fn orderedParametersPreserveDuplicatesAndCopies() -> Unit {
+  let entries = [Parameter("tag", Some("compiler")), Parameter("tag", Some("runtime")), Parameter("debug", None), Parameter("empty", Some(""))]
+  let values = parameters(entries)
+  entries.append(Parameter("extra", Some("1")))
+  let exposed = values.entries
+  exposed.append(Parameter("other", None))
+  expectEqual(values.size, 4)
+  expectEqual(values.toQuery.encoded, "tag=compiler&tag=runtime&debug&empty=")
+  let parsed = checked(parseParameters(values.toQuery))
+  expectEqual(parsed.all("tag").size, 2)
+  expectEqual(parsed.setting("tag", "telos").toQuery.encoded, "tag=telos&debug&empty=")
+  expectEqual(parsed.removing("tag").toQuery.encoded, "debug&empty=")
+  expectEqual(checked(parseParameters(checked(Query.parse("q=a+b")))).toQuery.encoded, "q=a%2Bb")
+  expectEqual(checked(parseForm(checked(Query.parse("q=a+b")))).toQuery.encoded, "q=a%20b")
+  expectEqual(checked(parseParameters(checked(Query.parse("a=b=c&&x=")))).toQuery.encoded, "a=b%3Dc&&x=")
+}
+@test
+fn pathSegmentsPreserveEmptyAndEscapedSeparators() -> Unit {
+  let path = checked(Path.parse("/a//b%2fc/"))
+  let segments = path.segments
+  expectEqual(segments.size, 5)
+  expectEqual(segments[0].encoded, "")
+  expectEqual(segments[2].encoded, "")
+  expectEqual(segments[3].encoded, "b%2Fc")
+  expectEqual(segments[4].encoded, "")
+  expectEqual(path.appending(PathSegment.fromText("file/name")).encoded, "/a//b%2Fc/file%2Fname")
+}
+@test
+fn httpOriginAndRequestTarget() -> Unit {
+  let first = url("https://example.com/a?x=1#fragment")
+  let second = url("https://EXAMPLE.com:00443/b")
+  expect(checked(sameOrigin(first, second)))
+  expectEqual(checked(origin(first)).hash, checked(origin(second)).hash)
+  expectEqual(checked(effectivePort(first)), 443)
+  expectEqual(checked(requestTarget(first)), "/a?x=1")
+  expectEqual(checked(requestTarget(url("http://example.com?"))), "/?")
+  expect(not checked(sameOrigin(first, url("http://example.com/a"))))
+  expect(checked(sameOrigin(url("https://[2001:db8::1]/a"), url("https://[2001:0db8:0:0:0:0:0:1]:443/b"))))
+  expect(checked(sameOrigin(url("https://[::ffff:192.0.2.1]/"), url("https://[0:0:0:0:0:ffff:c000:0201]/"))))
+  expect(origin(url("file:///tmp/a")).isErr)
+}

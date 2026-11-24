@@ -1,0 +1,157 @@
+from uri import URI, URL, URN, URIReference, RelativeReference, Scheme, Body, Authority, Host, Port, Path, Fragment, Query, Namespace, Name, URIKind, URLParseError, URIConstructionError, ResourceIdentifier, uri(_), url(_), urn(_), reference(_), classify(_), asURL(_), asURN(_), resolve(_, _)
+import uri as resources
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+fn checked<T, E>(_ value: Result<T, E>) -> T {
+  match value {
+    Result::Ok(item) => item
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+
+const staticEndpoint = url("https://EXAMPLE.com/a%2fb")
+const staticName = urn("urn:EXAMPLE:resource")
+
+@test
+fn rootFacadeAndConstFactories() -> Unit {
+  expectEqual(staticEndpoint.toString, "https://example.com/a%2Fb")
+  expectEqual(staticName.toString, "urn:example:resource")
+  expectEqual(resources.url("https://example.com").scheme.name, "https")
+  expectEqual(resources.urn("urn:isbn:9780131103627").namespace.name, "isbn")
+  expectEqual(uri("telos:module/universe").path.encoded, "module/universe")
+}
+@test
+fn genericSyntaxAndSpecializationAreSeparate() -> Unit {
+  for source in ["https:example.com", "https://", "https://example.com:65536/", "https://example.com:", "mailto:alice@example.com", "custom:payload", "urn:invalid"] {
+    expect(URI.parse(source).isOk)
+    expect(URL.parse(source).isErr)
+  }
+  expect(URI.parse("https://alice:secret@example.com").isOk)
+  expect(URL.parse("https://alice:secret@example.com").isErr)
+  expect(URL.parse("wss://example.com/#fragment").isErr)
+  expect(URL.parse("file:///tmp/data").isOk)
+  expect(URL.parse("file://user@host/path").isErr)
+  expect(URL.parse("https://0x7f.1/").isErr)
+  expect(URL.parse("https://%65xample.com/").isErr)
+}
+@test
+fn preservesAbsentAndExplicitEmptyComponents() -> Unit {
+  let base = uri("custom://example.com")
+  let value = uri("custom://example.com:?#")
+  expectEqual(value.toString, "custom://example.com:?#")
+  expect(base != value)
+  expectEqual(value.encodedQuery, Option::Some(""))
+  expectEqual(value.encodedFragment, Option::Some(""))
+  match value.port {
+    Option::Some(port) => expect(port.isEmpty)
+    Option::None => throw Error("explicit empty port was lost")
+  }
+  expectEqual(value.withoutQuery.withoutFragment.toString, "custom://example.com:")
+}
+@test
+fn structuralConstructionAndPathMutation() -> Unit {
+  let authority = Authority.of(checked(Host.parse("Example.COM")))
+  let body = checked(Body.of(Some(authority), checked(Path.parse("/v1/items"))))
+  let identifier = URI.of(Scheme.https, body)
+  expectEqual(identifier.toString, "https://example.com/v1/items")
+  match uri("custom:/resource").withPath(checked(Path.parse("//example.com"))) {
+    Result::Error(URIConstructionError::PathWouldIntroduceAuthority) => ()
+    _ => throw Error("path introduced an authority")
+  }
+  expect(identifier.withPath(checked(Path.parse("rootless"))).isErr)
+  expect(uri("custom://example.com//a").withoutAuthority().isErr)
+  expectEqual(identifier.withFragment(Fragment.fromText("a/b")).toString, "https://example.com/v1/items#a%2Fb")
+}
+@test
+fn validatesHostsAndPreservesGenericPortSyntax() -> Unit {
+  for source in ["[::]", "[2001:db8::1]", "[::ffff:192.0.2.1]", "[1:2:3:4:5:6:7:8]", "[V1.CaseSensitive]", "127.0.0.1", "127.1", ""] {
+    expect(Host.parse(source).isOk)
+  }
+  for source in ["[1:2:3:4:5:6:7:8:]", "[2001:db8::1:]", "[1::2::3]", "[:::]", "[1:2:3:4:5:6:7::8]", "[v.fe80]", "a/b", "2001:db8::1", "%GG"] {
+    expect(Host.parse(source).isErr)
+  }
+  expectEqual(checked(Host.parse("[V1.CaseSensitive]")).toString, "[v1.CaseSensitive]")
+  expectEqual(uri("custom://example.com:00080").toString, "custom://example.com:00080")
+  expectEqual(checked(checked(Port.parse("00080")).asTransportPort()), 80)
+  expect(checked(Port.parse("65536")).asTransportPort().isErr)
+  expect(checked(Port.parse("9999999999999999999999999999")).asNumber().isErr)
+}
+@test
+fn classificationAndAssignedNameIdentity() -> Unit {
+  let first = urn("urn:ISBN:9780131103627?+resolver?=lang=en#chapter")
+  let second = urn("urn:isbn:9780131103627#appendix")
+  expect(first != second)
+  expect(first.isEquivalentTo(second))
+  expectEqual(first.assignedName, "urn:isbn:9780131103627")
+  expectEqual(first.toURI.toString, first.toString)
+  expectEqual(checked(asURN(first.toURI)), first)
+  expect(asURL(first.toURI).isErr)
+  match classify(first.toURI) {
+    URIKind::Name(value) => expectEqual(value, first)
+    _ => throw Error("expected name classification")
+  }
+  match classify(uri("telos:resource")) {
+    URIKind::Other(value) => expectEqual(value.scheme.name, "telos")
+    _ => throw Error("expected generic classification")
+  }
+  for source in ["urn:x:name", "urn:-bad:name", "urn:example:", "urn:example:/name", "urn:example:name?bad", "urn:example:name?+", "urn:example:name?=", "urn:example:name?+r?=", "urn:example:name?+?=q"] {
+    expect(URN.parse(source).isErr)
+  }
+  expectEqual(urn("urn:example:name?+a?b?=q?=rest#").toString, "urn:example:name?+a?b?=q?=rest#")
+  expectEqual(urn("urn:example:a%2fb").toString, "urn:example:a%2Fb")
+}
+@test
+fn rejectsMalformedSyntaxWithoutThrowing() -> Unit {
+  for source in ["", "/relative", "1foo:bar", "a:bad%2", "a:bad%gg", "a:bad space", "a:bad\\path", "a:café", "https://user@@host", "https://[::1", "https://example.com:abc", "a:path#one#two"] {
+    expect(URI.parse(source).isErr)
+  }
+  expect(URIReference.parse("").isOk)
+  expect(RelativeReference.parse("https://example.com").isErr)
+  expect(RelativeReference.parse("a/b:c").isOk)
+}
+@test
+fn resolutionMatchesReferenceGrammar() -> Unit {
+  let base = uri("http://a/b/c/d;p?q")
+  let cases = [
+    ("g", "http://a/b/c/g"),
+    ("./g", "http://a/b/c/g"),
+    ("g/", "http://a/b/c/g/"),
+    ("/g", "http://a/g"),
+    ("//g", "http://g"),
+    ("?y", "http://a/b/c/d;p?y"),
+    ("#s", "http://a/b/c/d;p?q#s"),
+    ("", "http://a/b/c/d;p?q"),
+    (".", "http://a/b/c/"),
+    ("..", "http://a/b/"),
+    ("../g", "http://a/b/g"),
+    ("../../../g", "http://a/g"),
+    ("/./g", "http://a/g"),
+    ("/../g", "http://a/g"),
+    ("g/./h", "http://a/b/c/g/h"),
+    ("g/../h", "http://a/b/c/h"),
+    ("g?y/../x", "http://a/b/c/g?y/../x"),
+    ("g#s/../x", "http://a/b/c/g#s/../x"),
+    ("http:g", "http:g"),
+    ("urn:example:a/../b", "urn:example:a/../b")
+  ]
+  for item in cases {
+    let (source, expected) = item
+    expectEqual(checked(resolve(base, reference(source))).toString, expected)
+  }
+  expectEqual(checked(base.resolve(reference("?"))).toString, "http://a/b/c/d;p?")
+  expect(uri("mailto:alice@example.com").resolve(reference("bob")).isErr)
+  expect(url("https://example.com").resolveURL(reference("urn:example:resource")).isErr)
+}
+@test
+fn safeLocatorConstructionAndRoundTrips() -> Unit {
+  let base = url("https://example.com/files")
+  let target = checked(base.appendingPathSegment("a/b?c#d%"))
+  expectEqual(target.toString, "https://example.com/files/a%2Fb%3Fc%23d%25")
+  expectEqual(checked(URL.parse(target.toString)), target)
+  expectEqual(base.toString, "https://example.com/files")
+  expect(base.appendingPathSegment("..").isErr)
+  expect(base.withScheme(Scheme.urn).isErr)
+  let identifier = uri("custom:/a//b%2fc/?#")
+  expectEqual(checked(URI.parse(identifier.toString)), identifier)
+}

@@ -21,6 +21,22 @@ impl Port {
     if value < 0 { return Result::Error(PortError::Negative) }
     Result::Ok(Port(decimalText(value)))
   }
+  /// Checked conversion to the portable signed 64-bit numeric range.
+  /// The generic encoded port may contain more digits.
+  const asNumber() -> Result<Int, PortError> {
+    if self.isEmpty { return Result::Error(PortError::Empty) }
+    let mut i = 0
+    let mut value = 0
+    while i < self.digits.byteCount {
+      let digit = byteAt(self.digits, i) - 48
+      if value > (9223372036854775807 - digit) ~/ 10 {
+        return Result::Error(PortError::OutOfRange)
+      }
+      value = value * 10 + digit
+      i = i + 1
+    }
+    Result::Ok(value)
+  }
   const asTransportPort() -> Result<Int, PortError> {
     if self.isEmpty { return Result::Error(PortError::Empty) }
     let mut i = 0

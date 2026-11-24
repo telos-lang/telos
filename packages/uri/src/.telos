@@ -8,7 +8,7 @@ expose .classification
 
 export (Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath) from .syntax
 export (URIParseError, URIConstructionError, URIResolveError, PortError) from .errors
-export (URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)) from .uri
+export (URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _)) from .uri
 export (URL, URLParseError, URLResolveError, parseURL(_), url(_), asURL(_)) from .url
 export (URN, URNParseError, Namespace, Name, ResolutionComponent, QueryComponent, parseURN(_), urn(_), asURN(_)) from .urn
 export (URIKind, classify(_)) from .classification

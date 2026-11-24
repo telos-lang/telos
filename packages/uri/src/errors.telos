@@ -1,6 +1,7 @@
 /// Parse positions are zero-based byte offsets in the original input.
 export data URIParseError {
   MissingScheme(_ position: Int)
+  UnexpectedScheme(_ position: Int)
   InvalidScheme(_ position: Int)
   NonAsciiInput(_ position: Int)
   InvalidCharacter(_ position: Int)
@@ -19,6 +20,7 @@ impl URIParseError {
   const position -> Int {
     match self {
       URIParseError::MissingScheme(position) => position
+      URIParseError::UnexpectedScheme(position) => position
       URIParseError::InvalidScheme(position) => position
       URIParseError::NonAsciiInput(position) => position
       URIParseError::InvalidCharacter(position) => position
@@ -37,6 +39,7 @@ impl URIParseError {
   const toString -> String {
     let kind = match self {
       URIParseError::MissingScheme(_) => "missing scheme"
+      URIParseError::UnexpectedScheme(_) => "relative reference must not have a scheme"
       URIParseError::InvalidScheme(_) => "invalid scheme"
       URIParseError::NonAsciiInput(_) => "non-ASCII input"
       URIParseError::InvalidCharacter(_) => "invalid character"
