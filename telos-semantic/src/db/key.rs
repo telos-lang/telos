@@ -198,6 +198,15 @@ impl From<ProductFingerprint> for QueryFingerprint {
     }
 }
 
+/// Exact inherent-witness lookup owned by one admitted conformance
+/// requirement. This identity is session-local/open-world; it is intentionally
+/// not a portable artifact key.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct EffectiveWitnessRouteKey {
+    pub head: crate::identity::ConformanceHeadId,
+    pub requirement: crate::traits::TraitRequirementId,
+}
+
 /// Strongly-typed key identifying a semantic database query product.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum QueryKey {
@@ -211,6 +220,8 @@ pub enum QueryKey {
     TraitHeader(DeclarationId),
     TraitSurface(DeclarationId),
     ConformanceDispatch(crate::identity::ConformanceHeadId),
+    /// Exact inherent witness route, including proven absence.
+    EffectiveWitnessRoute(EffectiveWitnessRouteKey),
     TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey),
     /// Context-independent canonical proof query for one exact generic
     /// conformance proposition. Lexical assumptions are never part of this
@@ -287,6 +298,7 @@ pub enum QueryKind {
     TraitHeader,
     TraitSurface,
     ConformanceDispatch,
+    EffectiveWitnessRoute,
     TraitDispatchBucket,
     GenericConformance,
     CallableDefinition,
@@ -335,7 +347,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -346,6 +358,7 @@ impl QueryKind {
         Self::TraitHeader,
         Self::TraitSurface,
         Self::ConformanceDispatch,
+        Self::EffectiveWitnessRoute,
         Self::TraitDispatchBucket,
         Self::GenericConformance,
         Self::CallableDefinition,
@@ -404,6 +417,7 @@ impl QueryKind {
             Self::TraitHeader => "trait_header",
             Self::TraitSurface => "trait_surface",
             Self::ConformanceDispatch => "conformance_dispatch",
+            Self::EffectiveWitnessRoute => "effective_witness_route",
             Self::TraitDispatchBucket => "trait_dispatch_bucket",
             Self::GenericConformance => "generic_conformance",
             Self::CallableDefinition => "callable_definition",
@@ -461,6 +475,7 @@ impl QueryKey {
             Self::TraitHeader(_) => QueryKind::TraitHeader,
             Self::TraitSurface(_) => QueryKind::TraitSurface,
             Self::ConformanceDispatch(_) => QueryKind::ConformanceDispatch,
+            Self::EffectiveWitnessRoute(_) => QueryKind::EffectiveWitnessRoute,
             Self::TraitDispatchBucket(_) => QueryKind::TraitDispatchBucket,
             Self::GenericConformance(_) => QueryKind::GenericConformance,
             Self::CallableDefinition(_) => QueryKind::CallableDefinition,
