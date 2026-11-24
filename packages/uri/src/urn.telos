@@ -1,7 +1,8 @@
 //! RFC 8141 lexical structure; namespace registration and assignment are external.
 from .uri import URI
+from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, RootlessPath, Path, Query, Fragment
-from .errors import URIParseError
+from .errors import URIParseError, decimalText
 from .lexical import byteAt, findByte, isAlpha, isDigit, isPchar, hasValidEscape, normalizePercentEscapes, lowercaseAscii
 from testkit import example, bench
 
@@ -20,10 +21,10 @@ impl URNParseError {
       URNParseError::Syntax(cause) => cause.toString
       URNParseError::InvalidScheme => "URN requires the urn scheme"
       URNParseError::InvalidBody => "URN requires a rootless assigned name"
-      URNParseError::InvalidNamespace(position) => "invalid URN namespace at byte " + position.toString
-      URNParseError::InvalidName(position) => "invalid URN name at byte " + position.toString
-      URNParseError::InvalidResolution(position) => "invalid URN resolution at byte " + position.toString
-      URNParseError::InvalidQuery(position) => "invalid URN query at byte " + position.toString
+      URNParseError::InvalidNamespace(position) => "invalid URN namespace at byte " + decimalText(position)
+      URNParseError::InvalidName(position) => "invalid URN name at byte " + decimalText(position)
+      URNParseError::InvalidResolution(position) => "invalid URN resolution at byte " + decimalText(position)
+      URNParseError::InvalidQuery(position) => "invalid URN query at byte " + decimalText(position)
     }
   }
 }
@@ -81,7 +82,7 @@ impl Name {
     }
   }
   const ==(_ other: Any) -> Bool {
-    if not Name.hasInstance(other) { return false }
+    if other is not Name { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
@@ -157,7 +158,7 @@ impl URN {
     URI.of(Scheme.urn, Body::RootlessPath(rootless), query: query, fragment: self.fragmentValue)
   }
   const ==(_ other: Any) -> Bool {
-    if not URN.hasInstance(other) { return false }
+    if other is not URN { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
@@ -255,3 +256,8 @@ fn parseURNWithComponents() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
 }
+
+impl Eq for Name {}
+impl Hash for Name {}
+impl Eq for URN {}
+impl Hash for URN {}

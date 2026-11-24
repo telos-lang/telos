@@ -3,6 +3,7 @@ from uri.lexical import byteAt, findByte
 from .host import Host
 from .port import Port
 from .userinfo import UserInfo
+from testkit import example, bench
 
 export data Authority private(_ userInfoValue: Option<UserInfo>, _ hostValue: Host, _ portValue: Option<Port>)
 impl Authority {
@@ -70,5 +71,22 @@ impl Authority {
       }
     }
     Result::Ok(Authority(userInfo, host, port))
+  }
+}
+
+@example
+fn removingAuthorityCredentials() -> Unit {
+  let authority = match Authority.parse("account@example.com:00443") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  System.print(authority.host.value)
+  System.print(authority.withoutUserInfo.toString)
+}
+@bench
+fn parseLiteralAuthority() -> Unit {
+  match Authority.parse("account@[2001:db8::1]:8443") {
+    Result::Ok(value) => { if value.host.isEmpty { throw Error("empty host") } }
+    Result::Error(error) => throw Error(error.toString)
   }
 }

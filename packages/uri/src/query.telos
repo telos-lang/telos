@@ -1,0 +1,161 @@
+//! Ordered parameter interpretation layered on an opaque generic query.
+from .syntax import Query
+from .encoding import percentEncode, percentDecode, formEncode, formDecode, PercentDecodeError
+from .lexical import findByte
+from testkit import example, bench
+
+export data Parameter(_ name: String, _ value: Option<String>)
+/// Entries are copied on construction and when exposed; no caller can mutate storage.
+export data Parameters private(_ stored: List<Parameter>)
+impl Parameters {
+  Self.of(_ entries: List<Parameter>) -> Parameters = Parameters(copyEntries(entries))
+  Self.empty -> Parameters = Parameters(List<Parameter>())
+  entries -> List<Parameter> = copyEntries(self.stored)
+  size -> Int = self.stored.size
+  first(_ name: String) -> Option<Parameter> {
+    for entry in self.stored {
+      if entry.name == name { return Some(entry) }
+    }
+    None
+  }
+  all(_ name: String) -> List<Parameter> {
+    let result = List<Parameter>()
+    for entry in self.stored {
+      if entry.name == name { result.append(entry) }
+    }
+    result
+  }
+  contains(_ name: String) -> Bool {
+    match self.first(name) {
+      Option::Some(_) => true
+      Option::None => false
+    }
+  }
+  appending(_ entry: Parameter) -> Parameters {
+    let result = copyEntries(self.stored)
+    result.append(entry)
+    Parameters(result)
+  }
+  /// Replace the first matching entry in place and discard subsequent duplicates.
+  /// If the name is absent, append the replacement.
+  setting(_ name: String, _ value: String) -> Parameters {
+    let result = List<Parameter>()
+    let mut replaced = false
+    for entry in self.stored {
+      if entry.name == name {
+        if not replaced {
+          result.append(Parameter(name, Some(value)))
+          replaced = true
+        }
+      } else { result.append(entry) }
+    }
+    if not replaced { result.append(Parameter(name, Some(value))) }
+    Parameters(result)
+  }
+  removing(_ name: String) -> Parameters {
+    let result = List<Parameter>()
+    for entry in self.stored {
+      if entry.name != name { result.append(entry) }
+    }
+    Parameters(result)
+  }
+  toQuery -> Query = renderParameters(self.stored, false)
+  toForm -> Query = renderParameters(self.stored, true)
+  Self.parse(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseParameters(query)
+}
+fn copyEntries(_ source: List<Parameter>) -> List<Parameter> {
+  let result = List<Parameter>()
+  for item in source { result.append(item) }
+  result
+}
+fn renderText(_ source: String, _ form: Bool) -> String {
+  if form { return formEncode(source) }
+  percentEncode(source)
+}
+fn renderParameters(_ entries: List<Parameter>, _ form: Bool) -> Query {
+  let mut result = ""
+  let mut first = true
+  for entry in entries {
+    if not first { result = result + "&" }
+    result = result + renderText(entry.name, form)
+    match entry.value {
+      Option::Some(value) => result = result + "=" + renderText(value, form)
+      Option::None => ()
+    }
+    first = false
+  }
+  match Query.parse(result) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+fn decodeText(_ source: String, _ form: Bool) -> Result<String, PercentDecodeError> {
+  if form { return formDecode(source) }
+  percentDecode(source)
+}
+fn parseEntries(_ query: Query, _ form: Bool) -> Result<Parameters, PercentDecodeError> {
+  let raw = query.encoded
+  let entries = List<Parameter>()
+  if raw == "" { return Result::Ok(Parameters.empty) }
+  let mut start = 0
+  let mut i = 0
+  while i <= raw.byteCount {
+    if i == raw.byteCount or raw.byte(at: i) == Some(38) {
+      let equals = findByte(raw, 61, start, i)
+      let end = match equals {
+        Option::Some(position) => position
+        Option::None => i
+      }
+      let name = match decodeText(raw.byteSlice(start, end), form) {
+        Result::Ok(value) => value
+        Result::Error(error) => return Result::Error(error)
+      }
+      let value: Option<String> = match equals {
+        Option::Some(position) => match decodeText(raw.byteSlice(position + 1, i), form) {
+          Result::Ok(text) => Some(text)
+          Result::Error(error) => return Result::Error(error)
+        }
+        Option::None => None
+      }
+      entries.append(Parameter(name, value))
+      start = i + 1
+    }
+    i = i + 1
+  }
+  Result::Ok(Parameters.of(entries))
+}
+fn parameters(_ entries: List<Parameter>) -> Parameters = Parameters.of(entries)
+fn parseParameters(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseEntries(query, false)
+fn parseForm(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseEntries(query, true)
+export parameters(_), parseParameters(_), parseForm(_)
+
+@example
+fn constructingSearchQuery() -> Unit {
+  let filters = parameters([
+    Parameter("q", Some("type systems")),
+    Parameter("tag", Some("compiler")),
+    Parameter("tag", Some("telos")),
+    Parameter("page", Some("2")),
+    Parameter("debug", None)
+  ])
+  let nextPage = filters.setting("page", "3")
+  System.print(filters.toQuery.encoded)
+  System.print(nextPage.toQuery.encoded)
+  System.print(nextPage.all("tag"))
+}
+@bench
+fn parseRepeatedParameters() -> Unit {
+  let query = match Query.parse("q=type%20systems&tag=compiler&tag=runtime&tag=telos&page=2&debug&empty=") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  match parseParameters(query) {
+    Result::Ok(value) => { if value.size != 7 { throw Error("incorrect parameter count") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+@bench
+fn serializeRepeatedParameters() -> Unit {
+  let values = parameters([Parameter("q", Some("type systems")), Parameter("tag", Some("compiler")), Parameter("tag", Some("runtime"))])
+  if values.toQuery.isEmpty { throw Error("empty query") }
+}

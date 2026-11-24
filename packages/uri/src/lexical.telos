@@ -879,7 +879,12 @@ const fn asciiByte(_ byte: Int) -> String {
 }
 const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
   if prefix.byteCount > source.byteCount { return false }
-  source.byteSlice(0, prefix.byteCount) == prefix
+  let mut i = 0
+  while i < prefix.byteCount {
+    if byteAt(source, i) != byteAt(prefix, i) { return false }
+    i = i + 1
+  }
+  true
 }
 
 const fn encodeText(_ source: String) -> String {

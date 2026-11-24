@@ -12,3 +12,12 @@ export (URI, RelativeReference, URIReference, parseURI(_), parseReference(_), ur
 export (URL, URLParseError, URLResolveError, parseURL(_), url(_), asURL(_)) from .url
 export (URN, URNParseError, Namespace, Name, ResolutionComponent, QueryComponent, parseURN(_), urn(_), asURN(_)) from .urn
 export (URIKind, classify(_)) from .classification
+
+expose .encoding
+expose .query
+expose .http
+expose .interfaces
+export (PercentDecodeError, percentEncode(_), percentEncodePathSegment(_), percentDecodeBytes(_), percentDecode(_), formEncode(_), formDecode(_)) from .encoding
+export (Parameter, Parameters, parameters(_), parseParameters(_), parseForm(_)) from .query
+export (Origin, HTTPURIError, origin(_), effectivePort(_), sameOrigin(_, _), requestTarget(_)) from .http
+export ResourceIdentifier from .interfaces

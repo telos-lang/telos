@@ -1,4 +1,4 @@
-from uri.errors import URIParseError, PortError
+from uri.errors import URIParseError, PortError, decimalText
 from uri.lexical import byteAt, isDigit
 
 /// Generic URI ports preserve digits, including the explicitly empty port.
@@ -19,7 +19,7 @@ impl Port {
   }
   const Self.fromNumber(_ value: Int) -> Result<Port, PortError> {
     if value < 0 { return Result::Error(PortError::Negative) }
-    Result::Ok(Port(value.toString))
+    Result::Ok(Port(decimalText(value)))
   }
   const asTransportPort() -> Result<Int, PortError> {
     if self.isEmpty { return Result::Error(PortError::Empty) }

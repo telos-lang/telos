@@ -1,5 +1,6 @@
 //! Generic URI and reference values. No scheme-specific parsing policy.
 from testkit import example, bench
+from universe.traits import Eq, Hash
 from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
 from .errors import URIParseError, URIConstructionError, URIResolveError
 from .lexical import validateAsciiInput, findByte, byteAt, potentialSchemeColon
@@ -108,10 +109,11 @@ impl URI {
       _ => self
     }
   }
+  const toURI -> URI = self
   const toReference -> URIReference = URIReference::Absolute(self)
   const toString -> String = self.schemeValue.name + ":" + self.bodyValue.toString + suffix(self.queryValue, self.fragmentValue)
   const ==(_ other: Any) -> Bool {
-    if not URI.hasInstance(other) { return false }
+    if other is not URI { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
@@ -327,3 +329,6 @@ fn parseAndResolveRelativeDocumentPath() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
 }
+
+impl Eq for URI {}
+impl Hash for URI {}

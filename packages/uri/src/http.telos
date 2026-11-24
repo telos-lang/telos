@@ -1,0 +1,170 @@
+//! HTTP-specific operations; general URL values do not own HTTP semantics.
+from universe.traits import Eq, Hash
+from .url import URL, url(_)
+from .syntax import Scheme, Host
+from .lexical import byteAt, findByte
+from testkit import example, bench
+
+export data HTTPURIError {
+  NotHTTP
+  MissingHost
+  InvalidPort
+}
+impl HTTPURIError {
+  toString -> String {
+    match self {
+      HTTPURIError::NotHTTP => "expected HTTP or HTTPS URL"
+      HTTPURIError::MissingHost => "HTTP URL has no host"
+      HTTPURIError::InvalidPort => "HTTP URL has no valid transport port"
+    }
+  }
+}
+export data Origin private(_ schemeValue: Scheme, _ hostValue: Host, _ portValue: Int)
+impl Origin {
+  scheme -> Scheme = self.schemeValue
+  host -> Host = self.hostValue
+  port -> Int = self.portValue
+  toString -> String = self.scheme.name + "://" + self.host.toString + ":" + self.port.toString
+  ==(_ other: Any) -> Bool {
+    if other is not Origin { return false }
+    self.scheme.name == other.scheme.name and self.port == other.port and hostKey(self.host) == hostKey(other.host)
+  }
+  hash -> Int = (self.scheme.name + ":" + hostKey(self.host) + ":" + self.port.toString).hash
+  internal Self.of(_ scheme: Scheme, _ host: Host, _ port: Int) -> Origin = Origin(scheme, host, port)
+}
+impl Eq for Origin {}
+impl Hash for Origin {}
+/// Convert a validated IPv6 spelling to its numeric group key.
+fn ipv6Key(_ source: String) -> String {
+  let groups = List<Int>()
+  let mut compression = -1
+  let mut i = 0
+  if byteAt(source, 0) == 58 and byteAt(source, 1) == 58 {
+    compression = 0
+    i = 2
+  }
+  while i < source.byteCount {
+    let start = i
+    while i < source.byteCount and byteAt(source, i) != 58 { i = i + 1 }
+    let segment = source.byteSlice(start, i)
+    match findByte(segment, 46, 0, segment.byteCount) {
+      Option::Some(_) => {
+        let mut value = 0
+        let mut packed = 0
+        let mut p = 0
+        while p <= segment.byteCount {
+          let b = byteAt(segment, p)
+          if p == segment.byteCount or b == 46 {
+            packed = packed * 256 + value
+            value = 0
+          } else { value = value * 10 + b - 48 }
+          p = p + 1
+        }
+        groups.append(packed ~/ 65536)
+        groups.append(packed % 65536)
+      }
+      Option::None => {
+        let mut value = 0
+        let mut p = 0
+        while p < segment.byteCount {
+          let b = byteAt(segment, p)
+          value = value * 16 + (if b <= 57 { b - 48 } else { b - 87 })
+          p = p + 1
+        }
+        groups.append(value)
+      }
+    }
+    if i < source.byteCount {
+      i = i + 1
+      if byteAt(source, i) == 58 {
+        compression = groups.size
+        i = i + 1
+      }
+    }
+  }
+  let mut key = ""
+  let mut index = 0
+  while index <= groups.size {
+    if index == compression {
+      let mut missing = 8 - groups.size
+      while missing > 0 {
+        key = key + ":0"
+        missing = missing - 1
+      }
+    }
+    if index < groups.size { key = key + ":" + groups[index].toString }
+    index = index + 1
+  }
+  key
+}
+fn hostKey(_ host: Host) -> String {
+  match host {
+    Host::Ipv6(value) => "ipv6" + ipv6Key(value.encoded)
+    _ => host.toString
+  }
+}
+fn effectivePort(_ value: URL) -> Result<Int, HTTPURIError> {
+  let defaultPort = match value.scheme.name {
+    "http" => 80
+    "https" => 443
+    _ => return Result::Error(HTTPURIError::NotHTTP)
+  }
+  match value.port {
+    Option::None => Result::Ok(defaultPort)
+    Option::Some(port) => match port.asTransportPort() {
+      Result::Ok(number) => Result::Ok(number)
+      Result::Error(_) => Result::Error(HTTPURIError::InvalidPort)
+    }
+  }
+}
+fn origin(_ value: URL) -> Result<Origin, HTTPURIError> {
+  let port = match effectivePort(value) {
+    Result::Ok(port) => port
+    Result::Error(error) => return Result::Error(error)
+  }
+  match value.host {
+    Option::Some(host) => Result::Ok(Origin.of(value.scheme, host, port))
+    Option::None => Result::Error(HTTPURIError::MissingHost)
+  }
+}
+fn sameOrigin(_ first: URL, _ second: URL) -> Result<Bool, HTTPURIError> {
+  let a = match origin(first) {
+    Result::Ok(value) => value
+    Result::Error(error) => return Result::Error(error)
+  }
+  match origin(second) {
+    Result::Ok(b) => Result::Ok(a == b)
+    Result::Error(error) => Result::Error(error)
+  }
+}
+/// HTTP origin-form request target; excludes fragment and credentials.
+fn requestTarget(_ value: URL) -> Result<String, HTTPURIError> {
+  if value.scheme.name != "http" and value.scheme.name != "https" {
+    return Result::Error(HTTPURIError::NotHTTP)
+  }
+  let path = if value.path.isEmpty { "/" } else { value.path.encoded }
+  match value.query {
+    Option::Some(query) => Result::Ok(path + "?" + query.encoded)
+    Option::None => Result::Ok(path)
+  }
+}
+export effectivePort(_), origin(_), sameOrigin(_, _), requestTarget(_)
+
+@example
+fn comparingResourceOrigins() -> Unit {
+  let first = url("https://example.com/api/users?q=1#results")
+  let second = url("https://example.com:443/assets")
+  let third = url("http://example.com/api/users")
+  System.print(sameOrigin(first, second))
+  System.print(sameOrigin(first, third))
+  System.print(requestTarget(first))
+}
+@bench
+fn compareIPv6Origins() -> Unit {
+  let first = url("https://[2001:db8::1]/a")
+  let second = url("https://[2001:0db8:0:0:0:0:0:1]:443/b")
+  match sameOrigin(first, second) {
+    Result::Ok(value) => { if not value { throw Error("equivalent origins differ") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}

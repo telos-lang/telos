@@ -1,0 +1,14 @@
+//! Shared behavior contract for absolute resource identifiers.
+from .uri import URI
+from .url import URL
+from .urn import URN
+from .syntax import Scheme, Fragment
+export trait ResourceIdentifier {
+  scheme -> Scheme
+  fragment -> Option<Fragment>
+  toURI -> URI
+  toString -> String
+}
+impl ResourceIdentifier for URI {}
+impl ResourceIdentifier for URL {}
+impl ResourceIdentifier for URN {}

@@ -51,7 +51,7 @@ impl URIParseError {
       URIParseError::AuthorityPathMustBeAbsolute(_) => "authority requires slash-prefixed or empty path"
       URIParseError::InvalidPath(_) => "invalid path form"
     }
-    "URI parse error at byte " + self.position.toString + ": " + kind
+    "URI parse error at byte " + decimalText(self.position) + ": " + kind
   }
 }
 
@@ -88,3 +88,18 @@ export data PortError {
   Empty
   OutOfRange
 }
+
+/// Format a nonnegative integer using const-compatible byte operations.
+const fn decimalText(_ number: Int) -> String {
+  if number == 0 { return "0" }
+  let digits = "0123456789"
+  let mut value = number
+  let mut result = ""
+  while value > 0 {
+    let digit = value % 10
+    result = digits.byteSlice(digit, digit + 1) + result
+    value = value ~/ 10
+  }
+  result
+}
+export decimalText(_)

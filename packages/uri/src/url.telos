@@ -1,5 +1,6 @@
 //! Explicit locator profiles layered on the generic URI representation.
 from .uri import URI, URIReference
+from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, Authority, Host, Port, Path, PathSegment, Query, Fragment, UserInfo
 from .errors import URIParseError, URIConstructionError, URIResolveError
 from .lexical import byteAt, isDigit, isIpv4Candidate
@@ -69,7 +70,7 @@ impl URL {
   const encodedFragment -> Option<String> = self.identifierValue.encodedFragment
   const toString -> String = self.identifierValue.toString
   const ==(_ other: Any) -> Bool {
-    if not URL.hasInstance(other) { return false }
+    if other is not URL { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
@@ -234,3 +235,6 @@ fn parseIPv6Locator() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
 }
+
+impl Eq for URL {}
+impl Hash for URL {}

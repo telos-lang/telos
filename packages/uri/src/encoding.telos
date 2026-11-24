@@ -1,0 +1,96 @@
+//! Explicit percent codecs. The generic codec does not treat '+' as space.
+from universe.collection.bytes import Bytes
+from .lexical import byteAt, hasValidEscape, isUnreserved, encodeText, encodePathSegment, asciiByte, hexDigitUpper
+from testkit import example, bench
+
+export data PercentDecodeError {
+  InvalidEscape(_ position: Int)
+  InvalidUtf8
+  NonAsciiInput(_ position: Int)
+}
+impl PercentDecodeError {
+  toString -> String {
+    match self {
+      PercentDecodeError::InvalidEscape(position) => "invalid percent escape at byte " + position.toString
+      PercentDecodeError::InvalidUtf8 => "decoded bytes are not valid UTF-8"
+      PercentDecodeError::NonAsciiInput(position) => "non-ASCII encoded input at byte " + position.toString
+    }
+  }
+}
+const fn percentEncode(_ text: String) -> String = encodeText(text)
+const fn percentEncodePathSegment(_ text: String) -> String = encodePathSegment(text)
+const fn formEncode(_ text: String) -> String {
+  let mut result = ""
+  let mut i = 0
+  while i < text.byteCount {
+    let byte = byteAt(text, i)
+    if byte == 32 {
+      result = result + "+"
+    } else if isUnreserved(byte) and byte != 126 or byte == 42 {
+      result = result + asciiByte(byte)
+    } else {
+      result = result + "%" + hexDigitUpper(byte ~/ 16) + hexDigitUpper(byte % 16)
+    }
+    i = i + 1
+  }
+  result
+}
+const fn hexValue(_ byte: Int) -> Int {
+  if byte >= 48 and byte <= 57 { return byte - 48 }
+  if byte >= 65 and byte <= 70 { return byte - 55 }
+  byte - 87
+}
+fn decodeBytes(_ encoded: String, _ form: Bool) -> Result<Bytes, PercentDecodeError> {
+  let values = List<Int>()
+  let mut i = 0
+  while i < encoded.byteCount {
+    let byte = byteAt(encoded, i)
+    if byte >= 128 { return Result::Error(PercentDecodeError::NonAsciiInput(i)) }
+    if byte == 37 {
+      if not hasValidEscape(encoded, i) { return Result::Error(PercentDecodeError::InvalidEscape(i)) }
+      values.append(hexValue(byteAt(encoded, i + 1)) * 16 + hexValue(byteAt(encoded, i + 2)))
+      i = i + 3
+    } else {
+      values.append(if form and byte == 43 { 32 } else { byte })
+      i = i + 1
+    }
+  }
+  Result::Ok(Bytes.fromList(values))
+}
+fn percentDecodeBytes(_ encoded: String) -> Result<Bytes, PercentDecodeError> = decodeBytes(encoded, false)
+fn decodeText(_ encoded: String, _ form: Bool) -> Result<String, PercentDecodeError> {
+  match decodeBytes(encoded, form) {
+    Result::Error(error) => Result::Error(error)
+    Result::Ok(bytes) => match bytes.utf8 {
+      Option::Some(text) => Result::Ok(text)
+      Option::None => Result::Error(PercentDecodeError::InvalidUtf8)
+    }
+  }
+}
+fn percentDecode(_ encoded: String) -> Result<String, PercentDecodeError> = decodeText(encoded, false)
+fn formDecode(_ encoded: String) -> Result<String, PercentDecodeError> = decodeText(encoded, true)
+
+export percentEncode(_), percentEncodePathSegment(_), percentDecodeBytes(_), percentDecode(_), formEncode(_), formDecode(_)
+
+@example
+fn encodingResourceName() -> Unit {
+  let raw = "café/İstanbul?50%"
+  let encoded = percentEncodePathSegment(raw)
+  System.print(encoded)
+  match percentDecode(encoded) {
+    Result::Ok(value) => System.print(value)
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+@bench
+fn encodeInternationalPathSegment() -> Unit {
+  let encoded = percentEncodePathSegment("İstanbul/café?discount=50%#results")
+  if encoded == "" { throw Error("empty encoded value") }
+}
+@bench
+fn decodePercentHeavyText() -> Unit {
+  match percentDecode("%C4%B0stanbul%2Fcaf%C3%A9%3Fdiscount%3D50%25%23results") {
+    Result::Ok(value) => { if value == "" { throw Error("empty decoded value") } }
+    Result::Error(error) => throw Error(error.toString)
+  }
+}

@@ -1,6 +1,7 @@
 from uri.errors import URIParseError
 from uri.lexical import validatePath, normalizePercentEscapes, validateAsciiInput, hasPrefix, byteAt
 from .segment import PathSegment
+from testkit import example, bench
 
 export data Path private(_ encodedValue: String)
 impl Path {
@@ -41,4 +42,23 @@ impl Path {
     }
     values
   }
+}
+
+@example
+fn preservingPathStructure() -> Unit {
+  let path = match Path.parse("/a//b%2Fc/") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  System.print(path.encoded)
+  for segment in path.segments { System.print("[" + segment.encoded + "]") }
+  System.print(path.appending(PathSegment.fromText("file/name")).encoded)
+}
+@bench
+fn splitEncodedPath() -> Unit {
+  let path = match Path.parse("/a//b%2Fc/d/e/f/g/") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  if path.segments.size == 0 { throw Error("empty segment view") }
 }
