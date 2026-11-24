@@ -466,6 +466,13 @@ fn publish_current_product(
     product: SemanticProduct,
     dependencies: Vec<DependencyEdge>,
 ) -> Result<(), String> {
+    // Body and attribute-argument providers replay their dependencies against
+    // current authority before publication. Check the entire observation set
+    // again: replay of a later dependency can revoke an earlier observation.
+    // Aggregate/bootstrap producers still need an explicit authority migration.
+    if matches!(&key, QueryKey::CallableBody(_) | QueryKey::AttributeArgument(_)) {
+        db.validate_publication_dependencies(&key, &dependencies)?;
+    }
     let revision = db.revision();
     let canonical_input_fingerprint = db.canonical_query_input_fingerprint(&key);
     let canonical_product_fingerprint = db.canonical_query_product_fingerprint(&key);
