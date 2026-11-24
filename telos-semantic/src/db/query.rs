@@ -4539,14 +4539,13 @@ fn field_initializer_context_input_fingerprint(
                 facts.insert(QueryKey::FieldSignature(field.clone()), fingerprint);
             }
             crate::checker::analysis::SemanticDependency::CallableDeclarationContract(callable) => {
-            let key = QueryKey::CallableDeclarationContract(callable.clone());
-            Some(if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
-                QueryOutcome::Ready(())
-            } else {
-                QueryOutcome::Blocked(BlockReason::SuppressedDependency)
-            })
-        }
-        crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
+                let fingerprint = inference.callable_signatures.get(callable).map(|signature| {
+                    let contract = signature.declaration_contract();
+                    crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store)
+                });
+                facts.insert(QueryKey::CallableDeclarationContract(callable.clone()), fingerprint);
+            }
+            crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
                 let fingerprint = inference
                     .callable_signatures
                     .get(callable)
