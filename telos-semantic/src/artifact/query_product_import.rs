@@ -229,6 +229,7 @@ pub(crate) fn reconstruct_structural_query_products(
                 world,
                 empty_diagnostics.clone(),
                 &mut referenced_evidence_indices,
+                allocations,
             )?,
             Kind::AttributePublication => reconstruct_attribute_publication_root(root, image, attributes, owners, world, &mut referenced_evidence_indices)?,
             _ => continue,
@@ -265,6 +266,7 @@ pub(crate) fn reconstruct_structural_query_products(
                 owners,
                 world,
                 empty_diagnostics.clone(),
+                allocations,
             )?),
             _ => None,
         };
@@ -298,13 +300,18 @@ pub(crate) fn reconstruct_structural_query_products(
                     owners,
                     world,
                     empty_diagnostics.clone(),
+                    allocations,
                 )?,
                 other => {
                     return Err(invalid(format!("reconstructed root depends on unsupported dependency evidence kind {other:?}")));
                 }
             }
         };
-        if promoted.product_fingerprint.raw() != evidence.product_fingerprint {
+        // Structural wire fingerprints authenticate the portable semantic row,
+        // while the receiving database uses freshly reconstructed current-main
+        // fingerprints. Non-structural evidence still has a single fingerprint
+        // representation and must match byte-for-byte here.
+        if !is_structural_kind(evidence.key.kind) && promoted.product_fingerprint.raw() != evidence.product_fingerprint {
             return Err(invalid(format!(
                 "promoted dependency {:?} product fingerprint does not match evidence",
                 evidence.key.kind
@@ -319,6 +326,22 @@ pub(crate) fn reconstruct_structural_query_products(
             }
         } else {
             ready.push(promoted);
+        }
+    }
+
+    // Dependency indices carry portable evidence fingerprints. Translate them
+    // only after every referenced dependency has been reconstructed and
+    // authenticated, so the live DB records the exact current-main product
+    // fingerprint it will actually publish.
+    let local_dependency_fingerprints = ready
+        .iter()
+        .map(|item| (item.key.clone(), item.product_fingerprint))
+        .collect::<BTreeMap<_, _>>();
+    for item in &mut ready {
+        for (dependency, observed) in &mut item.dependencies {
+            *observed = *local_dependency_fingerprints
+                .get(dependency)
+                .ok_or_else(|| invalid(format!("artifact query product {:?} depends on unimported key {dependency:?}", item.key)))?;
         }
     }
 
@@ -523,6 +546,7 @@ fn reconstruct_callable_declaration_contract_root(
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
     referenced_evidence_indices: &mut BTreeSet<usize>,
+    allocations: &mut AllocationBudget,
 ) -> Result<ImportedReadyQueryProduct, ArtifactError> {
     validate_portable_root_fingerprints(root, world)?;
     let key = QueryKey::from_portable_owner(root.key.kind, &root.key.owner, owners)?;
@@ -551,7 +575,9 @@ fn reconstruct_callable_declaration_contract_root(
         dependencies.push((dep_key, ProductFingerprint::new(evidence.product_fingerprint)));
     }
 
-    let product = Arc::new(CallableDeclarationContractProduct::new(contract, diagnostics));
+    let product = allocations
+        .arc(CallableDeclarationContractProduct::new(contract, diagnostics))
+        .map_err(ArtifactError::Allocation)?;
     Ok(ready_with_dependencies(
         key,
         input_fingerprint,
@@ -568,6 +594,7 @@ fn reconstruct_callable_declaration_contract_evidence(
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
+    allocations: &mut AllocationBudget,
 ) -> Result<ImportedReadyQueryProduct, ArtifactError> {
     require_exact_structural_aggregate_owner(evidence)?;
     validate_portable_evidence_fingerprint(evidence, world)?;
@@ -581,7 +608,9 @@ fn reconstruct_callable_declaration_contract_evidence(
         .ok_or_else(|| invalid("callable-declaration-contract evidence has no reconstructed declaration authority"))?;
     let input_fingerprint = callable_declaration_contract_input_fingerprint(&contract, store);
     let product_fingerprint = callable_declaration_contract_product_fingerprint(&contract, store);
-    let product = Arc::new(CallableDeclarationContractProduct::new(contract, diagnostics));
+    let product = allocations
+        .arc(CallableDeclarationContractProduct::new(contract, diagnostics))
+        .map_err(ArtifactError::Allocation)?;
     Ok(ready(
         key,
         input_fingerprint,
