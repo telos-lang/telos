@@ -606,6 +606,19 @@ pub struct AssociatedTypeBindingFailure {
     pub requirement: Option<crate::traits::AssociatedTypeRequirementId>,
 }
 
+/// Source admission inputs that cannot be recovered from selected witnesses.
+///
+/// Accepted callable definitions already retain the source member coordinates
+/// and identity; these head-relative facts retain rejected declarations and
+/// associated-type admission independently of witness compatibility.
+/// This is editable-workspace snapshot authority, not an artifact query root.
+#[derive(Clone, Debug, Default)]
+pub struct ConformanceAdmissionFacts {
+    pub invalid_requirements: BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+    pub invalid_members: BTreeSet<ConformanceHeadId>,
+    pub associated_type_plans: BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceAssociatedTypePlan {
     pub impl_id: ImplId,

@@ -358,6 +358,9 @@ pub struct SemanticSnapshot {
     /// Source witness/default selections, keyed by the declaring conformance
     /// identity. Exact evidence is derived only from this canonical plan.
     pub conformance_witness_plans: Arc<crate::impls::ConformanceWitnessPlans>,
+    /// Source-owned admission inputs retained between editable revisions.
+    /// Imported immutable plans do not require source admission reconstruction.
+    pub conformance_admission: Arc<crate::impls::ConformanceAdmissionFacts>,
     /// Guarded derived conformance rules published for this semantic snapshot.
     pub derived_conformance_rules: Arc<crate::derived_conformance::DerivedConformanceRuleIndex>,
     /// Bounded ordinary receiver/selector discovery for trait evidence.
@@ -544,6 +547,7 @@ impl SemanticSnapshot {
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
             conformance_index: Arc::new(ConformanceIndex::new()),
             conformance_witness_plans: Arc::new(crate::parent_map::ParentMap::default()),
+            conformance_admission: Arc::new(crate::impls::ConformanceAdmissionFacts::default()),
             derived_conformance_rules: Arc::new(crate::derived_conformance::DerivedConformanceRuleIndex::new()),
             trait_dispatch_index: Arc::new(TraitDispatchIndex::default()),
             field_signatures: Arc::new(FieldSignatureTable::new()),
@@ -626,6 +630,7 @@ impl SemanticSnapshot {
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
             conformance_index: Arc::new(ConformanceIndex::new()),
             conformance_witness_plans: Arc::new(crate::parent_map::ParentMap::default()),
+            conformance_admission: Arc::new(crate::impls::ConformanceAdmissionFacts::default()),
             derived_conformance_rules: Arc::new(crate::derived_conformance::DerivedConformanceRuleIndex::new()),
             trait_dispatch_index: Arc::new(TraitDispatchIndex::default()),
             field_signatures: Arc::new(FieldSignatureTable::new()),

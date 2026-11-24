@@ -6843,9 +6843,19 @@ impl SemanticWorkspaceSession {
             .collect::<BTreeMap<_, _>>();
         let mut conformance_witness_bodies = BTreeSet::new();
         let mut conformance_witness_visibilities: BTreeMap<crate::identity::CallableId, crate::surface::MemberVisibility> = BTreeMap::new();
-        let mut conformance_invalid_witnesses: BTreeMap<crate::identity::ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>> = BTreeMap::new();
-        let mut conformance_invalid_members = BTreeSet::new();
-        let mut conformance_associated_type_plans: BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan> = BTreeMap::new();
+        // Reusable source admission facts are independent of the selected
+        // witness plan. Rebuilding a source implementation retires its own
+        // facts below; unrelated retained implementations keep theirs.
+        let crate::impls::ConformanceAdmissionFacts {
+            invalid_requirements: mut conformance_invalid_witnesses,
+            invalid_members: mut conformance_invalid_members,
+            associated_type_plans: mut conformance_associated_type_plans,
+        } = previous_snapshot
+            .as_ref()
+            .filter(|_| !previous_snapshot_is_immutable_base)
+            .map_or_else(crate::impls::ConformanceAdmissionFacts::default, |snapshot| {
+                (*snapshot.conformance_admission).clone()
+            });
         let mut derived_conformance_rules = previous_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -6865,6 +6875,8 @@ impl SemanticWorkspaceSession {
         for module in structural_work_modules.iter().chain(removed_modules.iter()) {
             conformance_index.remove_source(module);
             conformance_witness_plans.retain(|head_id, _| &head_id.source_impl.module != module);
+            conformance_invalid_witnesses.retain(|head_id, _| &head_id.source_impl.module != module);
+            conformance_invalid_members.retain(|head_id| &head_id.source_impl.module != module);
             conformance_associated_type_plans.retain(|head_id, _| &head_id.source_impl.module != module);
             derived_conformance_rules.remove_source(module);
         }
@@ -6874,6 +6886,8 @@ impl SemanticWorkspaceSession {
         {
             conformance_index.remove(impl_id);
             conformance_witness_plans.retain(|head_id, _| &head_id.source_impl != impl_id);
+            conformance_invalid_witnesses.retain(|head_id, _| &head_id.source_impl != impl_id);
+            conformance_invalid_members.retain(|head_id| &head_id.source_impl != impl_id);
             conformance_associated_type_plans.retain(|head_id, _| &head_id.source_impl != impl_id);
             derived_conformance_rules.remove(impl_id);
         }
@@ -12296,6 +12310,11 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_callable_definitions(Arc::new(callable_definitions));
         snapshot_obj = snapshot_obj.with_conformance_index(Arc::new(conformance_index));
         snapshot_obj = snapshot_obj.with_conformance_witness_plans(Arc::new(conformance_witness_plans));
+        snapshot_obj.conformance_admission = Arc::new(crate::impls::ConformanceAdmissionFacts {
+            invalid_requirements: conformance_invalid_witnesses,
+            invalid_members: conformance_invalid_members,
+            associated_type_plans: conformance_associated_type_plans,
+        });
         snapshot_obj = snapshot_obj.with_derived_conformance_rules(Arc::new(derived_conformance_rules));
         snapshot_obj = snapshot_obj.with_trait_dispatch_index(Arc::new(trait_dispatch_index));
         snapshot_obj = snapshot_obj.with_presentation_sources(Arc::new(presentation_sources));
