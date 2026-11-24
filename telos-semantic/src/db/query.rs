@@ -3439,10 +3439,17 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
             _ => None,
         })
         .unwrap_or_else(|| Arc::from([]));
+    let callable_for_sync = signature.callable.clone();
+    let declaration_unchanged = db
+        .product(&key)
+        .and_then(|product| product.as_callable_signature())
+        .is_some_and(|previous| {
+            crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, store)
+                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
+        });
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
-    let callable_for_sync = signature.callable.clone();
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -3453,7 +3460,9 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
     ) {
         return query_failure(db, key, error);
     }
-    db.sync_body_self_signature_edge(&callable_for_sync, product_fingerprint);
+    if declaration_unchanged {
+        db.sync_body_self_signature_edge(&callable_for_sync, product_fingerprint);
+    }
     QueryOutcome::Ready(())
 }
 
@@ -5254,7 +5263,17 @@ fn query_callable_body_with_requirement(
                 has_module_value_environment: formal_inputs.is_some_and(|inputs| inputs.module_values.is_some()),
             },
         ),
-        None => crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature),
+        None => {
+            let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
+            if let Some(signature) = declared_signature_for_fingerprint {
+                let mut hasher = StableHasher::new();
+                base.hash(&mut hasher);
+                crate::db::fingerprint::callable_declaration_contract_fingerprint(signature, store).hash(&mut hasher);
+                InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+            } else {
+                base
+            }
+        }
     };
 
     // A provisional request (no module value environment) is satisfied by a
@@ -5415,7 +5434,15 @@ fn query_callable_body_with_requirement(
             {
                 return query_failure(db, key, error);
             }
-            for sem_dep in arc_analysis.semantic_dependencies.iter() {
+            // Keep the declaration prerequisite in the database graph, but
+            // not in the checker's actual semantic consumption set. Its
+            // body-independent contract also participates in direct input
+            // identity, while recursive calls observe the full signature.
+            let declaration_dependency = declared_signature
+                .as_ref()
+                .filter(|_| trait_surface.is_none())
+                .map(|(id, _)| crate::checker::analysis::SemanticDependency::CallableSignature(id.clone()));
+            for sem_dep in arc_analysis.semantic_dependencies.iter().chain(declaration_dependency.iter()) {
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
                 } else {

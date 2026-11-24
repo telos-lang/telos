@@ -210,6 +210,19 @@ class Consumer {
         assert_eq!(session.db().query_state(key).unwrap().revision(), Some(rev1));
     }
     let consumer_v1 = update1.snapshot.callable_analyses.get(&consumer_read).unwrap().clone();
+    let own_signature = QueryKey::CallableSignature(consumer_read.clone());
+    let consumer_body = QueryKey::CallableBody(consumer_read.clone());
+    assert!(
+        session.db().index().dependencies_of(&consumer_body).unwrap().iter().any(|edge| edge.dependency == own_signature),
+        "body must retain its declaration prerequisite in the query graph"
+    );
+    assert!(
+        !consumer_v1.semantic_dependencies.iter().any(|dependency| matches!(
+            dependency,
+            telos_semantic::checker::analysis::SemanticDependency::CallableSignature(id) if id == &consumer_read
+        )),
+        "binding the body's own declaration is not a recursive call-site observation"
+    );
 
     let source_v2 = r#"
 class Api {

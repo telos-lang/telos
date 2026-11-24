@@ -429,7 +429,11 @@ fn analyze_callable_body_with_attribute_context(
     }
 
     if let Some((signature_id, signature)) = declared_signature {
-        if trait_surface.is_none() {
+        // Ordinary body queries record the declaration prerequisite separately
+        // from semantic reads made by the checker. In particular, a recursive
+        // call must remain distinguishable from binding the body's parameters.
+        // Attribute queries retain their existing declaration dependency.
+        if attribute_context.is_some() && trait_surface.is_none() {
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::CallableSignature(signature_id.clone()));
         }
         // Method contracts (`@requires`/`@ensures`) see the callable's own

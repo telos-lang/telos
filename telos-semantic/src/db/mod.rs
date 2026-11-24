@@ -1054,7 +1054,17 @@ impl SemanticDb {
     /// observe the updated signature fingerprint.
     pub(crate) fn sync_body_self_signature_edge(&mut self, callable: &crate::identity::CallableId, fingerprint: ProductFingerprint) {
         let sig_key = QueryKey::CallableSignature(callable.clone());
-        let mut targets = vec![QueryKey::CallableBody(callable.clone())];
+        // The declaration signature and body identity can differ, notably
+        // for constructor factories. Inspect actual incoming body edges
+        // rather than guessing the body identity from the signature.
+        let mut targets = self
+            .index
+            .dependents_of(&sig_key)
+            .into_iter()
+            .flatten()
+            .filter(|key| matches!(key, QueryKey::CallableBody(_)))
+            .cloned()
+            .collect::<Vec<_>>();
         if let Some(owner) = callable.try_declaration_owner() {
             targets.push(QueryKey::DeclarationSurface(owner.clone()));
         }
@@ -1073,10 +1083,15 @@ impl SemanticDb {
                 && self
                     .product(&target_key)
                     .and_then(|product| match product.as_ref() {
-                        SemanticProduct::CallableBody(analysis) => Some(analysis.dependencies.contains(callable)),
+                        SemanticProduct::CallableBody(analysis) => Some(
+                            analysis.dependencies.contains(callable)
+                                || analysis.semantic_dependencies.contains(
+                                    &crate::checker::analysis::SemanticDependency::CallableSignature(callable.clone()),
+                                ),
+                        ),
                         _ => None,
                     })
-                    .unwrap_or(false)
+                    .unwrap_or(true)
             {
                 continue;
             }
