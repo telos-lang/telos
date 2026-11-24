@@ -17425,10 +17425,10 @@ fn publish_conformance_witness_plans(
                 &mut requirement_views,
             );
         }
-        // Record the admitted declarations actually considered by witness
-        // selection, not merely the final selected callable. Rejected earlier
-        // route arms and a deferred conditional candidate can become viable
-        // after their declaration contract changes.
+        // Route identity is now an exact query product, including absence.
+        // Definitions/signatures below are compatibility dependencies only;
+        // they no longer stand in for the candidate-set lookup itself.
+        let mut observed_routes = BTreeSet::new();
         let mut observed_definitions = BTreeSet::new();
         let mut inherent_candidates = BTreeMap::new();
         let mut inherent_mismatches = BTreeMap::new();
@@ -17441,19 +17441,32 @@ fn publish_conformance_witness_plans(
                 .as_ref()
                 .map(|signature| signature.constraints.as_ref())
                 .unwrap_or(&[]);
-            let effective = crate::impls::resolve_effective_inherent_witness(
+            let route_id = crate::db::key::EffectiveWitnessRouteKey {
+                head: head_id.clone(),
+                requirement: requirement.clone(),
+            };
+            let route_product = ready_or_error(crate::db::query::query_effective_witness_route(
+                db,
                 store,
                 hierarchy,
                 dispatch,
                 callable_signatures,
+                route_id.clone(),
                 contribution.target_head,
                 contribution.target.declaration(),
-                &requirement.selector,
-                requirement.side,
                 ambient_constraints,
-            );
-            match effective {
-                crate::impls::EffectiveInherentWitnessResolution::Candidate(candidate) => {
+            ))?;
+            observed_routes.insert(QueryKey::EffectiveWitnessRoute(route_id));
+
+            match &route_product.fact {
+                crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
+                    let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                        terminal_candidates
+                            .entry(requirement.clone())
+                            .or_insert(crate::impls::ConformanceCompleteness::Blocked(BlockReason::SuppressedDependency));
+                        continue;
+                    };
+                    let candidate = route_candidate.with_signature(signature);
                     let Some(required) = requirement_views.get(requirement) else { continue };
                     // A typed route offers each of its arms as a witness: the
                     // requirement is satisfied by the first declared arm whose
@@ -17517,7 +17530,14 @@ fn publish_conformance_witness_plans(
                         None => {}
                     }
                 }
-                crate::impls::EffectiveInherentWitnessResolution::Deferred { candidate, state } => {
+                crate::impls::EffectiveWitnessRouteFact::Deferred { candidate: route_candidate, state } => {
+                    let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                        terminal_candidates
+                            .entry(requirement.clone())
+                            .or_insert(crate::impls::ConformanceCompleteness::Blocked(BlockReason::SuppressedDependency));
+                        continue;
+                    };
+                    let candidate = route_candidate.with_signature(signature);
                     observed_definitions.insert(candidate.callable.clone());
                     let Some(required) = requirement_views.get(requirement) else { continue };
                     let candidate_signature = match crate::impls::specialize_witness_signature(
@@ -17529,11 +17549,11 @@ fn publish_conformance_witness_plans(
                     ) {
                         Ok(signature) => signature,
                         Err(error) => {
-                            let state = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
+                            let terminal = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
                             terminal_candidates
                                 .entry(requirement.clone())
-                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                .or_insert(state);
+                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
+                                .or_insert(terminal);
                             continue;
                         }
                     };
@@ -17541,62 +17561,28 @@ fn publish_conformance_witness_plans(
                         crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &candidate_signature, candidate.visibility);
                     match compatibility {
                         crate::impls::WitnessCompatibility::Compatible(_) => {
-                            deferred_inherent_candidates.insert(requirement.clone(), (candidate, state));
+                            deferred_inherent_candidates.insert(requirement.clone(), (candidate, state.clone()));
                         }
                         crate::impls::WitnessCompatibility::Incompatible(mismatch) => {
                             inherent_mismatches.insert(requirement.clone(), mismatch.reason);
                         }
                         other => {
-                            if let Some(state) = crate::impls::witness_compatibility_terminal_state(&other) {
+                            if let Some(terminal) = crate::impls::witness_compatibility_terminal_state(&other) {
                                 terminal_candidates
                                     .entry(requirement.clone())
-                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                    .or_insert(state);
+                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
+                                    .or_insert(terminal);
                             }
                         }
                     }
                 }
-                crate::impls::EffectiveInherentWitnessResolution::Unknown(reason) => {
-                    let state = crate::impls::ConformanceCompleteness::Unknown(reason);
+                crate::impls::EffectiveWitnessRouteFact::Terminal(state) => {
                     terminal_candidates
                         .entry(requirement.clone())
                         .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                        .or_insert(state);
+                        .or_insert_with(|| state.clone());
                 }
-                crate::impls::EffectiveInherentWitnessResolution::Blocked(reason) => {
-                    let state = crate::impls::ConformanceCompleteness::Blocked(reason);
-                    terminal_candidates
-                        .entry(requirement.clone())
-                        .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                        .or_insert(state);
-                }
-                crate::impls::EffectiveInherentWitnessResolution::Dynamic(obligation) => {
-                    let state = crate::impls::ConformanceCompleteness::Dynamic(obligation);
-                    terminal_candidates
-                        .entry(requirement.clone())
-                        .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                        .or_insert(state);
-                }
-                crate::impls::EffectiveInherentWitnessResolution::Cancelled => {
-                    terminal_candidates.insert(requirement.clone(), crate::impls::ConformanceCompleteness::Cancelled);
-                }
-                crate::impls::EffectiveInherentWitnessResolution::BudgetExceeded(report) => {
-                    terminal_candidates
-                        .entry(requirement.clone())
-                        .and_modify(|current| {
-                            crate::impls::replace_with_stronger_terminal_state(current, crate::impls::ConformanceCompleteness::BudgetExceeded(report.clone()))
-                        })
-                        .or_insert_with(|| crate::impls::ConformanceCompleteness::BudgetExceeded(report));
-                }
-                crate::impls::EffectiveInherentWitnessResolution::InternalFailure(message) => {
-                    terminal_candidates
-                        .entry(requirement.clone())
-                        .and_modify(|current| {
-                            crate::impls::replace_with_stronger_terminal_state(current, crate::impls::ConformanceCompleteness::InternalFailure(message.clone()))
-                        })
-                        .or_insert_with(|| crate::impls::ConformanceCompleteness::InternalFailure(message));
-                }
-                crate::impls::EffectiveInherentWitnessResolution::NotFound => {}
+                crate::impls::EffectiveWitnessRouteFact::NotFound => {}
             }
             if requirement.side == DispatchSide::Instance
                 && matches!(requirement.selector.kind, telos_common::selector::SelectorKind::Getter)
