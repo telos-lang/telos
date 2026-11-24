@@ -2957,7 +2957,16 @@ pub(crate) fn refresh_generic_conformance_root(
         Some(store),
     )
     .with_derived_rules(Some(view.derived_conformance_rules));
+    db.metrics().record_provider_execution(QueryKind::GenericConformance);
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
+    use crate::generic_evidence::GenericConformanceProof as Proof;
+    match &proof {
+        Proof::Cancelled => return query_cancelled(db, query_key),
+        Proof::BudgetExceeded(report) => return query_budget_exceeded(db, query_key, report.clone()),
+        Proof::Blocked(reason) => return query_blocked(db, query_key, reason.clone()),
+        Proof::InternalFailure(message) => return query_failure(db, query_key, message.to_string()),
+        _ => {}
+    }
     let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) && db.ready_product_fingerprint(&query_key) == Some(proof_fingerprint) {
@@ -5223,8 +5232,10 @@ fn query_callable_body_with_requirement(
                 let found = direct.or_else(|| {
                     (callable.side == crate::identity::DispatchSide::Instance)
                         .then(|| {
-                            let signature_id = CallableId::new(callable.owner.clone(), callable.selector.clone(), crate::identity::DispatchSide::Class);
-                            current_signature(db, &signature_id).map(|signature| (signature_id, signature))
+                            let signature_id = CallableId { side: crate::identity::DispatchSide::Class, ..callable.clone() };
+                            current_signature(db, &signature_id)
+                                .filter(|signature| signature.is_constructor())
+                                .map(|signature| (signature_id, signature))
                         })
                         .flatten()
                 });
