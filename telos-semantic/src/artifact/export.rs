@@ -9045,6 +9045,7 @@ pub(crate) fn portable_query_owner_key(
         | crate::db::QueryKey::StaticDefinition(d)
         | crate::db::QueryKey::AttributePublication(d) => typed_json("declaration", &to_stable_declaration_with_context(d, identity)),
         crate::db::QueryKey::CallableDefinition(c)
+        | crate::db::QueryKey::CallableDeclarationContract(c)
         | crate::db::QueryKey::CallableSignature(c)
         | crate::db::QueryKey::CallableBody(c)
         | crate::db::QueryKey::CallableEffects(c)
@@ -9078,6 +9079,7 @@ fn portable_query_kind(key: &crate::db::QueryKey) -> Option<PortableQueryKindV1>
         crate::db::QueryKey::DeclarationShell(_) => Some(PortableQueryKindV1::DeclarationShell),
         crate::db::QueryKey::HierarchyEdge(_) => Some(PortableQueryKindV1::HierarchyEdge),
         crate::db::QueryKey::CallableDefinition(_) => Some(PortableQueryKindV1::CallableDefinition),
+        crate::db::QueryKey::CallableDeclarationContract(_) => Some(PortableQueryKindV1::CallableDeclarationContract),
         crate::db::QueryKey::CallableSignature(_) => Some(PortableQueryKindV1::CallableSignature),
         crate::db::QueryKey::FieldSignature(_) => Some(PortableQueryKindV1::FieldSignature),
         crate::db::QueryKey::DeclarationSurface(_) => Some(PortableQueryKindV1::DeclarationSurface),
