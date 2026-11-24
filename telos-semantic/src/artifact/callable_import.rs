@@ -119,16 +119,16 @@ pub(crate) fn reconstruct_callable_authority(
         .map_err(ArtifactError::Allocation)?;
     for row in definition_rows {
         let definition = reconstruct_callable_definition(row, types, owners, allocations)?;
-        let Some((_, canonical_signature)) = signatures
+        let Some((_, canonical_contract)) = contracts
             .binary_search_by(|(candidate, _)| candidate.cmp(&definition.callable))
             .ok()
-            .and_then(|index| signatures.get(index))
+            .and_then(|index| contracts.get(index))
         else {
-            return Err(referential("callable definition has no canonical callable-signature authority"));
+            return Err(referential("callable definition has no canonical declaration-contract authority"));
         };
-        if canonical_signature.declaration_contract() != definition.contract {
+        if canonical_contract.as_ref() != &definition.contract {
             return Err(referential(
-                "callable definition contract disagrees with canonical callable-signature authority",
+                "callable definition contract disagrees with canonical declaration-contract authority",
             ));
         }
         definitions.push((definition.callable.clone(), allocations.arc(definition).map_err(ArtifactError::Allocation)?));
@@ -157,9 +157,9 @@ fn reconstruct_callable_definition(
         CallableDefinitionOriginV1::InherentImpl { impl_id } => CallableDefinitionOrigin::InherentImpl(owners.implementation(impl_id)?),
         CallableDefinitionOriginV1::ConformanceWitness { impl_id } => CallableDefinitionOrigin::ConformanceWitness(owners.implementation(impl_id)?),
     };
-    let signature = reconstruct_callable_signature(&record.signature, types, owners, allocations)?;
-    if signature.callable != callable {
-        return Err(referential("callable definition row key disagrees with its signature"));
+    let contract = reconstruct_callable_declaration_contract(&record.signature, types, owners, allocations)?;
+    if contract.callable != callable {
+        return Err(referential("callable definition row key disagrees with its declaration contract"));
     }
     let body_provenance = match &record.body_provenance {
         CallableDefinitionBodyProvenanceV1::SourceBody => CallableDefinitionBodyProvenance::SourceBody,
@@ -229,7 +229,7 @@ fn reconstruct_callable_definition(
         callable,
         origin,
         source_member_index,
-        contract: signature.declaration_contract(),
+        contract,
         body_provenance,
         inherent_body_context,
     })
