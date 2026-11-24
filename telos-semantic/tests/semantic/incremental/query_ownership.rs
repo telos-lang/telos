@@ -358,7 +358,7 @@ class Owner {
             callable: callable.clone(),
             body,
             body_range: method.range,
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
