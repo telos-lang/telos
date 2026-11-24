@@ -3511,6 +3511,58 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
     Ok(())
 }
 
+/// Publishes one body-independent callable declaration contract for consumers
+/// that need declaration authority without observing effective/body-derived
+/// signature state.
+pub fn query_bootstrap_callable_declaration_contract(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    contract: Arc<crate::signature::CallableDeclarationContract>,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    let query_start = Instant::now();
+    let key = QueryKey::CallableDeclarationContract(contract.callable.clone());
+    let input_fingerprint = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+        if let Some(product) = db
+            .product(&key)
+            .and_then(|product| product.as_callable_declaration_contract())
+        {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(product.clone());
+        }
+    }
+    if let Some(failure) = canonical_query_reuse_failure(
+        db,
+        &key,
+        input_fingerprint,
+        "CallableDeclarationContract",
+    ) {
+        return failure;
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+    let product_fingerprint =
+        crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::CallableDeclarationContract(Arc::new(
+            crate::db::product::CallableDeclarationContractProduct::new(
+                contract.clone(),
+                Arc::from([]),
+            ),
+        )),
+        Vec::new(),
+    ) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(contract)
+}
+
 /// Publishes one canonical bootstrap callable signature before source-owned
 /// body queries consume it as a dependency. `store` interns the signature's
 /// types and anchors its portable fingerprint.
