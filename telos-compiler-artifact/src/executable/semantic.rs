@@ -364,7 +364,7 @@ record!(PortableExistentialPackSpecV1 {
     alternatives: Vec<PortableExistentialAlternativeV1>,
 });
 
-/// Reified membership target with its lexical behavioral-surface authority.
+// Reified membership target with its lexical behavioral-surface authority.
 record!(PortableReifiedTypeTestV1 {
     target: PortableRuntimeTypeRecipeV1,
     viewer: StableModuleRef,

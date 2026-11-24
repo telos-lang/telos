@@ -1730,7 +1730,7 @@ fn production_module_delta_body_edit_reuses_structural_world() {
 #[test]
 fn long_return_evidence_chain_matches_cold_after_retraction_and_recovery() {
     let owner = module("return_evidence_chain");
-    let source = |terminal: &str| -> Arc<str> {
+    let source = |terminal: &str| -> String {
         let mut text = String::from("class Chain {\n");
         for index in 0..16 {
             text.push_str(&format!(
@@ -1739,7 +1739,7 @@ fn long_return_evidence_chain_matches_cold_after_retraction_and_recovery() {
             ));
         }
         text.push_str(&format!("  Self.f16() -> Int {{ {terminal} }}\n}}\n"));
-        Arc::from(text)
+        text
     };
     let mut session = SemanticWorkspaceSession::new();
     for (generation, terminal) in [(1, "1"), (2, "\"wrong\""), (3, "2")] {
@@ -1749,7 +1749,7 @@ fn long_return_evidence_chain_matches_cold_after_retraction_and_recovery() {
         for index in 0..=16 {
             let callable = CallableId::new(
                 DeclarationId::new(owner.clone(), "Chain".into()),
-                Selector::method(&format!("f{index:02}"), vec![]).unwrap(),
+                Selector::method(format!("f{index:02}"), vec![]).unwrap(),
                 DispatchSide::Class,
             );
             let warm_sig = warm.snapshot.callable_signatures.get(&callable).expect("warm callable");

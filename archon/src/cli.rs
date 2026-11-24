@@ -4693,19 +4693,44 @@ enum V2DirectPlan {
     },
 }
 
+// hyp-v1 wire integers are decimal ASCII with an optional leading minus.
+// The guest validates the same lexical form before invoking Int.parse.
+fn parse_replay_integer(text: &str) -> Option<i64> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+fn replay_hex_byte_len(text: &str) -> Option<i64> {
+    if text.len() % 2 != 0 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    i64::try_from(text.len() / 2).ok()
+}
+
 fn validate_replay_choice_item(item: &str) -> bool {
     let fields: Vec<&str> = item.split(':').collect();
     match fields.as_slice() {
-        ["i", v, mn, mx, t] => [v, mn, mx, t].iter().all(|s| s.parse::<i64>().is_ok()),
+        ["i", v, mn, mx, t] => {
+            let (Some(v), Some(mn), Some(mx), Some(t)) =
+                (parse_replay_integer(v), parse_replay_integer(mn), parse_replay_integer(mx), parse_replay_integer(t))
+            else { return false };
+            mn <= v && v <= mx && mn <= t && t <= mx
+        }
         ["b", v, t] => matches!(*v, "0" | "1") && matches!(*t, "0" | "1"),
-        ["x", v, sz, t] => [v, sz, t].iter().all(|s| s.parse::<i64>().is_ok()),
+        ["x", v, sz, t] => {
+            let (Some(v), Some(sz), Some(t)) =
+                (parse_replay_integer(v), parse_replay_integer(sz), parse_replay_integer(t))
+            else { return false };
+            0 <= v && v < sz && 0 <= t && t < sz
+        }
         ["y", v, mn, mx, t] => {
-            v.len() % 2 == 0
-                && v.chars().all(|c| c.is_ascii_hexdigit())
-                && t.len() % 2 == 0
-                && t.chars().all(|c| c.is_ascii_hexdigit())
-                && mn.parse::<i64>().is_ok()
-                && mx.parse::<i64>().is_ok()
+            let (Some(v), Some(mn), Some(mx), Some(t)) =
+                (replay_hex_byte_len(v), parse_replay_integer(mn), parse_replay_integer(mx), replay_hex_byte_len(t))
+            else { return false };
+            0 <= mn && mn <= v && v <= mx && mn <= t && t <= mx
         }
         _ => false,
     }
@@ -4737,6 +4762,36 @@ fn parse_replay_test_id(token: &str) -> Result<String, ArchonError> {
         }
     }
     Ok(test_id_hex.to_ascii_lowercase())
+}
+
+#[cfg(test)]
+mod replay_wire_tests {
+    use super::parse_replay_test_id;
+
+    #[test]
+    fn hyp_v1_replay_grammar_and_choice_domains() {
+        let id = "0123456789abcdef0123456789abcdef";
+        for payload in [
+            "",
+            "i:-9223372036854775808:-9223372036854775808:9223372036854775807:0",
+            "i:-3:-5:2:0;b:1:0;x:2:3:0;y:Ab00:0:2:",
+        ] {
+            let token = format!("hyp-v1-{}-{payload}", id.to_ascii_uppercase());
+            assert_eq!(parse_replay_test_id(&token).unwrap(), id);
+        }
+        for payload in [
+            "i:+1:0:2:0", "i:9223372036854775808:0:2:0", "i:-9223372036854775809:0:2:0",
+            "i:3:0:2:0", "i:1:2:0:1", "i:1:0:2:3", "b:2:0", "b:1:false",
+            "x:0:0:0", "x:-1:2:0", "x:1:2:2",
+            "y:0:0:2:", "y:gg:0:2:", "y:aa:2:3:aaaa", "y:aa:0:1:aaaa", "y::-1:1:",
+            "b:1:0;", ";b:1:0",
+        ] {
+            assert!(parse_replay_test_id(&format!("hyp-v1-{id}-{payload}")).is_err(), "{payload}");
+        }
+        for token in ["hyp-v2-0123456789abcdef0123456789abcdef-", "hyp-v1-abc-", "hyp-v1-0123456789abcdef0123456789abcdef"] {
+            assert!(parse_replay_test_id(token).is_err(), "{token}");
+        }
+    }
 }
 
 fn prepare_v2_direct_plan(

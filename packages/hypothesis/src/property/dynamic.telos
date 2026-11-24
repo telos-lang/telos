@@ -165,21 +165,20 @@ impl Strategy<List<Any>> for DynamicPackStrategy {
   }
 }
 
+// The v1 wire permits only decimal ASCII with an optional leading minus.
+// Delegate signed-range checking to Universe's integer parser; accumulating
+// a positive magnitude first cannot represent the minimum signed integer.
 fn parseIntText(_ text: String) -> Option<Int> {
   if text.size == 0 {
     return Option<Int>::None
   }
-  let mut negative = false
   let mut index = 0
-  let mut value = 0
   while index < text.size {
     match text.codePointAt(index) {
       Option::Some(code) => {
         if code == 45 and index == 0 and text.size > 1 {
-          negative = true
-        } else if code >= 48 and code <= 57 {
-          value = value * 10 + (code - 48)
-        } else {
+          ()
+        } else if code < 48 or code > 57 {
           return Option<Int>::None
         }
       }
@@ -187,7 +186,10 @@ fn parseIntText(_ text: String) -> Option<Int> {
     }
     index += 1
   }
-  if negative { Option<Int>::Some(0 - value) } else { Option<Int>::Some(value) }
+  match Int.parse(text) {
+    Result::Ok(value) => Option<Int>::Some(value)
+    Result::Error(_) => Option<Int>::None
+  }
 }
 
 fn hexDigit(_ nibble: Int) -> String {
@@ -247,23 +249,21 @@ fn decodeBytesHex(_ text: String) -> Option<Bytes> {
 
 fn splitText(_ text: String, _ delimiterCode: Int) -> List<String> {
   let parts = List<String>()
-  let mut current = ""
+  let mut start = 0
   let mut i = 0
   while i < text.size {
     match text.codePointAt(i) {
       Option::Some(code) => {
         if code == delimiterCode {
-          parts.append(current)
-          current = ""
-        } else {
-          current = current + "\(text.slice(i, i + 1))"
+          parts.append(text.slice(start, i).toString)
+          start = i + 1
         }
       }
       Option::None => ()
     }
     i += 1
   }
-  parts.append(current)
+  parts.append(text.slice(start, text.size).toString)
   parts
 }
 
@@ -293,7 +293,13 @@ fn decodeChoice(_ text: String) -> Option<Choice> {
       Option::Some(v) => match parseIntText(fields[2]) {
         Option::Some(mn) => match parseIntText(fields[3]) {
           Option::Some(mx) => match parseIntText(fields[4]) {
-            Option::Some(t) => Option<Choice>::Some(Choice::Integer(v, mn, mx, t))
+            Option::Some(t) => {
+              if v < mn or v > mx or t < mn or t > mx {
+                Option<Choice>::None
+              } else {
+                Option<Choice>::Some(Choice::Integer(v, mn, mx, t))
+              }
+            }
             Option::None => Option<Choice>::None
           }
           Option::None => Option<Choice>::None
@@ -303,6 +309,9 @@ fn decodeChoice(_ text: String) -> Option<Choice> {
       Option::None => Option<Choice>::None
     }
   } else if tag == "b" and fields.size == 3 {
+    if (fields[1] != "0" and fields[1] != "1") or (fields[2] != "0" and fields[2] != "1") {
+      return Option<Choice>::None
+    }
     let v = fields[1] == "1"
     let t = fields[2] == "1"
     Option<Choice>::Some(Choice::Boolean(v, t))
@@ -310,7 +319,13 @@ fn decodeChoice(_ text: String) -> Option<Choice> {
     match parseIntText(fields[1]) {
       Option::Some(v) => match parseIntText(fields[2]) {
         Option::Some(sz) => match parseIntText(fields[3]) {
-          Option::Some(t) => Option<Choice>::Some(Choice::Index(v, sz, t))
+          Option::Some(t) => {
+            if v < 0 or v >= sz or t < 0 or t >= sz {
+              Option<Choice>::None
+            } else {
+              Option<Choice>::Some(Choice::Index(v, sz, t))
+            }
+          }
           Option::None => Option<Choice>::None
         }
         Option::None => Option<Choice>::None
@@ -322,7 +337,13 @@ fn decodeChoice(_ text: String) -> Option<Choice> {
       Option::Some(v) => match parseIntText(fields[2]) {
         Option::Some(mn) => match parseIntText(fields[3]) {
           Option::Some(mx) => match decodeBytesHex(fields[4]) {
-            Option::Some(t) => Option<Choice>::Some(Choice::Bytes(v, mn, mx, t))
+            Option::Some(t) => {
+              if mn < 0 or v.size < mn or v.size > mx or t.size < mn or t.size > mx {
+                Option<Choice>::None
+              } else {
+                Option<Choice>::Some(Choice::Bytes(v, mn, mx, t))
+              }
+            }
             Option::None => Option<Choice>::None
           }
           Option::None => Option<Choice>::None
@@ -351,20 +372,35 @@ export fn encodeReplayToken(_ testIdHex: String, _ example: Example) -> String {
 }
 
 export fn decodeReplayToken(_ token: String, expectedTestIdHex: String) -> Result<Example, String> {
-  let parts = splitText(token, 45) // '-'
-  // Format: hyp-v1-<testIdHex>-<choices...> (choices may contain '-' for negative ints!)
-  if parts.size < 4 or parts[0] != "hyp" or parts[1] != "v1" {
+  // Only the fixed-width envelope contains separators that are structural
+  // here; negative integers in the payload must not be split on '-'.
+  let rest = match token.stripPrefix("hyp-v1-") {
+    Option::Some(value) => value.toString
+    Option::None => return Result<Example, String>::Error("invalid Hypothesis replay token format")
+  }
+  if rest.size < 33 {
     return Result<Example, String>::Error("invalid Hypothesis replay token format")
   }
-  let tokenTestId = parts[2]
-  if tokenTestId != expectedTestIdHex {
+  let tokenTestId = rest.slice(0, 32).toString
+  let mut index = 0
+  while index < tokenTestId.size {
+    match tokenTestId.codePointAt(index) {
+      Option::Some(code) => {
+        if hexValue(code).isNone {
+          return Result<Example, String>::Error("malformed replay test identity")
+        }
+      }
+      Option::None => return Result<Example, String>::Error("malformed replay test identity")
+    }
+    index += 1
+  }
+  if rest.slice(32, 33).toString != "-" {
+    return Result<Example, String>::Error("invalid Hypothesis replay token format")
+  }
+  if tokenTestId.lowercase() != expectedTestIdHex.lowercase() {
     return Result<Example, String>::Error("replay token belongs to test `\(tokenTestId)`, not `\(expectedTestIdHex)`")
   }
-  let prefix = "hyp-v1-\(tokenTestId)-"
-  let payload = match token.stripPrefix(prefix) {
-    Option::Some(rest) => "\(rest)"
-    Option::None => ""
-  }
+  let payload = rest.slice(33, rest.size).toString
   let choices = List<Choice>()
   if payload.size > 0 {
     let items = splitText(payload, 59) // ';'
