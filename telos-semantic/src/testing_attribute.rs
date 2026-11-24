@@ -6,10 +6,9 @@
 //! `@timeout`, `@isolate`, `@skip`) publish typed policy contributions that are
 //! folded deterministically per primary registration.
 //!
-//! Remaining prototype limits: source-shape diagnostics still identify the
-//! canonical marker declarations by project-relative module path because a
-//! module identity does not carry the package name at that site; the `Unit`
-//! result check is syntactic.
+//! Registration authority is the resolved framework project plus the typed
+//! publication; result shape is checked against the published callable signature.
+//! Exact artifact imports reconstruct the same product without replaying hooks.
 
 use crate::attribute_analysis::{AttributeAnalysisContext, AttributeArgumentSite, AttributedMemberKind};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
@@ -37,6 +36,40 @@ pub fn import_catalog_product(
     limits: &telos_compiler_artifact::limits::ValidationLimits,
 ) -> Result<TestRegistrationProduct, telos_compiler_artifact::error::ArtifactError> {
     catalog.validate(limits)?;
+    let invalid = |message: String| {
+        telos_compiler_artifact::error::ArtifactError::Validation(
+            telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(message),
+        )
+    };
+    // Exact private entries prove callable identity, not that the compiler
+    // actually admitted a typed registration. Reconstruct the registration
+    // product from persisted hook publications, without replaying a hook.
+    let canonical = if let Some(bindings) = entry_bindings {
+        if bindings.len() != catalog.registrations.len()
+            || bindings.values().collect::<BTreeSet<_>>().len() != bindings.len()
+        {
+            return Err(invalid("private test entries must bind each registration to a distinct callable".into()));
+        }
+        let product = fold_registration_applications(
+            authority,
+            privileged.iter().map(|(id, app)| (id, app.range, app.as_ref())),
+            signatures,
+            values,
+            store,
+        );
+        if let Some(issue) = product.issues.first() {
+            return Err(invalid(format!("imported testing publication is invalid: {}", issue.message)));
+        }
+        if product.entries.len() != catalog.registrations.len() {
+            return Err(invalid("test catalog does not cover the canonical typed registration product".into()));
+        }
+        Some(product)
+    } else {
+        None
+    };
+    let canonical_by_callable = canonical.as_ref().map(|product| {
+        product.entries.iter().map(|entry| (entry.callable.clone(), entry)).collect::<BTreeMap<_, _>>()
+    });
     let mut entries = Vec::with_capacity(catalog.registrations.len());
     for row in &catalog.registrations {
         let (selector_text, local) = crate::identity::split_source_callable_selector(&row.selector).ok_or_else(|| {
@@ -106,12 +139,46 @@ pub fn import_catalog_product(
                 )),
             ));
         }
-        let property_policy = if kind == TestRegistrationKind::Property {
-            extract_property_policy_for_callable_strict(authority, privileged, values, callable).map_err(|message| {
-                telos_compiler_artifact::error::ArtifactError::Validation(
-                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(message),
+        let policy = EffectiveTestPolicy {
+            tags: row.tags.iter().cloned().map(Into::into).collect::<Vec<Box<str>>>().into(),
+            timeout_nanoseconds: row.timeout_nanoseconds,
+            isolation: row.isolation.map(|isolation| match isolation {
+                telos_compiler_artifact::test_catalog_v2::TestIsolationV2::InProcess => TestIsolation::InProcess,
+                telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine => TestIsolation::VirtualMachine,
+                telos_compiler_artifact::test_catalog_v2::TestIsolationV2::Subprocess => TestIsolation::Subprocess,
+            }),
+            skip_reason: row.skip_reason.as_deref().map(Into::into),
+        };
+        let property_policy = if let Some(canonical) = &canonical_by_callable {
+            let entry = canonical.get(callable).ok_or_else(|| {
+                invalid("private test entry has no authorized typed registration publication".into())
+            })?;
+            if entry.kind != kind
+                || entry.occurrence != row.occurrence
+                || entry.parameter_count != row.parameter_count as usize
+                || entry.policy != policy
+            {
+                return Err(invalid("public test catalog disagrees with canonical typed registration or policy".into()));
+            }
+            entry.property_policy.clone()
+        } else if kind == TestRegistrationKind::Property {
+            // Explicit catalog-only compatibility. Modern private entries
+            // always use the complete registration fold above.
+            let policy = extract_property_policy_for_callable_strict(authority, privileged, values, callable)
+                .map_err(&invalid)?;
+            if policy.parameter_strategies.keys().any(|&index| index >= row.parameter_count) {
+                return Err(invalid("imported property strategy index exceeds callable parameter count".into()));
+            }
+            if row.parameter_count > 1 && policy.explicit_examples.iter().any(|&example| {
+                !matches!(
+                    values.get(example),
+                    Ok(crate::static_value::StaticValueData::Tuple(tuple_id))
+                        if values.get_tuple(*tuple_id).is_ok_and(|items| items.len() == row.parameter_count as usize)
                 )
-            })?
+            }) {
+                return Err(invalid("imported property example has incorrect tuple arity".into()));
+            }
+            policy
         } else {
             EffectivePropertyPolicy::default()
         };
@@ -125,16 +192,7 @@ pub fn import_catalog_product(
             key: None,
             metadata: None,
             parameter_count: row.parameter_count as usize,
-            policy: EffectiveTestPolicy {
-                tags: row.tags.iter().cloned().map(Into::into).collect::<Vec<Box<str>>>().into(),
-                timeout_nanoseconds: row.timeout_nanoseconds,
-                isolation: row.isolation.map(|isolation| match isolation {
-                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::InProcess => TestIsolation::InProcess,
-                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine => TestIsolation::VirtualMachine,
-                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::Subprocess => TestIsolation::Subprocess,
-                }),
-                skip_reason: row.skip_reason.as_deref().map(Into::into),
-            },
+            policy,
             property_policy,
         });
     }
@@ -932,6 +990,32 @@ pub fn build_registration_product(
     values: &crate::static_value::StaticValueStore,
     store: &crate::types::store::TypeStore,
 ) -> TestRegistrationProduct {
+    fold_registration_applications(
+        authority,
+        analyses.iter().filter_map(|(id, analysis)| {
+            let app = privileged.get(id)?;
+            Some((id, analysis.analysis.body_range, app.as_ref()))
+        }),
+        signatures,
+        values,
+        store,
+    )
+}
+
+/// The one typed registration fold, shared by source checking and exact
+/// artifact admission. Diagnostic spans are presentation-only; the application
+/// identities and ordered hook publications are the semantic input.
+fn fold_registration_applications<'a>(
+    authority: &TestingPackageAuthority,
+    applications: impl IntoIterator<Item = (
+        &'a crate::attribute_analysis::AttributeArgumentId,
+        telos_common::range::SourceRange,
+        &'a crate::attribute_staging::PrivilegedAttributeApplication,
+    )>,
+    signatures: &crate::signature::CallableSignatureTable,
+    values: &crate::static_value::StaticValueStore,
+    store: &crate::types::store::TypeStore,
+) -> TestRegistrationProduct {
     use crate::attribute_analysis::AttributeOwnerId;
     use crate::attribute_context::{HookOutcome, StagedHookEffect};
 
@@ -940,226 +1024,232 @@ pub fn build_registration_product(
     let mut issues = Vec::new();
     let mut invalid_policy_callables = BTreeSet::new();
 
-    for (id, analysis) in analyses {
+    for (id, source, app) in applications {
         if !id.is_construction() || id.context != AttributeAnalysisContext::ModuleInitialization {
             continue;
         }
-        let Some(app) = privileged.get(id) else { continue };
-        let Some((key, metadata)) = app.hooks.iter().find_map(|hook| {
-            let HookOutcome::Completed(effects) = &hook.outcome else { return None };
-            effects.iter().find_map(|effect| match effect {
-                StagedHookEffect::Publish { key, metadata, .. } => Some((*key, *metadata)),
-                _ => None,
-            })
-        }) else {
-            continue;
-        };
-        let Some(key_kind) = registration_key_kind_authorized(authority, values, key) else {
-            continue;
-        };
-
-        let source = analysis.analysis.body_range;
-        match &id.owner {
-            AttributeOwnerId::Parameter { callable, index } => {
-                let owner = callable.owner.declaration().clone();
-                if key_kind == TestingRegistrationKeyKind::PropertyStrategy {
-                    match property_strategy_from_metadata_authorized(authority, values, metadata) {
-                        Some(strategy) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::PropertyStrategy {
-                                index: *index,
-                                strategy,
-                            },
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "property parameter `@strategy` metadata is malformed",
-                        ),
-                    }
-                } else if let TestingRegistrationKeyKind::Primary(kind) = key_kind {
-                    let code = match kind {
-                        TestRegistrationKind::Property => DiagnosticCode::TestingIllegalPropertyTarget,
-                        TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench => {
-                            DiagnosticCode::TestingIllegalTestTarget
-                        }
+        let publications = app.hooks.iter().flat_map(|hook| {
+            let effects: &[StagedHookEffect] = match &hook.outcome {
+                HookOutcome::Completed(effects) => effects,
+                _ => &[],
+            };
+            effects.iter()
+        }).filter_map(|effect| match effect {
+            StagedHookEffect::Publish { key, metadata, .. } => Some((*key, *metadata)),
+            _ => None,
+        });
+        for (key, metadata) in publications {
+            let Some(key_kind) = registration_key_kind_authorized(authority, values, key) else {
+                continue;
+            };
+            match &id.owner {
+                AttributeOwnerId::Parameter { callable, index } => {
+                    let Some(owner) = callable.try_declaration_owner().cloned() else {
+                        push_non_callable_owner_issue(&mut issues, key_kind, callable.module().clone(), source, "a conformance witness");
+                        continue;
                     };
-                    issues.push(TestRegistrationIssue {
-                        module: owner.module,
-                        primary_range: source,
-                        first_range: None,
-                        first_label: None,
-                        code,
-                        message: "testing registration applies to callables, not a callable parameter".to_string(),
-                    });
-                } else {
-                    push_invalid_policy(
-                        &mut invalid_policy_callables,
-                        &mut issues,
-                        callable.clone(),
-                        owner.module,
-                        source,
-                        "only `@strategy(...)` may be published on a callable parameter",
-                    );
-                }
-            }
-            AttributeOwnerId::Callable(callable) => {
-                let owner = callable.owner.declaration().clone();
-                match key_kind {
-                    TestingRegistrationKeyKind::Primary(kind) => {
-                        let Some(signature) = signatures.get(callable) else { continue };
-                        if let Err((code, message)) = validate_primary_registration_shape(kind, callable, signature, store) {
-                            issues.push(TestRegistrationIssue {
-                                module: owner.module.clone(),
-                                primary_range: source,
-                                first_range: None,
-                                first_label: None,
-                                code,
-                                message,
-                            });
-                            continue;
+                    if key_kind == TestingRegistrationKeyKind::PropertyStrategy {
+                        match property_strategy_from_metadata_authorized(authority, values, metadata) {
+                            Some(strategy) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::PropertyStrategy {
+                                    index: *index,
+                                    strategy,
+                                },
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "property parameter `@strategy` metadata is malformed",
+                            ),
                         }
-                        entries.push(TestRegistration {
-                            kind,
-                            callable: callable.clone(),
-                            module: owner.module.clone(),
-                            owner,
-                            source: Some(source),
-                            occurrence: id.occurrence,
-                            key: Some(key),
-                            metadata: Some(metadata),
-                            parameter_count: signature.parameters.len(),
-                            policy: EffectiveTestPolicy::default(),
-                            property_policy: EffectivePropertyPolicy::default(),
+                    } else if let TestingRegistrationKeyKind::Primary(kind) = key_kind {
+                        let code = match kind {
+                            TestRegistrationKind::Property => DiagnosticCode::TestingIllegalPropertyTarget,
+                            TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench => {
+                                DiagnosticCode::TestingIllegalTestTarget
+                            }
+                        };
+                        issues.push(TestRegistrationIssue {
+                            module: owner.module,
+                            primary_range: source,
+                            first_range: None,
+                            first_label: None,
+                            code,
+                            message: "testing registration applies to callables, not a callable parameter".to_string(),
                         });
-                    }
-                    TestingRegistrationKeyKind::Tag => match tag_from_metadata_authorized(authority, values, metadata) {
-                        Some(tag) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::Tag(tag),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "test tag metadata is not a closed static Symbol",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::Timeout => match timeout_from_metadata_authorized(authority, values, metadata) {
-                        Some(timeout) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::Timeout(timeout),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "test timeout must be a positive Duration that fits the host nanosecond range",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::Isolation => match isolation_from_metadata_authorized(authority, values, metadata) {
-                        Some(isolation) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::Isolation(isolation),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "test isolation metadata must be a TestIsolation variant",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::Skip => match skip_from_metadata_authorized(authority, values, metadata) {
-                        Some(reason) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::Skip(reason),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "test skip reason must be a non-empty static String",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::PropertyOptions => match property_options_from_metadata_authorized(authority, values, metadata) {
-                        Some(settings) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::PropertyOptions(settings),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "`@propertyOptions` requires valid non-negative `Settings` bounds with `maxExamples > 0` and `maxAttempts > 0`",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::PropertyExample => match property_example_from_metadata_authorized(authority, values, metadata) {
-                        Some(example) => policies.push(PolicyContribution {
-                            callable: callable.clone(),
-                            module: owner.module,
-                            source,
-                            kind: PolicyContributionKind::PropertyExample(example),
-                        }),
-                        None => push_invalid_policy(
-                            &mut invalid_policy_callables,
-                            &mut issues,
-                            callable.clone(),
-                            owner.module,
-                            source,
-                            "`hypothesis.@example(...)` metadata is malformed",
-                        ),
-                    },
-                    TestingRegistrationKeyKind::PropertyStrategy => {
+                    } else {
                         push_invalid_policy(
                             &mut invalid_policy_callables,
                             &mut issues,
                             callable.clone(),
                             owner.module,
                             source,
-                            "property parameter `@strategy` may only be applied to a callable parameter",
+                            "only `@strategy(...)` may be published on a callable parameter",
                         );
                     }
                 }
-            }
-            AttributeOwnerId::Module(module) => {
-                push_non_callable_owner_issue(&mut issues, key_kind, module.clone(), source, "a module");
-            }
-            AttributeOwnerId::Declaration(declaration) => {
-                push_non_callable_owner_issue(&mut issues, key_kind, declaration.module.clone(), source, "a type declaration");
-            }
-            AttributeOwnerId::Field(field) => {
-                push_non_callable_owner_issue(&mut issues, key_kind, field.owner.module.clone(), source, "a field");
-            }
-            AttributeOwnerId::StoredProperty(callable) => {
-                push_non_callable_owner_issue(&mut issues, key_kind, callable.module().clone(), source, "a stored property");
-            }
-            AttributeOwnerId::DataComponent(component) => {
-                push_non_callable_owner_issue(&mut issues, key_kind, component.owner.module.clone(), source, "a data component");
+                AttributeOwnerId::Callable(callable) => {
+                    let Some(owner) = callable.try_declaration_owner().cloned() else {
+                        push_non_callable_owner_issue(&mut issues, key_kind, callable.module().clone(), source, "a conformance witness");
+                        continue;
+                    };
+                    match key_kind {
+                        TestingRegistrationKeyKind::Primary(kind) => {
+                            let Some(signature) = signatures.get(callable) else { continue };
+                            if let Err((code, message)) = validate_primary_registration_shape(kind, callable, signature, store) {
+                                issues.push(TestRegistrationIssue {
+                                    module: owner.module.clone(),
+                                    primary_range: source,
+                                    first_range: None,
+                                    first_label: None,
+                                    code,
+                                    message,
+                                });
+                                continue;
+                            }
+                            entries.push(TestRegistration {
+                                kind,
+                                callable: callable.clone(),
+                                module: owner.module.clone(),
+                                owner,
+                                source: Some(source),
+                                occurrence: id.occurrence,
+                                key: Some(key),
+                                metadata: Some(metadata),
+                                parameter_count: signature.parameters.len(),
+                                policy: EffectiveTestPolicy::default(),
+                                property_policy: EffectivePropertyPolicy::default(),
+                            });
+                        }
+                        TestingRegistrationKeyKind::Tag => match tag_from_metadata_authorized(authority, values, metadata) {
+                            Some(tag) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::Tag(tag),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "test tag metadata is not a closed static Symbol",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::Timeout => match timeout_from_metadata_authorized(authority, values, metadata) {
+                            Some(timeout) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::Timeout(timeout),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "test timeout must be a positive Duration that fits the host nanosecond range",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::Isolation => match isolation_from_metadata_authorized(authority, values, metadata) {
+                            Some(isolation) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::Isolation(isolation),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "test isolation metadata must be a TestIsolation variant",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::Skip => match skip_from_metadata_authorized(authority, values, metadata) {
+                            Some(reason) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::Skip(reason),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "test skip reason must be a non-empty static String",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::PropertyOptions => match property_options_from_metadata_authorized(authority, values, metadata) {
+                            Some(settings) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::PropertyOptions(settings),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "`@propertyOptions` requires valid non-negative `Settings` bounds with `maxExamples > 0` and `maxAttempts > 0`",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::PropertyExample => match property_example_from_metadata_authorized(authority, values, metadata) {
+                            Some(example) => policies.push(PolicyContribution {
+                                callable: callable.clone(),
+                                module: owner.module,
+                                source,
+                                kind: PolicyContributionKind::PropertyExample(example),
+                            }),
+                            None => push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "`hypothesis.@example(...)` metadata is malformed",
+                            ),
+                        },
+                        TestingRegistrationKeyKind::PropertyStrategy => {
+                            push_invalid_policy(
+                                &mut invalid_policy_callables,
+                                &mut issues,
+                                callable.clone(),
+                                owner.module,
+                                source,
+                                "property parameter `@strategy` may only be applied to a callable parameter",
+                            );
+                        }
+                    }
+                }
+                AttributeOwnerId::Module(module) => {
+                    push_non_callable_owner_issue(&mut issues, key_kind, module.clone(), source, "a module");
+                }
+                AttributeOwnerId::Declaration(declaration) => {
+                    push_non_callable_owner_issue(&mut issues, key_kind, declaration.module.clone(), source, "a type declaration");
+                }
+                AttributeOwnerId::Field(field) => {
+                    push_non_callable_owner_issue(&mut issues, key_kind, field.owner.module.clone(), source, "a field");
+                }
+                AttributeOwnerId::StoredProperty(callable) => {
+                    push_non_callable_owner_issue(&mut issues, key_kind, callable.module().clone(), source, "a stored property");
+                }
+                AttributeOwnerId::DataComponent(component) => {
+                    push_non_callable_owner_issue(&mut issues, key_kind, component.owner.module.clone(), source, "a data component");
+                }
             }
         }
     }
@@ -1211,7 +1301,10 @@ pub fn build_registration_product(
     let mut first_property_options = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
     let mut first_parameter_strategy = BTreeMap::<(CallableId, u32), telos_common::range::SourceRange>::new();
 
-    policies.sort_by(|left, right| (left.callable.clone(), &left.kind, left.source).cmp(&(right.callable.clone(), &right.kind, right.source)));
+    // The inputs are traversed in canonical AttributeArgumentId order, with
+    // each application's hook effects in issue order. In particular, examples
+    // must not be reordered by process-local StaticValueRef allocation ids or
+    // source spans that are absent in an imported artifact.
     for policy in policies {
         if !primary_callables.contains(&policy.callable) {
             issues.push(TestRegistrationIssue {

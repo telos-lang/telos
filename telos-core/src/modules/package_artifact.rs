@@ -811,6 +811,51 @@ mod tests {
         assert_eq!(beta.isolation, Some(TestIsolationV2::Subprocess));
         assert_eq!(beta.skip_reason.as_deref(), Some("pending"));
 
+        // An otherwise structurally valid catalog must not override the
+        // typed policy that the compiler persisted in attribute publications.
+        let mut tampered_catalog = catalog.clone();
+        tampered_catalog.registrations.iter_mut().find(|row| row.selector.starts_with("beta"))
+            .unwrap().skip_reason = Some("substituted policy".into());
+        let mut header = view.header().clone();
+        header.artifact_digest = telos_compiler_artifact::digest::ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in view.directory() {
+            let payload = if entry.kind == SectionKind::TestCatalogV2 {
+                tampered_catalog.encode().unwrap()
+            } else {
+                view.require_section(entry.kind).unwrap().to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, payload);
+        }
+        let tampered = builder.build().unwrap();
+        assert!(
+            crate::modules::load_package_telosc_from_bytes(
+                &tampered, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,
+            ).is_err(),
+            "catalog metadata cannot replace typed registration policy",
+        );
+
+        let mut header = view.header().clone();
+        header.artifact_digest = telos_compiler_artifact::digest::ArtifactDigest::ZERO;
+        header.section_count -= 1;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in view.directory() {
+            if entry.kind != SectionKind::TestEntries {
+                builder.add_section(entry.kind, entry.schema_version, entry.flags,
+                    view.require_section(entry.kind).unwrap().to_vec());
+            }
+        }
+        // Either the container writer or the loader must reject this capability
+        // claim; it must never fall back to legacy/descriptive authority.
+        if let Ok(missing_private) = builder.build() {
+            assert!(
+                crate::modules::load_package_telosc_from_bytes(
+                    &missing_private, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,
+                ).is_err(),
+                "direct capability requires private entries",
+            );
+        }
+
         // T15 protocol validation and private adapter execution
         let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes], &limits).unwrap();
         assert_eq!(
@@ -1242,6 +1287,16 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
             .expect("accepted custom test must emit TEST_CATALOG_V2");
         assert_eq!(catalog.registrations.len(), 1);
         assert_eq!(catalog.registrations[0].selector, "accepted()");
+
+        // Inferred Unit is accepted under exactly the same published-result
+        // contract; inferred Int does not become a test registration.
+        let inferred = build_with("@customTest\nfn inferredUnit() { () }\n")
+            .expect("inferred Unit custom test should compile");
+        let inferred_catalog = TestCatalogSectionV2::read_from_artifact(&inferred.bytes, &limits)
+            .unwrap().expect("inferred Unit must emit TEST_CATALOG_V2");
+        assert_eq!(inferred_catalog.registrations.len(), 1);
+        assert_eq!(inferred_catalog.registrations[0].selector, "inferredUnit()");
+        assert!(build_with("@customTest\nfn inferredInt() { 42 }\n").is_err());
 
         // Explicit Int is rejected.
         assert!(

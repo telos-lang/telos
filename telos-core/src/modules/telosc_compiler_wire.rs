@@ -543,6 +543,26 @@ impl StagedTeloscCompilerWire {
                 )
             })
             .transpose()?;
+        let direct = header.capabilities.contains(
+            telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2,
+        );
+        match (&test_catalog_v2, &test_entries) {
+            (Some(catalog), Some(entries)) => {
+                entries.validate_against_catalog(catalog, limits)?;
+                if direct && (entries.entries.is_empty() || sections.executable.is_none()
+                    || catalog.schema_version < telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
+                {
+                    return Err(TeloscStagingError::Capability("invalid direct-entry V2 execution authority"));
+                }
+            }
+            (None, Some(_)) => {
+                return Err(TeloscStagingError::Capability("private test entries require TEST_CATALOG_V2"));
+            }
+            (_, None) if direct => {
+                return Err(TeloscStagingError::Capability("DIRECT_ENTRIES_V2 requires private TEST_ENTRIES authority"));
+            }
+            _ => {}
+        }
         let staged = Self {
             header,
             module_world_schema,
