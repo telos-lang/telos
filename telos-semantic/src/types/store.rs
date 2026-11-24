@@ -187,6 +187,8 @@ pub enum PackFormationError {
     InvalidPackConcatComponent { ty: TypeId, kind: KindId, expected: KindId },
     #[error("cannot project {lane} lane from {ty:?} with kind {kind:?}")]
     InvalidPackProjection { ty: TypeId, kind: KindId, lane: &'static str },
+    #[error("cannot project closed {lane} lane from open {ty:?}")]
+    OpenLaneProjection { ty: TypeId, lane: &'static str },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -2307,8 +2309,9 @@ impl TypeStore {
         }
     }
 
-    /// Returns the positional lane of a complete pack or Tuple-shaped type.
-    pub fn project_positionals(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+    /// Returns the positional lane of a complete pack, closed Tuple/Pack lane,
+    /// or canonical pack composition without discarding open remainders.
+    pub fn try_project_closed_positionals(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
         if self.kind_of(ty) == KindId::TYPE_PACK {
             return Ok(ty);
         }
@@ -2316,25 +2319,49 @@ impl TypeStore {
             TypeData::CompleteTypePack { positionals, .. } | TypeData::TupleFromPacks { positionals, .. } | TypeData::PackFromPacks { positionals, .. } => {
                 Ok(positionals)
             }
-            TypeData::Tuple(tuple) => self.type_pack(
-                tuple
-                    .elements
-                    .iter()
-                    .filter(|element| element.label.is_none())
-                    .map(|element| element.ty)
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
-            TypeData::Pack(pack) => self.type_pack(
-                pack.elements
-                    .iter()
-                    .filter(|element| element.label.is_none())
-                    .map(|element| element.ty)
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
+            TypeData::Tuple(tuple) => {
+                if tuple.positional_remainder != AnonymousTupleRemainder::None {
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" });
+                }
+                self.type_pack(
+                    tuple
+                        .elements
+                        .iter()
+                        .filter(|element| element.label.is_none())
+                        .map(|element| element.ty)
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                )
+            }
+            TypeData::Pack(pack) => {
+                if pack.positional_remainder != AnonymousTupleRemainder::None {
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" });
+                }
+                self.type_pack(
+                    pack.elements
+                        .iter()
+                        .filter(|element| element.label.is_none())
+                        .map(|element| element.ty)
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                )
+            }
             TypeData::Unit => self.type_pack(Box::new([])),
-            _ if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
+            _ => Err(PackFormationError::InvalidPackProjection {
+                ty,
+                kind: self.kind_of(ty),
+                lane: "positional",
+            }),
+        }
+    }
+
+    /// Returns the positional lane of a complete pack or closed-lane Tuple-shaped type.
+    ///
+    /// Rejects open Tuple/Pack positional remainders instead of silently omitting them.
+    pub fn project_positionals(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+        match self.try_project_closed_positionals(ty) {
+            Ok(pack) => Ok(pack),
+            Err(PackFormationError::InvalidPackProjection { .. }) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
                 TypeLevelProjection {
                     subject: ProjectionSubject::Type(ty),
                     selector: TypeMemberSelector::named("Positionals"),
@@ -2344,48 +2371,69 @@ impl TypeStore {
                 },
                 KindId::TYPE_PACK,
             )),
-            _ => Err(PackFormationError::InvalidPackProjection {
-                ty,
-                kind: self.kind_of(ty),
-                lane: "positional",
-            }),
+            Err(error) => Err(error),
         }
     }
 
-    /// Returns the labeled lane of a complete pack or Tuple-shaped type.
-    pub fn project_labeled(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+    /// Returns the labeled lane of a complete pack, closed Tuple/Pack lane,
+    /// or canonical pack composition without discarding open remainders.
+    pub fn try_project_closed_labeled(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
         if self.kind_of(ty) == KindId::LABELED_TYPE_PACK {
             return Ok(ty);
         }
         match self.get(ty).clone() {
             TypeData::CompleteTypePack { labeled, .. } | TypeData::TupleFromPacks { labeled, .. } | TypeData::PackFromPacks { labeled, .. } => Ok(labeled),
-            TypeData::Tuple(tuple) => self.labeled_type_pack(
-                tuple
-                    .elements
-                    .iter()
-                    .filter_map(|element| {
-                        element.label.as_ref().map(|label| LabeledTypePackElement {
-                            label: label.clone(),
-                            element: element.ty,
+            TypeData::Tuple(tuple) => {
+                if tuple.labeled_remainder != AnonymousTupleRemainder::None {
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" });
+                }
+                self.labeled_type_pack(
+                    tuple
+                        .elements
+                        .iter()
+                        .filter_map(|element| {
+                            element.label.as_ref().map(|label| LabeledTypePackElement {
+                                label: label.clone(),
+                                element: element.ty,
+                            })
                         })
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
-            TypeData::Pack(pack) => self.labeled_type_pack(
-                pack.elements
-                    .iter()
-                    .filter_map(|element| {
-                        element.label.as_ref().map(|label| LabeledTypePackElement {
-                            label: label.clone(),
-                            element: element.ty,
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                )
+            }
+            TypeData::Pack(pack) => {
+                if pack.labeled_remainder != AnonymousTupleRemainder::None {
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" });
+                }
+                self.labeled_type_pack(
+                    pack.elements
+                        .iter()
+                        .filter_map(|element| {
+                            element.label.as_ref().map(|label| LabeledTypePackElement {
+                                label: label.clone(),
+                                element: element.ty,
+                            })
                         })
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                )
+            }
             TypeData::Unit => self.labeled_type_pack(Box::new([])),
-            _ if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
+            _ => Err(PackFormationError::InvalidPackProjection {
+                ty,
+                kind: self.kind_of(ty),
+                lane: "labeled",
+            }),
+        }
+    }
+
+    /// Returns the labeled lane of a complete pack or closed-lane Tuple-shaped type.
+    ///
+    /// Rejects open Tuple/Pack labeled remainders instead of silently omitting them.
+    pub fn project_labeled(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+        match self.try_project_closed_labeled(ty) {
+            Ok(pack) => Ok(pack),
+            Err(PackFormationError::InvalidPackProjection { .. }) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
                 TypeLevelProjection {
                     subject: ProjectionSubject::Type(ty),
                     selector: TypeMemberSelector::named("Labeled"),
@@ -2395,11 +2443,7 @@ impl TypeStore {
                 },
                 KindId::LABELED_TYPE_PACK,
             )),
-            _ => Err(PackFormationError::InvalidPackProjection {
-                ty,
-                kind: self.kind_of(ty),
-                lane: "labeled",
-            }),
+            Err(error) => Err(error),
         }
     }
 
@@ -2427,8 +2471,8 @@ impl TypeStore {
         }
         match self.get(ty) {
             TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Pack(_) | TypeData::PackFromPacks { .. } | TypeData::Unit => {
-                let positionals = self.project_positionals(ty)?;
-                let labeled = self.project_labeled(ty)?;
+                let positionals = self.try_project_closed_positionals(ty)?;
+                let labeled = self.try_project_closed_labeled(ty)?;
                 self.complete_type_pack(positionals, labeled)
             }
             _ => Err(PackFormationError::InvalidPackProjection {
