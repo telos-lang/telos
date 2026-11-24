@@ -639,13 +639,29 @@ impl OccurrenceBuilder<'_> {
             }
             Expr::UnqualifiedCall(call) => {
                 if let Some(range) = call.name_range {
-                    self.record_targeted(
-                        range,
-                        OccurrenceKind::Member,
-                        OccurrenceRole::Call,
-                        Some(OccurrenceHint::Name(call.name.clone().into())),
-                        None,
-                    );
+                    let scope = self.scopes.scope_at(range.start);
+                    match self.scopes.resolve_name(scope, &call.name, range.start) {
+                        SourceNameResolution::Binding(_) => {
+                            self.record(
+                                range,
+                                OccurrenceKind::Binding,
+                                OccurrenceRole::Call,
+                                Some(OccurrenceHint::Name(call.name.clone().into())),
+                                Some(&call.name),
+                            );
+                        }
+                        SourceNameResolution::Target(_)
+                        | SourceNameResolution::ImplicitSelf
+                        | SourceNameResolution::Unresolved => {
+                            self.record_targeted(
+                                range,
+                                OccurrenceKind::Member,
+                                OccurrenceRole::Call,
+                                Some(OccurrenceHint::Name(call.name.clone().into())),
+                                None,
+                            );
+                        }
+                    }
                 }
                 self.pack(&call.args);
             }
@@ -712,6 +728,13 @@ impl OccurrenceBuilder<'_> {
                 self.expr(&lookup.receiver, OccurrenceRole::Reference);
             }
             Expr::AssociatedInvoke(invoke) => {
+                self.record(
+                    invoke.base_range,
+                    OccurrenceKind::Member,
+                    OccurrenceRole::Call,
+                    Some(OccurrenceHint::Name(invoke.base.clone().into())),
+                    None,
+                );
                 self.expr(&invoke.receiver, OccurrenceRole::Reference);
                 self.pack(&invoke.args);
             }

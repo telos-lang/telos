@@ -329,6 +329,14 @@ impl CallableSourceAttachment {
                     AssociatedResolutionKind::ExactValue {
                         member: AssociatedMemberId::Variant(variant),
                         ..
+                    }
+                    | AssociatedResolutionKind::ExactCallable {
+                        member: AssociatedMemberId::Variant(variant),
+                        ..
+                    }
+                    | AssociatedResolutionKind::StaticInvoke {
+                        member: AssociatedMemberId::Variant(variant),
+                        ..
                     } => Some(SemanticTargetId::Variant(variant.clone())),
                     AssociatedResolutionKind::ExactValue {
                         member: AssociatedMemberId::DataComponent(component),
@@ -469,14 +477,24 @@ impl ModuleSourceIndex {
             }
             exact_targets.extend(attachment.exact_targets.clone());
         }
-        for (formal_site, target) in attachments.values().flat_map(|attachment| attachment.exact_targets.iter()) {
-            let Some(formal_source) = attachments
-                .values()
-                .flat_map(|attachment| attachment.expression_sites.iter())
-                .find(|site| &site.id == formal_site)
-            else {
-                continue;
-            };
+        let mut formal_targets = attachments
+            .values()
+            .flat_map(|attachment| {
+                attachment.exact_targets.iter().filter_map(|(formal_site, target)| {
+                    attachment
+                        .expression_sites
+                        .iter()
+                        .find(|site| &site.id == formal_site)
+                        .map(|formal_source| (formal_source, target))
+                })
+            })
+            .collect::<Vec<_>>();
+        // Process innermost formal expressions first so nested member lookups
+        // (e.g., `A::Case(B::Case)`) claim their own member tokens before outer
+        // expressions scan the enclosing range.
+        formal_targets.sort_by_key(|(formal_source, _)| formal_source.range.end.saturating_sub(formal_source.range.start));
+
+        for (formal_source, target) in formal_targets {
             if matches!(target, SemanticTargetId::DataComponent(_)) {
                 let candidates = all
                     .iter()
@@ -494,12 +512,14 @@ impl ModuleSourceIndex {
             } else if let Some(name) = match target {
                 SemanticTargetId::StaticDomain(crate::identity::StaticDomainDeclarationId::Associated(declaration)) => Some(declaration.name.as_ref()),
                 SemanticTargetId::StaticCase(case) => Some(case.name()),
+                SemanticTargetId::Variant(variant) => variant.selector.name(),
                 _ => None,
             } {
                 for occurrence in &all {
                     if occurrence.kind == OccurrenceKind::Member
                         && formal_source.range.start <= occurrence.range.start
                         && occurrence.range.end <= formal_source.range.end
+                        && !exact_targets.contains_key(&occurrence.site)
                         && matches!(&occurrence.hint, Some(crate::source_index::occurrence::OccurrenceHint::Name(occurrence_name)) if occurrence_name.as_ref() == name)
                     {
                         exact_targets.insert(occurrence.site.clone(), target.clone());
@@ -510,6 +530,7 @@ impl ModuleSourceIndex {
                     if occurrence.role == OccurrenceRole::Call
                         && formal_source.range.start <= occurrence.range.start
                         && occurrence.range.end <= formal_source.range.end
+                        && !(occurrence.kind == OccurrenceKind::Binding && exact_targets.contains_key(&occurrence.site))
                     {
                         exact_targets.insert(occurrence.site.clone(), target.clone());
                     }

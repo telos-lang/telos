@@ -1364,3 +1364,82 @@ fn delta_publication_covers_body_reference_presentation_and_removal() {
     assert_eq!(removal.snapshot.source_index().stats().formal_workspace_scan_units, 0);
     assert!(removal.snapshot.source_index().module(&module("consumer")).is_none());
 }
+
+#[test]
+fn locally_shadowed_call_head_keeps_local_binding_target() {
+    let mut session = SemanticWorkspaceSession::new();
+    let input = two_module_input(
+        "class Foo { init Self() {} }\nexport Foo\n",
+        "from provider import Foo as Bar\nclass Consumer { run(_ Bar: () -> Int) -> Int { Bar() } }\n",
+        true,
+        1,
+    );
+    let publication = session.update(input).expect("semantic test update should succeed");
+    let query = publication.snapshot.editor();
+    let provider = module("provider");
+    let consumer = module("consumer");
+    let foo_target = SemanticTargetId::Declaration(DeclarationId::new(provider, "Foo".into()));
+    let consumer_shard = publication.snapshot.source_index().module(&consumer).unwrap();
+    let local_bar = consumer_shard
+        .structure
+        .bindings
+        .values()
+        .find(|b| b.name.as_ref() == "Bar" && b.kind == telos_semantic::source_index::SourceBindingKind::MethodParameter)
+        .expect("local parameter Bar");
+    let local_bar_target = SemanticTargetId::Binding(local_bar.declaration_site.clone());
+
+    let local_refs = query.reference_sites_in_domain(&local_bar_target, ReferenceDomain::Lexical);
+    assert_eq!(local_refs.len(), 1, "shadowed Bar() must reference local parameter binding");
+
+    let foo_semantic_refs = query.reference_sites_in_domain(&foo_target, ReferenceDomain::Semantic);
+    let consumer_foo_refs = foo_semantic_refs
+        .iter()
+        .filter(|s| match &s.owner {
+            telos_semantic::identity::SourceOwner::Module(m) => m == &consumer,
+            telos_semantic::identity::SourceOwner::Callable(c) => c.module() == &consumer,
+        })
+        .count();
+    assert_eq!(
+        consumer_foo_refs, 1,
+        "only the import site should reference Foo when Bar() is locally shadowed"
+    );
+}
+
+#[test]
+fn nested_associated_variant_calls_keep_distinct_targets() {
+    use telos_common::selector::{Selector, SelectorSlot};
+    use telos_semantic::identity::VariantId;
+    use telos_semantic::source_index::occurrence::{OccurrenceHint, OccurrenceKind};
+
+    let mut session = SemanticWorkspaceSession::new();
+    let mod_id = module("variants");
+    let source = "data B { Case }\ndata A { Case(_ b: B) }\nclass Probe { Self.build() -> A { A::Case(B::Case) } }\n";
+    let publication = session
+        .update(crate::semantic::incremental::support::single_module_input(mod_id.clone(), source, 1))
+        .expect("semantic test update should succeed");
+    assert!(!publication.snapshot.has_errors(), "diagnostics: {:?}", publication.snapshot.diagnostics);
+
+    let shard = publication.snapshot.source_index().module(&mod_id).unwrap();
+    let a_case = SemanticTargetId::Variant(VariantId::new(
+        DeclarationId::new(mod_id.clone(), "A".into()),
+        Selector::method("Case", [SelectorSlot::Positional]).unwrap(),
+    ));
+    let b_case = SemanticTargetId::Variant(VariantId::new(
+        DeclarationId::new(mod_id, "B".into()),
+        Selector::getter("Case").unwrap(),
+    ));
+
+    let case_targets = shard
+        .occurrences
+        .all()
+        .iter()
+        .filter(|occ| {
+            occ.kind == OccurrenceKind::Member
+                && matches!(&occ.hint, Some(OccurrenceHint::Name(name)) if name.as_ref() == "Case")
+        })
+        .filter_map(|occ| shard.occurrences.target_for(&occ.site))
+        .collect::<Vec<_>>();
+
+    assert!(case_targets.contains(&&a_case), "missing A::Case target in {case_targets:?}");
+    assert!(case_targets.contains(&&b_case), "missing B::Case target in {case_targets:?}");
+}
