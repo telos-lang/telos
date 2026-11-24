@@ -533,7 +533,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
             .requirement
             .clone()
     };
-    let inferred_requirement = requirement("value");
+    let value_requirement = requirement("value");
     let explicit_requirement = requirement("explicit");
     let bodyless_requirement = requirement("bodyless");
     let string_type = first.snapshot.declarations.form(&CoreDeclarationIds::default().string).expect("String type");
@@ -546,7 +546,20 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         .callable
         .clone();
     let canonical_default = first.snapshot.callable_signatures.get(&default_callable).expect("canonical default signature");
-    assert_eq!(canonical_default.inferred_return.as_ref().and_then(|result| result.ty()), Some(string_type));
+    assert_eq!(
+        canonical_default.declared_return.canonical_type(),
+        Some(string_type),
+        "the explicit return annotation owns the result contract",
+    );
+    assert_eq!(
+        canonical_default.published_return_knowledge().ty(),
+        Some(string_type),
+        "the published callable signature must expose the declared result",
+    );
+    assert!(
+        canonical_default.inferred_return.is_none(),
+        "an explicitly declared result does not require inferred return authority",
+    );
     let first_good_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("Good plan");
     let first_text_plan = first.snapshot.conformance_witness_plans.get(&text_impl).expect("Text plan");
     let first_bad_plan = first.snapshot.conformance_witness_plans.get(&bad_impl).expect("Bad plan");
@@ -559,14 +572,21 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     );
     assert!(matches!(first_bad_plan.completeness, ConformanceCompleteness::Incomplete { .. }));
     assert_eq!(
-        first_good_plan.requirement_views[&inferred_requirement]
+        first_good_plan.requirement_views[&value_requirement]
             .signature
             .published_return_knowledge()
             .ty(),
         Some(string_type),
-        "conformance projection must consume the canonical inferred result"
+        "conformance projection must consume the canonical requirement result"
     );
-    assert!(first_good_plan.requirement_views[&inferred_requirement].signature.declared_return.is_unknown());
+    assert_eq!(
+        first_good_plan.requirement_views[&value_requirement]
+            .signature
+            .declared_return
+            .canonical_type(),
+        Some(string_type),
+        "the witness plan must preserve the requirement's declared contract",
+    );
     assert_eq!(
         first_good_plan.requirement_views[&explicit_requirement]
             .signature
@@ -678,7 +698,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     let third_stable_plan = third.snapshot.conformance_witness_plans.get(&stable_impl).expect("unaffected Stable plan");
     assert!(
         !Arc::ptr_eq(second_good_plan, third_good_plan),
-        "changed inferred requirement replaces the plan"
+        "changed requirement result replaces the plan"
     );
     assert_ne!(second_good_plan.fingerprint, third_good_plan.fingerprint);
     assert!(matches!(third_good_plan.completeness, ConformanceCompleteness::Complete));
@@ -689,7 +709,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         "unaffected conformance plan must remain reused across a changed result"
     );
     assert_eq!(
-        third_good_plan.requirement_views[&inferred_requirement]
+        third_good_plan.requirement_views[&value_requirement]
             .signature
             .published_return_knowledge()
             .ty(),
@@ -751,31 +771,40 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
 }
 
 #[test]
-fn invalidated_static_domain_trait_binder_retires_previous_header() {
+fn invalid_classifier_edit_retires_previous_trait_header() {
+    use super::support::single_module_input;
+    use telos_semantic::diagnostic::DiagnosticCode;
+
     let module = module_id();
     let declaration = DeclarationId::new(module.clone(), "Tagged".into());
     let mut session = SemanticWorkspaceSession::new();
     let first = session
-        .update(input(module.clone(), "trait Tagged<T> {}\n", 1))
-        .expect("semantic test update should succeed");
+        .update(single_module_input(module.clone(), "trait Tagged<T> {}\n", 1))
+        .expect("initial analysis");
     assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
     assert!(first.snapshot.trait_headers.contains(&declaration));
 
     let second = session
-        .update(input(module, "data Shape { Scalar }\ntrait Tagged<S: Shape> {}\n", 2))
-        .expect("semantic test update should succeed");
+        .update(single_module_input(module.clone(), "trait Tagged<S: Never> {}\n", 2))
+        .expect("invalid classifier analysis");
     assert!(
-        second.snapshot.all_diagnostics().any(|diagnostic| {
-            diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::AnnotationUnsupported
-                && diagnostic.message.contains("trait generic parameters over user-defined static domains")
-        }),
-        "expected targeted binder diagnostic: {:?}",
-        second.snapshot.diagnostics
+        second
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::DomainNoStaticInhabitants),
+        "expected an invalid classifier diagnostic: {:?}",
+        second.snapshot.diagnostics,
     );
     assert!(
         !second.snapshot.trait_headers.contains(&declaration),
-        "an invalid edit must not retain the prior snapshot's generic header"
+        "invalid classifier must retire the previous header",
     );
+
+    let third = session
+        .update(single_module_input(module, "trait Tagged<T> {}\n", 3))
+        .expect("classifier recovery");
+    assert!(!third.snapshot.has_errors(), "recovery diagnostics: {:?}", third.snapshot.diagnostics);
+    assert!(third.snapshot.trait_headers.contains(&declaration));
 }
 
 #[test]

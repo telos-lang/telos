@@ -113,53 +113,117 @@ fn editor_type_hint_eligibility_is_compiler_owned() {
 }
 
 #[test]
-fn defining_source_preserves_canonical_allocator_contract_on_replay() {
+fn defining_source_preserves_canonical_constructor_contract_on_replay() {
     use crate::semantic::incremental::support::single_module_input;
-    use telos_common::selector::Selector;
-    use telos_native_meta::UniverseKey;
+    use telos_common::selector::{Selector, SelectorSlot};
+    use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
+    use telos_semantic::ConstructorOrigin;
     use telos_semantic::SemanticWorkspaceSession;
     use telos_semantic::declaration_type::DeclaredTypeBasis;
     use telos_semantic::dispatch::CallableSemanticKind;
-    use telos_semantic::identity::{CallableId, DispatchSide};
-    use telos_semantic::types::parameter::SelfRole;
-    use telos_semantic::types::store::TypeData;
+    use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 
-    let class = telos_semantic::core_surface::universe_declaration(UniverseKey::Class);
-    let selector = Selector::method("new", []).unwrap();
-    let callable = CallableId::new(class.clone(), selector.clone(), DispatchSide::Instance);
-    let source = "native primitive class Class { new() -> Dynamic { self } }\n";
-    let edited = source.replace("new() -> Dynamic { self }", "new() -> Dynamic { let instance = self; instance }");
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(309),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").expect("valid module component")]),
+    );
+    let box_decl = DeclarationId::new(module.clone(), "Box".into());
+    let factory_selector = Selector::method("call", [SelectorSlot::Positional]).unwrap();
+    let factory = CallableId::new(box_decl.clone(), factory_selector.clone(), DispatchSide::Class);
+    let probe_make = CallableId::new(
+        DeclarationId::new(module.clone(), "Probe".into()),
+        Selector::method("make", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let source = r#"
+class Box<T: Type> {
+  _value: T
+  init Self(_ value: T) {
+    self._value = value
+  }
+}
+
+class Probe {
+  Self.make() -> Box<Int> {
+    Box<Int>(1)
+  }
+}
+"#;
+    let edited = source.replace(
+        "self._value = value",
+        "let copied = value\n    self._value = copied",
+    );
     assert_ne!(source, edited);
     let mut session = SemanticWorkspaceSession::new();
-    for (revision, source) in [(1, source), (2, edited.as_str())] {
+    for (revision, src) in [(1, source), (2, edited.as_str())] {
         let update = session
-            .update(single_module_input(class.module.clone(), source, revision))
-            .expect("publish canonical allocator source");
-        let signature = update.snapshot.callable_signatures.get(&callable).expect("published allocator signature");
-        assert!(signature.source.is_some(), "source metadata must survive canonical contract publication");
-        assert_eq!(signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);
-        let result = signature.published_return_knowledge().ty().expect("canonical allocator result");
-        assert!(matches!(update.snapshot.store.get(result), TypeData::SelfType(term)
-            if term.owner == class && term.side == DispatchSide::Instance && term.role == SelfRole::InstanceType));
+            .update(single_module_input(module.clone(), src, revision))
+            .expect("publish canonical constructor source");
+        assert!(
+            !update.snapshot.has_errors(),
+            "revision {revision} diagnostics: {:?}",
+            update.snapshot.diagnostics
+        );
+        let init_product = update
+            .snapshot
+            .constructor_initializations
+            .get(&factory)
+            .expect("published constructor initialization product");
+        assert_eq!(init_product.origin, ConstructorOrigin::SourceInitializer);
+
+        let init_signature = update
+            .snapshot
+            .callable_signatures
+            .get(&init_product.initializer)
+            .expect("published initializer signature");
+        assert_eq!(init_signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);
+
+        let factory_signature = update
+            .snapshot
+            .callable_signatures
+            .get(&factory)
+            .expect("published factory signature");
+        assert!(factory_signature.source.is_some(), "source provenance must survive replay");
+        assert_eq!(factory_signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);
+        assert_eq!(
+            factory_signature.parameters.first().and_then(|param| param.declared_type.canonical_type()),
+            init_signature.parameters.first().and_then(|param| param.declared_type.canonical_type()),
+            "factory parameter contract must agree with initializer parameter contract"
+        );
+        let factory_result = factory_signature
+            .published_return_knowledge()
+            .ty()
+            .expect("canonical factory result");
         let projected = update
             .snapshot
             .dispatch
-            .surface(&class)
+            .surface(&box_decl)
             .unwrap()
-            .get_callable(DispatchSide::Instance, &selector)
+            .get_callable(DispatchSide::Class, &factory_selector)
             .unwrap();
         assert_eq!(projected.kind, CallableSemanticKind::Constructor);
-        assert_eq!(projected.return_type.ty(), Some(result));
+        assert_eq!(projected.return_type.ty(), Some(factory_result));
+
+        let probe_analysis = update
+            .snapshot
+            .callable_analyses
+            .get(&probe_make)
+            .expect("Probe.make analysis");
+        let call_expr = probe_analysis
+            .expressions
+            .values()
+            .find(|expr| source.get(expr.range.start..expr.range.end) == Some("Box<Int>(1)"))
+            .expect("Box<Int>(1) call expression");
+        let call_ty = call_expr.knowledge.ty().expect("specialized constructor result");
+        assert!(
+            matches!(
+                update.snapshot.store.applied_nominal_static_parts(call_ty),
+                Some((decl, args)) if decl == box_decl && args.len() == 1
+            ),
+            "specialized constructor call must preserve generic arguments: {:?}",
+            update.snapshot.store.get(call_ty)
+        );
     }
-    let annotated = source.replace("new()", "new() -> Dynamic");
-    let update = session
-        .update(single_module_input(class.module.clone(), &annotated, 3))
-        .expect("publish explicit allocator annotation");
-    assert_eq!(
-        update.snapshot.callable_signatures.get(&callable).unwrap().declared_return.basis,
-        DeclaredTypeBasis::SourceAnnotation,
-        "canonical bootstrap fallback must not erase an explicit source annotation"
-    );
 }
 
 #[test]

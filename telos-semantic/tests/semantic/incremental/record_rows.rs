@@ -193,15 +193,49 @@ fn row_prefix_edit_invalidates_dependent_call() {
 }
 
 #[test]
-fn row_tail_kind_edit_invalidates_open_record_signature() {
+fn explicit_default_row_classifier_preserves_semantics() {
     let module = module(303);
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
         .update(single_module_input(module.clone(), &source_a, 1))
         .expect("semantic test update should succeed");
+    assert!(!update_a.snapshot.has_errors(), "initial diagnostics: {:?}", update_a.snapshot.diagnostics);
+    let tail_a = record_tail(&session, &module).expect("initial record tail");
+    let sig_a = update_a
+        .snapshot
+        .callable_signatures
+        .get(&api_callable(&module))
+        .expect("initial signature");
+    let fp_a = callable_signature_product_fingerprint(sig_a, &update_a.snapshot.store);
+
+    let source_b = row_api_source("value", "String", "**R: Type");
+    let update_b = session
+        .update(single_module_input(module.clone(), &source_b, 2))
+        .expect("semantic test update should succeed");
+    assert!(!update_b.snapshot.has_errors(), "explicit default diagnostics: {:?}", update_b.snapshot.diagnostics);
+    let tail_b = record_tail(&session, &module).expect("explicit default record tail");
+    let sig_b = update_b
+        .snapshot
+        .callable_signatures
+        .get(&api_callable(&module))
+        .expect("explicit default signature");
+    let fp_b = callable_signature_product_fingerprint(sig_b, &update_b.snapshot.store);
+
+    assert_eq!(tail_a, tail_b, "explicit `: Type` default must preserve canonical row tail");
+    assert_eq!(fp_a, fp_b, "explicit `: Type` default must preserve canonical callable signature");
+}
+
+#[test]
+fn incompatible_row_binder_edit_retires_previous_signature() {
+    let module = module(308);
+    let mut session = SemanticWorkspaceSession::new();
+    let source_a = row_api_source("value", "String", "**R");
+    let update_a = session
+        .update(single_module_input(module.clone(), &source_a, 1))
+        .expect("semantic test update should succeed");
     assert!(!update_a.snapshot.has_errors());
-    let old_tail = record_tail(&session, &module);
+    let old_tail = record_tail(&session, &module).expect("initial record tail");
     let api_a = update_a
         .snapshot
         .callable_analyses
@@ -209,19 +243,28 @@ fn row_tail_kind_edit_invalidates_open_record_signature() {
         .cloned()
         .expect("initial analysis");
 
-    let source_d = row_api_source("value", "String", "**R: Type");
-    let update_d = session
-        .update(single_module_input(module.clone(), &source_d, 2))
+    let source_bad = row_api_source("value", "String", "*R");
+    let update_bad = session
+        .update(single_module_input(module.clone(), &source_bad, 2))
         .expect("semantic test update should succeed");
-    assert!(diagnostic_codes(&session, &module).contains(&DiagnosticCode::AnnotationUnsupported));
-    let api_d = update_d
+    assert!(
+        !diagnostic_codes(&session, &module).is_empty(),
+        "positional pack `*R` in an unordered record tail must emit a diagnostic"
+    );
+    let api_bad = update_bad
         .snapshot
         .callable_analyses
         .get(&api_callable(&module))
         .cloned()
-        .expect("invalid API analysis remains published");
-    assert!(!Arc::ptr_eq(&api_a, &api_d), "wrong-kind row edit must not reuse stale callable analysis");
-    assert_ne!(record_tail(&session, &module), old_tail);
+        .expect("invalid API analysis remains published for tooling");
+    assert!(!Arc::ptr_eq(&api_a, &api_bad), "incompatible row edit must not reuse stale callable analysis");
+    assert_ne!(record_tail(&session, &module), Some(old_tail));
+
+    let update_recovered = session
+        .update(single_module_input(module.clone(), &source_a, 3))
+        .expect("semantic test update should succeed");
+    assert!(!update_recovered.snapshot.has_errors(), "recovery diagnostics: {:?}", update_recovered.snapshot.diagnostics);
+    assert_eq!(record_tail(&session, &module), Some(old_tail));
 }
 
 #[test]
