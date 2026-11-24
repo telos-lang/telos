@@ -974,7 +974,7 @@ impl CallableSignatureTable {
             if callable.side != DispatchSide::Instance {
                 return None;
             }
-            let declared = CallableId::new(callable.owner.clone(), callable.selector.clone(), DispatchSide::Class);
+            let declared = CallableId { side: DispatchSide::Class, ..callable.clone() };
             self.get(&declared).filter(|signature| signature.is_constructor())
         })
     }
