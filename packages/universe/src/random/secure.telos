@@ -18,7 +18,9 @@ export class SecureRandom {
   mut Self._instance
 
   /// Returns the shared singleton instance of [`SecureRandom`].
-  private Self.create() -> Self { self }
+  private init Self.create() {
+    self
+  }
 
   /// Returns the shared system [`SecureRandom`] capability.
   Self.system -> SecureRandom {

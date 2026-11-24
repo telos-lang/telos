@@ -1225,6 +1225,16 @@ impl Materializer<'_> {
         let bundle = declaration_bundle.as_ref().map(|loaded| &*loaded.bundle).unwrap_or(self.bundle);
         let plan = plan_constructor(bundle, declaration)?;
         let module = self.module_of(&plan)?;
+        if let Some(module_id) = module.as_obj().and_then(|object| self.vm.heap.try_get(object)).and_then(|object| match object {
+            crate::heap::Object::Module(module) => Some(module.id.clone()),
+            _ => None,
+        }) {
+            if self.vm.typing_registry.declaration_identity(&module_id, &plan.name).is_none() {
+                return Err(MaterializeError::UnsupportedRuntimeType(
+                    format!("TypeConstructor `{}` has no stable declaration registered in this VM for its module", plan.name).into(),
+                ));
+            }
+        }
         let name = Value::symbol(self.vm.get_or_intern(&plan.name));
         let form = match plan.form {
             FormPlan::Class { inheritable } => self.variant(descriptor_owner("DeclarationForm"), "Class", vec![Value::bool(inheritable)])?,

@@ -1707,6 +1707,14 @@ mod temporary_loaded_publication_allocation_census {
         signed_stage_total += signed;
         let metadata_bundle = bundle_result.expect("metadata bundle decode must succeed");
 
+        let (availability_result, observed, signed) = measure_stage("M2 availability contract import", &mut allocations, |budget| {
+            validate_bootstrap_availability_contract(&module_dto.module_world.module_world, &metadata_bundle)?;
+            import_bootstrap_availability_contract_with_budget(&module_dto.module_world.module_world, &modules, budget)
+        });
+        independent_total += observed;
+        signed_stage_total += signed;
+        let availability = availability_result.expect("availability contract import must succeed");
+
         telos_semantic::canonical_image::reset_loaded_publication_census();
         let mut module_arc_observed = 0usize;
         let formal_ledger_before = allocations.requested();
@@ -1811,7 +1819,7 @@ mod temporary_loaded_publication_allocation_census {
                 header,
                 formal_image,
                 metadata,
-                Arc::new(telos_modules::AvailabilityContract::default()),
+                availability,
                 None,
                 TeloscLoadTimings::default(),
             )

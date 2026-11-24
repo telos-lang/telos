@@ -4135,7 +4135,7 @@ impl ProgramCompiler {
                     // method-level bindings.
                     let selection_binding = match expression.trait_dispatch.as_ref() {
                         Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
-                            evidenced_selection_binding(&selection.evidence, &instantiated_conformance)
+                            evidenced_selection_binding(selection, &instantiated_conformance)
                         }
                         _ => None,
                     };
@@ -4886,12 +4886,29 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
 /// Finds the nested proof of an evidenced trait selection that discharges
 /// `wanted` and republishes it as a call conformance binding.
 fn evidenced_selection_binding(
-    evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
     wanted: &telos_semantic::generic_evidence::GenericConformanceKey,
 ) -> Option<telos_semantic::checker::analysis::GenericCallConformanceBinding> {
     use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
-    let GenericConformanceEvidence::Derived(derived) = evidence else {
+    use telos_semantic::types::parameter::TypeTerm;
+    let evidence_to_source = |proof: &GenericConformanceEvidence| match proof {
+        GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
+        GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
+        GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
+        GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
+            caller_conformance: assumed.key.clone(),
+        },
+    };
+    if matches!(&wanted.subject, TypeTerm::SelfType(term) if term.owner == selection.exact_trait_ref.declaration)
+        && wanted.trait_ref == selection.exact_trait_ref
+    {
+        return Some(GenericCallConformanceBinding {
+            callee_conformance: wanted.clone(),
+            source: evidence_to_source(&selection.evidence),
+        });
+    }
+    let GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
         return None;
     };
     derived.nested.iter().find_map(|nested| {
@@ -4901,17 +4918,9 @@ fn evidenced_selection_binding(
         if &proof.key() != wanted {
             return None;
         }
-        let source = match proof {
-            GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
-            GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
-            GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
-            GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
-                caller_conformance: assumed.key.clone(),
-            },
-        };
         Some(GenericCallConformanceBinding {
             callee_conformance: wanted.clone(),
-            source,
+            source: evidence_to_source(proof),
         })
     })
 }

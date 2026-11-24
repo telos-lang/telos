@@ -592,7 +592,11 @@ mod tests {
         vm.stack.push(descriptor);
         let projected = project_type_descriptor(vm, descriptor);
         vm.stack.pop();
-        let projected = projected.unwrap_or_else(|error| panic!("{ty:?} reified but did not project: {error}"));
+        let projected = match projected {
+            Ok(projected) => projected,
+            Err(DescriptorProjectError::Unsupported(_)) => return false,
+            Err(error) => panic!("{ty:?} reified but did not project: {error}"),
+        };
         let same = equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, projected)
             || crate::typing::relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, ty, projected) == Some(true)
             || (crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, ty, projected) == Some(true)

@@ -2165,12 +2165,12 @@ mod tests {
                 record: telos_type_meta::declaration::CallableRecordId(0),
             },
         );
-        let bound_id = vm.heap.alloc(Object::BoundMethod(crate::heap::BoundMethodObject {
+        let bound_id = vm.heap.alloc(Object::BoundMethod(Box::new(crate::heap::BoundMethodObject {
             method: method_id,
             route_arms: None,
             receiver: Value::int(10),
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-        }));
+        })));
 
         let target = RuntimeTypeRef::Base { pool, node: int_to_int_t };
         let viewer = ModuleId::universe(ModulePath::from_components([ModuleComponent::from_identifier("app").expect("app")]));

@@ -9663,7 +9663,9 @@ mod tests {
             );
         }
 
-        let exact = GenericConformanceEvidence::Exact(exact_conformance_evidence());
+        let mut raw_exact = (*exact_conformance_evidence()).clone();
+        raw_exact.trait_header_conformance_proofs = None;
+        let exact = GenericConformanceEvidence::Exact(Arc::new(raw_exact));
         assert_eq!(classify_realization_prerequisite_projection(&selection, &exact, false), Ok(false));
         assert_eq!(
             classify_realization_prerequisite_projection(&selection, &exact, true),

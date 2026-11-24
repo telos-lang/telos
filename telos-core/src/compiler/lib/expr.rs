@@ -3604,8 +3604,11 @@ mod finalized_runtime_read_tests {
                 form: telos_type_meta::type_node::TypeNodeId(0),
                 authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
             },
-            declared_return_type: None,
-            static_call_contract: None,
+            declared_return_type: Some(telos_type_meta::declaration::PublishedTypeSlot::Known {
+                form: telos_type_meta::type_node::TypeNodeId(0),
+                authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
+            }),
+            static_call_contract: Some(telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary),
             is_final: Some(false),
             is_intrinsic: Some(false),
             source: None,

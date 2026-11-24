@@ -3666,11 +3666,11 @@ mod tests {
 
         assert_eq!(dynamic_method_route(&mut vm, &dynamic_method, &[]).expect("route getter"), route);
         let kind = dynamic_method_kind(&mut vm, &dynamic_method, &[]).expect("kind getter");
-        assert_eq!(variant_name(&vm, kind).as_deref(), Some("Primitive"));
+        assert_eq!(variant_name(&vm, kind).as_deref(), Some("Native"));
 
         let wrong_receiver = Value::int(1);
         let error = dynamic_method_route(&mut vm, &wrong_receiver, &[]).expect_err("receiver is not a DynamicMethod");
-        assert!(error.to_string().contains("expected DynamicMethod"));
+        assert!(error.to_string().contains("Expected DynamicMethod"));
 
         let module = vm.create_module("route_reflection", "module_projection_kind");
         let projection_selector = vm.get_or_intern("child");

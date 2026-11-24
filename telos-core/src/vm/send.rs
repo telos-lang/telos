@@ -1629,7 +1629,7 @@ impl VM {
                 source_range,
             ),
             Object::BoundMethod(bound) => {
-                let bound = bound.clone();
+                let bound = (**bound).clone();
                 self.activate_bound_method(bound, view, source_range)
             }
             Object::Family(_) | Object::AssociatedFamily(_) => self.activate_family_with_kind(view, FamilyInvocationKind::Method, source_range),
@@ -2817,7 +2817,7 @@ impl VM {
         let method_id = self.resolve_callable_method_id(callable)?;
         let binding = crate::method::FrozenMethodBinding::capture(&self.heap, method_id);
         let bound = crate::heap::BoundMethodObject::from_binding(&binding, receiver, conformance_environment);
-        Ok(Value::obj(self.heap.alloc(crate::heap::Object::BoundMethod(bound))))
+        Ok(Value::obj(self.heap.alloc(crate::heap::Object::BoundMethod(Box::new(bound)))))
     }
 
     pub(crate) fn invoke_callable_with_conformance(

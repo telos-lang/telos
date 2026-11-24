@@ -991,7 +991,7 @@ impl VM {
                 return Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 0 });
             } else if value.is_some() {
                 if index == 0 {
-                    return Ok(value.with_some_depth(value.some_depth_raw() - 1));
+                    return Ok(value.unwrap_some().expect("checked is_some"));
                 } else {
                     return Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 1 });
                 }

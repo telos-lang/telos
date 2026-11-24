@@ -1,5 +1,6 @@
 from universe.random import Xoshiro256PlusPlus, UniformInt, Bernoulli
 from universe.random import Generator, Distribution, SecureRandom, EntropyError
+from universe.diagnostic.argument import ArgumentError
 import universe.random as random
 
 let rng = Xoshiro256PlusPlus.seed(42)
@@ -14,7 +15,7 @@ rng.shuffle(values)
 System.print(values.size)
 System.print(rng.choose(values).isSome)
 System.print(UniformInt.from(1, below: 7).sample(using: rng) >= 1)
-System.print(Bernoulli(0.0).sample(using: rng))
+System.print(Bernoulli(probability: 0.0).sample(using: rng))
 
 class Check {
   Self.ok(_ condition: Bool) -> Unit {
@@ -73,7 +74,7 @@ Check.ok(gcRng.nextU64 == 18149643915985481100)
 
 Check.argument(|| { Xoshiro256PlusPlus.seed(-1) })
 Check.argument(|| { Xoshiro256PlusPlus.seed(1 << 64) })
-Check.argument(|| { Xoshiro256PlusPlus.seed(10 ** 100) })
+Check.argument(|| { Xoshiro256PlusPlus.seed(Int(10 ** 100)) })
 let scripted = Sequence([0, 1, 9223372036854775808, 18446744073709551615])
 Check.ok(not scripted.nextBool)
 Check.ok(not scripted.nextBool)
@@ -96,7 +97,7 @@ Check.ok(zero.count == 0)
 Check.argument(|| { zero.nextInt(below: 0) })
 Check.argument(|| { zero.nextInt(below: -1) })
 Check.argument(|| { zero.nextInt(from: 2, below: 2) })
-let bounds: List<Int> = [2, 3, 7, 8, 9, (1 << 32) - 1, 1 << 32, (1 << 32) + 1, (1 << 64) - 1, 1 << 64, (1 << 64) + 1, 10 ** 100, 10 ** 1000]
+let bounds: List<Int> = [2, 3, 7, 8, 9, (1 << 32) - 1, 1 << 32, (1 << 32) + 1, (1 << 64) - 1, 1 << 64, (1 << 64) + 1, Int(10 ** 100), Int(10 ** 1000)]
 let mut index = 0
 while index < bounds.size {
   let bound = bounds.at(index)
@@ -108,7 +109,7 @@ while index < bounds.size {
 Check.ok(zero.nextInt(from: -10, below: -2) == -10)
 Check.ok(zero.nextInt(from: 3, below: 10) == 3)
 Check.ok(zero.nextInt(from: -10, below: 10) == -10)
-Check.ok(zero.nextInt(from: -(10 ** 1000), below: 10 ** 1000) == -(10 ** 1000))
+Check.ok(zero.nextInt(from: -Int(10 ** 1000), below: Int(10 ** 1000)) == -Int(10 ** 1000))
 let twoWords = Sequence([0xffffffffffffffff, 17])
 Check.ok(twoWords.nextInt(below: 1 << 65) == (1 << 64) + 17)
 Check.ok(twoWords.count == 2)
@@ -166,14 +167,14 @@ Check.ok(UniformInt.from(0, below: 1).sample(using: zero) == 0)
 Check.argument(|| { UniformInt.from(1, below: 1) })
 Check.argument(|| { UniformInt.from(2, below: 1) })
 let beforeCoin = zero.count
-let no: Bool = Bernoulli(0.0).sample(using: zero)
-let yes: Bool = Bernoulli(1.0).sample(using: zero)
+let no: Bool = Bernoulli(probability: 0.0).sample(using: zero)
+let yes: Bool = Bernoulli(probability: 1.0).sample(using: zero)
 Check.ok(not no and yes and zero.count == beforeCoin)
-Check.ok(Bernoulli(0.5).sample(using: zero))
+Check.ok(Bernoulli(probability: 0.5).sample(using: zero))
 Check.ok(zero.count == beforeCoin + 1)
-Check.argument(|| { Bernoulli(-0.1) })
-Check.argument(|| { Bernoulli(1.1) })
-Check.argument(|| { Bernoulli(0.0 / 0.0) })
+Check.argument(|| { Bernoulli(probability: -0.1) })
+Check.argument(|| { Bernoulli(probability: 1.1) })
+Check.argument(|| { Bernoulli(probability: 0.0 / 0.0) })
 
 let replay = Xoshiro256PlusPlus.seed(42)
 Check.ok(replay.nextBool)

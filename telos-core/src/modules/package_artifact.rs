@@ -863,4 +863,79 @@ mod tests {
             Err(crate::modules::DirectTestProtocolError::DuplicateSelectedInstance(_, 0))
         ));
     }
+
+    #[test]
+    fn custom_attribute_publishing_test_registration_key_rejects_invalid_shapes_semantically() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
+        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let pkg = temp.path().join("custom_marker");
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(
+            pkg.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"custom_marker\"\nnamespace = \"custom_marker\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                testkit_root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(pkg.join("src/.telos"), "expose .bad_fn\nexpose .bad_class\n").unwrap();
+        std::fs::write(
+            pkg.join("src/bad_fn.telos"),
+            r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+
+data customTestMarker()
+impl Attribute for customTestMarker {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTestMarker {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+@customTestMarker
+fn bad(_ x: Int) -> Int { x }
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pkg.join("src/bad_class.telos"),
+            r#"from universe.attribute import Attribute, ClassTarget, RegistrationContext, RegistrationDerive
+from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+
+data customClassMarker()
+impl Attribute for customClassMarker {}
+
+impl<R> RegistrationDerive<ClassTarget<R>> for customClassMarker {
+  register(
+    _ target: ClassTarget<R>,
+    _ context: RegistrationContext<ClassTarget<R>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+@customClassMarker
+class NotACallable {}
+"#,
+        )
+        .unwrap();
+
+        let err = build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+            .expect_err("custom attribute publishing TestRegistrationKey on invalid targets must fail semantically");
+        let rendered = err.to_string();
+        assert!(
+            rendered.contains("must take no parameters") && rendered.contains("applies to callables, not a type declaration"),
+            "unexpected semantic error: {rendered}"
+        );
+    }
 }

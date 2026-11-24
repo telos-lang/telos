@@ -4648,11 +4648,11 @@ impl VM {
                     let target = callable.chunk.executable_semantics.associated_target(target_idx).clone();
                     let dispatch_world = self.capture_dispatch_world();
                     let resolved = self.bind_behavioral_associated_target_in_world(&target, &dispatch_world)?;
-                    let bound_ref = self.heap.alloc(Object::BoundMethod(crate::heap::BoundMethodObject::from_binding(
+                    let bound_ref = self.heap.alloc(Object::BoundMethod(Box::new(crate::heap::BoundMethodObject::from_binding(
                         &resolved.binding,
                         resolved.receiver,
                         crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                    )));
+                    ))));
                     self.stack.push(Value::obj(bound_ref));
                 }
                 Bytecode::MakeTraitBoundMethod(target_idx) => {
@@ -4660,11 +4660,11 @@ impl VM {
                     let receiver = self.pop()?;
                     let dispatch_world = self.capture_dispatch_world();
                     let (conformance_environment, binding, _) = self.materialize_trait_environment_in_world(receiver, &invocation, &dispatch_world)?;
-                    let bound_ref = self.heap.alloc(Object::BoundMethod(crate::heap::BoundMethodObject::from_binding(
+                    let bound_ref = self.heap.alloc(Object::BoundMethod(Box::new(crate::heap::BoundMethodObject::from_binding(
                         &binding,
                         receiver,
                         conformance_environment,
-                    )));
+                    ))));
                     self.stack.push(Value::obj(bound_ref));
                 }
                 Bytecode::InvokeResolvedAssociated { target, arity } => {

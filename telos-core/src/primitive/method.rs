@@ -89,7 +89,7 @@ pub fn method_bind(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
     let method_id = expect_method(vm, receiver)?;
     let binding = crate::method::FrozenMethodBinding::capture(&vm.heap, method_id);
     let bound = BoundMethodObject::from_binding(&binding, args[0], crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-    Ok(Value::obj(vm.heap.alloc(Object::BoundMethod(bound))))
+    Ok(Value::obj(vm.heap.alloc(Object::BoundMethod(Box::new(bound)))))
 }
 
 /// Signature: `Method::selector` — the interned selector

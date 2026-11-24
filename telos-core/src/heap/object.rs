@@ -74,7 +74,8 @@ pub enum Object {
     /// Its surface class is `BoundMethod`; it responds to the `Function` call
     /// protocol by delegating to [`crate::vm::VM::invoke_method_object`]
     /// (U-CORE-3, [ADR-0028](../../../docs/adr/accepted/0028-amend-floor-admit-method-reflection.md)).
-    BoundMethod(BoundMethodObject),
+    /// **Boxed** (48 B) — see [`Object::Class`].
+    BoundMethod(Box<BoundMethodObject>),
     /// A heap-allocated upvalue cell ([`Upvalue`]).
     Upvalue(Upvalue),
     /// A native array-backed list ([`ListObject`],
