@@ -206,26 +206,21 @@ fn test_module_resolver_universe_imports_use_source_exposure() {
         }),
         segments: vec![
             PathSegment {
-                name: "reflection".into(),
-                range: (9..18).into(),
-            },
-            PathSegment {
-                name: "typing".into(),
-                range: (19..25).into(),
+                name: "reflect".into(),
+                range: (9..16).into(),
             },
             PathSegment {
                 name: "type_descriptor".into(),
-                range: (26..41).into(),
+                range: (17..32).into(),
             },
         ],
-        range: (0..41).into(),
+        range: (0..32).into(),
     };
     let target = resolver.resolve_import(&importer, &visible).expect("exposed Universe path should resolve");
     assert_eq!(
         target.id,
         ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("reflection").unwrap(),
-            ModuleComponent::from_identifier("typing").unwrap(),
+            ModuleComponent::from_identifier("reflect").unwrap(),
             ModuleComponent::from_identifier("type_descriptor").unwrap(),
         ]))
     );
@@ -237,19 +232,15 @@ fn test_module_resolver_universe_imports_use_source_exposure() {
         }),
         segments: vec![
             PathSegment {
-                name: "reflection".into(),
-                range: (9..18).into(),
-            },
-            PathSegment {
-                name: "typing".into(),
-                range: (19..25).into(),
+                name: "reflect".into(),
+                range: (9..16).into(),
             },
             PathSegment {
                 name: "private".into(),
-                range: (26..33).into(),
+                range: (17..24).into(),
             },
         ],
-        range: (0..33).into(),
+        range: (0..24).into(),
     };
     assert!(matches!(
         resolver.resolve_import(&importer, &hidden),
@@ -263,8 +254,8 @@ fn test_module_resolver_universe_relative_import_preserves_project_identity() {
     let provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &provider);
     let importer = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("reflection").unwrap(),
-        ModuleComponent::from_identifier("typing").unwrap(),
+        ModuleComponent::from_identifier("reflect").unwrap(),
+        ModuleComponent::from_identifier("type_descriptor").unwrap(),
     ]));
     let relative = ImportPath {
         root: ImportRoot::Relative { dots: 2, range: (0..2).into() },

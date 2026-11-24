@@ -760,6 +760,20 @@ impl CanonicalSemanticQueryImage {
         static_values: Arc<StaticValueStore>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, CanonicalImageError> {
+        Self::from_loaded_artifact_entries_with_evidence(world, entries, None, store, static_values, allocations)
+    }
+
+    /// Constructs an immutable query image from validated artifact entries and
+    /// optional dependency-only evidence fingerprints without a mutable
+    /// `SemanticDb`.
+    pub(crate) fn from_loaded_artifact_entries_with_evidence(
+        world: CanonicalSemanticWorldId,
+        entries: CanonicalQueryEntries,
+        evidence_fingerprints: Option<&CanonicalDependencyFingerprints>,
+        store: Arc<TypeStore>,
+        static_values: Arc<StaticValueStore>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, CanonicalImageError> {
         let mut census = CanonicalQueryCensus {
             total_rows_examined: entries.len(),
             ..CanonicalQueryCensus::default()
@@ -776,13 +790,17 @@ impl CanonicalSemanticQueryImage {
                         "malformed dependency edge dependent for {key:?}"
                     )));
                 }
-                let Some(dep_entry) = entries.get(&edge.dependency) else {
+                let dependency_fingerprint = if let Some(dep_entry) = entries.get(&edge.dependency) {
+                    dep_entry.product_fingerprint
+                } else if let Some(dep_fingerprint) = evidence_fingerprints.and_then(|fps| fps.get(&edge.dependency)) {
+                    *dep_fingerprint
+                } else {
                     return Err(CanonicalImageError::IncompletePublication(format!(
                         "unclosed query dependency {:?} -> {:?}",
                         key, edge.dependency
                     )));
                 };
-                if dep_entry.product_fingerprint != edge.observed_fingerprint {
+                if dependency_fingerprint != edge.observed_fingerprint {
                     return Err(CanonicalImageError::IncompletePublication(format!(
                         "stale observed dependency fingerprint on {:?} -> {:?}",
                         key, edge.dependency
@@ -806,9 +824,12 @@ impl CanonicalSemanticQueryImage {
                 if next_edge < entry.dependencies.len() {
                     stack.last_mut().expect("traversal stack is nonempty").1 += 1;
                     let dependency = &entry.dependencies[next_edge].dependency;
-                    let target = entries
-                        .index_of(dependency)
-                        .ok_or_else(|| CanonicalImageError::IncompletePublication(format!("unclosed query dependency from node {node}")))?;
+                    let Some(target) = entries.index_of(dependency) else {
+                        if evidence_fingerprints.and_then(|fps| fps.get(dependency)).is_none() {
+                            return Err(CanonicalImageError::IncompletePublication(format!("unclosed query dependency from node {node}")));
+                        }
+                        continue;
+                    };
                     match colors[target] {
                         0 => {
                             colors[target] = 1;
@@ -861,6 +882,26 @@ impl CanonicalSemanticQueryImage {
         external: &ExternalSemanticQueryCatalogue,
     ) -> Result<Self, CanonicalImageError> {
         let external_fingerprint = |key: &QueryKey| external.dependency_fingerprint(key);
+        Self::freeze_with_scope(db, world, snapshot, modules, scope, Some(&external_fingerprint))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn freeze_scoped_with_db_fallback(
+        db: &SemanticDb,
+        world: CanonicalSemanticWorldId,
+        snapshot: &Arc<SemanticSnapshot>,
+        modules: &CanonicalExternalModuleWorld,
+        scope: &ArtifactProjectionScope,
+        external: &ExternalSemanticQueryCatalogue,
+    ) -> Result<Self, CanonicalImageError> {
+        let external_fingerprint = |key: &QueryKey| {
+            external.dependency_fingerprint(key).or_else(|| {
+                match db.query_state(key) {
+                    Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
+                    _ => None,
+                }
+            })
+        };
         Self::freeze_with_scope(db, world, snapshot, modules, scope, Some(&external_fingerprint))
     }
 
@@ -1338,12 +1379,20 @@ impl ExternalSemanticQueryCatalogue {
         evidence.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         let mut merged = allocations.vector::<(QueryKey, ProductFingerprint)>(evidence.len())?;
         for (key, fingerprint) in evidence {
-            if let Some((previous_key, previous_fingerprint)) = merged.last() {
+            if let Some((previous_key, previous_fingerprint)) = merged.last_mut() {
                 if previous_key == &key {
                     if previous_fingerprint != &fingerprint {
-                        return Err(CanonicalImageError::IncompletePublication(
-                            "immutable artifact generations disagree on dependency fingerprint".into(),
-                        ));
+                        let one_is_widened_u64 =
+                            previous_fingerprint.0.0[..8] == [0u8; 8] || fingerprint.0.0[..8] == [0u8; 8];
+                        if one_is_widened_u64 && previous_fingerprint.raw() == fingerprint.raw() {
+                            if previous_fingerprint.0.0[..8] == [0u8; 8] {
+                                *previous_fingerprint = fingerprint;
+                            }
+                        } else {
+                            return Err(CanonicalImageError::IncompletePublication(
+                                "immutable artifact generations disagree on dependency fingerprint".into(),
+                            ));
+                        }
                     }
                     continue;
                 }
@@ -2001,6 +2050,25 @@ pub fn aggregate_dependency_fingerprints_scoped(
     external: &ExternalSemanticQueryCatalogue,
 ) -> Result<CanonicalDependencyFingerprints, CanonicalImageError> {
     let external_fingerprint = |key: &QueryKey| external.dependency_fingerprint(key);
+    aggregate_dependency_fingerprints_with_scope(db, snapshot, queries, scope, Some(&external_fingerprint))
+}
+
+#[cfg(test)]
+pub(crate) fn aggregate_dependency_fingerprints_scoped_with_db_fallback(
+    db: &SemanticDb,
+    snapshot: &SemanticSnapshot,
+    queries: &CanonicalSemanticQueryImage,
+    scope: &ArtifactProjectionScope,
+    external: &ExternalSemanticQueryCatalogue,
+) -> Result<CanonicalDependencyFingerprints, CanonicalImageError> {
+    let external_fingerprint = |key: &QueryKey| {
+        external.dependency_fingerprint(key).or_else(|| {
+            match db.query_state(key) {
+                Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
+                _ => None,
+            }
+        })
+    };
     aggregate_dependency_fingerprints_with_scope(db, snapshot, queries, scope, Some(&external_fingerprint))
 }
 

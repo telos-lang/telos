@@ -1049,6 +1049,19 @@ pub fn portable_structural_dependency_product_fingerprint(key: &PortableQueryKey
 pub fn portable_structural_dependency_product_fingerprint_v4(key: &PortableQueryKeyV1, world: &SemanticWorldV4) -> Result<Option<u64>, ArtifactError> {
     if key.kind == PortableQueryKindV1::DeclarationShell {
         let owner = declaration_owner(&key.owner)?;
+        let project_is_local = world
+            .structural_contracts
+            .declaration_shells
+            .iter()
+            .any(|row| row.declaration.module.project == owner.module.project)
+            || world
+                .structural_contracts
+                .type_aliases
+                .iter()
+                .any(|row| row.declaration.module.project == owner.module.project);
+        if !project_is_local {
+            return Ok(None);
+        }
         return portable_declaration_shell_dependency_fingerprint_v4(owner, world).map(Some);
     }
     portable_structural_dependency_product_fingerprint_for_world(key, world)
@@ -1211,8 +1224,11 @@ impl QueryImageV4 {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
                 }
-                evidence.product_fingerprint = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)?
-                    .ok_or_else(|| ValidationError::ReferentialIntegrity("missing portable structural dependency fingerprint".into()))?;
+                if let Some(fingerprint) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)? {
+                    evidence.product_fingerprint = fingerprint;
+                } else if evidence.key.kind != PortableQueryKindV1::DeclarationShell {
+                    return Err(ValidationError::ReferentialIntegrity("missing portable structural dependency fingerprint".into()).into());
+                }
             }
         }
         Ok(())
@@ -1306,14 +1322,16 @@ impl QueryImageV4 {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
                 }
-                let expected = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)?
-                    .ok_or_else(|| ValidationError::ReferentialIntegrity("missing portable structural dependency fingerprint".into()))?;
-                if evidence.product_fingerprint != expected {
-                    return Err(ValidationError::ReferentialIntegrity(format!(
-                        "query dependency {:?} portable product fingerprint does not match its semantic product",
-                        evidence.key.kind
-                    ))
-                    .into());
+                if let Some(expected) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)? {
+                    if evidence.product_fingerprint != expected {
+                        return Err(ValidationError::ReferentialIntegrity(format!(
+                            "query dependency {:?} portable product fingerprint does not match its semantic product",
+                            evidence.key.kind
+                        ))
+                        .into());
+                    }
+                } else if evidence.key.kind != PortableQueryKindV1::DeclarationShell {
+                    return Err(ValidationError::ReferentialIntegrity("missing portable structural dependency fingerprint".into()).into());
                 }
             }
         }

@@ -13,7 +13,7 @@ fn builtin_roots_are_packages_and_nested_nodes_have_stable_virtual_uris() {
     let selector = ModuleId::universe(path(&["selector"]));
     assert!(universe.contains(&selector.path));
     // ROOT-05
-    assert_eq!(universe.source_id(&selector).unwrap().to_string(), "telos://universe/reflection/selector");
+    assert_eq!(universe.source_id(&selector).unwrap().to_string(), "telos://universe/selector");
 
     let universe_json = ModuleId::universe(path(&["json"]));
     // ROOT-05

@@ -203,15 +203,19 @@ pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysi
 /// Rebuilds the exact validated dependency edges used by ordinary callable
 /// body publication for a body that was rechecked directly by the session.
 pub(crate) fn callable_body_dependency_edges(
-    db: &SemanticDb,
+    db: &mut SemanticDb,
     callable: &crate::identity::CallableId,
     analysis: &CallableAnalysis,
     conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
 ) -> Result<Vec<crate::db::DependencyEdge>, String> {
     let key = QueryKey::CallableBody(callable.clone());
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    let mut visiting = BTreeSet::new();
     let definition = QueryKey::CallableDefinition(callable.clone());
     if db.product(&definition).is_some() {
+        if !db.is_dependency_current(&definition) {
+            let _ = revalidate_existing_query_dependency(db, &definition, &mut visiting);
+        }
         db.record_dependency(&mut recorder, definition)?;
     }
     for semantic_dependency in analysis.semantic_dependencies.iter() {
@@ -232,7 +236,12 @@ pub(crate) fn callable_body_dependency_edges(
                 };
                 recorder.record(dependency, view.bucket_fingerprint(bucket));
             }
-            _ => db.record_dependency(&mut recorder, dependency)?,
+            _ => {
+                if !db.is_dependency_current(&dependency) {
+                    let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
+                }
+                db.record_dependency(&mut recorder, dependency)?;
+            }
         }
     }
     Ok(recorder.finish())
@@ -2276,6 +2285,14 @@ fn ensure_semantic_dependency_current(
                 QueryOutcome::Failed(failure) => QueryOutcome::Failed(failure),
             }
         }
+        crate::checker::analysis::SemanticDependency::HierarchyEdge(declaration) => {
+            let key = QueryKey::HierarchyEdge(declaration.clone());
+            if db.query_state(&key).is_some() && !db.is_dependency_current(&key) {
+                let mut visiting = BTreeSet::new();
+                let _ = revalidate_existing_query_dependency(db, &key, &mut visiting);
+            }
+            QueryOutcome::Ready(())
+        }
         crate::checker::analysis::SemanticDependency::ConstructorInitialization(_) => QueryOutcome::Blocked(BlockReason::SuppressedDependency),
         _ => QueryOutcome::Ready(()),
     }
@@ -3215,6 +3232,60 @@ pub fn query_bootstrap_callable_signature(
     QueryOutcome::Ready(signature)
 }
 
+/// Refreshes a published `QueryKey::CallableSignature` product and fingerprint after
+/// post-body `return_validation` or `inferred_return` updates, preserving existing
+/// dependencies and diagnostics.
+pub(crate) fn refresh_callable_signature_in_db(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: Arc<CallableSemanticSignature>,
+) -> QueryOutcome<()> {
+    let key = QueryKey::CallableSignature(signature.callable.clone());
+    if db.canonical_query_product_fingerprint(&key).is_some() {
+        return QueryOutcome::Ready(());
+    }
+    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
+    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
+    if matches!(
+        db.query_state(&key),
+        Some(QueryState::Ready {
+            validated_revision,
+            product_fingerprint: current,
+            ..
+        }) if *validated_revision == db.revision() && *current == product_fingerprint
+    ) {
+        return QueryOutcome::Ready(());
+    }
+    let dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    let mut visiting = BTreeSet::new();
+    for edge in &dependencies {
+        if !revalidate_existing_query_dependency(db, &edge.dependency, &mut visiting) {
+            return query_failure(db, key, format!("query dependency {:?} could not be revalidated", edge.dependency));
+        }
+    }
+    let diagnostics = db
+        .product(&key)
+        .and_then(|product| match product.as_ref() {
+            SemanticProduct::CallableSignature(p) => Some(p.diagnostics.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| Arc::from([]));
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(signature, diagnostics))),
+        dependencies,
+    ) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(())
+}
+
 /// Publishes the single conflict-admitted source definition for a callable.
 /// `store` interns the embedded signature's types and anchors its portable
 /// fingerprint.
@@ -3502,11 +3573,20 @@ pub fn query_callable_signature_with_inputs(
     if uses_effective_definition {
         dependency_keys.insert(QueryKey::CallableDefinition(callable.clone()));
     }
-    dependency_keys.extend(captured_dependencies.iter().map(semantic_dependency_query_key));
+    dependency_keys.extend(
+        captured_dependencies
+            .iter()
+            .map(semantic_dependency_query_key)
+            .filter(|dependency| crate::artifact::query_root_is_reusable(dependency.kind()) || dependency.kind() == crate::db::QueryKind::HierarchyEdge),
+    );
     dependency_keys.remove(&key);
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    let mut visiting = BTreeSet::new();
     for dependency in dependency_keys {
+        if !db.is_dependency_current(&dependency) {
+            let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
+        }
         if let Err(error) = db.record_dependency(&mut recorder, dependency) {
             return query_failure(db, key, error);
         }
@@ -3834,11 +3914,20 @@ pub fn query_field_signature_with_inputs<'a>(
     }
 
     let mut dependency_keys = BTreeSet::from([QueryKey::DeclarationShell(field.owner.clone())]);
-    dependency_keys.extend(captured_dependencies.iter().map(semantic_dependency_query_key));
+    dependency_keys.extend(
+        captured_dependencies
+            .iter()
+            .map(semantic_dependency_query_key)
+            .filter(|dependency| crate::artifact::query_root_is_reusable(dependency.kind()) || dependency.kind() == crate::db::QueryKind::HierarchyEdge),
+    );
     dependency_keys.remove(&key);
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    let mut visiting = BTreeSet::new();
     for dependency in dependency_keys {
+        if !db.is_dependency_current(&dependency) {
+            let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
+        }
         if let Err(error) = db.record_dependency(&mut recorder, dependency) {
             return query_failure(db, key, error);
         }
@@ -4819,6 +4908,7 @@ pub fn query_attribute_publication(
     ));
     let product_fingerprint = crate::db::fingerprint::attribute_publication_product_fingerprint(&product);
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    let mut visiting = BTreeSet::new();
 
     if owner.name.as_ref() != "<main>" {
         for dep_key in [
@@ -4826,10 +4916,13 @@ pub fn query_attribute_publication(
             QueryKey::DeclarationSurface(owner.clone()),
             QueryKey::HierarchyEdge(owner.clone()),
         ] {
-            if db.query_state(&dep_key).is_some()
-                && let Err(error) = db.record_dependency(&mut recorder, dep_key)
-            {
-                return query_failure(db, key, error);
+            if db.query_state(&dep_key).is_some() {
+                if !db.is_dependency_current(&dep_key) {
+                    let _ = revalidate_existing_query_dependency(db, &dep_key, &mut visiting);
+                }
+                if let Err(error) = db.record_dependency(&mut recorder, dep_key) {
+                    return query_failure(db, key, error);
+                }
             }
         }
     }
@@ -4851,10 +4944,13 @@ pub fn query_attribute_publication(
             if !crate::artifact::query_root_is_reusable(dependency.kind()) && dependency.kind() != crate::db::QueryKind::HierarchyEdge {
                 continue;
             }
-            if db.query_state(&dependency).is_some()
-                && let Err(error) = db.record_dependency(&mut recorder, dependency)
-            {
-                return query_failure(db, key, error);
+            if db.query_state(&dependency).is_some() {
+                if !db.is_dependency_current(&dependency) {
+                    let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
+                }
+                if let Err(error) = db.record_dependency(&mut recorder, dependency) {
+                    return query_failure(db, key, error);
+                }
             }
         }
     }

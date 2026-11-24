@@ -41,7 +41,7 @@ fn bcat_02_reflection_exposed_children_in_nodes() {
         }
     }
 
-    assert_eq!(exposed.len(), 30, "expected 30 expose declarations in reflect/.telos");
+    assert_eq!(exposed.len(), 32, "expected 32 expose declarations in reflect/.telos");
 
     for child in &exposed {
         let path = &["reflect", child.as_str()];
@@ -81,15 +81,15 @@ fn bcat_04_load_interface_missing_path_returns_module_not_found() {
     );
 }
 
-/// BCAT-05 — load_interface for universe.diagnostic.unsupported returns an interface with unsupported in exports
+/// BCAT-05 — load_interface for universe.diagnostic.unimplemented returns an interface with Unimplemented in exports
 #[test]
 fn bcat_05_load_interface_selector_exports_selector() {
     let provider = UniverseSourceProvider::new();
-    let id = make_universe_id(&["diagnostic", "unsupported"]);
-    let iface = provider.load_interface(&id).expect("load unsupported interface");
+    let id = make_universe_id(&["diagnostic", "unimplemented"]);
+    let iface = provider.load_interface(&id).expect("load unimplemented interface");
     assert!(
-        iface.getter_route("unsupported").is_some(),
-        "unsupported missing from exports of universe.diagnostic.unsupported: {:?}",
+        iface.getter_route("Unimplemented").is_some(),
+        "Unimplemented missing from exports of universe.diagnostic.unimplemented: {:?}",
         iface.routes.keys().collect::<Vec<_>>()
     );
 }
@@ -132,10 +132,37 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
         ("Result", make_universe_id(&["result"])),
         ("Ordering", make_universe_id(&["ordering"])),
     ];
-    root.imports.clear();
+    root.exposed_children.clear();
+    root.route_patterns.clear();
+    root.imports.retain(|imp| {
+        let segs: Vec<&str> = imp.path().segments.iter().map(|s| s.name.as_str()).collect();
+        match segs.as_slice() {
+            ["int"] | ["option"] | ["result"] | ["ordering"] => true,
+            ["collection"] => matches!(imp, telos_modules::ImportSurface::ReExport(re) if re.items.iter().any(|i| i.local_or_remote_name == "List")),
+            _ => false,
+        }
+    });
+    for imp in &mut root.imports {
+        if let telos_modules::ImportSurface::ReExport(re) = imp {
+            let segs: Vec<&str> = re.path.segments.iter().map(|s| s.name.as_str()).collect();
+            if segs.as_slice() == ["collection"] {
+                re.items.retain(|i| i.local_or_remote_name == "List");
+            }
+        }
+    }
     root.routes.retain(|sel, _| aliases.iter().any(|(alias, _)| sel.name() == Some(*alias)));
 
     let mut interfaces = BTreeMap::from([(root_id.clone(), root)]);
+    let collection_id = make_universe_id(&["collection"]);
+    let mut collection_iface = provider.load_interface(&collection_id).expect("collection interface");
+    collection_iface.exposed_children.clear();
+    collection_iface.route_patterns.clear();
+    collection_iface.routes.retain(|sel, _| sel.name() == Some("List"));
+    collection_iface.imports.retain(|imp| {
+        let segs: Vec<&str> = imp.path().segments.iter().map(|s| s.name.as_str()).collect();
+        matches!(segs.as_slice(), ["list"])
+    });
+    interfaces.insert(collection_id.clone(), collection_iface);
     for (name, owner) in &aliases {
         let mut source = provider.load_interface(owner).expect("canonical source interface");
         assert!(source.declarations.contains_key(*name), "{name} must be declared by {owner}");
@@ -157,13 +184,24 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
                 root.getter_route(*name).unwrap().target,
                 telos_modules::UnlinkedModuleRouteTarget::CanonicalBinding { ref module, name: ref target_name, .. }
                     if module == owner && target_name.as_ref() == *name
+            ) || matches!(
+                root.getter_route(*name).unwrap().target,
+                telos_modules::UnlinkedModuleRouteTarget::ReExport { .. }
             ),
             "root {name} export must target its canonical source declaration rather than a local root binding"
         );
     }
 
+    let mut resolved = BTreeMap::new();
+    for imp in &interfaces[&root_id].imports {
+        let segs: Vec<&str> = imp.path().segments.iter().map(|s| s.name.as_str()).collect();
+        let target = make_universe_id(&segs);
+        resolved.insert((root_id.clone(), imp.path().to_string()), target);
+    }
+    resolved.insert((collection_id, ".list".to_string()), make_universe_id(&["collection", "list"]));
+
     let linked = ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces)
-        .link(root_id.clone(), &BTreeMap::new())
+        .link(root_id.clone(), &resolved)
         .expect("root aliases and source owners should link");
     for (name, owner) in aliases {
         assert_eq!(
@@ -182,12 +220,12 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 fn bcat_09_non_root_source_declarations_are_not_implicitly_exported() {
     let provider = UniverseSourceProvider::new();
     let iface = provider
-        .load_interface(&make_universe_id(&["collection", "map"]))
-        .expect("canonical map interface");
+        .load_interface(&make_universe_id(&["collection", "list"]))
+        .expect("canonical list interface");
 
-    assert!(iface.declarations.contains_key("MapIterator"), "source declaration must remain discoverable");
+    assert!(iface.declarations.contains_key("ListIter"), "source declaration must remain discoverable");
     assert!(
-        iface.getter_route("MapIterator").is_none(),
-        "universe.collection.map::MapIterator is not public without an ordinary source export"
+        iface.getter_route("ListIter").is_none(),
+        "universe.collection.list::ListIter is not public without an ordinary source export"
     );
 }

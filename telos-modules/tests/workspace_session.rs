@@ -63,7 +63,7 @@ fn project_edits_reuse_resolved_project_and_module_identity() {
     let project = module.project.as_resolved().unwrap();
     assert_eq!(session.universe().projects().len(), 1);
 
-    session.set_overlay(source, Arc::from("class Main { run() {} }\n"), SourceRevision(2)).unwrap();
+    session.set_overlay(source, Arc::from("class Main { run() -> Unit {} }\n"), SourceRevision(2)).unwrap();
     assert_eq!(session.module_for_source(&SourceId(file.to_string_lossy().into())), Some(&module));
     assert_eq!(
         session
@@ -334,7 +334,7 @@ fn workspace_root_reset_rebuilds_project_graph_and_preserves_open_overlay() {
     let source = location(&file);
     let mut session = WorkspaceModuleSession::new();
     session
-        .set_overlay(source.clone(), Arc::from("class Main { open() {} }\n"), SourceRevision(1))
+        .set_overlay(source.clone(), Arc::from("class Main { open() -> Unit {} }\n"), SourceRevision(1))
         .unwrap();
     fs::write(
         root.join("Archon.toml"),
@@ -345,7 +345,7 @@ fn workspace_root_reset_rebuilds_project_graph_and_preserves_open_overlay() {
     let update = session.set_workspace_roots(&[root], &NullDependencyProvider).unwrap();
     let module = session.module_for_source(&source.source_id).unwrap().clone();
     assert!(!update.removed_modules.is_empty());
-    assert_eq!(&*session.source(&module).unwrap().text, "class Main { open() {} }\n");
+    assert_eq!(&*session.source(&module).unwrap().text, "class Main { open() -> Unit {} }\n");
     assert!(session.source(&module).unwrap().open_overlay);
 }
 

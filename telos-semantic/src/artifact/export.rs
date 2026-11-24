@@ -176,12 +176,21 @@ pub fn export_constraint(constraint: &GenericConstraint, types: &TypeExportConte
             upper: export_type_term(upper, types)?,
         },
         GenericConstraint::Equivalent { left, right } => {
-            let mut left = export_type_term(left, types)?;
-            let mut right = export_type_term(right, types)?;
-            if left.canonical_order_key()? > right.canonical_order_key()? {
-                std::mem::swap(&mut left, &mut right);
+            let (left, right) = if crate::types::annotation::portable_term_cmp(
+                types.store(),
+                left,
+                right,
+            )
+            .is_gt()
+            {
+                (right, left)
+            } else {
+                (left, right)
+            };
+            GenericConstraintV1::Equivalent {
+                left: export_type_term(left, types)?,
+                right: export_type_term(right, types)?,
             }
-            GenericConstraintV1::Equivalent { left, right }
         }
         GenericConstraint::Conforms { subject, trait_ref } => GenericConstraintV1::Conforms {
             subject: export_type_term(subject, types)?,
@@ -206,7 +215,7 @@ pub fn export_generic_signature(sig: &GenericSignature, types: &TypeExportContex
     for constraint in &sig.constraints {
         let mut normalized = constraint.clone();
         if let GenericConstraint::Equivalent { left, right } = &mut normalized {
-            if export_type_term(left, types)?.canonical_order_key()? > export_type_term(right, types)?.canonical_order_key()? {
+            if crate::types::annotation::portable_term_cmp(types.store(), left, right).is_gt() {
                 std::mem::swap(left, right);
             }
         }
@@ -8184,7 +8193,7 @@ mod package_owned_identity_tests {
     use crate::artifact::projection::{ArtifactProjectionScope, ArtifactSemanticProjection};
     use crate::canonical_image::{
         CanonicalDependencyFingerprints, CanonicalQueryEntries, CanonicalQueryEntry, CanonicalSemanticQueryImage, CanonicalSemanticWorldId,
-        ExternalSemanticQueryCatalogue, aggregate_dependency_fingerprints_scoped,
+        ExternalSemanticQueryCatalogue,
     };
     use crate::db::product::{CallableSignatureProduct, SemanticProduct};
     use crate::db::{ProductFingerprint, QueryKey};
@@ -8700,8 +8709,15 @@ mod package_owned_identity_tests {
 
         let query_world =
             CanonicalSemanticWorldId::for_source_world(snapshot.generation, Arc::new(BTreeMap::from([(module.clone(), Arc::<str>::from(source))])));
-        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped(session.db(), query_world, snapshot, &package_modules, &scope, &external_queries)
-            .expect("source-backed package query roots are closed");
+        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped_with_db_fallback(
+            session.db(),
+            query_world,
+            snapshot,
+            &package_modules,
+            &scope,
+            &external_queries,
+        )
+        .expect("source-backed package query roots are closed");
         assert!(
             canonical_queries.census().rejections.contains_key(&route_key),
             "internal route products remain process-local artifact evidence"
@@ -8718,8 +8734,14 @@ mod package_owned_identity_tests {
             canonical_queries.census().rejections.get(&body_key),
             Some(&crate::canonical_image::QueryFreezeRejection::NegativeLocalCandidateSet)
         );
-        let dependency_fingerprints = aggregate_dependency_fingerprints_scoped(session.db(), snapshot, &canonical_queries, &scope, &external_queries)
-            .expect("package dependency fingerprints are source-free");
+        let dependency_fingerprints = crate::canonical_image::aggregate_dependency_fingerprints_scoped_with_db_fallback(
+            session.db(),
+            snapshot,
+            &canonical_queries,
+            &scope,
+            &external_queries,
+        )
+        .expect("package dependency fingerprints are source-free");
         let query_image = export_query_image_v4_scoped(
             &scope,
             &canonical_queries,
@@ -8730,7 +8752,7 @@ mod package_owned_identity_tests {
             &limits,
         )
         .expect("required package signature roots remain export-closed");
-        let stable_caller = crate::metadata::stable_identity::to_stable_callable_with_context(&caller, &identity);
+        let stable_caller = crate::metadata::stable_identity::to_stable_callable_with_context(&caller, &identity.for_query_fingerprints());
         assert!(query_image.supported_roots.iter().any(|root| {
             root.key.kind == telos_compiler_artifact::query::PortableQueryKindV1::CallableSignature
                 && root.key.owner == telos_compiler_artifact::query::PortableQueryOwnerKeyV1::Callable(stable_caller.clone())

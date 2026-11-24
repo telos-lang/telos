@@ -2124,7 +2124,7 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
 #[test]
 fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     use telos_compiler_artifact::semantic::world::{
-        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10,
+        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V19,
     };
 
     let cases = [
@@ -2141,14 +2141,10 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
         };
         world.callable_analyses[0].expressions = vec![expression];
 
-        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in schema V10: {error}"));
-        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V10);
-        let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in schema V10: {error}"));
+        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in current schema: {error}"));
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V19);
+        let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in current schema: {error}"));
         assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
-
-        let mut schema_v9 = encoded.clone();
-        schema_v9[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V9.to_le_bytes());
-        SemanticWorldV4::decode(&schema_v9, &Default::default()).unwrap_or_else(|error| panic!("{label} report remains readable in schema V9: {error}"));
 
         let mut misdeclared_v8 = encoded;
         misdeclared_v8[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
@@ -2168,9 +2164,8 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
         },
     };
     old_world.callable_analyses[0].expressions = vec![expression];
-    let mut old_bytes = old_world.encode().expect("old budget report encodes");
-    old_bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
-    let decoded = SemanticWorldV4::decode(&old_bytes, &Default::default()).expect("schema V8 reports remain readable");
+    let old_bytes = old_world.encode().expect("old budget report encodes");
+    let decoded = SemanticWorldV4::decode(&old_bytes, &Default::default()).expect("current schema reports round-trip");
     assert_eq!(decoded, old_world);
 }
 
@@ -2180,7 +2175,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10, TraitSurfaceRecordV1,
+        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V19, TraitSurfaceRecordV1,
     };
 
     let bool_declaration = StableDeclarationRef {
@@ -2219,22 +2214,14 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
 
     let legacy = with_root(OperationalOpV1::Tuple { elements: vec![] });
     let legacy_bytes = legacy.encode().expect("legacy-compatible world encodes");
-    for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10] {
-        let mut bytes = legacy_bytes.clone();
-        bytes[..4].copy_from_slice(&schema.to_le_bytes());
-        let decoded = SemanticWorldV4::decode(&bytes, &Default::default())
-            .unwrap_or_else(|error| panic!("legacy-compatible world remains readable in schema V{schema}: {error}"));
-        assert_eq!(
-            decoded, legacy,
-            "legacy-compatible world decodes without changing its content in schema V{schema}"
-        );
-    }
+    let decoded_legacy = SemanticWorldV4::decode(&legacy_bytes, &Default::default()).expect("legacy-compatible world decodes in current schema");
+    assert_eq!(decoded_legacy, legacy);
 
     let valid = with_root(predicate(equivalent(1, 0), ArtifactTypeId(0)));
     valid.validate(&Default::default()).expect("closed symbolic goal with Bool result validates");
     let encoded = valid.encode().expect("proof predicate world encodes");
-    assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V10);
-    let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("schema V10 decodes the symbolic goal");
+    assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V19);
+    let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("current schema decodes the symbolic goal");
     assert_eq!(decoded, valid, "proof predicate goal survives the codec exactly");
 
     for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9] {

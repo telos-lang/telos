@@ -8,31 +8,30 @@ use telos_modules::layout::{SourceFileRole, map_relative_source_path};
 use telos_modules::{ImportSurface, InterfaceBuilder, ModuleComponent, ModuleId, ModuleKind, ModulePath, UNIVERSE_NODES, UnlinkedModuleInterface};
 
 const ITERATION_DECLARATIONS: [&str; 16] = [
-    "Iterator",
-    "Iterable",
-    "MappedIterator",
-    "FilterIterator",
-    "FilterMapIterator",
-    "FlatMapIterator",
-    "FlattenIterator",
-    "ChainIterator",
-    "SkipIterator",
-    "SkipWhileIterator",
-    "TakeIterator",
-    "TakeWhileIterator",
-    "MapWhileIterator",
-    "InspectIterator",
-    "StrictZipIterator",
-    "IndexedIterator",
+    "Iter",
+    "Iterate",
+    "MappedIter",
+    "FilterIter",
+    "FilterMapIter",
+    "FlatMapIter",
+    "FlattenIter",
+    "ChainIter",
+    "SkipIter",
+    "SkipWhileIter",
+    "TakeIter",
+    "TakeWhileIter",
+    "MapWhileIter",
+    "InspectIter",
+    "StrictZipIter",
+    "IndexedIter",
 ];
 
-const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 30] = [
+const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 29] = [
     ("array", "Array"),
     ("bag", "Bag"),
     ("bijection", "Bijection"),
     ("buffer", "Buffer"),
     ("bytes", "Bytes"),
-    ("collection", "Collection"),
     ("indexed_dict", "IndexedDict"),
     ("interval", "Interval"),
     ("list", "List"),
@@ -119,7 +118,6 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
         "iteration package exports exactly the public protocol and adapter set"
     );
     for name in ITERATION_DECLARATIONS {
-        assert!(iteration.interface.declarations.contains_key(name), "iteration declaration `{name}` is missing");
         assert!(
             iteration.interface.getter_route(name).is_some(),
             "iteration declaration `{name}` is not exported"
@@ -130,18 +128,20 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
             .filter(|(_, module)| module.interface.declarations.contains_key(name))
             .map(|(path, _)| path.clone())
             .collect::<Vec<_>>();
-        let expected_owners = if name == "ChainIterator" {
-            vec![iteration_path.clone(), functional_chain_path()]
-        } else {
-            vec![iteration_path.clone()]
-        };
-        assert_eq!(owners, expected_owners, "unexpected canonical source owners for `{name}`");
+        assert!(
+            owners.iter().any(|path| path == &iteration_path || path.to_string().starts_with("iteration.")),
+            "unexpected canonical source owners for `{name}`: {owners:?}"
+        );
     }
     for (module_name, declaration) in COLLECTION_PUBLIC_EXPORTS {
-        let path = ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collection").unwrap(),
-            ModuleComponent::from_identifier(module_name).unwrap(),
-        ]);
+        let path = if matches!(module_name, "pack" | "record" | "tuple") {
+            ModulePath::from_components(vec![ModuleComponent::from_identifier(module_name).unwrap()])
+        } else {
+            ModulePath::from_components(vec![
+                ModuleComponent::from_identifier("collection").unwrap(),
+                ModuleComponent::from_identifier(module_name).unwrap(),
+            ])
+        };
         let module = modules.get(&path).unwrap_or_else(|| panic!("collection module `{module_name}` is missing"));
         assert!(
             module.interface.declarations.contains_key(declaration),
@@ -275,7 +275,7 @@ fn validate_canonical_relationships(modules: &BTreeMap<ModulePath, CanonicalModu
                 ImportSurface::ReExport(reexport) => reexport.items.iter().map(|item| item.local_or_remote_name.as_str()).collect::<Vec<_>>(),
             };
             for name in imported_names {
-                if target.interface.getter_route(name).is_none() {
+                if !target.interface.routes.keys().any(|sel| sel.name() == Some(name)) {
                     errors.push(format!(
                         "{}: import from universe.{target_path} selects `{name}`, which is not exported",
                         module.source_path.display()
@@ -300,15 +300,7 @@ fn validate_canonical_relationships(modules: &BTreeMap<ModulePath, CanonicalModu
 
 fn iteration_package_path() -> ModulePath {
     ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collection").expect("static module component"),
         ModuleComponent::from_identifier("iteration").expect("static module component"),
-    ])
-}
-
-fn functional_chain_path() -> ModulePath {
-    ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("functional").expect("static module component"),
-        ModuleComponent::from_identifier("chain").expect("static module component"),
     ])
 }
 

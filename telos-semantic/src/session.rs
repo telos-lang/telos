@@ -12083,6 +12083,7 @@ impl SemanticWorkspaceSession {
             &privileged_attributes,
             snapshot_obj.callable_signatures.as_ref(),
             snapshot_obj.static_values.as_ref(),
+            snapshot_obj.store.as_ref(),
         );
         crate::testing_attribute::validate_property_registrations(
             &testing_authority,
@@ -12105,23 +12106,33 @@ impl SemanticWorkspaceSession {
                     .get(&issue.module)
                     .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
                     .unwrap_or_default();
-                module_diagnostics.push(diagnostic.clone());
-                module_diagnostics.sort_by(|left, right| {
-                    (left.primary_range, left.code.as_str(), &left.message)
-                        .cmp(&(right.primary_range, right.code.as_str(), &right.message))
-                });
-                diagnostics.insert(issue.module.clone(), Arc::from(module_diagnostics.into_boxed_slice()));
+                if !module_diagnostics
+                    .iter()
+                    .any(|existing| existing.primary_range == diagnostic.primary_range && existing.code == diagnostic.code)
+                {
+                    module_diagnostics.push(diagnostic.clone());
+                    module_diagnostics.sort_by(|left, right| {
+                        (left.primary_range, left.code.as_str(), &left.message)
+                            .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                    });
+                    diagnostics.insert(issue.module.clone(), Arc::from(module_diagnostics.into_boxed_slice()));
+                }
 
                 let mut contribution = semantic_diagnostic_contributions
                     .get(&issue.module)
                     .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
                     .unwrap_or_default();
-                contribution.push(diagnostic);
-                contribution.sort_by(|left, right| {
-                    (left.primary_range, left.code.as_str(), &left.message)
-                        .cmp(&(right.primary_range, right.code.as_str(), &right.message))
-                });
-                semantic_diagnostic_contributions.insert(issue.module.clone(), Arc::from(contribution.into_boxed_slice()));
+                if !contribution
+                    .iter()
+                    .any(|existing| existing.primary_range == diagnostic.primary_range && existing.code == diagnostic.code)
+                {
+                    contribution.push(diagnostic);
+                    contribution.sort_by(|left, right| {
+                        (left.primary_range, left.code.as_str(), &left.message)
+                            .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                    });
+                    semantic_diagnostic_contributions.insert(issue.module.clone(), Arc::from(contribution.into_boxed_slice()));
+                }
             }
             snapshot_obj.diagnostics = Arc::new(diagnostics);
         }
@@ -16186,6 +16197,8 @@ fn revalidate_downstream_callable_body(
                 if sig.return_validation != analysis.return_validation {
                     sig.return_validation = analysis.return_validation;
                     dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
+                    let updated_signature = Arc::new(sig.clone());
+                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
                 }
             }
             callable_analyses.insert(callable.clone(), analysis);
@@ -16334,6 +16347,8 @@ fn revalidate_conformance_witness_body(
             {
                 sig.return_validation = analysis.return_validation;
                 dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
+                let updated_signature = Arc::new(sig.clone());
+                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
@@ -16698,13 +16713,19 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 continue;
             };
 
+            let mut signature_mutated = false;
             if signature_mut.return_validation != analysis.return_validation {
                 signature_mut.return_validation = analysis.return_validation;
+                signature_mutated = true;
             }
 
             if signature_mut.declared_return.is_unknown() {
                 let summary = normal_return_summary(store, &analysis.exits.normal_returns);
-                signature_mut.inferred_return = publishable_inferred_return(analysis.status, summary);
+                let next_inferred = publishable_inferred_return(analysis.status, summary);
+                if signature_mut.inferred_return != next_inferred {
+                    signature_mut.inferred_return = next_inferred;
+                    signature_mutated = true;
+                }
             }
 
             let new_public = signature_mut.published_return_knowledge();
@@ -16717,6 +16738,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                     QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
+            } else if signature_mutated {
+                let updated_signature = Arc::new(signature_mut.clone());
+                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }
             let _ = dispatch.update_callable_return_type(&signature_id, new_public.clone());
 

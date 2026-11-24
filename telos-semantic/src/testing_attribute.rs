@@ -24,6 +24,7 @@ use std::sync::Arc;
 pub fn import_catalog_product(
     catalog: &telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2,
     signatures: &crate::signature::CallableSignatureTable,
+    store: &crate::types::store::TypeStore,
     limits: &telos_compiler_artifact::limits::ValidationLimits,
 ) -> Result<TestRegistrationProduct, telos_compiler_artifact::error::ArtifactError> {
     catalog.validate(limits)?;
@@ -51,13 +52,21 @@ pub fn import_catalog_product(
                 telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable identity is ambiguous".into()),
             ));
         }
+        let kind = match row.kind {
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => TestRegistrationKind::Test,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => TestRegistrationKind::Example,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => TestRegistrationKind::Property,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => TestRegistrationKind::Bench,
+        };
+        if let Err((_code, message)) = validate_primary_registration_shape(kind, callable, signature, store) {
+            return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(format!(
+                    "test catalog v2 registration violates callable shape contract: {message}"
+                )),
+            ));
+        }
         entries.push(TestRegistration {
-            kind: match row.kind {
-                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => TestRegistrationKind::Test,
-                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => TestRegistrationKind::Example,
-                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => TestRegistrationKind::Property,
-                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench => TestRegistrationKind::Bench,
-            },
+            kind,
             callable: callable.clone(),
             module: callable.module().clone(),
             owner: signature.owner.clone(),
@@ -100,8 +109,58 @@ mod import_tests {
             )],
         );
         let signatures = crate::signature::CallableSignatureTable::new();
-        let result = import_catalog_product(&catalog, &signatures, &telos_compiler_artifact::limits::ValidationLimits::default());
+        let store = crate::types::store::TypeStore::new();
+        let result = import_catalog_product(&catalog, &signatures, &store, &telos_compiler_artifact::limits::ValidationLimits::default());
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn imported_catalog_rejects_illegal_callable_shape_on_corrupt_artifact() {
+        let store = crate::types::store::TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Suite".into());
+        let selector = telos_common::selector::Selector::method("badReturn", []).unwrap();
+        let callable = CallableId::new(crate::identity::CallableOwnerId::Declaration(owner.clone()), selector.clone(), crate::identity::DispatchSide::Instance);
+        let signature = crate::signature::CallableSemanticSignature {
+            callable: callable.clone(),
+            owner,
+            side: crate::identity::DispatchSide::Instance,
+            selector: selector.clone(),
+            generics: None,
+            parameters: Box::new([]),
+            declared_return: crate::declaration_type::DeclaredTypeFact::known(
+                crate::types::parameter::TypeTerm::Canonical(store.any()),
+                crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+            ),
+            return_validation: crate::signature::ReturnContractValidation::Unchecked,
+            inferred_return: None,
+            source: None,
+            implementation: telos_common::modifier::ImplementationKind::Native,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+        };
+        let mut signatures = crate::signature::CallableSignatureTable::new();
+        signatures.insert(signature);
+
+        let catalog = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::from_entries(
+            [0; 32],
+            [(
+                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+                "".into(),
+                "Suite".into(),
+                selector.encode(),
+                0,
+                0,
+            )],
+        );
+        let result = import_catalog_product(&catalog, &signatures, &store, &telos_compiler_artifact::limits::ValidationLimits::default());
+        assert!(result.is_err(), "corrupt catalog row returning non-Unit must be rejected on import");
     }
 }
 
@@ -750,12 +809,53 @@ fn record_singleton_policy<T>(
     }
 }
 
+fn push_non_callable_owner_issue(
+    issues: &mut Vec<TestRegistrationIssue>,
+    key_kind: TestingRegistrationKeyKind,
+    module: ModuleId,
+    primary_range: telos_common::range::SourceRange,
+    owner_noun: &str,
+) {
+    let (code, message) = match key_kind {
+        TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property) => (
+            DiagnosticCode::TestingIllegalPropertyTarget,
+            format!("property registration applies to callables with generated parameters returning `Unit`, not {owner_noun}"),
+        ),
+        TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench) => (
+            DiagnosticCode::TestingIllegalTestTarget,
+            format!("testing registration applies to callables, not {owner_noun}"),
+        ),
+        TestingRegistrationKeyKind::PropertyStrategy => (
+            DiagnosticCode::TestingInvalidPolicy,
+            "property parameter `@strategy` may only be applied to a callable parameter".to_string(),
+        ),
+        TestingRegistrationKeyKind::Tag
+        | TestingRegistrationKeyKind::Timeout
+        | TestingRegistrationKeyKind::Isolation
+        | TestingRegistrationKeyKind::Skip
+        | TestingRegistrationKeyKind::PropertyOptions
+        | TestingRegistrationKeyKind::PropertyExample => (
+            DiagnosticCode::TestingOrphanPolicy,
+            "testing policy requires exactly one primary test registration on the same declaration".to_string(),
+        ),
+    };
+    issues.push(TestRegistrationIssue {
+        module,
+        primary_range,
+        first_range: None,
+        first_label: None,
+        code,
+        message,
+    });
+}
+
 pub fn build_registration_product(
     authority: &TestingPackageAuthority,
     analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
     privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
     signatures: &crate::signature::CallableSignatureTable,
     values: &crate::static_value::StaticValueStore,
+    store: &crate::types::store::TypeStore,
 ) -> TestRegistrationProduct {
     use crate::attribute_analysis::AttributeOwnerId;
     use crate::attribute_context::{HookOutcome, StagedHookEffect};
@@ -807,6 +907,21 @@ pub fn build_registration_product(
                             "property parameter `@strategy` metadata is malformed",
                         ),
                     }
+                } else if let TestingRegistrationKeyKind::Primary(kind) = key_kind {
+                    let code = match kind {
+                        TestRegistrationKind::Property => DiagnosticCode::TestingIllegalPropertyTarget,
+                        TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench => {
+                            DiagnosticCode::TestingIllegalTestTarget
+                        }
+                    };
+                    issues.push(TestRegistrationIssue {
+                        module: owner.module,
+                        primary_range: source,
+                        first_range: None,
+                        first_label: None,
+                        code,
+                        message: "testing registration applies to callables, not a callable parameter".to_string(),
+                    });
                 } else {
                     push_invalid_policy(
                         &mut invalid_policy_callables,
@@ -823,6 +938,17 @@ pub fn build_registration_product(
                 match key_kind {
                     TestingRegistrationKeyKind::Primary(kind) => {
                         let Some(signature) = signatures.get(callable) else { continue };
+                        if let Err((code, message)) = validate_primary_registration_shape(kind, callable, signature, store) {
+                            issues.push(TestRegistrationIssue {
+                                module: owner.module.clone(),
+                                primary_range: source,
+                                first_range: None,
+                                first_label: None,
+                                code,
+                                message,
+                            });
+                            continue;
+                        }
                         entries.push(TestRegistration {
                             kind,
                             callable: callable.clone(),
@@ -945,7 +1071,21 @@ pub fn build_registration_product(
                     }
                 }
             }
-            _ => {}
+            AttributeOwnerId::Module(module) => {
+                push_non_callable_owner_issue(&mut issues, key_kind, module.clone(), source, "a module");
+            }
+            AttributeOwnerId::Declaration(declaration) => {
+                push_non_callable_owner_issue(&mut issues, key_kind, declaration.module.clone(), source, "a type declaration");
+            }
+            AttributeOwnerId::Field(field) => {
+                push_non_callable_owner_issue(&mut issues, key_kind, field.owner.module.clone(), source, "a field");
+            }
+            AttributeOwnerId::StoredProperty(callable) => {
+                push_non_callable_owner_issue(&mut issues, key_kind, callable.module().clone(), source, "a stored property");
+            }
+            AttributeOwnerId::DataComponent(component) => {
+                push_non_callable_owner_issue(&mut issues, key_kind, component.owner.module.clone(), source, "a data component");
+            }
         }
     }
 
@@ -1409,6 +1549,68 @@ fn type_supports_default_arbitrary(
     )
 }
 
+/// Enforces primary testing registration shape semantically, independent of
+/// which user-facing attribute spelled the registration key.
+fn validate_primary_registration_shape(
+    kind: TestRegistrationKind,
+    callable: &CallableId,
+    signature: &crate::signature::CallableSemanticSignature,
+    store: &crate::types::store::TypeStore,
+) -> Result<(), (DiagnosticCode, String)> {
+    let illegal_code = match kind {
+        TestRegistrationKind::Property => DiagnosticCode::TestingIllegalPropertyTarget,
+        TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench => DiagnosticCode::TestingIllegalTestTarget,
+    };
+    let name = callable.selector.to_string();
+    if signature.side == crate::identity::DispatchSide::Class {
+        return Err((
+            illegal_code,
+            format!("testing registration `{name}` is class-side; declare it without `Self.`"),
+        ));
+    }
+    if !matches!(callable.selector.kind, telos_common::selector::SelectorKind::Method) {
+        return Err((
+            illegal_code,
+            format!("testing registration `{name}` applies to methods or module functions, not initializers, getters, setters, or subscripts"),
+        ));
+    }
+    if signature.generics.as_ref().is_some_and(|generics| !generics.parameters.is_empty()) {
+        return Err((illegal_code, format!("testing registration `{name}` must not be generic")));
+    }
+    match kind {
+        TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Bench => {
+            if !signature.parameters.is_empty() {
+                return Err((
+                    illegal_code,
+                    format!(
+                        "testing registration `{name}` must take no parameters, but declares {}",
+                        signature.parameters.len()
+                    ),
+                ));
+            }
+        }
+        TestRegistrationKind::Property => {
+            if signature.parameters.is_empty() {
+                return Err((illegal_code, format!("property `{name}` must declare at least one parameter")));
+            }
+        }
+    }
+    if matches!(
+        kind,
+        TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Property
+    ) {
+        let returns_unit = signature.declared_return.canonical_type() == Some(store.unit())
+            || matches!(
+                &signature.declared_return.state,
+                crate::declaration_type::DeclaredTypeState::Unknown(crate::types::evidence::UnknownReason::UnannotatedDeclaration)
+            );
+        if !returns_unit {
+            return Err((illegal_code, format!("testing registration `{name}` must return `Unit`")));
+        }
+    }
+    Ok(())
+}
+
 /// Diagnostics for one `@test` occurrence on `site`; empty when it is well formed.
 ///
 /// `site.id.occurrence` counts earlier `@test` attributes on the same owner, so a
@@ -1582,4 +1784,101 @@ pub fn collect_test_targets(snapshot: &crate::snapshot::SemanticSnapshot, in_sco
     }
     targets.sort();
     targets
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact};
+    use crate::identity::{CallableOwnerId, CallableParameterId, DeclarationId, DispatchSide, ModuleId};
+    use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, ParameterContract, ReturnContractValidation, StaticCallContract};
+    use crate::types::parameter::TypeTerm;
+    use crate::types::store::TypeStore;
+    use telos_common::modifier::ImplementationKind;
+    use telos_common::selector::Selector;
+    use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+
+    fn sample_callable_signature(store: &TypeStore, side: DispatchSide, param_count: usize, return_type: crate::types::id::TypeId) -> (CallableId, CallableSemanticSignature) {
+        let module = ModuleId::universe_root();
+        let owner = DeclarationId::new(module, "Suite".into());
+        let selector = Selector::method("customTestMarkerTarget", []).unwrap();
+        let callable = CallableId::new(CallableOwnerId::Declaration(owner.clone()), selector.clone(), side);
+        let parameters = (0..param_count)
+            .map(|index| {
+                let param_fact = DeclaredTypeFact::known(TypeTerm::Canonical(store.any()), DeclaredTypeBasis::SourceAnnotation);
+                CallableParameterSemantic {
+                    id: CallableParameterId::new(callable.clone(), index as u32),
+                    local_name: format!("arg{index}").into(),
+                    external_label: None,
+                    rest: telos_ast::ast::RestMode::None,
+                    declared_type: param_fact.clone(),
+                    contract: ParameterContract::Fixed(param_fact),
+                    source: None,
+                }
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let signature = CallableSemanticSignature {
+            callable: callable.clone(),
+            owner,
+            side,
+            selector,
+            generics: None,
+            parameters,
+            declared_return: DeclaredTypeFact::known(TypeTerm::Canonical(return_type), DeclaredTypeBasis::SourceAnnotation),
+            return_validation: ReturnContractValidation::Unchecked,
+            inferred_return: None,
+            source: None,
+            implementation: ImplementationKind::Native,
+            native_id: None,
+            effects: EffectSpec::Unknown,
+            raises: RaisesSpec::Unknown,
+            flow: ReturnFlowSpec::Value,
+            lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+            static_call_contract: StaticCallContract::RuntimeOrdinary,
+        };
+        (callable, signature)
+    }
+
+    #[test]
+    fn primary_registration_shape_rejects_invalid_targets_independent_of_attribute_spelling() {
+        let store = TypeStore::new();
+        let (bad_params_id, bad_params_sig) = sample_callable_signature(&store, DispatchSide::Instance, 1, store.unit());
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &bad_params_id, &bad_params_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget
+        );
+
+        let (bad_return_id, bad_return_sig) = sample_callable_signature(&store, DispatchSide::Instance, 0, store.any());
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &bad_return_id, &bad_return_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget
+        );
+        assert!(validate_primary_registration_shape(TestRegistrationKind::Bench, &bad_return_id, &bad_return_sig, &store).is_ok());
+
+        let (bad_side_id, bad_side_sig) = sample_callable_signature(&store, DispatchSide::Class, 0, store.unit());
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Example, &bad_side_id, &bad_side_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget
+        );
+
+        let (bad_prop_id, bad_prop_sig) = sample_callable_signature(&store, DispatchSide::Instance, 0, store.unit());
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Property, &bad_prop_id, &bad_prop_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalPropertyTarget
+        );
+
+        let (good_test_id, good_test_sig) = sample_callable_signature(&store, DispatchSide::Instance, 0, store.unit());
+        assert!(validate_primary_registration_shape(TestRegistrationKind::Test, &good_test_id, &good_test_sig, &store).is_ok());
+    }
 }

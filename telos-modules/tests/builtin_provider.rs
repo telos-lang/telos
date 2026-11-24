@@ -13,7 +13,7 @@ fn universe_functional_sources_parse_and_export_typed_computations() {
                 "Validation",
                 "Lens",
                 "Chain",
-                "ChainIterator",
+                "ChainIter",
                 "NonEmpty",
                 "Partition",
                 "Semigroup",
@@ -55,7 +55,7 @@ fn universe_functional_sources_parse_and_export_typed_computations() {
         (&["functional", "reader"], &["Reader"]),
         (&["functional", "validation"], &["Validation"]),
         (&["functional", "lens"], &["Lens"]),
-        (&["functional", "chain"], &["Chain", "ChainIterator", "NonEmpty", "Partition"]),
+        (&["functional", "chain"], &["Chain", "ChainIter", "NonEmpty", "Partition"]),
         (
             &["functional", "algebra"],
             &[

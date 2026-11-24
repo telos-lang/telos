@@ -1096,6 +1096,11 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
             return Err(incomplete("multiple portable query roots relocate to the same live query owner"));
         }
     }
+    let mut evidence_for_key = allocations.vector::<Option<usize>>(all_keys.len()).map_err(allocation_error)?;
+    evidence_for_key.resize(all_keys.len(), None);
+    for (evidence_index, key_index) in evidence_key_indices.iter().copied().enumerate() {
+        evidence_for_key[key_index] = Some(evidence_index);
+    }
     let mut sorted_evidence_key_indices = allocations.vector::<usize>(evidence_key_indices.len()).map_err(allocation_error)?;
     sorted_evidence_key_indices.extend_from_slice(&evidence_key_indices);
     sorted_evidence_key_indices.sort_unstable();
@@ -1109,7 +1114,7 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     let product_start = census_checkpoint(&allocations);
     let product_buffer_start = census_checkpoint(&allocations);
     let mut live_products = allocations
-        .vector::<(Arc<SemanticProduct>, ProductFingerprint, InputFingerprint)>(all_keys.len())
+        .vector::<(Option<(Arc<SemanticProduct>, InputFingerprint)>, ProductFingerprint)>(all_keys.len())
         .map_err(allocation_error)?;
     if QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
         if let (Some(start), Some(end)) = (product_buffer_start.0, telos_type_meta::allocation::current_observed_bytes()) {
@@ -1117,22 +1122,33 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
         }
         QUERY_PRODUCT_BUFFER_LEDGER.fetch_add(allocations.requested() - product_buffer_start.1, Ordering::Relaxed);
     }
-    for key in &all_keys {
-        let kind = key.kind();
-        let product_kind_start = census_checkpoint(&allocations);
-        live_products.push(product_and_fingerprints(snapshot, key, modules, &mut allocations)?);
-        record_product_kind_census(kind, product_kind_start, &allocations);
+    for (key_index, key) in all_keys.iter().enumerate() {
+        if root_for_key[key_index].is_some() {
+            let kind = key.kind();
+            let product_kind_start = census_checkpoint(&allocations);
+            let (product, product_fingerprint, input_fingerprint) = product_and_fingerprints(snapshot, key, modules, &mut allocations)?;
+            live_products.push((Some((product, input_fingerprint)), product_fingerprint));
+            record_product_kind_census(kind, product_kind_start, &allocations);
+        } else if let Some(evidence_index) = evidence_for_key[key_index] {
+            let evidence = &image.dependency_evidence[evidence_index];
+            live_products.push((None, ProductFingerprint::new(evidence.product_fingerprint)));
+        } else {
+            return Err(incomplete("portable query key is neither a supported root nor dependency evidence"));
+        }
     }
     record_census_phase(2, product_start, &allocations);
 
     let entry_start = census_checkpoint(&allocations);
     let mut entries = allocations
-        .vector::<(QueryKey, CanonicalQueryEntry)>(all_keys.len())
+        .vector::<(QueryKey, CanonicalQueryEntry)>(root_keys.len())
         .map_err(allocation_error)?;
     let mut fingerprints = allocations.vector::<(QueryKey, ProductFingerprint)>(all_keys.len()).map_err(allocation_error)?;
     for (key_index, key) in all_keys.iter().enumerate() {
-        let (product, product_fingerprint, input_fingerprint) = &live_products[key_index];
-        let dependencies = if let Some(root_index) = root_for_key[key_index] {
+        let (product_and_input, product_fingerprint) = &live_products[key_index];
+        if let Some(root_index) = root_for_key[key_index] {
+            let Some((product, input_fingerprint)) = product_and_input else {
+                return Err(incomplete("supported query root is missing its reconstructed product"));
+            };
             let root = &image.supported_roots[root_index];
             let mut edges = allocations.vector::<DependencyEdge>(root.dependency_indices.len()).map_err(allocation_error)?;
             for &evidence_index in &root.dependency_indices {
@@ -1149,19 +1165,17 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
                 });
             }
             edges.sort_unstable_by(|left, right| left.dependency.cmp(&right.dependency));
-            allocations.arc_slice(edges).map_err(allocation_error)?
-        } else {
-            allocations.arc_slice(Vec::new()).map_err(allocation_error)?
-        };
-        entries.push((
-            clone_loaded_query_key_with_allocation_budget(key, &mut allocations)?,
-            CanonicalQueryEntry {
-                input_fingerprint: *input_fingerprint,
-                product_fingerprint: *product_fingerprint,
-                dependencies,
-                product: product.clone(),
-            },
-        ));
+            let dependencies = allocations.arc_slice(edges).map_err(allocation_error)?;
+            entries.push((
+                clone_loaded_query_key_with_allocation_budget(key, &mut allocations)?,
+                CanonicalQueryEntry {
+                    input_fingerprint: *input_fingerprint,
+                    product_fingerprint: *product_fingerprint,
+                    dependencies,
+                    product: product.clone(),
+                },
+            ));
+        }
         fingerprints.push((clone_loaded_query_key_with_allocation_budget(key, &mut allocations)?, *product_fingerprint));
     }
     let entries = CanonicalQueryEntries::from_loaded_entries(entries, &mut allocations)?;
@@ -1169,9 +1183,10 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     record_census_phase(3, entry_start, &allocations);
 
     let validation_start = census_checkpoint(&allocations);
-    let query_image = CanonicalSemanticQueryImage::from_loaded_artifact_entries(
+    let query_image = CanonicalSemanticQueryImage::from_loaded_artifact_entries_with_evidence(
         world.clone_with_allocation_budget(&mut allocations).map_err(allocation_error)?,
         entries,
+        Some(&fingerprints),
         snapshot.store.clone(),
         snapshot.static_values.clone(),
         &mut allocations,

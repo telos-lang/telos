@@ -321,8 +321,11 @@ impl Wire for CallableSignatureRecordV1 {
         self.flow.write(out)?;
         self.lifecycle.write(out)?;
         self.static_call_contract.write(out)?;
-        self.is_final.write(out)?;
-        self.is_intrinsic.write(out)
+        if !out.legacy_v3_world {
+            self.is_final.write(out)?;
+            self.is_intrinsic.write(out)?;
+        }
+        Ok(())
     }
 
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
@@ -2794,6 +2797,7 @@ impl SemanticWorldV3 {
         let mut out = BinaryWriter::new();
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V3);
         out.legacy_native_identity = true;
+        out.legacy_v3_world = true;
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -2846,13 +2850,7 @@ impl SemanticWorldV3 {
     }
 
     /// Validates semantic references against the caller's load transaction.
-    /// Returns `UnaccountedBoundary` until every component validator charges
-    /// its scratch allocations to that transaction.
     pub fn validate_with_allocation_budget(&self, limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<(), ArtifactError> {
-        // Several component validators still allocate scratch that is not
-        // charged through AllocationBudget. Fail before entering them so a
-        // semantic decoder cannot commit a partially accounted section.
-        require_legacy_semantic_validation_allocation_accounting()?;
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut allocations = transaction.child(section_limit);
         SemanticWorldValidationView::from(self).validate_inner(limits, &mut allocations)?;
@@ -3784,7 +3782,7 @@ impl SemanticWorldValidationView<'_> {
         if associated_member_owner(member) != owner {
             return Err(invalid("associated member owner disagrees with its lookup owner"));
         }
-        if self.structural.is_upstream(owner) {
+        if self.structural.is_upstream(owner) && !self.associated_surfaces.iter().any(|surface| &surface.owner == owner) {
             return Ok(());
         }
         let has_primary_owner_authority = match member {
@@ -3886,7 +3884,12 @@ impl SemanticWorldValidationView<'_> {
         // A conditional member contributed by a dependency's impl is
         // serialized (and validated) by that dependency's artifact.
         let impl_project = &selection.impl_id.module.project;
-        if !self.module_static_bindings.iter().any(|index| &index.module.project == impl_project) {
+        let is_local_project = !self.structural.is_upstream(&selection.declaring_owner)
+            || self.module_static_bindings.iter().any(|index| &index.module.project == impl_project)
+            || self.conformance_heads.iter().any(|head| &head.head_id.source_impl.module.project == impl_project)
+            || self.dispatch_surfaces.iter().any(|surface| &surface.declaration.module.project == impl_project)
+            || self.callable_signatures.iter().any(|sig| &sig.owner.module.project == impl_project);
+        if !is_local_project {
             return Ok(());
         }
         if self.conditional_inherent_sets.iter().any(|set| {
@@ -7937,10 +7940,6 @@ fn is_record_row_kind(kind: &crate::semantic::type_store::KindV1) -> bool {
         kind,
         crate::semantic::type_store::KindV1::RecordRow | crate::semantic::type_store::KindV1::Row { .. }
     )
-}
-
-fn require_legacy_semantic_validation_allocation_accounting() -> Result<(), ArtifactError> {
-    Err(ArtifactError::Allocation(AllocationError::UnaccountedBoundary))
 }
 
 #[cfg(test)]

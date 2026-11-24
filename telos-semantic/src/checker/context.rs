@@ -7127,7 +7127,13 @@ mod tests {
     #[test]
     fn missing_module_method_records_exact_method_and_getter_routes() {
         let current_module = ModuleId::universe_root();
-        let resolver = MockRouteTypeResolver::default();
+        let mut resolver = MockRouteTypeResolver::default();
+        let empty_surface = crate::module_functions::ModuleBehaviorSurface::collect(
+            current_module.clone(),
+            &telos_ast::parse("", 0).program,
+        )
+        .table;
+        resolver.internal_surfaces.insert(current_module.clone(), std::sync::Arc::new(empty_surface));
         let mut store = TypeStore::new();
         let declarations = crate::declarations::DeclarationTypeTable::new();
         let hierarchy = MapTypeHierarchy::new();

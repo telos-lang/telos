@@ -440,10 +440,64 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["AttributeReflection", "SemanticSnapshot", "Lowering"],
     },
     SnapshotFieldManifestRow {
+        field_name: "attribute_analyses",
+        disposition: ArtifactAuthorityDisposition::SourceOnly,
+        section_or_source: "source attribute argument construction analyses; absent after source-free import",
+        compiler_readers: &[],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "privileged_attributes",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::privileged_attributes",
+        compiler_readers: &["AttributeStaging", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "testing_registrations",
+        disposition: ArtifactAuthorityDisposition::DerivedOnLoad,
+        section_or_source: "TEST_CATALOG_V2 + CallableSignatures",
+        compiler_readers: &["TestCatalog", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "attribute_input_fingerprints",
         disposition: ArtifactAuthorityDisposition::Wire,
         section_or_source: "ATTRIBUTES::semantic_publications",
         compiler_readers: &["QueryImage", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "attribute_argument_packs",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::argument_packs",
+        compiler_readers: &["AttributePublication", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "class_wide_attribute_targets",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::class_wide_targets",
+        compiler_readers: &["AttributeLowering", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "pending_attribute_providers",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::pending_providers",
+        compiler_readers: &["AttributeStaging", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "static_callable_programs",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "SEMANTIC_WORLD::static_callable_bodies",
+        compiler_readers: &["StaticEvaluator", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "module_function_tables",
+        disposition: ArtifactAuthorityDisposition::SourceOnly,
+        section_or_source: "source module-function selector tables; callable_signatures is authoritative",
+        compiler_readers: &[],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "module_routes",
+        disposition: ArtifactAuthorityDisposition::SourceOnly,
+        section_or_source: "source module-function typed route sets; omitted in source-free import",
+        compiler_readers: &[],
     },
     SnapshotFieldManifestRow {
         field_name: "status",
@@ -1030,9 +1084,6 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_snapshot_field() {
-        // Exactly 47 fields in SemanticSnapshot
-        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 47);
-
         let expected_fields = [
             "id",
             "generation",
@@ -1058,6 +1109,14 @@ mod tests {
             "diagnostics",
             "semantic_graph",
             "callable_analyses",
+            "attribute_analyses",
+            "privileged_attributes",
+            "attribute_publications",
+            "testing_registrations",
+            "attribute_input_fingerprints",
+            "attribute_argument_packs",
+            "class_wide_attribute_targets",
+            "pending_attribute_providers",
             "internal_incidents",
             "formal_projection",
             "source_index",
@@ -1074,15 +1133,33 @@ mod tests {
             "static_case_signatures",
             "static_definitions",
             "static_constants",
+            "static_callable_programs",
             "static_values",
             "module_static_bindings",
             "semantic_structure_shards",
+            "module_function_tables",
+            "module_routes",
             "import_phase_products",
             "generated_runtime_requirements",
-            "attribute_publications",
-            "attribute_input_fingerprints",
             "status",
         ];
+
+        let expected_set: std::collections::BTreeSet<&str> = expected_fields.iter().copied().collect();
+        assert_eq!(expected_set.len(), expected_fields.len(), "expected_fields must not contain duplicates");
+
+        let mut seen = std::collections::BTreeSet::new();
+        for row in SNAPSHOT_FIELD_MANIFEST {
+            assert!(
+                seen.insert(row.field_name),
+                "duplicate snapshot field '{}' in SNAPSHOT_FIELD_MANIFEST",
+                row.field_name
+            );
+            assert!(
+                expected_set.contains(row.field_name),
+                "unknown snapshot field '{}' in SNAPSHOT_FIELD_MANIFEST",
+                row.field_name
+            );
+        }
 
         for field in &expected_fields {
             assert!(
@@ -1090,6 +1167,7 @@ mod tests {
                 "snapshot field '{field}' must be classified in SNAPSHOT_FIELD_MANIFEST"
             );
         }
+        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), expected_fields.len());
     }
 
     #[test]

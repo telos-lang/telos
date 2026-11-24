@@ -38,7 +38,6 @@ fn test_universe_platform_children_are_packages() {
         "process",
         "net",
         "concurrency",
-        "testing",
     ] {
         let id = ModuleId::universe(path(&[child]));
         assert_eq!(provider.load_interface(&id).unwrap().kind, ModuleKind::Package);

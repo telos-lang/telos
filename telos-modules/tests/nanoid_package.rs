@@ -113,7 +113,7 @@ fn nanoid_root_preserves_the_tagged_id_declaration_identity() {
         ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),
     ]));
-    let bytes_source = fs::read_to_string(root.join("../universe/src/collections/bytes.telos")).expect("authored Bytes source");
+    let bytes_source = fs::read_to_string(root.join("../universe/src/collection/bytes.telos")).expect("authored Bytes source");
     let parsed = parse(&bytes_source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let bytes_interface = InterfaceBuilder::build(bytes.clone(), ModuleKind::Module, &parsed.program).expect("authored Bytes interface builds");
