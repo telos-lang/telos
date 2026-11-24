@@ -2957,7 +2957,7 @@ pub(crate) fn refresh_generic_conformance_root(
         Some(store),
     )
     .with_derived_rules(Some(view.derived_conformance_rules));
-    db.metrics().record_provider_execution(QueryKind::GenericConformance);
+    db.metrics().record_provider_execution(crate::db::QueryKind::GenericConformance);
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
     use crate::generic_evidence::GenericConformanceProof as Proof;
     match &proof {
