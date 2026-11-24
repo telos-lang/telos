@@ -17101,8 +17101,13 @@ fn publish_rebuilt_conformance_signature(
             return Ok(signature);
         }
     }
-    let published = ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature)))?;
-    Ok((*published).clone())
+    match query_bootstrap_callable_signature(db, store, Arc::new(signature)) {
+        QueryOutcome::Ready(published) => Ok((*published).clone()),
+        outcome => {
+            ready_or_error(outcome)?;
+            unreachable!("non-ready signature publication")
+        }
+    }
 }
 
 fn publish_conformance_witness_plans(
