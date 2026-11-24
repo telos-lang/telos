@@ -7657,10 +7657,20 @@ fn validate_and_import_semantic_world_inner_scoped(
     #[cfg(feature = "allocation-diagnostics")]
     let mut callable_table_previous_ledger = allocations.requested();
     let mut callable_signature_entries = allocations.vector(world.callable_signatures.len()).map_err(allocation_error)?;
+    let mut callable_contract_entries = allocations.vector(world.callable_signatures.len()).map_err(allocation_error)?;
     for rec in &world.callable_signatures {
         let sig = import_callable_signature(rec, &type_relocation, &type_store, allocations)?;
+        callable_contract_entries.push(sig.declaration_contract());
         callable_signature_entries.push(sig);
     }
+    let callable_declaration_contracts =
+        crate::signature::CallableDeclarationContractTable::from_frozen_entries_with_allocation_budget(callable_contract_entries, allocations)
+            .map_err(|error| match error {
+                crate::signature::FrozenCallableSignaturesError::Allocation(error) => allocation_error(error),
+                crate::signature::FrozenCallableSignaturesError::DuplicateCallable => {
+                    referential("callable declaration-contract owner is duplicated after stable-identity relocation")
+                }
+            })?;
     let callable_signatures = crate::signature::CallableSignatureTable::from_frozen_entries_with_allocation_budget(callable_signature_entries, allocations)
         .map_err(|error| match error {
             crate::signature::FrozenCallableSignaturesError::Allocation(error) => allocation_error(error),
@@ -8638,6 +8648,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         None => crate::testing_attribute::TestRegistrationProduct::default(),
     };
     let testing_registrations = allocations.arc(testing_registrations).map_err(allocation_error)?;
+    let snap_callable_declaration_contracts = allocations.arc(callable_declaration_contracts).map_err(allocation_error)?;
     let snap_callable_signatures = allocations.arc(callable_signatures).map_err(allocation_error)?;
     let snap_constructor_initializations = allocations.arc(constructor_initializations).map_err(allocation_error)?;
     let snap_callable_definitions = allocations.arc(callable_definitions_map).map_err(allocation_error)?;
@@ -8696,7 +8707,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         documentation: snap_documentation,
         surfaces,
         dispatch: snap_dispatch,
-        callable_declaration_contracts: allocations.arc(crate::signature::CallableDeclarationContractTable::new()).map_err(allocation_error)?,
+        callable_declaration_contracts: snap_callable_declaration_contracts,
         callable_signatures: snap_callable_signatures,
         constructor_initializations: snap_constructor_initializations,
         callable_definitions: snap_callable_definitions,
