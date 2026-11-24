@@ -5670,7 +5670,7 @@ fn query_callable_body_with_requirement(
     }
 
     if let Some(inputs) = formal_inputs {
-        match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store) {
+        match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(budget), Some(cancel)) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
