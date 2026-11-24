@@ -2228,7 +2228,7 @@ mod tests {
 
     fn publish(db: &mut SemanticDb, image: &CanonicalUniverseFormalImage, module: ModuleId, dependencies: Vec<DependencyEdge>) {
         let product = SemanticProduct::ParsedModule(image.sources()[&module].clone());
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             QueryKey::ParsedModule(module),
             db.revision(),
             InputFingerprint::new(7),
@@ -2259,7 +2259,7 @@ mod tests {
 
         let mut db = SemanticDb::new();
         let revision = db.revision();
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             owned_key.clone(),
             revision,
             InputFingerprint::new(1),
@@ -2275,7 +2275,7 @@ mod tests {
             }],
         )
         .unwrap();
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             external_key.clone(),
             revision,
             InputFingerprint::new(2),
@@ -2804,7 +2804,7 @@ mod tests {
         let edges = recorder.finish();
         assert_eq!(edges[0].observed_fingerprint, fingerprint);
         db.begin_transaction();
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             local.clone(),
             db.revision(),
             InputFingerprint::new(1),
@@ -2818,7 +2818,7 @@ mod tests {
         assert!(db.product(&local).is_some());
         assert!(!db.discard_for_recompute(&key));
         assert_eq!(db.retire_query(&key), 0);
-        let result = db.publish_product_ready(
+        let result = db.publish_trusted_product_ready(
             key.clone(),
             db.revision(),
             input,
@@ -2883,7 +2883,7 @@ mod tests {
         );
         let mut db = SemanticDb::with_workspace(WorkspaceId::from_raw(92));
         let publish_surface = |db: &mut SemanticDb, fingerprint| {
-            db.publish_product_ready(
+            db.publish_trusted_product_ready(
                 key.clone(),
                 db.revision(),
                 InputFingerprint::new(1),
@@ -2990,7 +2990,7 @@ mod tests {
         assert!(!db.is_current(&key));
         assert!(!db.is_reusable(&key, InputFingerprint::new(0)));
         assert!(db.product(&key).is_none());
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             local.clone(),
             db.revision(),
             InputFingerprint::new(1),
@@ -3003,7 +3003,7 @@ mod tests {
         assert!(db.index().dependents_of(&key).is_none_or(|dependents| dependents.is_empty()));
         let mut mismatched = edges;
         mismatched[0].observed_fingerprint = ProductFingerprint::new(fingerprint.raw().wrapping_add(1));
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             local.clone(),
             db.revision(),
             InputFingerprint::new(1),
@@ -3156,7 +3156,7 @@ mod tests {
             telos_modules::ModulePath::from_components(vec![]),
         );
         let foreign_key = QueryKey::ParsedModule(foreign);
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             foreign_key.clone(),
             db.revision(),
             InputFingerprint::new(7),
@@ -3297,7 +3297,7 @@ mod negative_fact_tests {
         );
         let key = QueryKey::GenericConformance(proposition.clone());
         let mut db = SemanticDb::new();
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             key.clone(),
             db.revision(),
             InputFingerprint::new(1),
