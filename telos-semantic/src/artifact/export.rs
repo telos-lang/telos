@@ -6763,6 +6763,7 @@ fn portable_query_owner_v4(
         | Q::StaticDefinition(declaration)
         | Q::AttributePublication(declaration) => Owner::Declaration(to_stable_declaration_with_context(declaration, identity)),
         Q::CallableDefinition(callable)
+        | Q::CallableDeclarationContract(callable)
         | Q::CallableSignature(callable)
         | Q::CallableBody(callable)
         | Q::CallableEffects(callable)
@@ -6849,6 +6850,23 @@ fn portable_query_product_ref(
                 "callable-definition query owner has no semantic row",
             )?,
         ),
+        (K::CallableDeclarationContract, O::Callable(owner)) => {
+            let contract = native_product
+                .as_callable_declaration_contract()
+                .ok_or_else(|| referential("CallableDeclarationContract query does not carry a native declaration-contract product"))?;
+            let stable_contract_owner = to_stable_callable_with_context(&contract.callable, identity);
+            if stable_contract_owner != *owner {
+                return Err(referential("native declaration-contract product owner differs from query owner"));
+            }
+            (
+                F::CallableSignature,
+                unique_row(
+                    &world.callable_signatures,
+                    |row| &row.callable == owner,
+                    "callable-declaration-contract query owner has no callable-signature semantic row",
+                )?,
+            )
+        }
         (K::CallableSignature, O::Callable(owner)) => (
             F::CallableSignature,
             unique_row(
