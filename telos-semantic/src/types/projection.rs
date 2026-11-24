@@ -1571,7 +1571,7 @@ fn normalize_intrinsic_projection(
             if source_declaration.is_none() {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             }
-            let Some(row_id) = selected_record_fields_row(store, symbolic_fallback) else {
+            let Some(row_id) = selected_record_fields_row(store, declarations, symbolic_fallback) else {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
             let ProjectionSubject::Type(subject_ty) = subject else {
