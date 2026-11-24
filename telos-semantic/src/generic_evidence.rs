@@ -855,6 +855,16 @@ pub struct StructuralConformanceContext<'a> {
     pub ids: &'a crate::core_surface::identity::StructuralUniverseIds,
 }
 
+/// Global, context-independent propositions consumed while proving one root.
+///
+/// Lexical generic assumptions and branch-local proof facts are intentionally
+/// excluded: only propositions that are independently meaningful semantic DB
+/// roots belong here.
+#[derive(Clone, Debug, Default)]
+pub struct ConformanceProofObservationSink {
+    pub propositions: BTreeSet<GenericConformanceKey>,
+}
+
 /// Recursive proof session context owning memoization, cycle tracking,
 /// query budget, cancellation, and semantic authorities.
 pub struct ConformanceProofContext<'a> {
@@ -869,6 +879,7 @@ pub struct ConformanceProofContext<'a> {
     pub structural: Option<StructuralConformanceContext<'a>>,
     pub memo: BTreeMap<GenericConformanceKey, ProofMemoState>,
     pub stack: Vec<GenericConformanceKey>,
+    pub observations: ConformanceProofObservationSink,
     pub budget: QueryBudget,
     pub cancellation: CancellationToken,
 }
@@ -895,6 +906,7 @@ impl<'a> ConformanceProofContext<'a> {
             structural: None,
             memo: BTreeMap::new(),
             stack: Vec::new(),
+            observations: ConformanceProofObservationSink::default(),
             budget: QueryBudget::default(),
             cancellation: CancellationToken::new(),
         }
@@ -1818,6 +1830,13 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => None,
     };
     let key = normalized_key.as_ref().unwrap_or(key);
+
+    // Only the context-independent proof session publishes DB roots. Nested
+    // propositions are observed before memo lookup so a memo hit remains a
+    // semantic read. Lexical/branch assumptions never escape into this graph.
+    if context.lexical_evidence.is_none() && !context.stack.is_empty() {
+        context.observations.propositions.insert(key.clone());
+    }
 
     #[cfg(feature = "perf-observability")]
     {
