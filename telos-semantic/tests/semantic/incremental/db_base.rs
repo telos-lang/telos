@@ -185,7 +185,7 @@ fn test_body_query_execution_and_invalidation() {
             callable: cid1.clone(),
             body: &[],
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -209,7 +209,7 @@ fn test_body_query_execution_and_invalidation() {
             callable: cid1.clone(),
             body: &[],
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -248,7 +248,7 @@ fn test_body_query_execution_and_invalidation() {
             callable: cid1.clone(),
             body: &changed_body.statements,
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -282,7 +282,7 @@ fn test_body_query_execution_and_invalidation() {
             callable: cid1.clone(),
             body: &failed_body.statements,
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -316,7 +316,7 @@ fn test_body_query_execution_and_invalidation() {
             callable: cid2.clone(),
             body: &[],
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -347,7 +347,7 @@ fn test_body_query_execution_and_invalidation() {
 }
 
 #[test]
-fn callable_body_query_fails_closed_when_consumed_signature_product_is_missing() {
+fn callable_body_query_fails_closed_when_consumed_declaration_contract_is_missing() {
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_semantic::declarations::DeclarationTypeTable;
@@ -384,7 +384,7 @@ fn callable_body_query_fails_closed_when_consumed_signature_product_is_missing()
             callable: callable.clone(),
             body: &[],
             body_range: SourceRange { start: 0, end: 10 },
-            declared_signature: None,
+            declared_contract: None,
             owner_generic_signature: None,
             receiver_value_override: None,
             instance_self_override: None,
@@ -404,8 +404,8 @@ fn callable_body_query_fails_closed_when_consumed_signature_product_is_missing()
     match outcome {
         QueryOutcome::Failed(message) => {
             assert!(
-                message.contains("CallableSignature") && !message.contains("DeclarationSurface"),
-                "failure identifies the missing canonical callable-signature prerequisite: {message}"
+                message.contains("CallableDeclarationContract") && !message.contains("DeclarationSurface"),
+                "failure identifies the missing canonical callable-declaration-contract prerequisite: {message}"
             );
         }
         other => panic!("missing required signature product must fail closed, got {other:?}"),
