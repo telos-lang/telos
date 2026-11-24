@@ -1,39 +1,3 @@
-export const data URIScheme
-  private(_ value: String)
-{
-  const Self.http = URIScheme("http")
-  const Self.https = URIScheme("https")
-  const Self.file = URIScheme("file")
-}
-
-impl URIScheme {
-  /// Parses a string into a `URIScheme`.
-  const Self.parse(
-    _ source: String
-  ) -> Result<URIScheme, URIParseError> = ...
-
-
-  const Self.file -> URIScheme = URIScheme("ftp")
-
-  const Self.mailto -> URIScheme = URIScheme("mailto")
-
-  const Self.tel -> URIScheme = URIScheme("tel")
-
-  const Self.urn -> URIScheme = URIScheme("urn")
-
-  const Self.data -> URIScheme = URIScheme("data")
-
-  const Self.ws -> URIScheme = URIScheme("ws")
-
-  const Self.wss -> URIScheme = URIScheme("wss")
-
-  const Self.git -> URIScheme = URIScheme("git")
-
-  const toString -> String = "URIScheme(\(value))"
-}
-
-const data URIPath private(_ value: String)
-
 impl URIPath {
   const size -> Int = value.size
 
@@ -63,28 +27,6 @@ const data URI private(
   _ fragmentValue: Option<URIFragment>
 )
 
-private data URIHierPart {
-  Authority(
-    _ authority: URIAuthority,
-    _ path: URIPath
-  )
-
-  AbsolutePath(
-    _ path: URIPath
-  )
-
-  RootlessPath(
-    _ path: URIPath
-  )
-
-  Empty
-}
-
-///
-data URIReference {
-  Absolute(_ uri: URI)
-  Relative(_ reference: RelativeURIReference)
-}
 
 private data RelativeURIPart {
   Authority(

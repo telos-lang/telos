@@ -1,0 +1,11 @@
+
+@test
+fn printingFullName() {
+    let user = User(
+        firstName: "John",
+        lastName: "Doe",
+        age: 30,
+        email: "john.doe@example.com"
+    )
+    System.print(user.fullName);
+}

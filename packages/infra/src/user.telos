@@ -1,0 +1,10 @@
+export data User(
+    firstName: String,
+    lastName: String,
+    age: Int,
+    email: String
+)
+
+impl User {
+  fullName -> String = "\(firstName) \(lastName)"
+}

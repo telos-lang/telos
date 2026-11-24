@@ -3,7 +3,28 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:2b2c66e0fcea0a92c08c4f52f09b60b7e5ce739950ca98de8f5144847d4841fa"
+resolution-digest = "blake3:b060ef15fbaf795f4f57fc4af48018c51f385265e3cc132608b3d811ebe8d365"
+
+[[member]]
+name = "attribute-ergonomics-demo"
+namespace = "attribute_ergonomics"
+version = "0.1.0"
+path = "packages/attributes"
+resolution-digest = "blake3:934a2faa9d543a99dd90eddbeeb0ccf6f409f30a2a2df4cb5d5bfc4964fcaf9c"
+
+[[member]]
+name = "attribute-lab"
+namespace = "attribute_lab"
+version = "0.1.0"
+path = "packages/attribute-lab"
+resolution-digest = "blake3:1214d1762c9ad2935e00b366a76b2e2c10ac480ea68af8225a59abd1b2b0edfd"
+
+[[member]]
+name = "cli"
+namespace = "cli"
+version = "0.1.0"
+path = "packages/cli"
+resolution-digest = "blake3:20bcec0474983a193dfa9ba3320cceb1c305acc613a10c91ad4a6d8e2eeba5b2"
 
 [[member]]
 name = "experiments"
@@ -13,11 +34,25 @@ path = "packages/experiments"
 resolution-digest = "blake3:989e983621e1eaa9efbd2faed69977a34bdaac02fe55483e3fc3fd80fe886cff"
 
 [[member]]
+name = "http"
+namespace = "http"
+version = "0.1.0"
+path = "packages/http"
+resolution-digest = "blake3:d81987af08cea1208c7fa68e562bd1a4b2471a839f08410ad06bd64374bbadd6"
+
+[[member]]
 name = "hypothesis"
 namespace = "hypothesis"
 version = "0.1.0"
 path = "packages/hypothesis"
 resolution-digest = "blake3:ddca46ae2388812b21fad099b480994185463e48811b232d168cae6c09574ab1"
+
+[[member]]
+name = "infra"
+namespace = "infra"
+version = "0.1.0"
+path = "packages/infra"
+resolution-digest = "blake3:46a0ad37c2b1d8b746da6d55b4d295d2ccecded9eb4a5f82f128afcff23c2d56"
 
 [[member]]
 name = "measure"
@@ -38,7 +73,7 @@ name = "numerics"
 namespace = "numerics"
 version = "0.1.0"
 path = "packages/numerics"
-resolution-digest = "blake3:679a4260ae0c2602002de2e3af350e3b116cb2c74e4ca820b2e9d3bae0e3cf2c"
+resolution-digest = "blake3:14691ba20992aec559277593f78e695993234c9e1f562d3627a4de0449602726"
 
 [[member]]
 name = "parse"
@@ -116,6 +151,13 @@ namespace = "universe"
 version = "0.1.0"
 path = "packages/universe"
 resolution-digest = "blake3:39168b3a0b04d37d1baca735697c8aa6a25f73058b75b4ad99ff452664a4842c"
+
+[[member]]
+name = "url"
+namespace = "url"
+version = "0.1.0"
+path = "packages/url"
+resolution-digest = "blake3:0ed5d2939c89299992fbb05a3425d90fccbd8479132f09be5d99d7cfcc04eb31"
 
 [[member]]
 name = "uuid"

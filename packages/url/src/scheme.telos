@@ -1,0 +1,29 @@
+///
+export data URIScheme private(_ value: String)
+
+impl URIScheme {
+  /// Parses a string into a `URIScheme`.
+  const Self.parse(
+    _ source: String
+  ) -> Result<URIScheme, URIParseError> = ...
+
+  const Self.mailto -> URIScheme = URIScheme("mailto")
+  const Self.tel -> URIScheme = URIScheme("tel")
+  const Self.sms -> URIScheme = URIScheme("sms")
+
+  const Self.urn -> URIScheme = URIScheme("urn")
+  const Self.data -> URIScheme = URIScheme("data")
+
+  const Self.file -> URIScheme = URIScheme("file")
+  const Self.http -> URIScheme = URIScheme("http")
+  const Self.https -> URIScheme = URIScheme("https")
+  const Self.ftp -> URIScheme = URIScheme("ftp")
+  const Self.ftps -> URIScheme = URIScheme("ftps")
+  const Self.sftp -> URIScheme = URIScheme("sftp")
+  const Self.ssh -> URIScheme = URIScheme("ssh")
+  const Self.ws -> URIScheme = URIScheme("ws")
+  const Self.wss -> URIScheme = URIScheme("wss")
+  const Self.git -> URIScheme = URIScheme("git")
+
+  const toString -> String = "URIScheme(\(value))"
+}
