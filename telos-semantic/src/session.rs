@@ -6857,16 +6857,17 @@ impl SemanticWorkspaceSession {
         // Reusable source admission facts are independent of the selected
         // witness plan. Rebuilding a source implementation retires its own
         // facts below; unrelated retained implementations keep theirs.
-        let crate::impls::ConformanceAdmissionFacts {
-            invalid_requirements: mut conformance_invalid_witnesses,
-            invalid_members: mut conformance_invalid_members,
-            associated_type_plans: mut conformance_associated_type_plans,
-        } = previous_snapshot
+        let retained_conformance_admission = previous_snapshot
             .as_ref()
             .filter(|_| !previous_snapshot_is_immutable_base)
             .map_or_else(crate::impls::ConformanceAdmissionFacts::default, |snapshot| {
                 (*snapshot.conformance_admission).clone()
             });
+        // These are mutable working projections. The immutable retained
+        // authority is reassembled per source ImplId at snapshot publication.
+        let mut conformance_invalid_witnesses = retained_conformance_admission.invalid_requirements();
+        let mut conformance_invalid_members = retained_conformance_admission.invalid_members();
+        let mut conformance_associated_type_plans = retained_conformance_admission.associated_type_plans();
         let mut derived_conformance_rules = previous_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -12362,17 +12363,20 @@ impl SemanticWorkspaceSession {
             callable_analyses,
         );
 
+        let conformance_admission = crate::impls::ConformanceAdmissionFacts::from_head_facts(
+            conformance_index.iter().map(|(head_id, _)| head_id.clone()),
+            conformance_invalid_witnesses,
+            conformance_invalid_members,
+            conformance_associated_type_plans,
+        );
+
         snapshot_obj = snapshot_obj.with_callable_declaration_contracts(Arc::new(callable_declaration_contracts));
         snapshot_obj = snapshot_obj.with_field_signatures(Arc::new(field_signatures));
         snapshot_obj = snapshot_obj.with_constructor_initializations(Arc::new(constructor_initializations));
         snapshot_obj = snapshot_obj.with_callable_definitions(Arc::new(callable_definitions));
         snapshot_obj = snapshot_obj.with_conformance_index(Arc::new(conformance_index));
         snapshot_obj = snapshot_obj.with_conformance_witness_plans(Arc::new(conformance_witness_plans));
-        snapshot_obj.conformance_admission = Arc::new(crate::impls::ConformanceAdmissionFacts {
-            invalid_requirements: conformance_invalid_witnesses,
-            invalid_members: conformance_invalid_members,
-            associated_type_plans: conformance_associated_type_plans,
-        });
+        snapshot_obj.conformance_admission = Arc::new(conformance_admission);
         snapshot_obj = snapshot_obj.with_derived_conformance_rules(Arc::new(derived_conformance_rules));
         snapshot_obj = snapshot_obj.with_trait_dispatch_index(Arc::new(trait_dispatch_index));
         snapshot_obj = snapshot_obj.with_presentation_sources(Arc::new(presentation_sources));
