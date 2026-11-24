@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import byteAt, findByte
+from uri.lexical import byteAt, findByte, validateAsciiInputAt
 from .host import Host
 from .port import Port
 from .userinfo import UserInfo
@@ -36,10 +36,18 @@ impl Authority {
   }
   const Self.parse(_ source: String) -> Result<Authority, URIParseError> = Authority.parseAt(source, 0)
   internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Authority, URIParseError> {
+    match validateAsciiInputAt(source, offset) {
+      Result::Error(error) => return Result::Error(error)
+      Result::Ok(_) => ()
+    }
     let userInfo: Option<UserInfo>
     let start: Int
     match findByte(source, 64, 0, source.byteCount) {
       Option::Some(at) => {
+        match findByte(source, 64, at + 1, source.byteCount) {
+          Option::Some(_) => return Result::Error(URIParseError::InvalidUserInfo(offset + at))
+          Option::None => ()
+        }
         match UserInfo.parseAt(source.byteSlice(0, at), offset) {
           Result::Ok(value) => userInfo = Some(value)
           Result::Error(error) => return Result::Error(error)
@@ -61,6 +69,12 @@ impl Authority {
       end = match findByte(source, 58, start, source.byteCount) {
         Option::Some(colon) => colon
         Option::None => source.byteCount
+      }
+    }
+    if end < source.byteCount and byteAt(source, start) != 91 {
+      match findByte(source, 58, end + 1, source.byteCount) {
+        Option::Some(position) => return Result::Error(URIParseError::InvalidHost(offset + position))
+        Option::None => ()
       }
     }
     let host = match Host.parseAt(source.byteSlice(start, end), offset + start) {

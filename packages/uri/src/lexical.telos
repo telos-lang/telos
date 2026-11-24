@@ -1,9 +1,8 @@
 //! Internal byte-oriented RFC 3986 character rules; no network or I/O.
 from .errors import URIParseError
 
-const fn validateAsciiInput(
-  _ source: String
-) -> Result<Unit, URIParseError> {
+const fn validateAsciiInput(_ source: String) -> Result<Unit, URIParseError> = validateAsciiInputAt(source, 0)
+const fn validateAsciiInputAt(_ source: String, _ offset: Int) -> Result<Unit, URIParseError> {
   let mut index = 0
 
   while index < source.byteCount {
@@ -11,27 +10,27 @@ const fn validateAsciiInput(
 
     if byte < 0 or byte >= 128 {
       return Result::Error(
-        URIParseError::NonAsciiInput(index)
+        URIParseError::NonAsciiInput(offset + index)
       )
     }
 
     if byte <= 31 or byte == 127 {
       return Result::Error(
-        URIParseError::InvalidCharacter(index)
+        URIParseError::InvalidCharacter(offset + index)
       )
     }
 
     // Raw spaces are not part of the generic URI syntax.
     if byte == 32 {
       return Result::Error(
-        URIParseError::InvalidCharacter(index)
+        URIParseError::InvalidCharacter(offset + index)
       )
     }
 
     // Backslash is deliberately not treated as a slash.
     if byte == 92 {
       return Result::Error(
-        URIParseError::InvalidCharacter(index)
+        URIParseError::InvalidCharacter(offset + index)
       )
     }
 
@@ -815,4 +814,4 @@ const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
 
 const fn encodeText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 0)
 
-export encodeFormText(_), validateAsciiInput(_), validateScheme(_, _), validateUserInfo(_, _), validateRegisteredName(_, _), validatePath(_, _), validateQuery(_, _), validateFragment(_, _), isIpv4Candidate(_), isValidIpv4(_), isValidIpvFuture(_), isValidIpv6(_), normalizePercentEscapes(_), lowercaseAscii(_), normalizeRegisteredName(_), encodePathSegment(_), potentialSchemeColon(_, _), isAlpha(_), isDigit(_), isHexDigit(_), isUnreserved(_), isSubDelimiter(_), isPchar(_), hasValidEscape(_, _), byteAt(_, _), containsByte(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), uppercaseHexByte(_), hexDigitUpper(_), asciiByte(_), hasPrefix(_, _), encodeText(_)
+export validateAsciiInputAt(_, _), encodeFormText(_), validateAsciiInput(_), validateScheme(_, _), validateUserInfo(_, _), validateRegisteredName(_, _), validatePath(_, _), validateQuery(_, _), validateFragment(_, _), isIpv4Candidate(_), isValidIpv4(_), isValidIpvFuture(_), isValidIpv6(_), normalizePercentEscapes(_), lowercaseAscii(_), normalizeRegisteredName(_), encodePathSegment(_), potentialSchemeColon(_, _), isAlpha(_), isDigit(_), isHexDigit(_), isUnreserved(_), isSubDelimiter(_), isPchar(_), hasValidEscape(_, _), byteAt(_, _), containsByte(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), uppercaseHexByte(_), hexDigitUpper(_), asciiByte(_), hasPrefix(_, _), encodeText(_)

@@ -154,6 +154,7 @@ impl URI {
   }
   hash -> Int = self.toString.hash
   const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(self, reference)
+  const resolveGeneric(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveGenericReference(self, reference)
 }
 impl RelativeReference {
   const Self.parse(_ source: String) -> Result<RelativeReference, URIParseError> {
@@ -350,18 +351,30 @@ const fn normalizeTarget(_ scheme: Scheme, _ authority: Option<Authority>, _ pat
     Result::Error(error) => Result::Error(URIResolveError::InvalidTarget(error))
   }
 }
+/// Policy is selected from the scheme, not from the presence of a leading slash.
+const fn usesOpaquePolicy(_ scheme: Scheme) -> Bool {
+  let name = scheme.name
+  name == "urn" or name == "mailto" or name == "data" or name == "tel" or name == "sms" or name == "tag"
+}
 const fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
   match reference {
     URIReference::Absolute(value) => {
-      // Rootless schemes such as URN and mailto have no generic path semantics.
-      if not value.hasAuthority and not value.path.isAbsolute { return Result::Ok(value) }
+      if usesOpaquePolicy(value.scheme) { return Result::Ok(value) }
+    }
+    URIReference::Relative(_) => {
+      if usesOpaquePolicy(base.scheme) { return Result::Error(URIResolveError::CannotBeBase) }
+    }
+  }
+  resolveGenericReference(base, reference)
+}
+/// RFC 3986 section 5.2, without imposing scheme-specific opaque semantics.
+/// The result still satisfies the structural URI invariants.
+const fn resolveGenericReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
+  match reference {
+    URIReference::Absolute(value) => {
       return normalizeTarget(value.scheme, value.authority, removeDotSegments(value.encodedPath), value.query, value.fragment)
     }
     URIReference::Relative(relative) => {
-      let scheme = base.scheme.name
-      if scheme == "urn" or scheme == "mailto" or scheme == "data" or scheme == "tel" {
-        return Result::Error(URIResolveError::CannotBeBase)
-      }
       match relative.authority {
         Option::Some(authority) => return normalizeTarget(base.scheme, Some(authority), removeDotSegments(relative.path.encoded), relative.query, relative.fragment)
         Option::None => ()
@@ -405,7 +418,7 @@ const fn relativeReference(_ source: String) -> RelativeReference {
     Result::Error(error) => throw Error(error.toString)
   }
 }
-export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), parseRelativeReference(_), relativeReference(_)
+export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), resolveGenericReference(_, _), parseRelativeReference(_), relativeReference(_)
 
 /// Resolves document-relative resources without network or filesystem I/O.
 @example

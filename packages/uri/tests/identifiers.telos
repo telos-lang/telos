@@ -18,6 +18,7 @@ fn rootFacadeAndConstFactories() -> Unit {
   expectEqual(staticEndpoint.toString, "https://example.com/a%2Fb")
   expectEqual(staticName.toString, "urn:example:resource")
   expectEqual(resources.url("https://example.com").scheme.name, "https")
+  expectEqual(resources.call("custom:resource").toString, "custom:resource")
   expectEqual(resources.urn("urn:isbn:9780131103627").namespace.name, "isbn")
   expectEqual(uri("telos:module/universe").path.encoded, "module/universe")
 }
@@ -154,4 +155,20 @@ fn safeLocatorConstructionAndRoundTrips() -> Unit {
   expect(base.withScheme(Scheme.urn).isErr)
   let identifier = uri("custom:/a//b%2fc/?#")
   expectEqual(checked(URI.parse(identifier.toString)), identifier)
+}
+
+@test
+fn authorityDiagnosticsPreserveSourceOffsets() -> Unit {
+  match URI.parse("https://a@@host/") {
+    Result::Error(error) => expectEqual(error.position, 9)
+    Result::Ok(_) => throw Error("multiple userinfo delimiters accepted")
+  }
+  match URI.parse("http://2001:db8::1/") {
+    Result::Error(error) => expectEqual(error.position, 15)
+    Result::Ok(_) => throw Error("unbracketed IPv6 accepted")
+  }
+  match Query.parse("café") {
+    Result::Error(error) => expectEqual(error.position, 3)
+    Result::Ok(_) => throw Error("raw Unicode accepted")
+  }
 }

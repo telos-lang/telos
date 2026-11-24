@@ -26,6 +26,9 @@ const fn mergePaths(
 const fn removeDotSegments(
   _ path: String
 ) -> String {
+  // The common path has no literal dot segment. Avoid copying and rebuilding
+  // its segments entirely. Percent-encoded dots do not participate.
+  if not hasDotSegments(path) { return path }
   let mut input = path
   let mut output = ""
 
@@ -127,3 +130,17 @@ const fn removeLastOutputSegment(
 
 
 export mergePaths(_, _, _), removeDotSegments(_)
+
+const fn hasDotSegments(_ path: String) -> Bool {
+  let mut start = 0
+  let mut i = 0
+  while i <= path.byteCount {
+    if i == path.byteCount or byteAt(path, i) == 47 {
+      if i - start == 1 and byteAt(path, start) == 46 { return true }
+      if i - start == 2 and byteAt(path, start) == 46 and byteAt(path, start + 1) == 46 { return true }
+      start = i + 1
+    }
+    i = i + 1
+  }
+  false
+}

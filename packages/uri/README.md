@@ -43,9 +43,11 @@ encoding functions, query operations and HTTP-specific functions. The
   uppercased. IPv6 spellings are preserved except hexadecimal case. IPvFuture
   payload case is preserved. Parsing does not remove dot segments.
 - Reference resolution uses RFC-style path merging, query inheritance and dot
-  removal; known non-hierarchical schemes (urn, mailto, data, tel) reject
-  relative resolution. An absolute rootless reference is retained without
-  path rewriting. A normalized path that would introduce an authority fails.
+  removal; known opaque-policy schemes (urn, mailto, data, tel, sms, tag) reject
+  relative resolution. Absolute references using those schemes retain their
+  spelling without path rewriting; other schemes use RFC 3986 path merging
+  even if the path is rootless. Use resolveGenericReference or URI.resolveGeneric
+  for explicitly scheme-independent resolution. A normalized path that would introduce an authority fails.
 - `Path.segments` returns a fresh list of encoded segments; the leading slash,
   interior repeated separators and trailing slash produce empty entries. An
   empty path produces no entries. Appending resource text rejects literal dot
@@ -95,3 +97,8 @@ not unescaped application text. Use the corresponding `Type.parse` for
 recoverable errors and `PathSegment.fromText` or `percentEncode` for raw text.
 `relativeReference` explicitly rejects absolute input. Component mutation
 preserves structural invariants, including authority/path compatibility.
+
+The root also exports the exact `call(_)` selector as an alias of `uri(_)`.
+The ordinary `uri.uri(...)` and selective `uri(...)` forms remain available.
+Direct imported-module invocation and tagged string syntax depend on the
+compiler's callable/literal dispatch support and need separate verification.

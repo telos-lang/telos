@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import validateFragment, normalizePercentEscapes, validateAsciiInput, encodeText
+from uri.lexical import validateFragment, normalizePercentEscapes, validateAsciiInputAt, encodeText
 
 export data Fragment private(_ encodedValue: String)
 impl Fragment {
@@ -9,6 +9,10 @@ impl Fragment {
   const Self.empty -> Fragment = Fragment("")
   const Self.parse(_ source: String) -> Result<Fragment, URIParseError> = Fragment.parseAt(source, 0)
   internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Fragment, URIParseError> {
+    match validateAsciiInputAt(source, offset) {
+      Result::Error(error) => return Result::Error(error)
+      Result::Ok(_) => ()
+    }
     match validateFragment(source, offset) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(_) => Result::Ok(Fragment(normalizePercentEscapes(source)))

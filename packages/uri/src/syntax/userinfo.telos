@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import validateUserInfo, normalizePercentEscapes, validateAsciiInput, encodeText
+from uri.lexical import validateUserInfo, normalizePercentEscapes, validateAsciiInputAt, encodeText
 
 export data UserInfo private(_ encodedValue: String)
 impl UserInfo {
@@ -9,6 +9,10 @@ impl UserInfo {
   const Self.empty -> UserInfo = UserInfo("")
   const Self.parse(_ source: String) -> Result<UserInfo, URIParseError> = UserInfo.parseAt(source, 0)
   internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<UserInfo, URIParseError> {
+    match validateAsciiInputAt(source, offset) {
+      Result::Error(error) => return Result::Error(error)
+      Result::Ok(_) => ()
+    }
     match validateUserInfo(source, offset) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(_) => Result::Ok(UserInfo(normalizePercentEscapes(source)))

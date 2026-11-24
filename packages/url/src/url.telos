@@ -655,7 +655,7 @@ impl URL {
           URL(
             self.schemeValue,
             Option::Some(authority),
-            removeDotSegments(reference.encodedPath),
+            path,
             reference.encodedQuery,
             reference.encodedFragment
           )

@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import validateQuery, normalizePercentEscapes, validateAsciiInput, encodeText
+from uri.lexical import validateQuery, normalizePercentEscapes, validateAsciiInputAt, encodeText
 
 export data Query private(_ encodedValue: String)
 impl Query {
@@ -9,6 +9,10 @@ impl Query {
   const Self.empty -> Query = Query("")
   const Self.parse(_ source: String) -> Result<Query, URIParseError> = Query.parseAt(source, 0)
   internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Query, URIParseError> {
+    match validateAsciiInputAt(source, offset) {
+      Result::Error(error) => return Result::Error(error)
+      Result::Ok(_) => ()
+    }
     match validateQuery(source, offset) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(_) => Result::Ok(Query(normalizePercentEscapes(source)))
