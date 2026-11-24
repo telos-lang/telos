@@ -1393,6 +1393,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::LinkedName(module, _) | QueryKey::PublicExport(module, _) => Some(module),
         QueryKey::FieldSignature(field) => Some(&field.owner.module),
         QueryKey::CallableDefinition(callable)
+        | QueryKey::CallableDeclarationContract(callable)
         | QueryKey::CallableSignature(callable)
         | QueryKey::CallableBody(callable)
         | QueryKey::CallableEffects(callable)
@@ -1403,6 +1404,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::SourceFormalAttachment(callable)
         | QueryKey::AdvisoryCallable(callable) => Some(callable.module()),
         QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.source_impl.module),
+        QueryKey::EffectiveWitnessRoute(route) => Some(&route.head.source_impl.module),
         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
