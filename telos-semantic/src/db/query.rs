@@ -5337,6 +5337,53 @@ fn query_callable_body_with_requirement(
         },
     };
 
+    let declared_contract_observation = if trait_surface.is_none() {
+        match declared_contract.as_ref() {
+            Some((contract_id, _)) => {
+                let semantic_dependency =
+                    crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
+                let outcome = if let Some(inputs) = formal_inputs {
+                    ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store)
+                } else {
+                    ensure_semantic_dependency_current(
+                        db,
+                        &semantic_dependency,
+                        None,
+                        declarations,
+                        None,
+                        None,
+                        Some(store),
+                        resolver,
+                    )
+                };
+                match outcome {
+                    QueryOutcome::Ready(()) => {}
+                    QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                    QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                    QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+                }
+                let dependency = semantic_dependency_query_key(&semantic_dependency);
+                match db.observe_dependency(&dependency) {
+                    Ok(observation) => Some(observation),
+                    Err(_) => return QueryOutcome::Blocked(BlockReason::SuppressedDependency),
+                }
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
+    let callable_definition_observation = if db.product(&definition_key).is_some() {
+        match db.observe_dependency(&definition_key) {
+            Ok(observation) => Some(observation),
+            Err(_) => return QueryOutcome::Blocked(BlockReason::SuppressedDependency),
+        }
+    } else {
+        None
+    };
+
     let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
     let input_fingerprint = match formal_inputs {
         Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
@@ -5523,20 +5570,13 @@ fn query_callable_body_with_requirement(
         // collection is empty.
         CallableAnalysisStatus::Complete | CallableAnalysisStatus::Partial | CallableAnalysisStatus::InternalFailure(_) => {
             let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-            if db.product(&QueryKey::CallableDefinition(callable.clone())).is_some()
-                && let Err(error) = db.record_dependency(&mut recorder, QueryKey::CallableDefinition(callable.clone()))
-            {
-                return query_failure(db, key, error);
+            if let Some(observation) = callable_definition_observation {
+                recorder.record_observation(observation);
             }
-            // Keep the declaration prerequisite in the database graph, but
-            // not in the checker's actual semantic consumption set. Its
-            // body-independent contract also participates in direct input
-            // identity, while recursive calls observe the full signature.
-            let declaration_dependency = declared_contract
-                .as_ref()
-                .filter(|_| trait_surface.is_none())
-                .map(|(id, _)| crate::checker::analysis::SemanticDependency::CallableDeclarationContract(id.clone()));
-            for sem_dep in arc_analysis.semantic_dependencies.iter().chain(declaration_dependency.iter()) {
+            // The declaration contract was observed before analysis. Body
+            // semantic reads discovered by the checker are recorded below;
+            // actual recursive calls remain effective-signature dependencies.
+            for sem_dep in arc_analysis.semantic_dependencies.iter() {
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
                 } else {
@@ -5573,6 +5613,9 @@ fn query_callable_body_with_requirement(
                 if let Err(error) = db.record_dependency(&mut recorder, dependency) {
                     return query_failure(db, key, error);
                 }
+            }
+            if let Some(observation) = declared_contract_observation {
+                recorder.record_observation(observation);
             }
             let observations = recorder.finish().into_iter().map(|edge| crate::db::SemanticObservation {
                 dependency: edge.dependency,
