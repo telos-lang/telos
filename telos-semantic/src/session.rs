@@ -745,6 +745,57 @@ struct ConformanceWork {
     plan_reconsiderations: BTreeSet<crate::identity::ConformanceHeadId>,
 }
 
+/// Exact provider domains participating in late semantic fixed-point
+/// convergence. The DB reverse graph decides which domain receives work; no
+/// phase expands a changed product into an unrelated workspace-wide scan.
+#[derive(Clone, Debug, Default)]
+struct SemanticConvergenceWork {
+    callable_bodies: BTreeSet<CallableId>,
+    witness_routes: BTreeSet<crate::db::key::EffectiveWitnessRouteKey>,
+    conformance_heads: BTreeSet<crate::identity::ConformanceHeadId>,
+    generic_proofs: BTreeSet<crate::generic_evidence::GenericConformanceKey>,
+    suspended_recursive: BTreeSet<QueryKey>,
+}
+
+impl SemanticConvergenceWork {
+    fn route(&mut self, key: QueryKey) {
+        match key {
+            QueryKey::CallableBody(callable) => {
+                self.callable_bodies.insert(callable);
+            }
+            QueryKey::EffectiveWitnessRoute(route) => {
+                self.witness_routes.insert(route);
+            }
+            QueryKey::ConformanceDispatch(head) => {
+                self.conformance_heads.insert(head);
+            }
+            QueryKey::GenericConformance(proof) => {
+                self.suspended_recursive
+                    .remove(&QueryKey::GenericConformance(proof.clone()));
+                self.generic_proofs.insert(proof);
+            }
+            _ => {}
+        }
+    }
+
+    fn absorb_db_frontier(&mut self, db: &SemanticDb, cursor: &mut usize) {
+        for key in db.changed_direct_consumers_since(cursor) {
+            self.route(key);
+        }
+        let revalidation = db.current_revalidation_candidates().cloned().collect::<Vec<_>>();
+        for key in revalidation {
+            self.route(key);
+        }
+    }
+
+    fn has_provider_work(&self) -> bool {
+        !self.callable_bodies.is_empty()
+            || !self.witness_routes.is_empty()
+            || !self.conformance_heads.is_empty()
+            || !self.generic_proofs.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct SemanticContributionDelta {
     declarations: BTreeSet<DeclarationId>,
@@ -9538,36 +9589,177 @@ impl SemanticWorkspaceSession {
                 _ => None,
             })
             .collect::<BTreeSet<_>>();
-        let mut affected_plan_clients = prior_conformance_clients
+        let initial_convergence_bodies = prior_conformance_clients
             .into_iter()
             .chain(changed_plan_clients)
             .filter(|callable| current_modules.contains(callable.module()))
             .collect::<BTreeSet<_>>();
-        let mut plan_convergence_budget = budget;
-        plan_convergence_budget.begin_scc_round();
-        let mut plan_change_cursor = self.db.revision_product_changes().len();
-        while !affected_plan_clients.is_empty() {
+        let mut convergence_work = SemanticConvergenceWork {
+            callable_bodies: initial_convergence_bodies,
+            ..SemanticConvergenceWork::default()
+        };
+        let mut convergence_budget = budget;
+        convergence_budget.begin_scc_round();
+        let mut convergence_change_cursor = self.db.revision_product_changes().len();
+        convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+
+        while convergence_work.has_provider_work() {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            plan_convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
-            let round_clients = std::mem::take(&mut affected_plan_clients);
-            for callable in &round_clients {
-                let Some(unit) = retained_sources.get(callable.module()) else {
+            convergence_budget
+                .charge_scc_iteration()
+                .map_err(QueryOutcome::BudgetExceeded)?;
+
+            // Route providers own candidate selection/absence. Recompute the
+            // exact retained route before any plan that consumed it.
+            let route_work = std::mem::take(&mut convergence_work.witness_routes);
+            for route in route_work {
+                if conformance_index.get(&route.head).is_none() {
+                    self.db.retire_query(&QueryKey::EffectiveWitnessRoute(route));
                     continue;
-                };
-                // A previous client may have published a new signature in
-                // this round. The checker and the DB must consume the same
-                // signature view, not a snapshot taken before that publication.
-                let reanalysis_signature_snapshot = callable_signatures.clone();
-                let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                }
+                ready_or_error(crate::db::query::query_effective_witness_route(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &conformance_index,
+                    route,
+                ))?;
+            }
+
+            // ConformanceDispatch has two provider owners: an admitted source
+            // head or a guarded derived rule. Source admission is never rerun
+            // merely because a consumed semantic product changed.
+            let head_work = std::mem::take(&mut convergence_work.conformance_heads);
+            let mut source_heads = BTreeSet::new();
+            for head in head_work {
+                if conformance_index.get(&head).is_some() {
+                    source_heads.insert(head);
+                    continue;
+                }
+                if let Some(rule) = derived_conformance_rules
+                    .iter()
+                    .find(|rule| rule.head_id == head)
+                {
+                    ready_or_error(crate::db::query::refresh_guarded_conformance_root(
+                        &mut self.db,
+                        &rule.head_id,
+                        rule.fingerprint,
+                    ))?;
+                }
+            }
+            if !source_heads.is_empty() {
+                conformance_work
+                    .plan_reconsiderations
+                    .extend(source_heads.iter().cloned());
+                let changed = publish_conformance_witness_plans(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &declarations,
+                    &conformance_index,
+                    &source_heads,
+                    &callable_signatures,
+                    &mut conformance_witness_plans,
+                    &conformance_witness_bodies,
+                    &conformance_witness_visibilities,
+                    &conformance_invalid_witnesses,
+                    &conformance_invalid_members,
+                    &conformance_associated_type_plans,
+                    &data_semantics,
+                    &trait_surfaces,
+                    &mut diags_by_module,
+                    false,
+                    &diagnostic_work_modules,
+                )?;
+                diagnostic_work_modules
+                    .extend(changed.iter().map(|head| head.source_impl.module.clone()));
+            }
+
+            // Global proofs consume the latest settled plan view. Recursive
+            // roots stay suspended until one of their retained wake-up
+            // observations produces another exact DB transition.
+            let proof_work = std::mem::take(&mut convergence_work.generic_proofs);
+            if !proof_work.is_empty() {
+                let proof_view = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
                     witness_plans: &conformance_witness_plans,
                     trait_surfaces: &trait_surfaces,
                     derived_conformance_rules: &derived_conformance_rules,
-                    callable_signatures: Some(&reanalysis_signature_snapshot),
+                    callable_signatures: Some(&callable_signatures),
                 };
+                for proof in proof_work {
+                    let proof_key = QueryKey::GenericConformance(proof.clone());
+                    match crate::db::query::refresh_generic_conformance_root(
+                        &mut self.db,
+                        &proof,
+                        &proof_view,
+                        &declarations,
+                        &hierarchy,
+                        Arc::make_mut(&mut self.store),
+                        budget,
+                        cancel,
+                    ) {
+                        QueryOutcome::Ready(()) => {
+                            convergence_work.suspended_recursive.remove(&proof_key);
+                        }
+                        QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
+                            convergence_work.suspended_recursive.insert(proof_key);
+                        }
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => {
+                            return Err(QueryOutcome::BudgetExceeded(report));
+                        }
+                        QueryOutcome::Blocked(reason) => {
+                            return Err(QueryOutcome::Blocked(reason));
+                        }
+                        QueryOutcome::Failed(error) => {
+                            return Err(QueryOutcome::Failed(error));
+                        }
+                    }
+                }
+            }
+
+            // Analyze body clients reached by this frontier as one batch, then
+            // publish their inferred results. Batch publication preserves order
+            // independence and lets signature transitions schedule exact plan
+            // consumers through the same router on the next iteration.
+            let body_work = std::mem::take(&mut convergence_work.callable_bodies)
+                .into_iter()
+                .filter(|callable| {
+                    current_modules.contains(callable.module())
+                        && callable_analyses.contains_key(callable)
+                        && callable_signatures.get_for_body(callable).is_some()
+                        && retained_sources
+                            .get(callable.module())
+                            .is_some_and(|unit| {
+                                source_body_for_callable(
+                                    callable,
+                                    callable_definitions.get(callable),
+                                    unit,
+                                )
+                                .is_some()
+                            })
+                })
+                .collect::<BTreeSet<_>>();
+            for callable in &body_work {
+                let Some(unit) = retained_sources.get(callable.module()) else {
+                    continue;
+                };
+                let reanalysis_signature_snapshot = callable_signatures.clone();
+                let reanalysis_conformance_semantics =
+                    crate::trait_dispatch::ConformanceSemanticView {
+                        trait_dispatch: &trait_dispatch_index,
+                        conformance_index: &conformance_index,
+                        witness_plans: &conformance_witness_plans,
+                        trait_surfaces: &trait_surfaces,
+                        derived_conformance_rules: &derived_conformance_rules,
+                        callable_signatures: Some(&reanalysis_signature_snapshot),
+                    };
                 let formal_inputs = FormalQueryInputs {
                     module_behaviors: Some(module_behaviors.as_ref()),
                     static_values: &self.static_values,
@@ -9615,15 +9807,13 @@ impl SemanticWorkspaceSession {
                     },
                 )?;
             }
-
-            // Publish inferred results only after this batch has checked
-            // its bodies. The direct-result SCC retraction remains the
-            // authority for unseeded cycles.
-            for callable in &round_clients {
+            for callable in &body_work {
                 if withheld_cycle_callables.contains(callable) {
                     continue;
                 }
-                let Some(analysis) = callable_analyses.get(callable) else { continue };
+                let Some(analysis) = callable_analyses.get(callable) else {
+                    continue;
+                };
                 refresh_body_inferred_result(
                     &mut self.db,
                     Arc::make_mut(&mut self.store),
@@ -9634,86 +9824,11 @@ impl SemanticWorkspaceSession {
                     &trait_default_callables,
                 )?;
             }
-            // Reconsider only exact admitted heads that consumed an effective
-            // signature changed by this body round. Admission itself is not
-            // rerun: the source declaration has not changed.
-            let changed_signature_keys = self.db.revision_product_changes()[plan_change_cursor..]
-                .iter()
-                .filter_map(|change| match &change.key {
-                    QueryKey::CallableSignature(callable) => Some(QueryKey::CallableSignature(callable.clone())),
-                    _ => None,
-                })
-                .collect::<BTreeSet<_>>();
-            let round_plan_reconsiderations = self
-                .db
-                .index()
-                .reverse_closure(changed_signature_keys)
-                .into_iter()
-                .filter_map(|key| match key {
-                    QueryKey::ConformanceDispatch(head_id) => Some(head_id),
-                    _ => None,
-                })
-                .collect::<BTreeSet<_>>();
-            if !round_plan_reconsiderations.is_empty() {
-                conformance_work
-                    .plan_reconsiderations
-                    .extend(round_plan_reconsiderations.iter().cloned());
-                let changed = publish_conformance_witness_plans(
-                    &mut self.db,
-                    Arc::make_mut(&mut self.store),
-                    &hierarchy,
-                    &dispatch,
-                    &declarations,
-                    &conformance_index,
-                    &round_plan_reconsiderations,
-                    &callable_signatures,
-                    &mut conformance_witness_plans,
-                    &conformance_witness_bodies,
-                    &conformance_witness_visibilities,
-                    &conformance_invalid_witnesses,
-                    &conformance_invalid_members,
-                    &conformance_associated_type_plans,
-                    &data_semantics,
-                    &trait_surfaces,
-                    &mut diags_by_module,
-                    false,
-                    &diagnostic_work_modules,
-                )?;
-                diagnostic_work_modules.extend(changed.iter().map(|head| head.source_impl.module.clone()));
-                let view = crate::trait_dispatch::ConformanceSemanticView {
-                    trait_dispatch: &trait_dispatch_index,
-                    conformance_index: &conformance_index,
-                    witness_plans: &conformance_witness_plans,
-                    trait_surfaces: &trait_surfaces,
-                    derived_conformance_rules: &derived_conformance_rules,
-                    callable_signatures: Some(&callable_signatures),
-                };
-                refresh_pending_generic_conformance_roots(
-                    &mut self.db,
-                    &view,
-                    &declarations,
-                    &hierarchy,
-                    Arc::make_mut(&mut self.store),
-                    budget,
-                    cancel,
-                    &mut generic_conformance_change_cursor,
-                )?;
-            }
-            let direct_clients = self.db.changed_direct_consumers_since(&mut plan_change_cursor);
-            affected_plan_clients = direct_clients
-                .into_iter()
-                .chain(self.db.current_revalidation_candidates().cloned())
-                .filter_map(|key| match key {
-                    QueryKey::CallableBody(callable)
-                        if current_modules.contains(callable.module())
-                            && callable_analyses.contains_key(&callable)
-                            && callable_signatures.get_for_body(&callable).is_some()
-                            && retained_sources.get(callable.module()).is_some_and(|unit| {
-                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
-                            }) => Some(callable),
-                    _ => None,
-                })
-                .collect();
+
+            convergence_work.absorb_db_frontier(
+                &self.db,
+                &mut convergence_change_cursor,
+            );
         }
         // Emit diagnostics once from the settled plan view.
         for (head, contribution) in conformance_index.iter() {
@@ -9976,10 +10091,11 @@ impl SemanticWorkspaceSession {
                     && !self.db.recomputed_this_revision(&key)
                     && !self.db.has_stale_dependency_edge(&key)
                     && previous_snapshot.as_ref().is_some_and(|previous| {
-                        previous.callable_analyses.get(*callable).is_some_and(|old| {
-                            old.status.is_complete()
-                                && callable_analyses.get(*callable).is_some_and(|current| Arc::ptr_eq(old, current))
-                        })
+                        previous
+                            .callable_analyses
+                            .get(*callable)
+                            .is_some_and(|old| old.status.is_complete())
+                            && callable_analyses.contains_key(*callable)
                     })
             })
             .cloned()
