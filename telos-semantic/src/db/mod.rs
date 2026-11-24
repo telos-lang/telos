@@ -13,7 +13,7 @@ pub mod state;
 pub(crate) mod static_fingerprint;
 
 pub use budget::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
-pub use dependency::{DependencyEdge, DependencyIndex, DependencyRecorder};
+pub use dependency::{DependencyEdge, DependencyIndex, DependencyRecorder, ObservationError, SemanticObservation};
 pub use key::{InputFingerprint, ProductFingerprint, QueryFingerprint, QueryKey, QueryKind};
 pub use metrics::{InvalidationReason, InvalidationReasonCounts, QueryMetrics};
 pub use product::SemanticProduct;
@@ -24,7 +24,7 @@ pub use query::{
     query_hierarchy_edge, query_signatureless_callable_body, query_source_formal_attachment, query_source_structure, query_type_member_declaration,
 };
 pub use scheduler::QueryScheduler;
-pub use state::{PublishError, QueryOutcome, QueryState, QueryValue};
+pub use state::{LivePublicationError, PublishError, QueryOutcome, QueryState, QueryValue};
 
 use crate::identity::{ModuleId, SemanticRevision, WorkspaceId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -626,6 +626,33 @@ impl SemanticDb {
         Some(&entry.product)
     }
 
+    /// Captures current dependency evidence at the same semantic read boundary
+    /// that will be used for later publication validation.
+    pub fn observe_dependency(&self, key: &QueryKey) -> Result<SemanticObservation, ObservationError> {
+        let Some(observed_fingerprint) = self.dependency_fingerprint(key) else {
+            return Err(ObservationError::Unavailable {
+                dependency: key.clone(),
+            });
+        };
+        Ok(SemanticObservation {
+            dependency: key.clone(),
+            observed_fingerprint,
+        })
+    }
+
+    /// Returns a typed current product and the exact fingerprint observed with
+    /// that read. Aggregate-only dependency evidence is intentionally rejected
+    /// because callers requested a semantic product, not only a leaf fact.
+    pub fn observe_product(&self, key: &QueryKey) -> Result<(Arc<SemanticProduct>, SemanticObservation), ObservationError> {
+        let observation = self.observe_dependency(key)?;
+        let Some(product) = self.product(key).cloned() else {
+            return Err(ObservationError::ProductUnavailable {
+                dependency: key.clone(),
+            });
+        };
+        Ok((product, observation))
+    }
+
     /// Returns the last typed product that reached `Ready` for this key.
     ///
     /// This intentionally differs from [`Self::product`]: a failed or
@@ -878,32 +905,13 @@ impl SemanticDb {
     /// stale transitive state merely because an old product fingerprint is still
     /// present in the cache.
     pub fn record_dependency(&self, recorder: &mut DependencyRecorder, dependency: QueryKey) -> Result<(), String> {
-        if !self.query_states.contains_key(&dependency) {
-            if let Some(fingerprint) = self.canonical.as_ref().and_then(|image| image.dependency_fingerprint(&dependency)) {
-                recorder.record(dependency, fingerprint);
-                return Ok(());
+        let observation = self.observe_dependency(&dependency).map_err(|error| match error {
+            ObservationError::Unavailable { dependency } => format!("query dependency {dependency:?} is not current"),
+            ObservationError::ProductUnavailable { dependency } => {
+                format!("query dependency {dependency:?} has no typed product")
             }
-        }
-        let Some(state) = self.query_states.get(&dependency) else {
-            return Err(format!("query dependency {:?} is not Ready", dependency));
-        };
-        let QueryState::Ready {
-            validated_revision,
-            product_fingerprint,
-            ..
-        } = state
-        else {
-            return Err(format!("query dependency {:?} is not Ready", dependency));
-        };
-
-        if *validated_revision != self.revision || self.dirty_current.contains(&dependency) {
-            return Err(format!(
-                "query dependency {:?} is Ready but not validated for current revision {:?}",
-                dependency, self.revision
-            ));
-        }
-
-        recorder.record(dependency, *product_fingerprint);
+        })?;
+        recorder.record_observation(observation);
         Ok(())
     }
 
@@ -1009,8 +1017,91 @@ impl SemanticDb {
         }
     }
 
-    /// Publishes a lossless typed product alongside its query state.
-    pub fn publish_product_ready(
+    /// Publishes a mutable live semantic product only if every supplied
+    /// observation still names the exact current product fingerprint consumed
+    /// by the provider. Validation is mutation-free.
+    pub fn publish_observed_product_ready(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        product: SemanticProduct,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<(), LivePublicationError> {
+        if self.canonical_entry(&key).is_some() {
+            return Err(LivePublicationError::ImmutableCanonical { key });
+        }
+        if revision != self.revision {
+            return Err(LivePublicationError::StaleRevision {
+                expected: self.revision,
+                actual: revision,
+            });
+        }
+
+        let mut unique = BTreeMap::<QueryKey, ProductFingerprint>::new();
+        for observation in observations {
+            if observation.dependency == key {
+                return Err(LivePublicationError::InvalidObservation {
+                    dependent: key,
+                    message: "provider observed itself".into(),
+                });
+            }
+            if let Some(previous) = unique.insert(observation.dependency.clone(), observation.observed_fingerprint)
+                && previous != observation.observed_fingerprint
+            {
+                return Err(LivePublicationError::InvalidObservation {
+                    dependent: key,
+                    message: format!(
+                        "conflicting observations for {:?}: {previous:?} and {:?}",
+                        observation.dependency, observation.observed_fingerprint
+                    ),
+                });
+            }
+        }
+
+        let mut edges = Vec::with_capacity(unique.len());
+        for (dependency, observed_fingerprint) in unique {
+            let current = self.dependency_fingerprint(&dependency);
+            if current != Some(observed_fingerprint) {
+                return Err(LivePublicationError::StaleObservation {
+                    dependency,
+                    observed: observed_fingerprint,
+                    current,
+                });
+            }
+            edges.push(DependencyEdge {
+                dependent: key.clone(),
+                dependency,
+                observed_fingerprint,
+            });
+        }
+
+        self.publish_trusted_product_ready(
+            key.clone(),
+            revision,
+            input_fingerprint,
+            product_fingerprint,
+            product,
+            edges,
+        )
+        .map_err(|error| {
+            if error.is_immutable() {
+                LivePublicationError::ImmutableCanonical { key }
+            } else {
+                LivePublicationError::StaleRevision {
+                    expected: error.expected_revision(),
+                    actual: error.actual_revision(),
+                }
+            }
+        })
+    }
+
+    /// Publishes a typed product whose dependency closure has already been
+    /// authenticated by an immutable artifact/bootstrap boundary.
+    ///
+    /// Live semantic providers must use [`Self::publish_observed_product_ready`].
+    pub fn publish_trusted_product_ready(
         &mut self,
         key: QueryKey,
         revision: SemanticRevision,
