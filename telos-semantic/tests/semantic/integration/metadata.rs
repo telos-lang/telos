@@ -437,6 +437,61 @@ fn metadata_publishes_stable_algebraic_phase_and_shape() {
 }
 
 #[test]
+fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from("data CanonicalPhase { Scalar; Vector(_ size: Int) }\n");
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let analysis =
+        analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic analysis succeeds");
+    assert!(!analysis.snapshot.has_errors(), "{:?}", analysis.snapshot.diagnostics);
+
+    let declaration = DeclarationId::new(module, "CanonicalPhase".into());
+    let semantic = analysis
+        .snapshot
+        .enum_semantics
+        .enum_info(&declaration)
+        .expect("canonical algebraic semantic product");
+    assert!(semantic.static_data.is_some(), "fixture must be classified type-only by semantic authority");
+
+    // Deliberately create a metadata-only declaration-table view whose kind
+    // looks like an ordinary runtime type. The algebraic phase must still come
+    // from the declaration semantic product, not from reinterpreting this kind.
+    let mut divergent_declarations = analysis.snapshot.declarations.clone();
+    let mut declaration_info = divergent_declarations
+        .get(&declaration)
+        .expect("declaration metadata row")
+        .clone();
+    declaration_info.kind = KindId::TYPE;
+    divergent_declarations.replace_authoritative(declaration_info);
+
+    let bundle = MetadataExporter::new(
+        &analysis.snapshot.store,
+        Some(&divergent_declarations),
+        None,
+        None,
+        MetadataProfile::RuntimePublic,
+    )
+    .with_algebraic_semantics(&analysis.snapshot.data_semantics, &analysis.snapshot.enum_semantics)
+    .build_bundle(&[])
+    .expect("metadata export succeeds");
+
+    let record = bundle
+        .declarations
+        .iter()
+        .find(|record| record.declaration.path.last().is_some_and(|name| name.as_ref() == "CanonicalPhase"))
+        .expect("CanonicalPhase declaration");
+    assert_eq!(
+        record.algebraic,
+        Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
+            phase: AlgebraicPhaseRef::TypeOnly,
+            shape: AlgebraicShapeRef::Sum,
+        }),
+        "semantic algebraic authority must dominate a divergent kind projection"
+    );
+}
+
+#[test]
 fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_identity() {
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::identity::StableStaticDomainDeclarationRef;
