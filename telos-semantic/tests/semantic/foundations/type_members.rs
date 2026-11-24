@@ -1452,3 +1452,161 @@ fn concrete_and_composed_record_row_maps_preserve_keys_presence_and_openness() {
     assert_eq!(fields_proj.subject, ProjectionSubject::Type(expected_typed_rec));
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn forged_record_fields_source_owner_cannot_reduce_intrinsic_projection() {
+    use telos_semantic::declarations::{DeclarationTypeBinding, DeclarationTypeInfo};
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::parameter::{GenericBinderHeader, GenericParameterMode, GenericSignature, TypeParameterData, TypeParameterOwner};
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::row::RecordRowTail;
+    use telos_semantic::types::store::StaticArgument;
+    use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
+
+    let mut env = setup();
+    let int_ty = env.store.nominal(decl("Int"));
+    let string_ty = env.store.nominal(decl("String"));
+    let bool_ty = env.store.nominal(decl("Bool"));
+    let list_form = env.declarations.form(&decl("List")).expect("List form");
+
+    let source_record = env
+        .store
+        .record_row_type_checked(
+            vec![
+                RecordRowField::symbol_required("name", string_ty),
+                RecordRowField::symbol_required("age", int_ty),
+            ],
+            RecordRowTail::Closed,
+        )
+        .expect("source record type");
+    let TypeData::Record(source_row) = *env.store.get(source_record) else {
+        panic!("expected structural Record");
+    };
+
+    // Register a different nominal declaration that is NOT canonical Record,
+    // including an applied RecordFields-parameterized shell.
+    let fake_owner = decl("FakeRecord");
+    let fake_param_owner = TypeParameterOwner::Declaration(fake_owner.clone());
+    let fake_param = env
+        .store
+        .intern_type_parameter(TypeParameterData::new(fake_param_owner.clone(), 0, "Fs", KindId::RECORD_ROW).with_mode(GenericParameterMode::LabeledPack));
+    let fake_signature =
+        GenericSignature::new(fake_param_owner, Box::new([fake_param])).with_parameter_modes(Box::new([GenericParameterMode::LabeledPack]));
+    let fake_kind = env.store.arrow_kind(vec![KindId::RECORD_ROW].into_boxed_slice(), KindId::TYPE);
+    let fake_form = env.store.nominal_form(fake_owner.clone(), fake_kind);
+    env.declarations.insert(DeclarationTypeInfo {
+        declaration: fake_owner.clone(),
+        form: fake_form,
+        class_object_type: Some(env.store.class_object_type(fake_owner.clone())),
+        kind: fake_kind,
+        binding: DeclarationTypeBinding::ordinary(),
+        generic_binder_header: Some(GenericBinderHeader::from_signature(&env.store, &fake_signature)),
+        generic_signature: Some(fake_signature),
+        supertype_template: None,
+    });
+    let fake_applied = env
+        .store
+        .apply_static_form(fake_form, &[StaticArgument::RecordRow(source_row)])
+        .expect("applied fake record family");
+
+    let forged_member = TypeMemberDeclarationId::new(fake_owner, TypeMemberSelector::named("Fields"));
+    let row_fields_owner = env
+        .declarations
+        .intrinsic_type_owner_declaration(telos_semantic::types::type_member::IntrinsicTypeOwner::RecordRow)
+        .expect("canonical RecordFields owner");
+    let row_map_member = TypeMemberDeclarationId::new(row_fields_owner, TypeMemberSelector::named("Map"));
+
+    let mut budget = QueryBudget::new(200);
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
+    let empty_hier = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let mode = ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index,
+        witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces,
+        derived_rules: None,
+        declarations: &env.declarations,
+        hierarchy: &empty_hier,
+    };
+    let mut context = ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+
+    for (label, subject) in [("structural record", source_record), ("fake applied nominal", fake_applied)] {
+        let forged_fields = env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(subject),
+                selector: TypeMemberSelector::named("Fields"),
+                arguments: Box::new([]),
+                source_declaration: Some(forged_member.clone()),
+                viewer: None,
+            },
+            KindId::RECORD_ROW,
+        );
+
+        assert_eq!(
+            normalize_type(&mut env.store, forged_fields, &mut context),
+            ProjectionNormalizationResult::Symbolic(forged_fields),
+            "{label}: direct normalization of forged Record::Fields must stay symbolic"
+        );
+
+        // Defeat the selected_record_fields_row() shortcut via Record tail normalization:
+        // `{ extra: Bool | **forged_fields }` must NOT flatten `source_row` into its fields.
+        let tail_wrapped_record = env
+            .store
+            .record_row_type_checked(
+                vec![RecordRowField::symbol_required("extra", bool_ty)],
+                RecordRowTail::Projection(forged_fields),
+            )
+            .expect("record with projection tail");
+        assert_eq!(
+            normalize_type(&mut env.store, tail_wrapped_record, &mut context),
+            ProjectionNormalizationResult::Symbolic(tail_wrapped_record),
+            "{label}: normalizing a Record whose tail is a forged Fields projection must not leak source_row"
+        );
+
+        // Defeat selected_record_fields_row() via RecordRowMap (`forged_fields::Map<List>`):
+        let mapped_forged = env.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(forged_fields),
+                selector: TypeMemberSelector::named("Map"),
+                arguments: Box::new([TypeMemberArgument::Type(list_form)]),
+                source_declaration: Some(row_map_member.clone()),
+                viewer: None,
+            },
+            KindId::RECORD_ROW,
+        );
+        assert_eq!(
+            normalize_type(&mut env.store, mapped_forged, &mut context),
+            ProjectionNormalizationResult::Symbolic(mapped_forged),
+            "{label}: RecordRowMap over a forged Fields projection must not reduce source_row"
+        );
+
+        // Defeat selected_record_fields_row() via Record<**forged_fields> annotation formation:
+        env.resolver.insert_type_form_binding("ForgedFields", forged_fields);
+        let mut diagnostics = Vec::new();
+        let TypeFormResolution::Ready(reapplied) = resolve_type_form(
+            &mut env.store,
+            &env.declarations,
+            &env.resolver,
+            &env.site,
+            &record_expansion_application(ref_ann("ForgedFields")),
+            &mut diagnostics,
+        ) else {
+            panic!("{label}: Record<**ForgedFields> should preserve symbolic projection tail: {diagnostics:?}");
+        };
+        let TypeData::Record(reapplied_row) = env.store.get(reapplied) else {
+            panic!("expected Record form");
+        };
+        assert_ne!(
+            *reapplied_row, source_row,
+            "{label}: Record<**ForgedFields> must not reduce forged projection to source_row"
+        );
+        assert_eq!(
+            env.store.record_row(*reapplied_row).tail,
+            RecordRowTail::Projection(forged_fields),
+            "{label}: forged Fields projection must remain an unreduced projection tail"
+        );
+    }
+}

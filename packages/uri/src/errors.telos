@@ -16,6 +16,7 @@ export data URIParseError {
   AuthorityPathMustBeAbsolute(_ position: Int)
   InvalidPath(_ position: Int)
 }
+
 impl URIParseError {
   const position -> Int {
     match self {
@@ -67,6 +68,7 @@ export data URIConstructionError {
   MissingAuthority
   InvalidPathSegment
 }
+
 impl URIConstructionError {
   const toString -> String {
     match self {
@@ -85,6 +87,7 @@ export data URIResolveError {
   CannotBeBase
   InvalidTarget(_ cause: URIConstructionError)
 }
+
 impl URIResolveError {
   const toString -> String {
     match self {
@@ -101,8 +104,9 @@ export data PortError {
 }
 
 /// Format a nonnegative integer using const-compatible byte operations.
-const fn decimalText(_ number: Int) -> String {
-  if number == 0 { return "0" }
+export const fn decimalText(_ number: Int) -> String {
+  if number == 0
+    then return "0"
   let digits = "0123456789"
   let mut value = number
   let mut result = ""
@@ -113,7 +117,6 @@ const fn decimalText(_ number: Int) -> String {
   }
   result
 }
-export decimalText(_)
 
 impl PortError {
   const toString -> String {

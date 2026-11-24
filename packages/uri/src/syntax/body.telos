@@ -1,5 +1,5 @@
 from uri.errors import URIConstructionError
-from uri.lexical import hasPrefix, byteAt
+from uri.lexical import hasPrefix(_, _), byteAt(_, _)
 from .authority import Authority
 from .path import Path
 
@@ -20,7 +20,7 @@ impl AuthorityPath {
 impl AbsolutePath {
   const toPath -> Path = self.pathValue
   const encoded -> String = self.pathValue.encoded
-  const Self.of(_ path: Path) -> Result<AbsolutePath, URIConstructionError> {
+  Self.of(_ path: Path) -> Result<AbsolutePath, URIConstructionError> {
     if not path.isAbsolute { return Result::Error(URIConstructionError::ExpectedAbsolutePath) }
     if not hasPrefix(path.encoded, "//") { return Result::Ok(AbsolutePath(path)) }
     Result::Error(URIConstructionError::PathWouldIntroduceAuthority)
@@ -30,7 +30,7 @@ impl AbsolutePath {
 impl RootlessPath {
   const toPath -> Path = self.pathValue
   const encoded -> String = self.pathValue.encoded
-  const Self.of(_ path: Path) -> Result<RootlessPath, URIConstructionError> {
+  Self.of(_ path: Path) -> Result<RootlessPath, URIConstructionError> {
     if not path.isEmpty and not path.isAbsolute { return Result::Ok(RootlessPath(path)) }
     Result::Error(URIConstructionError::ExpectedRootlessPath)
   }
@@ -84,7 +84,7 @@ impl Body {
       _ => self.path.encoded
     }
   }
-  const Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<Body, URIConstructionError> {
+  Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<Body, URIConstructionError> {
     match authority {
       Option::Some(value) => {
         return match AuthorityPath.of(path) {
@@ -135,7 +135,7 @@ impl RelativeBody {
       _ => self.path.encoded
     }
   }
-  const Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<RelativeBody, URIConstructionError> {
+  Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<RelativeBody, URIConstructionError> {
     match Body.of(authority, path) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(body) => match body {

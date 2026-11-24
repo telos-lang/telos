@@ -25,7 +25,10 @@ use crate::types::type_lambda::{
     ScopedSurfaceRestEntry, ScopedSurfaceRouteArm, ScopedSurfaceRow, ScopedSurfaceRowEntry, ScopedSurfaceRowTail, ScopedTupleElement, ScopedTypeData,
     ScopedTypeMemberArgument, ScopedTypeMemberProjection,
 };
-use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
+use crate::types::type_member::{
+    ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberApplicationError, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
+    resolve_intrinsic_projection_operation, resolve_scoped_intrinsic_projection_operation,
+};
 use crate::types::variance::Variance;
 use num_bigint::BigInt;
 use std::collections::HashSet;
@@ -545,6 +548,7 @@ impl<'a> TypeGraphImporter<'a> {
                             TypeMemberArgumentV1::RecordRow { row } => TypeMemberArgument::RecordRow(self.row_id(*row)?),
                         });
                     }
+                    let arguments = arguments.into_boxed_slice();
                     let source_declaration = projection
                         .source
                         .as_ref()
@@ -559,8 +563,19 @@ impl<'a> TypeGraphImporter<'a> {
                             ))
                         })
                         .transpose()?;
-                    if source_declaration.as_ref().is_some_and(|source| source.selector != selector) {
-                        return Err(referential("type-member source identity disagrees with its projection selector"));
+                    match resolve_intrinsic_projection_operation(
+                        &mut self.store,
+                        None,
+                        &subject,
+                        &selector,
+                        &arguments,
+                        source_declaration.as_ref(),
+                        kind,
+                    ) {
+                        Ok(_) | Err(TypeMemberApplicationError::NotIntrinsic) => {}
+                        Err(error) => {
+                            return Err(referential(format!("invalid intrinsic type-member projection in artifact: {error:?}")));
+                        }
                     }
                     let viewer = projection
                         .viewer
@@ -574,7 +589,7 @@ impl<'a> TypeGraphImporter<'a> {
                     TypeData::TypeMemberProjection(TypeLevelProjection {
                         subject,
                         selector,
-                        arguments: arguments.into_boxed_slice(),
+                        arguments,
                         source_declaration,
                         viewer,
                     })
@@ -1360,10 +1375,8 @@ impl<'a> TypeGraphImporter<'a> {
                             ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped_id(*row)?),
                         });
                     }
-                    let selector = match &projection.selector {
-                        TypeMemberSelectorV1::Named { name } => TypeMemberSelector::Named(name.as_str().into()),
-                        TypeMemberSelectorV1::Subscript => TypeMemberSelector::Subscript,
-                    };
+                    let arguments = arguments.into_boxed_slice();
+                    let selector = map_member_selector(projection.selector.clone());
                     let source_declaration = projection
                         .source
                         .as_ref()
@@ -1378,6 +1391,23 @@ impl<'a> TypeGraphImporter<'a> {
                             ))
                         })
                         .transpose()?;
+                    let result_kind = self.kind_id(projection.result_kind)?;
+                    match resolve_scoped_intrinsic_projection_operation(
+                        &mut self.store,
+                        None,
+                        &subject,
+                        &selector,
+                        &arguments,
+                        source_declaration.as_ref(),
+                        result_kind,
+                    ) {
+                        Ok(_) | Err(TypeMemberApplicationError::NotIntrinsic) => {}
+                        Err(error) => {
+                            return Err(referential(format!(
+                                "invalid scoped intrinsic type-member projection in artifact: {error:?}"
+                            )));
+                        }
+                    }
                     let viewer = projection
                         .viewer
                         .as_ref()
@@ -1390,10 +1420,10 @@ impl<'a> TypeGraphImporter<'a> {
                     ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
                         subject,
                         selector,
-                        arguments: arguments.into_boxed_slice(),
+                        arguments,
                         source_declaration,
                         viewer,
-                        result_kind: self.kind_id(projection.result_kind)?,
+                        result_kind,
                     }))
                 }
                 ScopedTypeV1::Surface { row } => ScopedTypeData::Surface(Box::new(self.import_scoped_surface_row(row)?)),
@@ -2175,5 +2205,141 @@ mod tests {
         let owners = StableOwnerCatalog::new(&world, &projects).unwrap();
         let error = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).unwrap_err();
         assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(message)) if message.contains("duplicate label")));
+    }
+
+    #[test]
+    fn artifact_import_rejects_type_member_projection_with_forged_intrinsic_source_owner() {
+        use crate::identity::{DeclarationId, ModuleId};
+
+        let record_owner = crate::core_surface::StructuralDomainUniverseIds::canonical().record.clone();
+        let forged_owner = DeclarationId::new(ModuleId::universe_root(), "FakeRecord".into());
+        let ordinary_owner = DeclarationId::new(ModuleId::universe_root(), "Geometry".into());
+        let stable_record_owner = crate::metadata::stable_identity::to_stable_declaration(&record_owner);
+        let stable_forged_owner = crate::metadata::stable_identity::to_stable_declaration(&forged_owner);
+
+        let mut source = TypeStore::new();
+        let int_ty = source.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let concrete_record = source
+            .record_row_type_checked(vec![RecordRowField::symbol_required("x", int_ty)], RecordRowTail::Closed)
+            .expect("closed concrete record");
+        let fields_selector = TypeMemberSelector::named("Fields");
+        let valid_fields_source = TypeMemberDeclarationId::new(record_owner.clone(), fields_selector.clone());
+        let valid_fields_proj = source.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(concrete_record),
+                selector: fields_selector.clone(),
+                arguments: Box::new([]),
+                source_declaration: Some(valid_fields_source),
+                viewer: None,
+            },
+            KindId::RECORD_ROW,
+        );
+        let _ = valid_fields_proj;
+
+        // Also include a valid ordinary non-intrinsic projection (`Geometry::Transform`)
+        // to ensure ordinary authored projections continue to import cleanly.
+        let ordinary_subject = source.nominal_type(ordinary_owner.clone());
+        source.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(ordinary_subject),
+                selector: TypeMemberSelector::named("Transform"),
+                arguments: Box::new([]),
+                source_declaration: Some(TypeMemberDeclarationId::new(ordinary_owner, TypeMemberSelector::named("Transform"))),
+                viewer: None,
+            },
+            KindId::TYPE,
+        );
+
+        // Also include a valid scoped intrinsic Record::Fields projection inside a TypeLambda.
+        let free_record = source.arena_mut().intern_scoped(ScopedTypeData::Free(concrete_record));
+        let scoped_fields = source.arena_mut().intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(
+            ScopedTypeMemberProjection {
+                subject: ScopedProjectionSubject::Type(free_record),
+                selector: fields_selector.clone(),
+                arguments: Box::new([]),
+                source_declaration: Some(TypeMemberDeclarationId::new(record_owner, fields_selector)),
+                viewer: None,
+                result_kind: KindId::RECORD_ROW,
+            },
+        )));
+        source.lambda(vec![KindId::TYPE].into_boxed_slice(), scoped_fields, KindId::RECORD_ROW);
+
+        let mut module_world = super::super::identity::empty_owner_inputs().0;
+        module_world.external_projects.push(stable_record_owner.module.project.clone());
+        let projects = telos_modules::ProjectUniverse::new();
+        let graph = source
+            .project_artifact(&Default::default(), crate::metadata::stable_identity::StableIdentityContext::new(&projects))
+            .expect("export valid projection graph");
+        let owners = StableOwnerCatalog::new(&module_world, &projects).expect("allowed Universe owner");
+        let mut budget = AllocationBudget::new(1024 * 1024);
+
+        // Untampered export imports cleanly.
+        reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).expect("valid intrinsic and ordinary projections import");
+
+        // 1. Tamper ordinary TypeV1::TypeMemberProjection: replace only `source.owner`
+        // with a different stable declaration.
+        let mut forged_ordinary = graph.clone();
+        let ordinary_entry = forged_ordinary
+            .types
+            .iter_mut()
+            .find(|entry| {
+                matches!(
+                    &entry.form,
+                    TypeV1::TypeMemberProjection { projection }
+                        if projection.source.as_ref().is_some_and(|src| src.owner == stable_record_owner)
+                )
+            })
+            .expect("exported Record::Fields projection node");
+        if let TypeV1::TypeMemberProjection { projection } = &mut ordinary_entry.form {
+            projection.source.as_mut().expect("source").owner = stable_forged_owner.clone();
+        }
+        let error = reconstruct_type_graph(&forged_ordinary, &Default::default(), &owners, &mut budget)
+            .expect_err("forged intrinsic source owner in TypeV1::TypeMemberProjection must fail closed");
+        assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(_))));
+
+        // 2. Tamper ordinary TypeV1::TypeMemberProjection `result_kind`: must fail closed.
+        let mut wrong_kind = graph.clone();
+        let type_kind_id = ArtifactKindId(
+            wrong_kind
+                .kinds
+                .iter()
+                .position(|k| matches!(k, KindV1::Type))
+                .expect("KindV1::Type") as u32,
+        );
+        let ordinary_entry = wrong_kind
+            .types
+            .iter_mut()
+            .find(|entry| {
+                matches!(
+                    &entry.form,
+                    TypeV1::TypeMemberProjection { projection }
+                        if projection.source.as_ref().is_some_and(|src| src.owner == stable_record_owner)
+                )
+            })
+            .expect("exported Record::Fields projection node");
+        ordinary_entry.kind = type_kind_id;
+        let error = reconstruct_type_graph(&wrong_kind, &Default::default(), &owners, &mut budget)
+            .expect_err("result_kind mismatch in TypeV1::TypeMemberProjection must fail closed");
+        assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(_))));
+
+        // 3. Tamper ScopedTypeV1::TypeMemberProjection: replace only `source.owner`.
+        let mut forged_scoped = graph;
+        let scoped_entry = forged_scoped
+            .scoped
+            .iter_mut()
+            .find(|entry| {
+                matches!(
+                    entry,
+                    ScopedTypeV1::TypeMemberProjection { projection }
+                        if projection.source.as_ref().is_some_and(|src| src.owner == stable_record_owner)
+                )
+            })
+            .expect("exported scoped Record::Fields projection node");
+        if let ScopedTypeV1::TypeMemberProjection { projection } = scoped_entry {
+            projection.source.as_mut().expect("source").owner = stable_forged_owner;
+        }
+        let error = reconstruct_type_graph(&forged_scoped, &Default::default(), &owners, &mut budget)
+            .expect_err("forged intrinsic source owner in ScopedTypeV1::TypeMemberProjection must fail closed");
+        assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(_))));
     }
 }

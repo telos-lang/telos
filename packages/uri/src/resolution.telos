@@ -1,4 +1,4 @@
-from .lexical import byteAt, findByte, findLastByte, hasPrefix
+from .lexical import byteAt(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), hasPrefix(_, _)
 const fn mergePaths(
   _ base: String,
   _ reference: String,
@@ -23,7 +23,7 @@ const fn mergePaths(
 /// RFC-style dot-segment elimination.
 ///
 /// Parsing itself deliberately does not perform this transformation.
-const fn removeDotSegments(
+fn removeDotSegments(
   _ path: String
 ) -> String {
   // The common path has no literal dot segment. Avoid copying and rebuilding

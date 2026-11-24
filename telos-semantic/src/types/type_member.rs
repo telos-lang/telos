@@ -1,9 +1,11 @@
 //! Canonical type-member signatures, selectors, and compiler-intrinsic operations.
 
+use crate::declarations::DeclarationTypeTable;
 use crate::identity::DeclarationId;
 use crate::scalar::StaticInt;
 use crate::types::id::{KindId, TypeId};
 use crate::types::store::TypeStore;
+use crate::types::type_lambda::{ScopedProjectionSubject, ScopedTypeData, ScopedTypeMemberArgument};
 use telos_ast::ast::TypeMemberSelectorSyntax;
 use telos_common::modifier::ImplementationKind;
 
@@ -374,40 +376,64 @@ pub(crate) fn canonical_structural_owner_declaration(owner: IntrinsicTypeOwner) 
     }
 }
 
+/// Maps a canonical Universe structural declaration back to its
+/// `IntrinsicTypeOwner`, returning `None` for noncanonical or ordinary declarations.
+pub(crate) fn canonical_intrinsic_owner_for_declaration(declaration: &DeclarationId) -> Option<IntrinsicTypeOwner> {
+    let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
+    if declaration == &ids.tuple {
+        Some(IntrinsicTypeOwner::Tuple)
+    } else if declaration == &ids.record {
+        Some(IntrinsicTypeOwner::Record)
+    } else if declaration == &ids.type_pack {
+        Some(IntrinsicTypeOwner::TypePack)
+    } else if declaration == &ids.labeled_type_pack {
+        Some(IntrinsicTypeOwner::LabeledTypePack)
+    } else if declaration == &ids.complete_type_pack {
+        Some(IntrinsicTypeOwner::CompleteTypePack)
+    } else if declaration == &ids.record_fields {
+        Some(IntrinsicTypeOwner::RecordRow)
+    } else if declaration == &crate::core_surface::StructuralUniverseIds::new().unordered_shape {
+        Some(IntrinsicTypeOwner::UnorderedShape)
+    } else {
+        None
+    }
+}
+
+/// The compiler-derived `Behavioral` / `Protocol` operation named by `selector`.
+pub(crate) fn derived_surface_operation(selector: &TypeMemberSelector) -> Option<IntrinsicTypeOperation> {
+    [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
+        .into_iter()
+        .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))
+}
+
+fn nominal_intrinsic_owner(declarations: Option<&DeclarationTypeTable>, declaration: &DeclarationId) -> Option<IntrinsicTypeOwner> {
+    let canonical = canonical_intrinsic_owner_for_declaration(declaration)?;
+    match declarations {
+        Some(table) => match table.intrinsic_type_owner(declaration) {
+            Some(registered) if registered == canonical => Some(canonical),
+            Some(_) => None,
+            None => None,
+        },
+        None => Some(canonical),
+    }
+}
+
 /// Classifies a type expression into its structural or source-registered
 /// compiler intrinsic operation family, independent of whether the type
 /// currently has enough concrete structure to reduce.
-pub(crate) fn intrinsic_owner_for_type(
-    store: &TypeStore,
-    declarations: Option<&crate::declarations::DeclarationTypeTable>,
-    subject: TypeId,
-) -> Option<IntrinsicTypeOwner> {
+pub(crate) fn intrinsic_owner_for_type(store: &TypeStore, declarations: Option<&DeclarationTypeTable>, subject: TypeId) -> Option<IntrinsicTypeOwner> {
     use crate::types::store::TypeData;
 
     if let Some(owner) = IntrinsicTypeOwner::from_static_domain(store.kind_of(subject)) {
         return Some(owner);
     }
-    let fallback_nominal_owner = |declaration: &DeclarationId| {
-        let ids = crate::core_surface::StructuralDomainUniverseIds::canonical();
-        if declaration == &ids.tuple {
-            Some(IntrinsicTypeOwner::Tuple)
-        } else if declaration == &ids.record {
-            Some(IntrinsicTypeOwner::Record)
-        } else {
-            None
-        }
-    };
     match store.get(subject) {
         TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit => Some(IntrinsicTypeOwner::Tuple),
         TypeData::Record(_) => Some(IntrinsicTypeOwner::Record),
-        TypeData::Nominal { declaration } => match declarations {
-            Some(table) => table.intrinsic_type_owner(declaration),
-            None => fallback_nominal_owner(declaration),
-        },
-        TypeData::Applied { .. } => store.nominal_origin_declaration(subject).and_then(|declaration| match declarations {
-            Some(table) => table.intrinsic_type_owner(declaration),
-            None => fallback_nominal_owner(declaration),
-        }),
+        TypeData::Nominal { declaration } => nominal_intrinsic_owner(declarations, declaration),
+        TypeData::Applied { .. } => store
+            .nominal_origin_declaration(subject)
+            .and_then(|declaration| nominal_intrinsic_owner(declarations, declaration)),
         _ => None,
     }
 }
@@ -427,9 +453,41 @@ pub struct TypeMemberSignature {
     pub associated_data: Option<DeclarationId>,
 }
 
-/// A checked member application failed its declared arity or argument-domain contract.
+/// Authenticated intrinsic projection authority resolved from `(subject, source_declaration, selector, arguments, result_kind)`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedIntrinsicTypeOperation {
+    pub owner: IntrinsicTypeOwner,
+    pub operation: IntrinsicTypeOperation,
+    pub source_declaration: Option<TypeMemberDeclarationId>,
+    pub signature: TypeMemberSignature,
+}
+
+/// A checked member application failed its declared arity or argument-domain contract,
+/// or failed intrinsic projection authority/kind authentication.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TypeMemberApplicationError {
+    NotIntrinsic,
+    SelectorMismatch {
+        projection_selector: TypeMemberSelector,
+        source_selector: TypeMemberSelector,
+    },
+    DerivedOperationCannotHaveSourceDeclaration {
+        operation: IntrinsicTypeOperation,
+        source_declaration: TypeMemberDeclarationId,
+    },
+    UnauthorizedSourceDeclaration {
+        owner: IntrinsicTypeOwner,
+        expected: DeclarationId,
+        actual: DeclarationId,
+    },
+    OwnerSubjectMismatch {
+        source_owner: IntrinsicTypeOwner,
+        subject_owner: Option<IntrinsicTypeOwner>,
+    },
+    UnknownIntrinsicOperation {
+        owner: IntrinsicTypeOwner,
+        selector: TypeMemberSelector,
+    },
     ArityMismatch {
         expected: usize,
         actual: usize,
@@ -438,6 +496,11 @@ pub enum TypeMemberApplicationError {
         index: usize,
         expected: TypeMemberDomain,
         actual: TypeMemberDomain,
+    },
+    ResultKindMismatch {
+        operation: IntrinsicTypeOperation,
+        expected: KindId,
+        actual: KindId,
     },
 }
 
@@ -459,6 +522,24 @@ fn value_term_domain(store: &mut TypeStore, ty: TypeId) -> TypeMemberDomain {
     }
 }
 
+fn is_exact_int_value_type(store: &TypeStore, ty: TypeId) -> bool {
+    match store.get(ty) {
+        crate::types::store::TypeData::Exact(value) => matches!(store.value_data(*value), Some(crate::static_value::StaticValueData::Int(_))),
+        _ => false,
+    }
+}
+
+fn is_int_value_classified_parameter(store: &TypeStore, ty: TypeId) -> bool {
+    let crate::types::store::TypeData::Parameter(parameter) = store.get(ty) else {
+        return false;
+    };
+    let Some(classifier) = store.type_parameter(*parameter).value_classifier else {
+        return false;
+    };
+    let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+    matches!(store.get(classifier), crate::types::store::TypeData::Nominal { declaration } if declaration == &int_decl)
+}
+
 /// Validates arguments against an already-selected declaration signature.
 ///
 /// This helper performs no name lookup. Callers must first select a member through its
@@ -474,6 +555,7 @@ pub fn validate_type_member_arguments(
             actual: arguments.len(),
         });
     }
+    let const_int_kind = store.static_domain_kind(store.const_int_domain());
     for (index, (parameter, argument)) in signature.parameters.iter().zip(arguments).enumerate() {
         match &parameter.domain {
             TypeMemberDomain::Kind(expected) => {
@@ -481,11 +563,14 @@ pub fn validate_type_member_arguments(
                 // under the legacy static Int domain, never under a proper kind by
                 // `kind_of` alone.
                 let actual = match argument {
-                    TypeMemberArgument::Type(ty) => match store.get(*ty) {
-                        crate::types::store::TypeData::Exact(_) => store.static_domain_kind(store.const_int_domain()),
-                        _ => store.kind_of(*ty),
-                    },
-                    TypeMemberArgument::Const(ConstTerm::Int(_)) => store.static_domain_kind(store.const_int_domain()),
+                    TypeMemberArgument::Type(ty) => {
+                        if is_exact_int_value_type(store, *ty) || (*expected == const_int_kind && is_int_value_classified_parameter(store, *ty)) {
+                            const_int_kind
+                        } else {
+                            store.kind_of(*ty)
+                        }
+                    }
+                    TypeMemberArgument::Const(ConstTerm::Int(_)) => const_int_kind,
                     TypeMemberArgument::RecordRow(_) => KindId::RECORD_ROW,
                 };
                 if actual != *expected {
@@ -516,6 +601,419 @@ pub fn validate_type_member_arguments(
         }
     }
     Ok(())
+}
+
+fn authenticate_intrinsic_source_owner(
+    owner: IntrinsicTypeOwner,
+    declarations: Option<&DeclarationTypeTable>,
+    actual: &DeclarationId,
+) -> Result<(), TypeMemberApplicationError> {
+    let Some(expected) = canonical_structural_owner_declaration(owner) else {
+        unreachable!("universe-declared intrinsic owner must have a canonical declaration");
+    };
+    if actual != &expected {
+        return Err(TypeMemberApplicationError::UnauthorizedSourceDeclaration {
+            owner,
+            expected,
+            actual: actual.clone(),
+        });
+    }
+    if let Some(table) = declarations
+        && let Some(registered) = table.intrinsic_type_owner_declaration(owner)
+        && (actual != &registered || table.intrinsic_type_owner(actual) != Some(owner))
+    {
+        return Err(TypeMemberApplicationError::UnauthorizedSourceDeclaration {
+            owner,
+            expected: registered,
+            actual: actual.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn intrinsic_operation_signature(store: &mut TypeStore, operation: IntrinsicTypeOperation, selector: &TypeMemberSelector) -> (TypeMemberSignature, KindId) {
+    let (param_kinds, expected_result_kind) = operation.signature_kinds(store);
+    let parameters = param_kinds
+        .iter()
+        .enumerate()
+        .map(|(index, &kind)| TypeMemberParameter {
+            name: format!("arg{index}").into_boxed_str(),
+            domain: TypeMemberDomain::Kind(kind),
+        })
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let signature = TypeMemberSignature {
+        selector: selector.clone(),
+        parameters,
+        result_domain: TypeMemberDomain::Kind(expected_result_kind),
+        intrinsic: Some(operation),
+        implementation: ImplementationKind::Intrinsic,
+        associated_data: None,
+    };
+    (signature, expected_result_kind)
+}
+
+/// Single semantic authority resolver for compiler-intrinsic type-member projections.
+///
+/// Performs identity lookup, source-declaration owner authentication, selector
+/// agreement, arity/domain argument checking, and result-kind checking without
+/// reducing any projection values.
+pub fn resolve_intrinsic_projection_operation(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    subject: &ProjectionSubject,
+    selector: &TypeMemberSelector,
+    arguments: &[TypeMemberArgument],
+    source_declaration: Option<&TypeMemberDeclarationId>,
+    result_kind: KindId,
+) -> Result<ResolvedIntrinsicTypeOperation, TypeMemberApplicationError> {
+    if let Some(source) = source_declaration
+        && &source.selector != selector
+    {
+        return Err(TypeMemberApplicationError::SelectorMismatch {
+            projection_selector: selector.clone(),
+            source_selector: source.selector.clone(),
+        });
+    }
+
+    let (subject_owner, subject_is_type_kind) = match subject {
+        ProjectionSubject::Type(ty) => (intrinsic_owner_for_type(store, declarations, *ty), store.kind_of(*ty) == KindId::TYPE),
+        ProjectionSubject::RecordRow(_) => (Some(IntrinsicTypeOwner::RecordRow), false),
+    };
+
+    let source_claimed_owner = source_declaration.and_then(|source| {
+        canonical_intrinsic_owner_for_declaration(&source.owner)
+            .or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
+    });
+
+    let operation = if let Some(source) = source_declaration {
+        if let Some(subj_owner) = subject_owner {
+            if let Some(operation) = lookup_intrinsic_type_operation(subj_owner, selector) {
+                authenticate_intrinsic_source_owner(subj_owner, declarations, &source.owner)?;
+                operation
+            } else if let Some(src_owner) = source_claimed_owner {
+                if src_owner != subj_owner {
+                    return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                        source_owner: src_owner,
+                        subject_owner: Some(subj_owner),
+                    });
+                }
+                return Err(TypeMemberApplicationError::UnknownIntrinsicOperation {
+                    owner: src_owner,
+                    selector: selector.clone(),
+                });
+            } else if let Some(derived_op) = derived_surface_operation(selector) {
+                return Err(TypeMemberApplicationError::DerivedOperationCannotHaveSourceDeclaration {
+                    operation: derived_op,
+                    source_declaration: source.clone(),
+                });
+            } else {
+                return Err(TypeMemberApplicationError::NotIntrinsic);
+            }
+        } else if let Some(src_owner) = source_claimed_owner {
+            return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                source_owner: src_owner,
+                subject_owner: None,
+            });
+        } else {
+            return Err(TypeMemberApplicationError::NotIntrinsic);
+        }
+    } else if let Some(subj_owner) = subject_owner {
+        if let Some(operation) = lookup_intrinsic_type_operation(subj_owner, selector) {
+            operation
+        } else if let Some(operation) = derived_surface_operation(selector) {
+            if !subject_is_type_kind {
+                return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                    source_owner: operation.owner(),
+                    subject_owner: Some(subj_owner),
+                });
+            }
+            operation
+        } else {
+            return Err(TypeMemberApplicationError::NotIntrinsic);
+        }
+    } else if let Some(operation) = derived_surface_operation(selector) {
+        if !subject_is_type_kind {
+            return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                source_owner: operation.owner(),
+                subject_owner: None,
+            });
+        }
+        operation
+    } else {
+        return Err(TypeMemberApplicationError::NotIntrinsic);
+    };
+
+    let (signature, expected_result_kind) = intrinsic_operation_signature(store, operation, selector);
+    validate_type_member_arguments(store, &signature, arguments)?;
+    if result_kind != expected_result_kind {
+        return Err(TypeMemberApplicationError::ResultKindMismatch {
+            operation,
+            expected: expected_result_kind,
+            actual: result_kind,
+        });
+    }
+
+    Ok(ResolvedIntrinsicTypeOperation {
+        owner: operation.owner(),
+        operation,
+        source_declaration: source_declaration.cloned(),
+        signature,
+    })
+}
+
+fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    match store.arena().get_scoped(scoped) {
+        ScopedTypeData::Free(ty) => Some(store.kind_of(*ty)),
+        ScopedTypeData::Tuple(_)
+        | ScopedTypeData::Record(_)
+        | ScopedTypeData::OpenRecord(_)
+        | ScopedTypeData::Callable(_)
+        | ScopedTypeData::Union(_)
+        | ScopedTypeData::Pack(_)
+        | ScopedTypeData::TupleFromPacks { .. }
+        | ScopedTypeData::PackFromPacks { .. }
+        | ScopedTypeData::CallableFromPacks { .. }
+        | ScopedTypeData::Surface(_)
+        | ScopedTypeData::RecursiveSurface(_) => Some(KindId::TYPE),
+        ScopedTypeData::RecordRow(_) => Some(KindId::RECORD_ROW),
+        ScopedTypeData::SurfaceRow(_) => Some(KindId::SELECTOR_ROW),
+        ScopedTypeData::TypePack(_) | ScopedTypeData::TypePackConcat(_) => Some(KindId::TYPE_PACK),
+        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::LabeledTypePackConcat(_) => Some(KindId::LABELED_TYPE_PACK),
+        ScopedTypeData::CompleteTypePack { .. } => Some(KindId::COMPLETE_TYPE_PACK),
+        ScopedTypeData::PackProjection { lane, .. } => Some(match lane {
+            crate::types::type_lambda::ScopedPackProjectionLane::Positionals => KindId::TYPE_PACK,
+            crate::types::type_lambda::ScopedPackProjectionLane::Labeled => KindId::LABELED_TYPE_PACK,
+            crate::types::type_lambda::ScopedPackProjectionLane::Complete => KindId::COMPLETE_TYPE_PACK,
+        }),
+        ScopedTypeData::TypeMemberProjection(proj) => Some(proj.result_kind),
+        ScopedTypeData::StaticApplication { result_kind, .. } => Some(*result_kind),
+        ScopedTypeData::Lambda(lambda_id) => {
+            let lambda = store.arena().get_lambda(*lambda_id).clone();
+            Some(if lambda.parameter_kinds.is_empty() {
+                lambda.result_kind
+            } else {
+                store.arrow_kind_from_kinds(&lambda.parameter_kinds, lambda.result_kind)
+            })
+        }
+        ScopedTypeData::Bound { .. } | ScopedTypeData::Applied { .. } | ScopedTypeData::SurfaceSelf(_) => None,
+    }
+}
+
+fn scoped_subject_intrinsic_owner_and_kind(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    subject: &ScopedProjectionSubject,
+) -> (Option<IntrinsicTypeOwner>, Option<KindId>) {
+    match subject {
+        ScopedProjectionSubject::RecordRow(_) => (Some(IntrinsicTypeOwner::RecordRow), Some(KindId::RECORD_ROW)),
+        ScopedProjectionSubject::Type(scoped_ty) => match store.arena().get_scoped(*scoped_ty) {
+            ScopedTypeData::Free(ty) => (intrinsic_owner_for_type(store, declarations, *ty), Some(store.kind_of(*ty))),
+            ScopedTypeData::Applied { origin, .. } => {
+                let mut current = *origin;
+                let mut origin_decl = None;
+                loop {
+                    match store.arena().get_scoped(current) {
+                        ScopedTypeData::Free(ty) => {
+                            origin_decl = store.nominal_origin_declaration(*ty);
+                            break;
+                        }
+                        ScopedTypeData::Applied { origin: inner, .. } => current = *inner,
+                        _ => break,
+                    }
+                }
+                let owner = origin_decl.and_then(|decl| nominal_intrinsic_owner(declarations, decl));
+                let kind = owner.map(|_| KindId::TYPE);
+                (owner, kind)
+            }
+            _ => {
+                let kind = scoped_type_known_kind(store, *scoped_ty);
+                let owner = match store.arena().get_scoped(*scoped_ty) {
+                    ScopedTypeData::Tuple(_) | ScopedTypeData::TupleFromPacks { .. } => Some(IntrinsicTypeOwner::Tuple),
+                    ScopedTypeData::Record(_) | ScopedTypeData::OpenRecord(_) => Some(IntrinsicTypeOwner::Record),
+                    _ => kind.and_then(IntrinsicTypeOwner::from_static_domain),
+                };
+                (owner, kind)
+            }
+        },
+    }
+}
+
+/// Shared authority validator for scoped `TypeMemberProjection` nodes where the
+/// subject or arguments may still contain lambda-bound variables (`Bound`).
+///
+/// Validates all substitution-independent invariants (selector agreement, source owner,
+/// operation identity, argument arity, statically knowable argument kinds/domains, and
+/// `result_kind`) while leaving genuinely substitution-dependent facts deferred.
+pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    subject: &ScopedProjectionSubject,
+    selector: &TypeMemberSelector,
+    arguments: &[ScopedTypeMemberArgument],
+    source_declaration: Option<&TypeMemberDeclarationId>,
+    result_kind: KindId,
+) -> Result<ResolvedIntrinsicTypeOperation, TypeMemberApplicationError> {
+    if let Some(source) = source_declaration
+        && &source.selector != selector
+    {
+        return Err(TypeMemberApplicationError::SelectorMismatch {
+            projection_selector: selector.clone(),
+            source_selector: source.selector.clone(),
+        });
+    }
+
+    let (subject_owner, subject_kind) = scoped_subject_intrinsic_owner_and_kind(store, declarations, subject);
+    let source_claimed_owner = source_declaration.and_then(|source| {
+        canonical_intrinsic_owner_for_declaration(&source.owner)
+            .or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
+    });
+
+    let operation = if let Some(source) = source_declaration {
+        if let Some(subj_owner) = subject_owner {
+            if let Some(operation) = lookup_intrinsic_type_operation(subj_owner, selector) {
+                authenticate_intrinsic_source_owner(subj_owner, declarations, &source.owner)?;
+                operation
+            } else if let Some(src_owner) = source_claimed_owner {
+                if src_owner != subj_owner {
+                    return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                        source_owner: src_owner,
+                        subject_owner: Some(subj_owner),
+                    });
+                }
+                return Err(TypeMemberApplicationError::UnknownIntrinsicOperation {
+                    owner: src_owner,
+                    selector: selector.clone(),
+                });
+            } else if let Some(derived_op) = derived_surface_operation(selector) {
+                return Err(TypeMemberApplicationError::DerivedOperationCannotHaveSourceDeclaration {
+                    operation: derived_op,
+                    source_declaration: source.clone(),
+                });
+            } else {
+                return Err(TypeMemberApplicationError::NotIntrinsic);
+            }
+        } else if let Some(src_owner) = source_claimed_owner {
+            if subject_kind.is_some() {
+                return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                    source_owner: src_owner,
+                    subject_owner: None,
+                });
+            }
+            // Subject is substitution-dependent (`Bound`), so validate the claimed
+            // canonical source operation, arity, statically known args, and result_kind.
+            let Some(operation) = lookup_intrinsic_type_operation(src_owner, selector) else {
+                return Err(TypeMemberApplicationError::UnknownIntrinsicOperation {
+                    owner: src_owner,
+                    selector: selector.clone(),
+                });
+            };
+            authenticate_intrinsic_source_owner(src_owner, declarations, &source.owner)?;
+            operation
+        } else {
+            return Err(TypeMemberApplicationError::NotIntrinsic);
+        }
+    } else if let Some(subj_owner) = subject_owner {
+        if let Some(operation) = lookup_intrinsic_type_operation(subj_owner, selector) {
+            operation
+        } else if let Some(operation) = derived_surface_operation(selector) {
+            if subject_kind != Some(KindId::TYPE) {
+                return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+                    source_owner: operation.owner(),
+                    subject_owner: Some(subj_owner),
+                });
+            }
+            operation
+        } else {
+            return Err(TypeMemberApplicationError::NotIntrinsic);
+        }
+    } else if (subject_kind.is_none() || subject_kind == Some(KindId::TYPE)) && let Some(operation) = derived_surface_operation(selector) {
+        operation
+    } else if subject_kind.is_some() && let Some(derived_op) = derived_surface_operation(selector) {
+        return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
+            source_owner: derived_op.owner(),
+            subject_owner: None,
+        });
+    } else {
+        return Err(TypeMemberApplicationError::NotIntrinsic);
+    };
+
+    let (signature, expected_result_kind) = intrinsic_operation_signature(store, operation, selector);
+    if arguments.len() != signature.parameters.len() {
+        return Err(TypeMemberApplicationError::ArityMismatch {
+            expected: signature.parameters.len(),
+            actual: arguments.len(),
+        });
+    }
+
+    for (index, (parameter, argument)) in signature.parameters.iter().zip(arguments).enumerate() {
+        let single_sig = TypeMemberSignature {
+            selector: selector.clone(),
+            parameters: Box::new([parameter.clone()]),
+            result_domain: signature.result_domain,
+            intrinsic: signature.intrinsic,
+            implementation: signature.implementation,
+            associated_data: None,
+        };
+        let check_result = match argument {
+            ScopedTypeMemberArgument::Type(scoped_ty) => match *store.arena().get_scoped(*scoped_ty) {
+                ScopedTypeData::Free(free_ty) => validate_type_member_arguments(store, &single_sig, &[TypeMemberArgument::Type(free_ty)]),
+                _ => match scoped_type_known_kind(store, *scoped_ty) {
+                    Some(actual_kind) => match &parameter.domain {
+                        TypeMemberDomain::Kind(expected_kind) if actual_kind == *expected_kind => Ok(()),
+                        TypeMemberDomain::Kind(expected_kind) => Err(TypeMemberApplicationError::ArgumentDomainMismatch {
+                            index: 0,
+                            expected: TypeMemberDomain::Kind(*expected_kind),
+                            actual: TypeMemberDomain::Kind(actual_kind),
+                        }),
+                        TypeMemberDomain::ValueType(expected_ty) => Err(TypeMemberApplicationError::ArgumentDomainMismatch {
+                            index: 0,
+                            expected: TypeMemberDomain::ValueType(*expected_ty),
+                            actual: TypeMemberDomain::Kind(actual_kind),
+                        }),
+                    },
+                    None => Ok(()),
+                },
+            },
+            ScopedTypeMemberArgument::Const(constant) => validate_type_member_arguments(store, &single_sig, &[TypeMemberArgument::Const(constant.clone())]),
+            ScopedTypeMemberArgument::RecordRow(_) => match &parameter.domain {
+                TypeMemberDomain::Kind(KindId::RECORD_ROW) => Ok(()),
+                TypeMemberDomain::Kind(expected_kind) => Err(TypeMemberApplicationError::ArgumentDomainMismatch {
+                    index: 0,
+                    expected: TypeMemberDomain::Kind(*expected_kind),
+                    actual: TypeMemberDomain::Kind(KindId::RECORD_ROW),
+                }),
+                TypeMemberDomain::ValueType(expected_ty) => Err(TypeMemberApplicationError::ArgumentDomainMismatch {
+                    index: 0,
+                    expected: TypeMemberDomain::ValueType(*expected_ty),
+                    actual: TypeMemberDomain::Kind(KindId::RECORD_ROW),
+                }),
+            },
+        };
+        if let Err(err) = check_result {
+            return Err(match err {
+                TypeMemberApplicationError::ArgumentDomainMismatch { expected, actual, .. } => {
+                    TypeMemberApplicationError::ArgumentDomainMismatch { index, expected, actual }
+                }
+                other => other,
+            });
+        }
+    }
+
+    if result_kind != expected_result_kind {
+        return Err(TypeMemberApplicationError::ResultKindMismatch {
+            operation,
+            expected: expected_result_kind,
+            actual: result_kind,
+        });
+    }
+
+    Ok(ResolvedIntrinsicTypeOperation {
+        owner: operation.owner(),
+        operation,
+        source_declaration: source_declaration.cloned(),
+        signature,
+    })
 }
 
 /// Unique identifier for an interned type member.

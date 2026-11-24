@@ -17,7 +17,7 @@ use crate::traits::{TraitRef, TraitSurfaceTable};
 use crate::types::parameter::TypeTerm;
 use crate::types::type_member::{
     IntrinsicTypeOperation, IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
-    canonical_structural_owner_declaration, intrinsic_owner_for_type, lookup_intrinsic_type_operation,
+    canonical_structural_owner_declaration, derived_surface_operation, resolve_intrinsic_projection_operation,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -141,32 +141,37 @@ pub enum ProjectionNormalizationResult {
 /// Returns the exact row carried by a source-selected intrinsic `Record::Fields`
 /// projection when its subject is already concrete or a canonical applied Record
 /// family. Unresolved projections remain represented by their projection TypeId.
-pub(crate) fn selected_record_fields_row(store: &TypeStore, form: TypeId) -> Option<RecordRowId> {
-    let TypeData::TypeMemberProjection(projection) = store.get(form) else {
+pub(crate) fn selected_record_fields_row(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    form: TypeId,
+) -> Option<RecordRowId> {
+    let TypeData::TypeMemberProjection(projection) = store.get(form).clone() else {
         return None;
     };
-    let source = projection.source_declaration.as_ref()?;
+    let result_kind = store.kind_of(form);
+    let resolved = resolve_intrinsic_projection_operation(
+        store,
+        declarations,
+        &projection.subject,
+        &projection.selector,
+        &projection.arguments,
+        projection.source_declaration.as_ref(),
+        result_kind,
+    )
+    .ok()?;
+    if resolved.operation != IntrinsicTypeOperation::RecordFields || resolved.source_declaration.is_none() {
+        return None;
+    }
     let ProjectionSubject::Type(subject) = &projection.subject else {
         return None;
     };
-    if source.selector != projection.selector {
-        return None;
-    }
-    let owner = match store.get(*subject) {
-        TypeData::Record(_) => IntrinsicTypeOwner::Record,
-        TypeData::Nominal { declaration } if declaration == &source.owner => IntrinsicTypeOwner::Record,
-        TypeData::Applied { .. } if store.nominal_origin_declaration(*subject) == Some(&source.owner) => IntrinsicTypeOwner::Record,
-        _ => return None,
-    };
-    if lookup_intrinsic_type_operation(owner, &projection.selector) != Some(IntrinsicTypeOperation::RecordFields) {
-        return None;
-    }
-
     if let TypeData::Record(row) = store.get(*subject) {
         return Some(*row);
     }
+    let expected_owner = canonical_structural_owner_declaration(resolved.owner)?;
     let (declaration, arguments) = store.applied_nominal_static_parts(*subject)?;
-    if declaration != source.owner {
+    if declaration != expected_owner {
         return None;
     }
     match arguments.as_slice() {
@@ -378,7 +383,8 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
                     let result = normalize_type(store, proj_ty, context);
                     symbolic |= result.is_symbolic();
                     let Some(norm_proj) = result.type_id() else { return result };
-                    if let Some(tail_row_id) = selected_record_fields_row(store, norm_proj) {
+                    let declarations = mode_declarations(&context.mode);
+                    if let Some(tail_row_id) = selected_record_fields_row(store, declarations, norm_proj) {
                         let tail_row = store.record_row(tail_row_id).clone();
                         let disjoint = tail_row
                             .fields
@@ -1288,10 +1294,18 @@ fn normalize_intrinsic_projection(
     context: &mut ProjectionNormalizationContext<'_>,
 ) -> Option<ProjectionNormalizationResult> {
     let declarations = mode_declarations(&context.mode);
-    let owner = match subject {
-        ProjectionSubject::Type(ty) => intrinsic_owner_for_type(store, declarations, *ty),
-        ProjectionSubject::RecordRow(_) => Some(IntrinsicTypeOwner::RecordRow),
-    };
+    let result_kind = store.kind_of(symbolic_fallback);
+    let resolved = resolve_intrinsic_projection_operation(
+        store,
+        declarations,
+        subject,
+        selector,
+        arguments,
+        source_declaration,
+        result_kind,
+    )
+    .ok()?;
+    let intrinsic = resolved.operation;
     let subject_data = match subject {
         ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
             TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
@@ -1316,37 +1330,6 @@ fn normalize_intrinsic_projection(
             _ => None,
         },
         ProjectionSubject::RecordRow(_) => None,
-    };
-
-    // A domain-native owner answers its own selectors first. Compiler-derived
-    // `Behavioral` / `Protocol` members (`(Int, String)::Surface`,
-    // `T::Surface::Exact`) are source-less (`SURF-DERIVED-ONLY`); when a
-    // projection carries an authored `source_declaration`, never reinterpret it
-    // as a derived operator and require its owner to match canonical authority.
-    let intrinsic = if let Some(source_decl) = source_declaration {
-        if &source_decl.selector != selector {
-            return None;
-        }
-        let operation = owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector))?;
-        let expected_owner = operation.owner();
-        let owner_authorized = if let Some(table) = declarations
-            && table.intrinsic_type_owner_declaration(expected_owner).is_some()
-        {
-            table.intrinsic_type_owner(&source_decl.owner) == Some(expected_owner)
-        } else {
-            canonical_structural_owner_declaration(expected_owner).as_ref() == Some(&source_decl.owner)
-        };
-        if !owner_authorized {
-            return None;
-        }
-        operation
-    } else {
-        match owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector)) {
-            Some(intrinsic) => intrinsic,
-            None => [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
-                .into_iter()
-                .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))?,
-        }
     };
 
     match intrinsic {
@@ -1524,7 +1507,7 @@ fn normalize_intrinsic_projection(
             };
             let row_id = match subject {
                 ProjectionSubject::RecordRow(row_id) => *row_id,
-                ProjectionSubject::Type(subject_ty) => match selected_record_fields_row(store, *subject_ty) {
+                ProjectionSubject::Type(subject_ty) => match selected_record_fields_row(store, declarations, *subject_ty) {
                     Some(row_id) => row_id,
                     None => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
                 },
@@ -1655,13 +1638,6 @@ pub(crate) fn is_protocol_form_selector(selector: &TypeMemberSelector) -> bool {
                 | IntrinsicTypeOperation::ProtocolMapArguments
         )
     )
-}
-
-/// The compiler-derived `Behavioral` / `Protocol` operation named by `selector`.
-pub(crate) fn derived_surface_operation(selector: &TypeMemberSelector) -> Option<IntrinsicTypeOperation> {
-    [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
-        .into_iter()
-        .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))
 }
 
 /// The `T::Surface` subject of a Behavioral surface projection.

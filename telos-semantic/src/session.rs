@@ -14969,6 +14969,7 @@ fn static_constant_outcome_diagnostics(
         E::StaticRaise { .. } => DiagnosticCode::StaticRaise,
         E::CallableBlocked(block) if block.reason == crate::static_callable::StaticBlockReason::CrossPackageNonConst => DiagnosticCode::StaticCalleeNotConst,
         E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => DiagnosticCode::ConstBodyNotStatic,
+        E::UnsupportedExpression if checked.diagnostics.is_empty() => DiagnosticCode::ConstBodyNotStatic,
         _ => return checked.diagnostics.clone(),
     };
     let name = &checked.id.0.name;
