@@ -9936,7 +9936,7 @@ impl SemanticWorkspaceSession {
                     .product(&QueryKey::CallableDefinition(callable.clone()))
                     .and_then(|product| product.as_callable_definition())
                     .cloned();
-                if callable_signatures.get(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
+                if callable_signatures.get_for_body(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
                     continue;
                 }
                 revalidate_downstream_callable_body(
@@ -16129,8 +16129,14 @@ fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryPr
 /// Publishes body-derived return summaries into canonical callable signatures,
 /// then refreshes dispatch as a derived lookup projection. The fixed-point pass
 /// is required for calls such as `Probe.run -> Factory.of -> CellNum(...)`.
-fn member_selector(owner: &DeclarationId, member: &ClassMember) -> Option<Selector> {
-    crate::checker::declaration_signature::callable_id_for_member(owner, member).map(|callable| callable.selector)
+fn behavior_source_body(member: &telos_ast::ast::BehaviorMember) -> Option<(crate::checker::body::CallableBodyContent<'_>, SourceRange)> {
+    let body = match member {
+        telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body),
+        telos_ast::ast::BehaviorMember::Getter(getter) => body_content(&getter.body),
+        telos_ast::ast::BehaviorMember::Setter(setter) => body_content(&setter.body),
+        telos_ast::ast::BehaviorMember::Index(index) => body_content(&index.body),
+    }?;
+    Some((body, member.range()))
 }
 
 fn source_body_for_callable<'a>(
@@ -16138,33 +16144,52 @@ fn source_body_for_callable<'a>(
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
     unit: &'a ParsedModuleUnit,
 ) -> Option<(crate::checker::body::CallableBodyContent<'a>, SourceRange)> {
+    if let Some(definition) = definition {
+        if &definition.callable != callable {
+            return None;
+        }
+        // Admission, not a fresh selector search, owns implementation bodies.
+        // This covers explicit witnesses, conditional inherent methods, and
+        // accepted overload arms even if another candidate has the same selector.
+        let impl_id = match &definition.origin {
+            crate::impls::CallableDefinitionOrigin::InherentImpl(id) | crate::impls::CallableDefinitionOrigin::ConformanceWitness(id) => Some(id),
+            crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => None,
+        };
+        if let Some(impl_id) = impl_id {
+            if impl_id.module != unit.id {
+                return None;
+            }
+            let Statement::Impl(implementation) = unit.program.statements.get(impl_id.local.0 as usize)? else {
+                return None;
+            };
+            let is_conformance = matches!(implementation.kind, telos_ast::ast::ImplKind::Conformance { .. });
+            if is_conformance != matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::ConformanceWitness(_)) {
+                return None;
+            }
+            return behavior_source_body(implementation.members.get(definition.source_member_index)?.behavior()?);
+        }
+    }
     if callable.is_module_function() {
         for statement in &unit.program.statements {
-            let Statement::Function(function) = statement else {
-                continue;
-            };
-            let Some(selected) = crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, function) else {
-                continue;
-            };
-            if &selected != callable {
-                continue;
+            let Statement::Function(function) = statement else { continue };
+            if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, function).as_ref() == Some(callable) {
+                return Some((body_content(function.behavior.body())?, function.range()));
             }
-            let body = body_content(function.behavior.body())?;
-            return Some((body, function.range()));
         }
         return None;
     }
-    callable.try_declaration_owner()?;
-    let owner = callable.declaration_owner();
-    for (statement_index, statement) in unit.program.statements.iter().enumerate() {
+    let owner = callable.try_declaration_owner()?;
+    for statement in &unit.program.statements {
         match statement {
             Statement::Class(class_def) if callable.owner == crate::identity::CallableOwnerId::Declaration(owner.clone()) => {
                 let declaration = DeclarationId::new(unit.id.clone(), class_def.name.clone().into());
+                if &declaration != owner {
+                    continue;
+                }
                 for member in &class_def.members {
                     let selected = match member {
                         ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&declaration, initializer),
-                        _ => member_selector(&declaration, member)
-                            .map(|selector| CallableId::new(declaration.clone(), selector, crate::checker::declaration::member_side(member))),
+                        _ => crate::checker::declaration_signature::callable_id_for_member_in(&declaration, &class_def.members, member),
                     };
                     if selected.as_ref() != Some(callable) {
                         continue;
@@ -16180,74 +16205,15 @@ fn source_body_for_callable<'a>(
                     return Some((body, member.range()));
                 }
             }
-            Statement::Impl(impl_def) => {
-                let expected_impl = crate::identity::ImplId::new(unit.id.clone(), crate::identity::ImplLocalId(statement_index as u32));
-                for (source_member_index, impl_member) in impl_def.members.iter().enumerate() {
-                    let Some(definition) = definition else {
-                        continue;
-                    };
-                    if definition.origin != crate::impls::CallableDefinitionOrigin::InherentImpl(expected_impl.clone())
-                        || definition.source_member_index != source_member_index
-                    {
-                        continue;
-                    }
-                    let Some(member) = impl_member.behavior() else {
-                        continue;
-                    };
+            Statement::Trait(trait_def) if callable.owner == crate::identity::CallableOwnerId::Declaration(owner.clone()) => {
+                if DeclarationId::new(unit.id.clone(), trait_def.name.clone().into()) != *owner {
+                    continue;
+                }
+                for member in trait_def.members.iter().filter_map(|member| member.behavior()) {
                     let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
                     let side = crate::semantic_shard::behavior_side(member);
-                    let matches_callable = match &impl_def.target.expr {
-                        telos_ast::ast::TypeAnnotationExpr::Reference(sym) => {
-                            let decl = DeclarationId::new(unit.id.clone(), sym.root.clone().into());
-                            let owner_id = crate::identity::CallableOwnerId::Declaration(decl);
-                            let cand_callable = crate::checker::declaration_signature::callable_id_for_syntax(&owner_id, syntax, side);
-                            cand_callable.as_ref() == Some(callable)
-                        }
-                        telos_ast::ast::TypeAnnotationExpr::Application { origin, .. } => {
-                            if let telos_ast::ast::TypeAnnotationExpr::Reference(sym) = &origin.expr {
-                                let decl = DeclarationId::new(unit.id.clone(), sym.root.clone().into());
-                                let owner_id = crate::identity::CallableOwnerId::Declaration(decl);
-                                let cand_callable = crate::checker::declaration_signature::callable_id_for_syntax(&owner_id, syntax, side);
-                                cand_callable.as_ref() == Some(callable)
-                            } else {
-                                false
-                            }
-                        }
-                        telos_ast::ast::TypeAnnotationExpr::ExactEnumCase {
-                            enum_target,
-                            variant_name,
-                            payload_shape,
-                            ..
-                        } => {
-                            let enum_name_opt = match &enum_target.expr {
-                                telos_ast::ast::TypeAnnotationExpr::Reference(sym) => Some(&sym.root),
-                                telos_ast::ast::TypeAnnotationExpr::Application { origin, .. } => match &origin.expr {
-                                    telos_ast::ast::TypeAnnotationExpr::Reference(sym) => Some(&sym.root),
-                                    _ => None,
-                                },
-                                _ => None,
-                            };
-                            if let Some(enum_name) = enum_name_opt {
-                                let decl = DeclarationId::new(unit.id.clone(), enum_name.clone().into());
-                                let var_sel = telos_ast::selector::selector_from_exact_case_target(variant_name, payload_shape.as_ref());
-                                let variant_id = crate::identity::VariantId::new(decl, var_sel);
-                                let owner_id = crate::identity::CallableOwnerId::Variant(variant_id);
-                                let cand_callable = crate::checker::declaration_signature::callable_id_for_syntax(&owner_id, syntax, side);
-                                cand_callable.as_ref() == Some(callable)
-                            } else {
-                                false
-                            }
-                        }
-                        _ => false,
-                    };
-                    if matches_callable {
-                        let body = match member {
-                            telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body)?,
-                            telos_ast::ast::BehaviorMember::Getter(getter) => body_content(&getter.body)?,
-                            telos_ast::ast::BehaviorMember::Setter(setter) => body_content(&setter.body)?,
-                            telos_ast::ast::BehaviorMember::Index(index) => body_content(&index.body)?,
-                        };
-                        return Some((body, syntax.range()));
+                    if crate::checker::declaration_signature::callable_id_for_syntax(&callable.owner, syntax, side).as_ref() == Some(callable) {
+                        return behavior_source_body(member);
                     }
                 }
             }
@@ -16285,6 +16251,20 @@ fn revalidate_downstream_callable_body(
     default_field_lifecycle: &crate::checker::field_lifecycle::FieldLifecycleTable,
     state: DownstreamCallableBodyState<'_>,
 ) -> Result<(), QueryOutcome<()>> {
+    if callable.conformance_owner().is_some() {
+        let Some(view) = formal_inputs.conformance_semantics else {
+            return Err(QueryOutcome::Failed(format!("missing conformance checking context for {callable:?}")));
+        };
+        return revalidate_conformance_witness_body(
+            db, callable, unit, formal_inputs,
+            ConformanceWitnessSources {
+                conformance_index: view.conformance_index,
+                derived_rules: view.derived_conformance_rules,
+                trait_surfaces: view.trait_surfaces,
+            },
+            state,
+        );
+    }
     let DownstreamCallableBodyState {
         definitions,
         store,
@@ -16301,6 +16281,19 @@ fn revalidate_downstream_callable_body(
     // lifecycle has been published. Other callables consume that finalized
     // lifecycle as their field-read knowledge.
     let mut body_formal_inputs = *formal_inputs;
+    let trait_surface = callable.try_declaration_owner()
+        .and_then(|owner| formal_inputs.conformance_semantics.and_then(|view| view.trait_surfaces.get(owner)))
+        .map(Arc::as_ref);
+    let trait_member = trait_surface.and_then(|surface| surface.iter().find_map(|(_, member)| {
+        (member.callable == *callable && member.default_present).then_some(member)
+    }));
+    if trait_surface.is_some() {
+        if trait_member.is_none() {
+            return Ok(());
+        }
+        body_formal_inputs.field_signatures = None;
+        body_formal_inputs.field_lifecycle = None;
+    }
     if callable_signatures.get_for_body(callable).is_some_and(|signature| signature.is_constructor()) {
         body_formal_inputs.field_lifecycle = Some(default_field_lifecycle);
     }
@@ -16330,11 +16323,11 @@ fn revalidate_downstream_callable_body(
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, &body_formal_inputs, store)?;
     let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
-    let signature_id = crate::db::query::declaration_signature_id_for_body(db, callable, unit, formal_inputs.constructor_initializations)
+    let signature_id = trait_member.map(|member| member.callable.clone())
+        .or_else(|| crate::db::query::declaration_signature_id_for_body(db, callable, unit, formal_inputs.constructor_initializations))
         .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
-    let canonical_signature = callable_signatures
-        .get(&signature_id)
-        .cloned()
+    let canonical_signature = trait_member.map(|member| member.signature.clone())
+        .or_else(|| callable_signatures.get(&signature_id).cloned())
         .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no canonical signature {signature_id:?}")))?;
     let body_signature = body_context
         .as_ref()
@@ -16352,13 +16345,14 @@ fn revalidate_downstream_callable_body(
         },
         body_range,
         declared_signature: Some((&signature_id, &body_signature)),
-        owner_generic_signature: body_context.as_ref().and_then(|context| context.generic_signature.as_ref()),
+        owner_generic_signature: trait_surface.and_then(|surface| surface.generic_signature.as_ref())
+            .or_else(|| body_context.as_ref().and_then(|context| context.generic_signature.as_ref())),
         receiver_value_override: body_context.as_ref().and_then(|context| context.runtime_receiver_override(callable.side)),
         instance_self_override: body_context.as_ref().map(|context| context.instance_self_override()),
-        trait_surface: None,
+        trait_surface,
         store,
         hierarchy,
-        resolver: &scoped_resolver,
+        resolver: if trait_surface.is_some() { formal_inputs.base_resolver } else { &scoped_resolver },
         declarations: formal_inputs.declarations,
         dispatch,
         module: callable.module().clone(),
@@ -16426,6 +16420,7 @@ fn revalidate_conformance_witness_body(
     state: DownstreamCallableBodyState<'_>,
 ) -> Result<(), QueryOutcome<()>> {
     let DownstreamCallableBodyState {
+        definitions,
         store,
         hierarchy,
         dispatch,
@@ -16434,7 +16429,6 @@ fn revalidate_conformance_witness_body(
         callable_dispositions,
         budget,
         cancel,
-        ..
     } = state;
     let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else {
         return Ok(());
@@ -16469,19 +16463,13 @@ fn revalidate_conformance_witness_body(
     let Some(signature) = callable_signatures.get(callable).cloned() else {
         return Ok(());
     };
-    let member = impl_def.members.iter().filter_map(|member| member.behavior()).find(|member| {
-        let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(*member);
-        let side = crate::semantic_shard::behavior_side(member);
-        crate::checker::declaration_signature::callable_id_for_syntax(&callable.owner, syntax, side).as_ref() == Some(callable)
-    });
-    let Some((body, body_range)) = member.and_then(|member| match member {
-        telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body).map(|body| (body, method.range)),
-        telos_ast::ast::BehaviorMember::Getter(getter) => body_content(&getter.body).map(|body| (body, getter.range)),
-        telos_ast::ast::BehaviorMember::Setter(setter) => body_content(&setter.body).map(|body| (body, setter.range)),
-        telos_ast::ast::BehaviorMember::Index(index) => body_content(&index.body).map(|body| (body, index.range)),
-    }) else {
+    let Some(definition) = definitions.get(callable) else {
         return Ok(());
     };
+    let Some((body, body_range)) = source_body_for_callable(callable, Some(definition), unit) else {
+        return Ok(());
+    };
+    ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
     let mut type_parameters = HashMap::new();
     if let Some(generic_signature) = generic_signature {
         for &parameter in generic_signature.parameters.iter() {
