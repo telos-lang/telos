@@ -364,6 +364,7 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::AttributePublication => CanonicalQueryPersistence::EligibleStructural,
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
+        | QueryKind::EffectiveWitnessRoute
         | QueryKind::TraitDispatchBucket
         | QueryKind::CallableBody
         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
