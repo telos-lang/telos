@@ -12,7 +12,9 @@ use crate::declaration_type::DeclaredTypeFact;
 use crate::diagnostic::SemanticSourceSpan;
 use crate::identity::{CallableId, CallableParameterId, DispatchSide};
 use crate::impls::{CallableDefinitionBodyProvenance, CallableDefinitionOrigin, CoveringImplSubstitution, EffectiveCallableDefinition, InherentBodyContext};
-use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, ParameterContract, RestValueContract, ReturnContractValidation};
+use crate::signature::{
+    CallableDeclarationContract, CallableParameterSemantic, CallableSemanticSignature, ParameterContract, RestValueContract, ReturnContractValidation,
+};
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceSet, EvidenceStatus, TypeKnowledge, UnknownReason};
 use std::sync::Arc;
 use telos_ast::ast::RestMode;
@@ -29,17 +31,34 @@ use telos_type_meta::allocation::AllocationBudget;
 
 #[derive(Clone, Debug, Default)]
 pub struct ImportedCallableAuthority {
+    contracts: Box<[(CallableId, Arc<CallableDeclarationContract>)]>,
     signatures: Box<[(CallableId, Arc<CallableSemanticSignature>)]>,
     definitions: Box<[(CallableId, Arc<EffectiveCallableDefinition>)]>,
 }
 
 impl ImportedCallableAuthority {
+    pub fn contract_len(&self) -> usize {
+        self.contracts.len()
+    }
+
     pub fn signature_len(&self) -> usize {
         self.signatures.len()
     }
 
     pub fn definition_len(&self) -> usize {
         self.definitions.len()
+    }
+
+    /// Enumerates reconstructed declaration contracts in canonical callable order.
+    pub(crate) fn contracts(&self) -> impl Iterator<Item = (&CallableId, &CallableDeclarationContract)> {
+        self.contracts.iter().map(|(id, contract)| (id, contract.as_ref()))
+    }
+
+    pub(crate) fn contract(&self, id: &CallableId) -> Option<&Arc<CallableDeclarationContract>> {
+        self.contracts
+            .binary_search_by(|(candidate, _)| candidate.cmp(id))
+            .ok()
+            .map(|index| &self.contracts[index].1)
     }
 
     /// Enumerates reconstructed signatures in canonical callable order.
@@ -71,12 +90,22 @@ pub(crate) fn reconstruct_callable_authority(
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedCallableAuthority, ArtifactError> {
+    let mut contracts = allocations
+        .vector::<(CallableId, Arc<CallableDeclarationContract>)>(rows.len())
+        .map_err(ArtifactError::Allocation)?;
     let mut signatures = allocations
         .vector::<(CallableId, Arc<CallableSemanticSignature>)>(rows.len())
         .map_err(ArtifactError::Allocation)?;
     for row in rows {
         let signature = reconstruct_callable_signature(row, types, owners, allocations)?;
-        signatures.push((signature.callable.clone(), allocations.arc(signature).map_err(ArtifactError::Allocation)?));
+        let callable = signature.callable.clone();
+        let contract = signature.declaration_contract();
+        contracts.push((callable.clone(), allocations.arc(contract).map_err(ArtifactError::Allocation)?));
+        signatures.push((callable, allocations.arc(signature).map_err(ArtifactError::Allocation)?));
+    }
+    contracts.sort_by(|left, right| left.0.cmp(&right.0));
+    if contracts.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+        return Err(referential("duplicate callable declaration contract after stable-owner relocation"));
     }
     signatures.sort_by(|left, right| left.0.cmp(&right.0));
     if signatures.windows(2).any(|pair| pair[0].0 == pair[1].0) {
@@ -107,6 +136,7 @@ pub(crate) fn reconstruct_callable_authority(
     }
 
     Ok(ImportedCallableAuthority {
+        contracts: allocations.boxed_slice(contracts).map_err(ArtifactError::Allocation)?,
         signatures: allocations.boxed_slice(signatures).map_err(ArtifactError::Allocation)?,
         definitions: allocations.boxed_slice(definitions).map_err(ArtifactError::Allocation)?,
     })
