@@ -9464,7 +9464,7 @@ impl SemanticWorkspaceSession {
             &dispatch,
             &declarations,
             &conformance_index,
-            &conformance_witness_rebuild_impls,
+            &conformance_work.plan_reconsiderations,
             &callable_signatures,
             &mut conformance_witness_plans,
             &conformance_witness_bodies,
@@ -9632,13 +9632,30 @@ impl SemanticWorkspaceSession {
                     &trait_default_callables,
                 )?;
             }
-            // Reconsider the admitted plans if any client published a new
-            // signature. The admission inputs for these implementations are
-            // complete; retained unrelated plans remain untouched.
-            let signatures_changed = self.db.revision_product_changes()[plan_change_cursor..]
+            // Reconsider only exact admitted heads that consumed an effective
+            // signature changed by this body round. Admission itself is not
+            // rerun: the source declaration has not changed.
+            let changed_signature_keys = self.db.revision_product_changes()[plan_change_cursor..]
                 .iter()
-                .any(|change| matches!(&change.key, QueryKey::CallableSignature(_)));
-            if signatures_changed {
+                .filter_map(|change| match &change.key {
+                    QueryKey::CallableSignature(callable) => Some(QueryKey::CallableSignature(callable.clone())),
+                    _ => None,
+                })
+                .collect::<BTreeSet<_>>();
+            let round_plan_reconsiderations = self
+                .db
+                .index()
+                .reverse_closure(changed_signature_keys)
+                .into_iter()
+                .filter_map(|key| match key {
+                    QueryKey::ConformanceDispatch(head_id) => Some(head_id),
+                    _ => None,
+                })
+                .collect::<BTreeSet<_>>();
+            if !round_plan_reconsiderations.is_empty() {
+                conformance_work
+                    .plan_reconsiderations
+                    .extend(round_plan_reconsiderations.iter().cloned());
                 let changed = publish_conformance_witness_plans(
                     &mut self.db,
                     Arc::make_mut(&mut self.store),
@@ -9646,7 +9663,7 @@ impl SemanticWorkspaceSession {
                     &dispatch,
                     &declarations,
                     &conformance_index,
-                    &conformance_witness_rebuild_impls,
+                    &round_plan_reconsiderations,
                     &callable_signatures,
                     &mut conformance_witness_plans,
                     &conformance_witness_bodies,
@@ -17682,7 +17699,7 @@ fn publish_conformance_witness_plans(
         // plan in the middle of a body round; signature-result changes are
         // handled by the explicit settlement frontier.
         for callable in observed_definitions {
-            let definition_key = QueryKey::CallableDefinition(callable);
+            let definition_key = QueryKey::CallableDefinition(callable.clone());
             if db.dependency_fingerprint(&definition_key).is_none()
                 && db.product(&definition_key).is_some()
             {
@@ -17692,6 +17709,22 @@ fn publish_conformance_witness_plans(
                 dependencies.push(crate::db::DependencyEdge {
                     dependent: plan_key.clone(),
                     dependency: definition_key,
+                    observed_fingerprint,
+                });
+            }
+
+            // Witness compatibility can depend on the candidate's settled
+            // effective result. Preserve that exact semantic read separately
+            // from body-independent declaration/route authority.
+            if let Some(signature) = callable_signatures.get(&callable) {
+                ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
+                let signature_key = QueryKey::CallableSignature(callable);
+                let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
+                    return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                };
+                dependencies.push(crate::db::DependencyEdge {
+                    dependent: plan_key.clone(),
+                    dependency: signature_key,
                     observed_fingerprint,
                 });
             }
