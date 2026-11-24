@@ -8569,6 +8569,7 @@ impl SemanticWorkspaceSession {
                         module_values: None,
                         semantic_linked: input.semantic_linked.as_deref(),
                     };
+                    let declared_contract = surface_member.signature.declaration_contract();
                     let query = CallableBodyQuery {
                         callable: callable.clone(),
                         body: match body_content {
@@ -8576,7 +8577,7 @@ impl SemanticWorkspaceSession {
                             crate::checker::body::CallableBodyContent::Expression(_) => &[],
                         },
                         body_range,
-                        declared_signature: Some((&surface_member.callable, &surface_member.signature)),
+                        declared_contract: Some((&surface_member.callable, &declared_contract)),
                         owner_generic_signature: header.generic_signature.as_ref(),
                         receiver_value_override: None,
                         instance_self_override: None,
@@ -8723,7 +8724,7 @@ impl SemanticWorkspaceSession {
                                         crate::checker::body::CallableBodyContent::Expression(_) => &[],
                                     },
                                     body_range: range,
-                                    declared_signature: None,
+                                    declared_contract: None,
                                     owner_generic_signature: None,
                                     receiver_value_override: None,
                                     instance_self_override: None,
@@ -8902,6 +8903,7 @@ impl SemanticWorkspaceSession {
                                         continue;
                                     }
                                 }
+                                let declared_contract = signature.declaration_contract();
                                 let query = CallableBodyQuery {
                                     callable: callable.clone(),
                                     body: match body_content {
@@ -8909,7 +8911,7 @@ impl SemanticWorkspaceSession {
                                         crate::checker::body::CallableBodyContent::Expression(_) => &[],
                                     },
                                     body_range,
-                                    declared_signature: Some((&signature.callable, signature)),
+                                    declared_contract: Some((&signature.callable, &declared_contract)),
                                     owner_generic_signature: contribution_generic_signature.as_ref(),
                                     receiver_value_override: contribution_target_head,
                                     // Type-level `Self` in a conformance body is the
@@ -9136,6 +9138,7 @@ impl SemanticWorkspaceSession {
                                         continue;
                                     }
                                 }
+                                let body_contract = body_signature.declaration_contract();
                                 let query = CallableBodyQuery {
                                     callable: callable_id.clone(),
                                     body: match body_content {
@@ -9143,7 +9146,7 @@ impl SemanticWorkspaceSession {
                                         crate::checker::body::CallableBodyContent::Expression(_) => &[],
                                     },
                                     body_range: range,
-                                    declared_signature: Some((&callable_id, &body_signature)),
+                                    declared_contract: Some((&body_contract.callable, &body_contract)),
                                     owner_generic_signature: body_context.as_ref().and_then(|context| context.generic_signature.as_ref()),
                                     receiver_value_override: body_context.as_ref().and_then(|context| context.runtime_receiver_override(callable_id.side)),
                                     instance_self_override: body_context.as_ref().map(|context| context.instance_self_override()),
@@ -11591,12 +11594,12 @@ impl SemanticWorkspaceSession {
                             DispatchSide::Instance,
                         )
                     });
-                    let declared_signature = match site.callable_context.as_ref() {
+                    let declared_contract = match site.callable_context.as_ref() {
                         Some(callable) => {
                             let Some(signature) = callable_signatures.get(callable) else {
                                 continue;
                             };
-                            Some((callable, signature))
+                            Some((callable.clone(), signature.declaration_contract()))
                         }
                         None => None,
                     };
@@ -11614,7 +11617,7 @@ impl SemanticWorkspaceSession {
                         callable,
                         body: &body,
                         body_range,
-                        declared_signature,
+                        declared_contract: declared_contract.as_ref().map(|(callable, contract)| (callable, contract)),
                         owner_generic_signature,
                         receiver_value_override: None,
                         instance_self_override: None,
@@ -12289,6 +12292,29 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
+        let mut callable_declaration_contracts = crate::signature::CallableDeclarationContractTable::new();
+        let contract_callables = self
+            .db
+            .query_keys()
+            .filter_map(|key| match key {
+                QueryKey::CallableDeclarationContract(callable) => Some(callable.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for callable in contract_callables {
+            let contract_key = QueryKey::CallableDeclarationContract(callable);
+            if !self.db.validate_ready(&contract_key) {
+                continue;
+            }
+            if let Some(contract) = self
+                .db
+                .product(&contract_key)
+                .and_then(|product| product.as_callable_declaration_contract())
+            {
+                callable_declaration_contracts.insert((**contract).clone());
+            }
+        }
+
         let mut snapshot_obj = SemanticSnapshot::new_with_callable_analyses(
             self.workspace,
             self.db.revision(),
@@ -12305,6 +12331,7 @@ impl SemanticWorkspaceSession {
             callable_analyses,
         );
 
+        snapshot_obj = snapshot_obj.with_callable_declaration_contracts(Arc::new(callable_declaration_contracts));
         snapshot_obj = snapshot_obj.with_field_signatures(Arc::new(field_signatures));
         snapshot_obj = snapshot_obj.with_constructor_initializations(Arc::new(constructor_initializations));
         snapshot_obj = snapshot_obj.with_callable_definitions(Arc::new(callable_definitions));
@@ -16457,6 +16484,7 @@ fn revalidate_downstream_callable_body(
                 .expect("validated covering substitution must materialize its accepted callable signature")
         })
         .unwrap_or(canonical_signature);
+    let body_contract = body_signature.declaration_contract();
     let query = CallableBodyQuery {
         callable: callable.clone(),
         body: match body {
@@ -16464,7 +16492,7 @@ fn revalidate_downstream_callable_body(
             crate::checker::body::CallableBodyContent::Expression(_) => &[],
         },
         body_range,
-        declared_signature: Some((&signature_id, &body_signature)),
+        declared_contract: Some((&signature_id, &body_contract)),
         owner_generic_signature: trait_surface.and_then(|surface| surface.generic_signature.as_ref())
             .or_else(|| body_context.as_ref().and_then(|context| context.generic_signature.as_ref())),
         receiver_value_override: body_context.as_ref().and_then(|context| context.runtime_receiver_override(callable.side)),
@@ -16601,6 +16629,7 @@ fn revalidate_conformance_witness_body(
     };
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
+    let declaration_contract = signature.declaration_contract();
     let query = CallableBodyQuery {
         callable: callable.clone(),
         body: match body {
@@ -16608,7 +16637,7 @@ fn revalidate_conformance_witness_body(
             crate::checker::body::CallableBodyContent::Expression(_) => &[],
         },
         body_range,
-        declared_signature: Some((&signature.callable, &signature)),
+        declared_contract: Some((&signature.callable, &declaration_contract)),
         owner_generic_signature: generic_signature,
         receiver_value_override: Some(target_head),
         instance_self_override: Some(target_head),
@@ -17139,7 +17168,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                     if !affected || !inferred_return {
                         continue;
                     }
-                    let declared_signature = callable_signatures.get_for_body(&callable).map(|signature| (&signature.callable, signature));
+                    let declared_contract = callable_signatures
+                        .get_for_body(&callable)
+                        .map(|signature| (signature.callable.clone(), signature.declaration_contract()));
                     let mut body_inputs = FormalQueryInputs {
                         callable_signatures: Some(&*callable_signatures),
                         conformance_semantics: Some(&refreshed_conformance_semantics),
@@ -17159,7 +17190,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         owner_generic_signature: None,
                         receiver_value_override: None,
                         instance_self_override: None,
-                        declared_signature,
+                        declared_contract: declared_contract.as_ref().map(|(id, contract)| (id, contract)),
                         trait_surface: None,
                         store,
                         hierarchy,
