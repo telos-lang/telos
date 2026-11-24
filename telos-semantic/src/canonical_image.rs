@@ -349,6 +349,7 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::DeclarationShell
         | QueryKind::HierarchyEdge
         | QueryKind::CallableDefinition
+        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableSignature
         | QueryKind::FieldSignature
         | QueryKind::DeclarationSurface
@@ -368,7 +369,6 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
         QueryKind::SemanticComponent
         | QueryKind::ConstructorInitialization
-        | QueryKind::CallableDeclarationContract
         | QueryKind::AttributeArgument
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
@@ -972,6 +972,7 @@ impl CanonicalSemanticQueryImage {
                     | (QueryKey::DeclarationShell(_), SemanticProduct::DeclarationShell(_))
                     | (QueryKey::HierarchyEdge(_), SemanticProduct::HierarchyEdge(_))
                     | (QueryKey::CallableDefinition(_), SemanticProduct::CallableDefinition(_))
+                    | (QueryKey::CallableDeclarationContract(_), SemanticProduct::CallableDeclarationContract(_))
                     | (QueryKey::CallableSignature(_), SemanticProduct::CallableSignature(_))
                     | (QueryKey::FieldSignature(_), SemanticProduct::FieldSignature(_))
                     | (QueryKey::DeclarationSurface(_), SemanticProduct::DeclarationSurface(_))
@@ -998,7 +999,11 @@ impl CanonicalSemanticQueryImage {
             };
             if matches!(
                 key,
-                QueryKey::CallableSignature(_) | QueryKey::FieldSignature(_) | QueryKey::DeclarationSurface(_) | QueryKey::TypeMemberDeclaration(_)
+                QueryKey::CallableDeclarationContract(_)
+                    | QueryKey::CallableSignature(_)
+                    | QueryKey::FieldSignature(_)
+                    | QueryKey::DeclarationSurface(_)
+                    | QueryKey::TypeMemberDeclaration(_)
             ) && aggregate_structural_fingerprint(snapshot, key) != Some(*product_fingerprint)
             {
                 census.rejections.insert(key.clone(), QueryFreezeRejection::FinalAggregateMismatch);
@@ -1981,6 +1986,10 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
         QueryKey::ConformanceDispatch(id) => {
             crate::trait_dispatch::conformance_dispatch_fingerprint(&snapshot.conformance_witness_plans, &snapshot.derived_conformance_rules, id)
         }
+        QueryKey::CallableDeclarationContract(id) => snapshot
+            .callable_declaration_contracts
+            .get(id)
+            .map(|contract| fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store)),
         QueryKey::CallableSignature(id) => snapshot
             .callable_signatures
             .get(id)
