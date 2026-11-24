@@ -3,6 +3,27 @@
 use crate::db::key::{ProductFingerprint, QueryKey};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// Exact dependency evidence captured when a semantic provider consumes a query.
+///
+/// An observation is independent of the eventual dependent query identity. It
+/// can therefore be transported through checker/provider layers without
+/// manufacturing a newer fingerprint at publication time.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SemanticObservation {
+    pub dependency: QueryKey,
+    pub observed_fingerprint: ProductFingerprint,
+}
+
+/// Failure to observe current semantic authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ObservationError {
+    /// No current dependency fingerprint exists for the requested query.
+    Unavailable { dependency: QueryKey },
+    /// Current fingerprint evidence exists, but no typed product is published
+    /// for consumers that requested the product itself.
+    ProductUnavailable { dependency: QueryKey },
+}
+
 /// A recorded dependency edge between a dependent query and a query it consumed.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DependencyEdge {
@@ -24,10 +45,17 @@ impl DependencyRecorder {
     }
 
     pub fn record(&mut self, dependency: QueryKey, observed_fingerprint: ProductFingerprint) {
-        self.edges.push(DependencyEdge {
-            dependent: self.dependent.clone(),
+        self.record_observation(SemanticObservation {
             dependency,
             observed_fingerprint,
+        });
+    }
+
+    pub fn record_observation(&mut self, observation: SemanticObservation) {
+        self.edges.push(DependencyEdge {
+            dependent: self.dependent.clone(),
+            dependency: observation.dependency,
+            observed_fingerprint: observation.observed_fingerprint,
         });
     }
 
