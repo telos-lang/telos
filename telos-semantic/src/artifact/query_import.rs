@@ -170,7 +170,7 @@ impl QueryKey {
             }
         };
 
-        if super::query_policy::portable_query_kind(key.kind()) != kind {
+        if super::query_policy::portable_query_kind(key.kind()) != Some(kind) {
             return Err(invalid("portable query kind does not match the reconstructed live key"));
         }
         Ok(key)
