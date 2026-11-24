@@ -988,20 +988,14 @@ impl SemanticDb {
         }
     }
 
-    /// Publishes a mutable live semantic product only if every supplied
-    /// observation still names the exact current product fingerprint consumed
-    /// by the provider. Validation is mutation-free.
-    pub fn publish_observed_product_ready(
-        &mut self,
-        key: QueryKey,
+    fn checked_observation_edges(
+        &self,
+        key: &QueryKey,
         revision: SemanticRevision,
-        input_fingerprint: InputFingerprint,
-        product_fingerprint: ProductFingerprint,
-        product: SemanticProduct,
         observations: impl IntoIterator<Item = SemanticObservation>,
-    ) -> Result<(), LivePublicationError> {
-        if self.canonical_entry(&key).is_some() {
-            return Err(LivePublicationError::ImmutableCanonical { key });
+    ) -> Result<Vec<DependencyEdge>, LivePublicationError> {
+        if self.canonical_entry(key).is_some() {
+            return Err(LivePublicationError::ImmutableCanonical { key: key.clone() });
         }
         if revision != self.revision {
             return Err(LivePublicationError::StaleRevision {
@@ -1012,9 +1006,9 @@ impl SemanticDb {
 
         let mut unique = BTreeMap::<QueryKey, ProductFingerprint>::new();
         for observation in observations {
-            if observation.dependency == key {
+            if observation.dependency == *key {
                 return Err(LivePublicationError::InvalidObservation {
-                    dependent: key,
+                    dependent: key.clone(),
                     message: "provider observed itself".into(),
                 });
             }
@@ -1022,7 +1016,7 @@ impl SemanticDb {
                 && previous != observation.observed_fingerprint
             {
                 return Err(LivePublicationError::InvalidObservation {
-                    dependent: key,
+                    dependent: key.clone(),
                     message: format!(
                         "conflicting observations for {:?}: {previous:?} and {:?}",
                         observation.dependency, observation.observed_fingerprint
@@ -1047,7 +1041,54 @@ impl SemanticDb {
                 observed_fingerprint,
             });
         }
+        Ok(edges)
+    }
 
+    /// Publishes an open-world/live query state after validating the exact
+    /// semantic observations consumed by its provider.
+    pub fn publish_observed_ready(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        value: QueryValue,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<(), LivePublicationError> {
+        let edges = self.checked_observation_edges(&key, revision, observations)?;
+        self.publish_ready(
+            key.clone(),
+            revision,
+            input_fingerprint,
+            product_fingerprint,
+            value,
+            edges,
+        )
+        .map_err(|error| {
+            if error.is_immutable() {
+                LivePublicationError::ImmutableCanonical { key }
+            } else {
+                LivePublicationError::StaleRevision {
+                    expected: error.expected_revision(),
+                    actual: error.actual_revision(),
+                }
+            }
+        })
+    }
+
+    /// Publishes a mutable live semantic product only if every supplied
+    /// observation still names the exact current product fingerprint consumed
+    /// by the provider. Validation is mutation-free.
+    pub fn publish_observed_product_ready(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        product: SemanticProduct,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<(), LivePublicationError> {
+        let edges = self.checked_observation_edges(&key, revision, observations)?;
         self.publish_trusted_product_ready(
             key.clone(),
             revision,
