@@ -154,6 +154,18 @@ impl Contract for Subject { foo() -> Int { self.value } }
             .iter()
             .any(|edge| edge.dependency == surface_key && edge.observed_fingerprint == first_surface_fingerprint)
     }));
+    let witness = first.snapshot.callable_definitions.values()
+        .find(|definition| matches!(
+            &definition.origin,
+            telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id.source_impl
+        ))
+        .expect("initial admitted witness");
+    let witness_definition_key = QueryKey::CallableDefinition(witness.callable.clone());
+    let witness_fingerprint = session.db().ready_product_fingerprint(&witness_definition_key)
+        .expect("canonical admitted witness definition");
+    assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
+        edges.iter().any(|edge| edge.dependency == witness_definition_key && edge.observed_fingerprint == witness_fingerprint)
+    }), "plan must observe its admitted witness definition");
 
     let second = session
         .update_with_budget_and_cancel(
@@ -228,6 +240,17 @@ impl Contract for Subject { foo() -> Int { self.value } }
     assert!(session.db().product(&QueryKey::CallableDefinition(stale_witness.clone())).is_none());
     assert!(session.db().product(&QueryKey::CallableSignature(stale_witness.clone())).is_none());
     assert!(session.db().product(&QueryKey::CallableBody(stale_witness.clone())).is_none());
+    assert!(
+        session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
+            edges.iter().all(|edge| edge.dependency != witness_definition_key)
+        }),
+        "replacement plan must not retain the retired witness definition edge"
+    );
+    assert_eq!(
+        second.snapshot.all_diagnostics().filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete).count(),
+        1,
+        "only the settled incomplete conformance diagnostic may be published"
+    );
 
     let mut cold = SemanticWorkspaceSession::new();
     let cold_result = cold.update(input(module, &source_class, 1)).expect("semantic test update should succeed");
