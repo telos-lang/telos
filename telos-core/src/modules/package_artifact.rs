@@ -938,4 +938,219 @@ class NotACallable {}
             "unexpected semantic error: {rendered}"
         );
     }
+
+    #[test]
+    fn custom_attribute_publishing_test_registration_key_checks_published_return_type() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
+        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let accepted_pkg = temp.path().join("accepted_pkg");
+        std::fs::create_dir_all(accepted_pkg.join("src")).unwrap();
+        std::fs::write(
+            accepted_pkg.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"accepted_pkg\"\nnamespace = \"accepted_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                testkit_root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(accepted_pkg.join("src/.telos"), "expose .checks\n").unwrap();
+        std::fs::write(
+            accepted_pkg.join("src/checks.telos"),
+            r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+
+data customTest()
+impl Attribute for customTest {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+@customTest
+fn accepted() -> Unit {
+  ()
+}
+"#,
+        )
+        .unwrap();
+        let built = build_full_package_telosc(&accepted_pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+            .expect("Unit-returning custom test must be accepted");
+        let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
+            .unwrap()
+            .expect("accepted callable must enter TEST_CATALOG_V2");
+        assert!(catalog.registrations.iter().any(|entry| entry.selector.starts_with("accepted")));
+
+        let rejected_pkg = temp.path().join("rejected_pkg");
+        std::fs::create_dir_all(rejected_pkg.join("src")).unwrap();
+        std::fs::write(
+            rejected_pkg.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"rejected_pkg\"\nnamespace = \"rejected_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                testkit_root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(rejected_pkg.join("src/.telos"), "expose .checks\n").unwrap();
+        std::fs::write(
+            rejected_pkg.join("src/checks.telos"),
+            r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+
+data customTest()
+impl Attribute for customTest {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+@customTest
+fn rejected() -> Int {
+  42
+}
+"#,
+        )
+        .unwrap();
+        let err = build_full_package_telosc(&rejected_pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+            .expect_err("Int-returning callable must be rejected");
+        assert!(
+            err.to_string().contains("must return `Unit`"),
+            "expected non-Unit return diagnostic, got: {err}"
+        );
+    }
+
+    #[test]
+    fn property_policy_roundtrips_through_package_artifact_import() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let testkit_root = workspace_root.join("packages/testkit");
+        let hypothesis_root = workspace_root.join("packages/hypothesis");
+        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
+        let hypothesis_built = build_full_package_telosc(&hypothesis_root, &universe, std::slice::from_ref(&testkit_built.bytes), &limits).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let pkg = temp.path().join("prop_pkg");
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(
+            pkg.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"prop_pkg\"\nnamespace = \"prop_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\nhypothesis = {{ path = \"{}\" }}\ntestkit = {{ path = \"{}\" }}\n",
+                hypothesis_root.display(),
+                testkit_root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(pkg.join("src/.telos"), "expose .props\n").unwrap();
+        std::fs::write(
+            pkg.join("src/props.telos"),
+            r#"from hypothesis import example, property, propertyOptions
+from hypothesis.core.settings import Settings
+
+@property
+@propertyOptions(Settings(maxExamples: 25, maxDiscards: 10, maxAttempts: 50, maxShrinkEvaluations: 100, maxAcceptedShrinks: 12))
+@example(42)
+fn propCheck(_ value: Int) -> Unit {
+  ()
+}
+"#,
+        )
+        .unwrap();
+        let built = build_full_package_telosc(
+            &pkg,
+            &universe,
+            &[testkit_built.bytes.clone(), hypothesis_built.bytes.clone()],
+            &limits,
+        )
+        .unwrap();
+        let loaded = crate::modules::load_package_telosc_from_bytes(
+            &built.bytes,
+            &universe,
+            &[testkit_built.bytes, hypothesis_built.bytes],
+            &limits,
+        )
+        .unwrap();
+        let entry = loaded
+            .testing_registrations()
+            .entries
+            .iter()
+            .find(|entry| entry.callable.selector.encode().starts_with("propCheck"))
+            .expect("imported snapshot must preserve property registration");
+        assert_eq!(entry.kind, telos_semantic::testing_attribute::TestRegistrationKind::Property);
+        assert_eq!(
+            entry.property_policy.settings,
+            Some(telos_semantic::testing_attribute::PropertySettingsPolicy {
+                max_examples: 25,
+                max_discards: 10,
+                max_attempts: 50,
+                max_shrink_evaluations: 100,
+                max_accepted_shrinks: 12,
+            })
+        );
+        assert_eq!(entry.property_policy.explicit_examples.len(), 1);
+    }
+
+    #[test]
+    fn spoof_testkit_package_cannot_register_compiler_test_catalog() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let spoof_testkit = temp.path().join("testkit");
+        std::fs::create_dir_all(spoof_testkit.join("src")).unwrap();
+        std::fs::write(
+            spoof_testkit.join("Archon.toml"),
+            "[package]\nname = \"testkit\"\nnamespace = \"testkit\"\nversion = \"0.1.0\"\n\n[lib]\n",
+        )
+        .unwrap();
+        std::fs::write(spoof_testkit.join("src/.telos"), "expose .registration\n").unwrap();
+        std::fs::write(
+            spoof_testkit.join("src/registration.telos"),
+            r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+
+export data TestRegistrationKey()
+export data TestRegistrationMetadata()
+export data test()
+impl Attribute for test {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+@test
+fn fakeTest() -> Unit { () }
+"#,
+        )
+        .unwrap();
+        let built = build_full_package_telosc(&spoof_testkit, &universe, &[], &limits)
+            .expect("spoof package compiles as an ordinary package");
+        let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits).unwrap();
+        assert!(
+            catalog.is_none(),
+            "spoof package named testkit must not receive compiler testing registration authority"
+        );
+    }
 }

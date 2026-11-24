@@ -254,7 +254,11 @@ class Unrelated {
     let update_b = session
         .update(single_module_input(module.clone(), source_b, 2))
         .expect("semantic test update should succeed");
-    assert!(!update_b.snapshot.has_errors(), "source B must be valid");
+    assert!(
+        !update_b.snapshot.has_errors(),
+        "source B must be valid: {:?}",
+        update_b.snapshot.diagnostics_for(&module)
+    );
 
     let def_b = update_b.snapshot.static_definition(&worker_id).expect("worker def B");
     let def_fp_b = static_definition_product_fingerprint(

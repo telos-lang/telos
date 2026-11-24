@@ -89,8 +89,8 @@ pub use package_info::{
 };
 pub use project::{
     PackageAuthorityRegistrationError, ProjectUniverse, ResolvedProject, ResolvedProjectRealization, ResolvedProjectSpec, StableProjectIdError,
-    TrustedPackageResolver, ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, locate_project, package_project_id,
-    stable_project_id,
+    TestingFrameworkPackage, TrustedPackageResolver, ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root,
+    locate_project, package_project_id, stable_project_id,
 };
 pub use query::{ModuleQueryFacade, query_fallback_scan_count, reset_query_fallback_scan_count};
 pub use resolver::{

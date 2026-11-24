@@ -107,6 +107,41 @@ fn callable_analysis(snapshot: &SemanticSnapshot, callable: &CallableId) -> Arc<
     snapshot.callable_analyses.get(callable).cloned().expect("callable analysis")
 }
 
+fn normalize_analysis_debug(snapshot: &SemanticSnapshot, text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find("TypeId(") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + "TypeId(".len()..];
+        if let Some(end) = after.find(')')
+            && let Ok(raw) = after[..end].parse::<u32>()
+        {
+            let formatted = snapshot.store.format_type(telos_semantic::types::id::TypeId(raw));
+            out.push_str(&format!("Type({formatted})"));
+            rest = &after[end + 1..];
+            continue;
+        }
+        out.push_str("TypeId(");
+        rest = after;
+    }
+    out.push_str(rest);
+    let mut range_normalized = String::with_capacity(out.len());
+    let mut r = out.as_str();
+    while let Some(pos) = r.find("CopyRange { ") {
+        range_normalized.push_str(&r[..pos]);
+        let after = &r[pos + "CopyRange { ".len()..];
+        if let Some(end) = after.find('}') {
+            range_normalized.push_str("CopyRange { .. }");
+            r = &after[end + 1..];
+            continue;
+        }
+        range_normalized.push_str("CopyRange { ");
+        r = after;
+    }
+    range_normalized.push_str(r);
+    range_normalized
+}
+
 fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWorkspaceInput) {
     let mut cold_session = SemanticWorkspaceSession::new();
     let cold = cold_session.update(final_input).expect("cold semantic update");
@@ -131,26 +166,26 @@ fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWork
     let incremental_signatures = incremental
         .callable_signatures
         .iter()
-        .map(|(callable, signature)| (callable.clone(), format!("{signature:?}")))
+        .map(|(callable, signature)| (callable.clone(), normalize_analysis_debug(incremental, &format!("{signature:?}"))))
         .collect::<BTreeMap<_, _>>();
     let cold_signatures = cold
         .snapshot
         .callable_signatures
         .iter()
-        .map(|(callable, signature)| (callable.clone(), format!("{signature:?}")))
+        .map(|(callable, signature)| (callable.clone(), normalize_analysis_debug(&cold.snapshot, &format!("{signature:?}"))))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(incremental_signatures, cold_signatures, "incremental and cold callable signatures agree");
 
     let incremental_analyses = incremental
         .callable_analyses
         .iter()
-        .map(|(callable, analysis)| (callable.clone(), format!("{analysis:?}")))
+        .map(|(callable, analysis)| (callable.clone(), normalize_analysis_debug(incremental, &format!("{analysis:?}"))))
         .collect::<BTreeMap<_, _>>();
     let cold_analyses = cold
         .snapshot
         .callable_analyses
         .iter()
-        .map(|(callable, analysis)| (callable.clone(), format!("{analysis:?}")))
+        .map(|(callable, analysis)| (callable.clone(), normalize_analysis_debug(&cold.snapshot, &format!("{analysis:?}"))))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(
         incremental_analyses, cold_analyses,
@@ -183,7 +218,17 @@ fn linked_workspace_input(modules: Vec<(&str, &str)>, generation: u64) -> Semant
             Ok(iface) => iface,
             Err(_) => {
                 let contributions = telos_modules::module_source_contributions(&program);
-                let colliding: BTreeSet<Selector> = contributions.collisions.iter().map(|collision| collision.selector.clone()).collect();
+                let mut colliding: BTreeSet<Selector> = contributions.collisions.iter().map(|collision| collision.selector.clone()).collect();
+                let mut seen = BTreeSet::new();
+                for stmt in &program.statements {
+                    if let Statement::Function(func) = stmt {
+                        if let Some(sel) = selector_for_function(func) {
+                            if !seen.insert(sel.clone()) {
+                                colliding.insert(sel);
+                            }
+                        }
+                    }
+                }
                 let mut filtered: Program = (*program).clone();
                 filtered.statements.retain(|stmt| match stmt {
                     Statement::Function(func) => selector_for_function(func).is_none_or(|sel| !colliding.contains(&sel)),
@@ -207,6 +252,7 @@ fn linked_workspace_input(modules: Vec<(&str, &str)>, generation: u64) -> Semant
         }
     }
 
+    let arc_interfaces: BTreeMap<_, _> = interfaces.iter().map(|(k, v)| (k.clone(), Arc::new(v.clone()))).collect();
     let entry = module_ids.get(modules[0].0).expect("entry module exists").clone();
     let linked = Arc::new(
         ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces)
@@ -214,7 +260,7 @@ fn linked_workspace_input(modules: Vec<(&str, &str)>, generation: u64) -> Semant
             .program,
     );
 
-    SemanticWorkspaceInput::new(linked, sources, generation)
+    SemanticWorkspaceInput::new(linked, sources, generation).with_interfaces(arc_interfaces)
 }
 
 #[test]

@@ -5190,7 +5190,7 @@ fn apply_route_call(
     let Ok(plan) = bind_static_arguments(arguments, &parameters) else {
         // Shape failures are diagnosed against the entry projection: every arm
         // shares the selector-fixed shape.
-        return apply_resolved_callable_unnormalized(ctx, &entry_target, premise, arguments, expected, call_range);
+        return apply_resolved_callable_unnormalized_inner(ctx, &entry_target, premise, arguments, expected, call_range, false);
     };
 
     let mut typed_arguments = Vec::with_capacity(arguments.len());
@@ -5274,7 +5274,8 @@ fn apply_route_call(
             arm_target.callable = Some(selected_arm.source_callable.clone());
             arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(selected_arm.source_callable.clone()));
             arm_target.signature = signature;
-            let call_result = apply_resolved_callable_unnormalized(ctx, &arm_target, premise, &pre_analyzed, expected, call_range);
+            arm_target.signature.route = None;
+            let call_result = apply_resolved_callable_unnormalized_inner(ctx, &arm_target, premise, &pre_analyzed, expected, call_range, false);
             if arm_signatures.len() > 1 {
                 // Static arm selection narrows the call's checked return knowledge
                 // to the selected arm, while `Site` must still reflect every
@@ -5312,7 +5313,8 @@ fn apply_route_call(
             residual_target.callable = Some(entry.clone());
             residual_target.target = Some(crate::identity::InvocationTargetId::Behavioral(entry));
             residual_target.signature = residual;
-            apply_resolved_callable_unnormalized(ctx, &residual_target, premise, &pre_analyzed, expected, call_range)
+            residual_target.signature.route = None;
+            apply_resolved_callable_unnormalized_inner(ctx, &residual_target, premise, &pre_analyzed, expected, call_range, false)
         }
         Err(error) => {
             let selector = route.entry.selector.encode();
@@ -5487,17 +5489,31 @@ fn apply_resolved_callable_unnormalized(
     expected: &ExpectedType,
     call_range: SourceRange,
 ) -> CallCheckResult {
-    if let Some(route) = target.signature.route.clone()
-        && !target.access_denied
-    {
-        return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
-    }
-    if let Some(callable) = target.callable.as_ref()
-        && callable.local.is_primary()
-        && matches!(target.authority, CallTargetAuthority::ExactDispatch)
-        && let Some(route) = ctx.module_route_for(callable)
-    {
-        return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
+    apply_resolved_callable_unnormalized_inner(ctx, target, premise, arguments, expected, call_range, true)
+}
+
+fn apply_resolved_callable_unnormalized_inner(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    premise: &CallPremise,
+    arguments: &[ApplicationArgument<'_>],
+    expected: &ExpectedType,
+    call_range: SourceRange,
+    allow_route_dispatch: bool,
+) -> CallCheckResult {
+    if allow_route_dispatch {
+        if let Some(route) = target.signature.route.clone()
+            && !target.access_denied
+        {
+            return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
+        }
+        if let Some(callable) = target.callable.as_ref()
+            && callable.local.is_primary()
+            && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+            && let Some(route) = ctx.module_route_for(callable)
+        {
+            return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
+        }
     }
     if target.access_denied {
         let mut result = analyze_unresolved_application(ctx, premise, arguments, UnresolvedApplicationReason::DispatchInaccessible);

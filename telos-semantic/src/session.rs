@@ -2548,25 +2548,28 @@ impl SemanticWorkspaceSession {
             }
             for module in &changed_modules {
                 // Source-only body edits already have a typed CallableBody
-                // root. Their parsed/interface products may be refreshed for
-                // publication, but must not seed the reverse importer graph.
-                // Structural edits still seed those module-layer products.
-                if contribution_delta.structural_modules.contains(module) {
-                    roots.insert(QueryKey::ParsedModule(module.clone()));
-                    roots.insert(QueryKey::UnlinkedInterface(module.clone()));
-                }
+                // root. Structural edits seed their exact declaration, route,
+                // alias, hierarchy, signature, and conformance roots above;
+                // seeding ParsedModule/UnlinkedInterface here would walk
+                // ResolvedImports -> LinkedInterface across every unrelated
+                // reverse importer.
                 if modules_with_changed_module_diagnostics.contains(module) {
                     roots.insert(QueryKey::ModuleDiagnostics(module.clone()));
                 }
             }
             // Structural edits seed every prior ConformanceDispatch of the
-            // module speculatively. Those roots widen the semantic worklist
+            // module speculatively, and catalog/diagnostic/structure roots are
+            // module-level summaries. Those roots widen the semantic worklist
             // but must not force their body clients: a client body revalidates
-            // against the republished dispatch fingerprint instead, so an
-            // unrelated conformance keeps its consumers reusable.
+            // against its exact dependency fingerprints instead.
             let forcing_roots = roots
                 .iter()
-                .filter(|root| !matches!(root, QueryKey::ConformanceDispatch(_)))
+                .filter(|root| {
+                    !matches!(
+                        root,
+                        QueryKey::ConformanceDispatch(_) | QueryKey::ModuleBehaviorCatalog(_) | QueryKey::ModuleDiagnostics(_) | QueryKey::SourceStructure(_)
+                    )
+                })
                 .cloned()
                 .collect::<BTreeSet<_>>();
             let forced_closure = self.db.index().reverse_closure(forcing_roots.clone());
@@ -5163,6 +5166,10 @@ impl SemanticWorkspaceSession {
                 self.db.metrics().record_hit();
                 continue;
             }
+            if self.db.is_dependency_current(&key) {
+                self.db.metrics().record_hit();
+                continue;
+            }
             match query_declaration_shell(&mut self.db, Arc::new(TypeDeclarationShell::Nominal(info.clone())), &self.store) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -5185,6 +5192,10 @@ impl SemanticWorkspaceSession {
                         surface.id
                     )));
                 }
+                self.db.metrics().record_hit();
+                continue;
+            }
+            if self.db.is_dependency_current(&key) {
                 self.db.metrics().record_hit();
                 continue;
             }
@@ -5227,6 +5238,10 @@ impl SemanticWorkspaceSession {
                         signature.callable, canonical_signature.callable
                     )));
                 }
+                self.db.metrics().record_hit();
+                continue;
+            }
+            if self.db.is_dependency_current(&key) {
                 self.db.metrics().record_hit();
                 continue;
             }
@@ -7691,7 +7706,9 @@ impl SemanticWorkspaceSession {
                     crate::impls::InherentImplTarget::Declaration(target.clone()),
                     effective.conditional_members.clone(),
                 );
-                let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone(), &self.store);
+                if current_modules.contains(&target.module) {
+                    let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone(), &self.store);
+                }
 
                 for signature in effective.native_anchors.values() {
                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
@@ -9476,8 +9493,37 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&callable_signatures),
         };
 
+        let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
+            .iter()
+            .filter(|module_id| {
+                if previous_snapshot.is_none() || changed_modules.contains(*module_id) {
+                    return true;
+                }
+                let module_decl = DeclarationId::new((*module_id).clone(), "<main>".into());
+                let main_callable = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+                let Some(old_main) = callable_analyses.get(&main_callable) else {
+                    return true;
+                };
+                if !old_main.status.is_complete() {
+                    return true;
+                }
+                if old_main.dependencies.iter().any(|dep| {
+                    let sig_key = QueryKey::CallableSignature(dep.clone());
+                    let body_key = QueryKey::CallableBody(dep.clone());
+                    invalidated_keys.contains(&sig_key) || self.db.revision_recomputed_keys().any(|r| r == &sig_key || r == &body_key)
+                }) {
+                    return true;
+                }
+                old_main.semantic_dependencies.iter().any(|dep| {
+                    let key = crate::db::query::semantic_dependency_query_key(dep);
+                    invalidated_keys.contains(&key) || self.db.revision_recomputed_keys().any(|r| r == &key)
+                })
+            })
+            .cloned()
+            .collect();
+
         for (module_id, shard) in &self.semantic_structure_shards {
-            if !semantic_work_modules.contains(module_id) {
+            if !main_work_modules.contains(module_id) {
                 continue;
             }
             let parsed_unit = &shard.source;
@@ -9577,7 +9623,7 @@ impl SemanticWorkspaceSession {
             let Some(shard) = self.semantic_structure_shards.get(module_id).cloned() else {
                 continue;
             };
-            if !semantic_work_modules.contains(module_id) {
+            if !main_work_modules.contains(module_id) {
                 continue;
             }
             let parsed_unit = &shard.source;
@@ -9821,7 +9867,7 @@ impl SemanticWorkspaceSession {
                 || analysis
                     .callable
                     .try_declaration_owner()
-                    .is_some_and(|owner| owner.name.as_ref() != "<main>" && !current_declarations.contains(owner))
+                    .is_some_and(|owner| !analysis.callable.is_module_function() && owner.name.as_ref() != "<main>" && !current_declarations.contains(owner))
             {
                 continue;
             }
@@ -11162,7 +11208,7 @@ impl SemanticWorkspaceSession {
             let Some(shard) = self.semantic_structure_shards.get(module_id).cloned() else {
                 continue;
             };
-            if !semantic_work_modules.contains(module_id) {
+            if !main_work_modules.contains(module_id) {
                 continue;
             }
             let parsed_unit = &shard.source;
@@ -11862,6 +11908,14 @@ impl SemanticWorkspaceSession {
             {
                 continue;
             }
+            let route_module = match &key {
+                QueryKey::PublicExport(module, _) | QueryKey::ModuleBehaviorRoute(module, _) => module,
+                _ => continue,
+            };
+            if removed_modules.contains(route_module) {
+                self.db.retire_query(&key);
+                continue;
+            }
             let Some(dependency) = module_route_dependency_from_key(&key) else { continue };
             match crate::db::query::ensure_formal_semantic_dependency_current(
                 &mut self.db,
@@ -11891,6 +11945,12 @@ impl SemanticWorkspaceSession {
             if absent {
                 self.db.retire_query(&key);
             }
+        }
+
+        for diagnostics in diagnostics_map.values_mut() {
+            diagnostics.sort_by(|left, right| {
+                (left.primary_range, left.code.as_str(), &left.message).cmp(&(right.primary_range, right.code.as_str(), &right.message))
+            });
         }
 
         let mut semantic_diagnostic_contributions: BTreeMap<ModuleId, Arc<[SemanticDiagnostic]>> = BTreeMap::new();
@@ -16197,8 +16257,6 @@ fn revalidate_downstream_callable_body(
                 if sig.return_validation != analysis.return_validation {
                     sig.return_validation = analysis.return_validation;
                     dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
-                    let updated_signature = Arc::new(sig.clone());
-                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
                 }
             }
             callable_analyses.insert(callable.clone(), analysis);
@@ -16347,8 +16405,6 @@ fn revalidate_conformance_witness_body(
             {
                 sig.return_validation = analysis.return_validation;
                 dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
-                let updated_signature = Arc::new(sig.clone());
-                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
@@ -16713,10 +16769,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 continue;
             };
 
-            let mut signature_mutated = false;
+            let mut inferred_return_mutated = false;
             if signature_mut.return_validation != analysis.return_validation {
                 signature_mut.return_validation = analysis.return_validation;
-                signature_mutated = true;
             }
 
             if signature_mut.declared_return.is_unknown() {
@@ -16724,7 +16779,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 let next_inferred = publishable_inferred_return(analysis.status, summary);
                 if signature_mut.inferred_return != next_inferred {
                     signature_mut.inferred_return = next_inferred;
-                    signature_mutated = true;
+                    inferred_return_mutated = true;
                 }
             }
 
@@ -16738,7 +16793,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                     QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
-            } else if signature_mutated {
+            } else if inferred_return_mutated {
                 let updated_signature = Arc::new(signature_mut.clone());
                 ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }

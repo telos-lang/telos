@@ -161,7 +161,7 @@ pub struct ImportedArtifactFamilyDispositionRow {
 // ============================================================================
 
 /// Compile-adjacent field inventory for [`crate::snapshot::SemanticSnapshot`].
-/// Must contain exactly the 44 fields of `SemanticSnapshot`.
+/// Must exhaustively classify every field of `SemanticSnapshot`.
 pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
     SnapshotFieldManifestRow {
         field_name: "id",
@@ -454,8 +454,8 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
     SnapshotFieldManifestRow {
         field_name: "testing_registrations",
         disposition: ArtifactAuthorityDisposition::DerivedOnLoad,
-        section_or_source: "TEST_CATALOG_V2 + CallableSignatures",
-        compiler_readers: &["TestCatalog", "SemanticSnapshot"],
+        section_or_source: "TEST_CATALOG_V2 + CallableSignatures + ATTRIBUTES::privileged_attributes",
+        compiler_readers: &["TestCatalog", "SemanticSnapshot", "DirectTestExecutor"],
     },
     SnapshotFieldManifestRow {
         field_name: "attribute_input_fingerprints",

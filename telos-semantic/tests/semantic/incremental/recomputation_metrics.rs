@@ -270,11 +270,11 @@ fn a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis() {
 fn cross_module_inheritance_input(b_cycle: bool, generation: u64) -> SemanticWorkspaceInput {
     let a = module("a");
     let b = module("b");
-    let a_source: Arc<str> = Arc::from("import b.B\nclass A is B {}\nexport A\n");
+    let a_source: Arc<str> = Arc::from("import b.B\nbase class A is B {}\nexport A\n");
     let b_source: Arc<str> = if b_cycle {
-        Arc::from("import a.A\nclass B is A {}\nexport B\n")
+        Arc::from("import a.A\nbase class B is A {}\nexport B\n")
     } else {
-        Arc::from("class B {}\nexport B\n")
+        Arc::from("base class B {}\nexport B\n")
     };
     let mut sources = BTreeMap::new();
     for (module_id, source) in [(a.clone(), a_source), (b.clone(), b_source)] {
@@ -629,7 +629,7 @@ fn child_module(node: &SemanticNodeId) -> telos_modules::identity::ModuleId {
 fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("base class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
@@ -671,7 +671,7 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
 fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("base class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
@@ -695,7 +695,7 @@ fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute()
 fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("base class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
@@ -720,7 +720,7 @@ fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products()
 
     let updated = session
         .update(high_fanout_input(
-            "class Provider { Self.value() -> Int { 1 } }\nclass Extra is Provider {}\nexport Provider\n",
+            "base class Provider { Self.value() -> Int { 1 } }\nclass Extra is Provider {}\nexport Provider\n",
             2,
         ))
         .expect("semantic test update should succeed");
@@ -751,9 +751,9 @@ fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products()
 #[test]
 fn pa9_large_hierarchy_edit_isolates_unrelated_formal_products() {
     let provider_v1 =
-        "class BaseA { Self.value() -> Int { 1 } }\nclass BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseA {}\nexport Provider\n";
+        "base class BaseA { Self.value() -> Int { 1 } }\nbase class BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseA {}\nexport Provider\n";
     let provider_v2 =
-        "class BaseA { Self.value() -> Int { 1 } }\nclass BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseB {}\nexport Provider\n";
+        "base class BaseA { Self.value() -> Int { 1 } }\nbase class BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseB {}\nexport Provider\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental
         .update(high_fanout_input(provider_v1, 1))

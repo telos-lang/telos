@@ -744,8 +744,11 @@ type Forward<*Ts> = Target<*Ts>
         "incremental and cold Forward forms must have equal structural meaning"
     );
     assert_eq!(
-        incremental_final.snapshot.store.kind_of(incremental_form),
-        cold_final.snapshot.store.kind_of(cold_form),
+        incremental_final
+            .snapshot
+            .store
+            .format_kind(incremental_final.snapshot.store.kind_of(incremental_form)),
+        cold_final.snapshot.store.format_kind(cold_final.snapshot.store.kind_of(cold_form)),
         "incremental and cold Forward forms must have equal kinds"
     );
 }

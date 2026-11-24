@@ -194,20 +194,24 @@ fn record_query_dependency(dependencies: &SharedSemanticDependencies, dependency
     dependencies.borrow_mut().insert(dependency);
 }
 
+fn is_synthetic_module_declaration(declaration: &DeclarationId) -> bool {
+    matches!(declaration.name.as_ref(), crate::identity::MODULE_BEHAVIOR_DECLARATION_NAME | "<main>")
+}
+
 fn record_declaration_surface_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
-    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) {
+    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
         record_query_dependency(dependencies, SemanticDependency::DeclarationSurface(declaration.clone()));
     }
 }
 
 fn record_declaration_shell_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
-    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) {
+    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
         record_query_dependency(dependencies, SemanticDependency::DeclarationShell(declaration.clone()));
     }
 }
 
 fn record_hierarchy_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
-    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) {
+    if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
         record_query_dependency(dependencies, SemanticDependency::HierarchyEdge(declaration.clone()));
     }
 }

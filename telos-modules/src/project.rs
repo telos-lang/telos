@@ -7,7 +7,7 @@ use crate::identity::{
 };
 use crate::layout::PACKAGE_ROOT_FILE;
 use crate::manifest::{ArchonDocument, DependencyProvider, DependencySpec, DevelopmentKind, MANIFEST_FILE_NAME, Manifest, NullDependencyProvider, World};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_compiler_artifact::digest::ArtifactDigest;
@@ -213,12 +213,59 @@ pub struct ResolvedProjectSpec {
     pub dependencies: Vec<(ModuleComponent, usize)>,
 }
 
+/// Compiler-recognized testing framework packages whose registration keys carry
+/// static testing authority when resolved canonically.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum TestingFrameworkPackage {
+    Testkit,
+    Hypothesis,
+}
+
+impl TestingFrameworkPackage {
+    fn package_name(self) -> &'static str {
+        match self {
+            Self::Testkit => "testkit",
+            Self::Hypothesis => "hypothesis",
+        }
+    }
+}
+
+fn canonical_testing_framework_root(kind: TestingFrameworkPackage) -> Option<PathBuf> {
+    let packages_dir = crate::builtin::universe_source_root().parent()?.parent()?.to_path_buf();
+    packages_dir.join(kind.package_name()).canonicalize().ok()
+}
+
+fn canonical_testing_framework_for_source(
+    root_dir: &Path,
+    source_root: &Path,
+    name: &str,
+    namespace: &ModuleComponent,
+) -> Option<TestingFrameworkPackage> {
+    for kind in [TestingFrameworkPackage::Testkit, TestingFrameworkPackage::Hypothesis] {
+        let expected = kind.package_name();
+        if name != expected || namespace.as_str() != expected {
+            continue;
+        }
+        let Some(canonical_pkg) = canonical_testing_framework_root(kind) else {
+            continue;
+        };
+        let canonical_src = canonical_pkg.join("src").canonicalize().ok();
+        let root_matches = root_dir.canonicalize().ok().is_some_and(|dir| dir == canonical_pkg);
+        let src_matches = canonical_src.is_some_and(|src| source_root.canonicalize().ok().is_some_and(|dir| dir == src));
+        if root_matches || src_matches {
+            return Some(kind);
+        }
+    }
+    None
+}
+
 /// The set of all resolved projects participating in a compilation or analysis session.
 #[derive(Debug, Clone)]
 pub struct ProjectUniverse {
     projects: Vec<ResolvedProject>,
     roots: BTreeMap<ProjectSourceIdentity, ResolvedProjectId>,
     package_authorities: BTreeMap<StableProjectRef, ValidatedPackageAuthorityReceipt>,
+    testing_framework_projects: BTreeMap<TestingFrameworkPackage, BTreeSet<ResolvedProjectId>>,
     // Exact local registration provenance, not resolver authority for export.
     artifact_registrations: BTreeMap<ProjectSourceIdentity, (String, String)>,
     synthetic_ids: SyntheticProjectIdAllocator,
@@ -236,6 +283,7 @@ impl ProjectUniverse {
             projects: Vec::new(),
             roots: BTreeMap::new(),
             package_authorities: BTreeMap::new(),
+            testing_framework_projects: BTreeMap::new(),
             artifact_registrations: BTreeMap::new(),
             synthetic_ids: SyntheticProjectIdAllocator,
         }
@@ -344,6 +392,26 @@ impl ProjectUniverse {
         candidate
     }
 
+    /// Authorizes a persistent, stably numbered project as the canonical testing
+    /// framework implementation for `kind`.
+    pub fn authorize_testing_framework_project(
+        &mut self,
+        kind: TestingFrameworkPackage,
+        project_id: ResolvedProjectId,
+    ) -> Result<(), PackageAuthorityRegistrationError> {
+        let project = self.get_project(project_id).ok_or(PackageAuthorityRegistrationError::UnknownProject)?;
+        if !project.persistent_project || project.id.namespace() != ProjectIdNamespace::Stable {
+            return Err(PackageAuthorityRegistrationError::NonPersistentProject);
+        }
+        self.testing_framework_projects.entry(kind).or_default().insert(project_id);
+        Ok(())
+    }
+
+    /// Returns the canonically authorized project IDs for `kind`.
+    pub fn testing_framework_projects(&self, kind: TestingFrameworkPackage) -> impl Iterator<Item = ResolvedProjectId> + '_ {
+        self.testing_framework_projects.get(&kind).into_iter().flat_map(|ids| ids.iter().copied())
+    }
+
     /// Checks that extending a project catalog did not rebind any existing owner
     /// or discard a validated package receipt. No filesystem access is needed.
     pub fn preserves_authority_of(&self, base: &Self) -> bool {
@@ -359,6 +427,11 @@ impl ProjectUniverse {
             .package_authorities
             .iter()
             .all(|(owner, receipt)| self.package_authorities.get(owner) == Some(receipt))
+            && base.testing_framework_projects.iter().all(|(kind, ids)| {
+                self.testing_framework_projects
+                    .get(kind)
+                    .is_some_and(|current| ids.iter().all(|id| current.contains(id)))
+            })
     }
 
     /// Checks a package receipt without changing this project universe.
@@ -404,6 +477,27 @@ impl ProjectUniverse {
     ) -> Result<ResolvedProjectId, PackageAuthorityRegistrationError> {
         let project_id = self.validate_package_authority_receipt(stable_project, &receipt, expected_artifact_digest)?;
         self.package_authorities.entry(stable_project.clone()).or_insert(receipt);
+        if let StableProjectRef::Package { package, .. } = stable_project
+            && let Some(project) = self.get_project(project_id)
+            && project.persistent_project
+            && project.id.namespace() == ProjectIdNamespace::Stable
+        {
+            match package.as_ref() {
+                "testkit" if project.namespace.as_str() == "testkit" => {
+                    self.testing_framework_projects
+                        .entry(TestingFrameworkPackage::Testkit)
+                        .or_default()
+                        .insert(project_id);
+                }
+                "hypothesis" if project.namespace.as_str() == "hypothesis" => {
+                    self.testing_framework_projects
+                        .entry(TestingFrameworkPackage::Hypothesis)
+                        .or_default()
+                        .insert(project_id);
+                }
+                _ => {}
+            }
+        }
         Ok(project_id)
     }
 
@@ -675,6 +769,10 @@ impl ProjectUniverse {
             import_roots.insert(alias.clone(), (ImportRootTarget::Resolved(*dep_id), false));
         }
 
+        let framework_kind = (validated.world == World::Production && next_id.namespace() == ProjectIdNamespace::Stable)
+            .then(|| canonical_testing_framework_for_source(&root_dir, &source_root, &validated.name, &validated.namespace))
+            .flatten();
+
         let resolved_project = ResolvedProject {
             id: next_id,
             name: validated.name.clone(),
@@ -698,6 +796,9 @@ impl ProjectUniverse {
             self.projects[slot] = resolved_project;
         } else {
             self.projects.push(resolved_project);
+        }
+        if let Some(kind) = framework_kind {
+            self.testing_framework_projects.entry(kind).or_default().insert(next_id);
         }
         self.roots.insert(source_identity, next_id);
 
@@ -844,6 +945,12 @@ impl ProjectUniverse {
             });
         }
         for project in additions {
+            let framework_kind = (project.id.namespace() == ProjectIdNamespace::Stable)
+                .then(|| canonical_testing_framework_for_source(&project.root_dir, &project.source_root, &project.name, &project.namespace))
+                .flatten();
+            if let Some(kind) = framework_kind {
+                self.testing_framework_projects.entry(kind).or_default().insert(project.id);
+            }
             self.roots.insert(project.source_identity.clone(), project.id);
             self.projects.push(project);
         }

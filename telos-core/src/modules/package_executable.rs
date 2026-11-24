@@ -1359,14 +1359,19 @@ impl LoadedPackageArtifact {
             ))
         })?;
         let hypothesis_runtime = HypothesisPropertyRuntime::resolve(generations).map_err(crate::error::VmDriveError::from)?;
-        let testing_authority =
-            telos_semantic::testing_attribute::TestingPackageAuthority::from_projects(self.set.base.projects());
-        let policy = telos_semantic::testing_attribute::extract_property_policy_for_callable(
-            &testing_authority,
-            &owner_gen.snapshot.privileged_attributes,
-            &owner_gen.snapshot.static_values,
-            callable,
-        );
+        let policy = &owner_gen
+            .snapshot
+            .testing_registrations
+            .entries
+            .iter()
+            .find(|entry| entry.kind == telos_semantic::testing_attribute::TestRegistrationKind::Property && &entry.callable == callable)
+            .ok_or_else(|| {
+                crate::error::VmDriveError::from(crate::error::RuntimeError::Internal(format!(
+                    "property registration `{}` missing from canonical testing registrations",
+                    prepared.entry.selector
+                )))
+            })?
+            .property_policy;
 
         let settings_val = if let Some(settings) = policy.settings {
             let args = [
@@ -1648,6 +1653,18 @@ impl LoadedPackageArtifact {
     /// Whether the artifact carries installable package bytecode.
     pub fn is_executable(&self) -> bool {
         self.target().executable.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn testing_registrations(&self) -> &telos_semantic::testing_attribute::TestRegistrationProduct {
+        let generation = self
+            .set
+            .base
+            .generations()
+            .iter()
+            .find(|generation| generation.modules.owns_project(telos_modules::ProjectIdentity::Resolved(self.project)))
+            .expect("admitted base contains target generation");
+        &generation.snapshot.testing_registrations
     }
 
     fn target(&self) -> &AdmittedPackage {

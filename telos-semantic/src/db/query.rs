@@ -925,7 +925,7 @@ pub fn query_hierarchy_edge(
         return query_failure(db, key, format!("hierarchy query inputs do not belong to declaration {class_decl:?}"));
     }
 
-    match query_linked_interface(db, linked_interface.module.clone(), linked_interface) {
+    match query_linked_interface(db, linked_interface.module.clone(), linked_interface.clone()) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2293,6 +2293,14 @@ fn ensure_semantic_dependency_current(
             }
             QueryOutcome::Ready(())
         }
+        crate::checker::analysis::SemanticDependency::DeclarationSurface(declaration) => {
+            let key = QueryKey::DeclarationSurface(declaration.clone());
+            if db.query_state(&key).is_some() && !db.is_dependency_current(&key) {
+                let mut visiting = BTreeSet::new();
+                let _ = revalidate_existing_query_dependency(db, &key, &mut visiting);
+            }
+            QueryOutcome::Ready(())
+        }
         crate::checker::analysis::SemanticDependency::ConstructorInitialization(_) => QueryOutcome::Blocked(BlockReason::SuppressedDependency),
         _ => QueryOutcome::Ready(()),
     }
@@ -2896,6 +2904,11 @@ pub(crate) fn refresh_generic_conformance_root(
 }
 
 /// Replays every semantic dependency recorded by a cached formal query.
+///
+/// If a previously recorded dependency is no longer available in the current
+/// workspace (`Blocked(SuppressedDependency)`), the cached product cannot be
+/// reused and is discarded so the caller recomputes fresh against the live
+/// workspace inputs.
 pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
     db: &mut SemanticDb,
     key: &QueryKey,
@@ -2911,6 +2924,10 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                db.discard_for_recompute(key);
+                return QueryOutcome::Ready(());
+            }
             QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
@@ -2937,6 +2954,10 @@ fn ensure_cached_semantic_dependencies_current(
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                db.discard_for_recompute(key);
+                return QueryOutcome::Ready(());
+            }
             QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
@@ -3008,7 +3029,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
-    match query_linked_interface(db, linked_interface.module.clone(), linked_interface) {
+    match query_linked_interface(db, linked_interface.module.clone(), linked_interface.clone()) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3041,6 +3062,9 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     // cache lookup misses. Body-only source edits therefore avoid this branch.
     let mut parent_dispatch = crate::dispatch::SurfaceDispatchResolver::new();
     let parent_product = hierarchy.superclass(&decl_id).and_then(|parent| {
+        if !db.is_dependency_current(&QueryKey::DeclarationSurface(parent.clone())) {
+            return None;
+        }
         let product = db.product(&QueryKey::DeclarationSurface(parent.clone()))?.as_declaration_surface_product()?;
         for route in product.effective_routes.iter() {
             parent_dispatch.register_effective_route((**route).clone());
@@ -3105,6 +3129,32 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     semantic_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(decl_id.clone()));
     semantic_dependencies.extend(captured_dependencies);
     for dependency in semantic_dependencies {
+        if let crate::checker::analysis::SemanticDependency::HierarchyEdge(declaration) = &dependency
+            && declaration == &decl_id
+            && !db.is_dependency_current(&QueryKey::HierarchyEdge(declaration.clone()))
+            && let (Some(linked), Some(import_products)) = (linked, import_products)
+        {
+            match query_hierarchy_edge(
+                db,
+                decl_id.clone(),
+                unit.clone(),
+                HierarchyEdgeQueryInputs {
+                    linked_interface: linked_interface.clone(),
+                    resolver,
+                    linked,
+                    declarations,
+                    import_products,
+                    store: Some(store),
+                    hierarchy: Some(hierarchy),
+                },
+            ) {
+                QueryOutcome::Ready(_) => {}
+                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+            }
+        }
         match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, Some(store), resolver) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -3244,7 +3294,10 @@ pub(crate) fn refresh_callable_signature_in_db(
     if db.canonical_query_product_fingerprint(&key).is_some() {
         return QueryOutcome::Ready(());
     }
-    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
+    let input_fingerprint = match db.query_state(&key) {
+        Some(QueryState::Ready { input_fingerprint, .. }) => *input_fingerprint,
+        _ => crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store),
+    };
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
     if matches!(
         db.query_state(&key),
@@ -3262,6 +3315,16 @@ pub(crate) fn refresh_callable_signature_in_db(
         if !revalidate_existing_query_dependency(db, &edge.dependency, &mut visiting) {
             return query_failure(db, key, format!("query dependency {:?} could not be revalidated", edge.dependency));
         }
+    }
+    if matches!(
+        db.query_state(&key),
+        Some(QueryState::Ready {
+            product_fingerprint: current,
+            ..
+        }) if *current == product_fingerprint
+    ) && db.validate_ready(&key)
+    {
+        return QueryOutcome::Ready(());
     }
     let diagnostics = db
         .product(&key)

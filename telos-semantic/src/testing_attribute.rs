@@ -19,12 +19,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Reconstructs catalog-only registrations against the canonical imported
-/// callable-signature table. Catalog rows deliberately do not manufacture
-/// executable attribute values or source ranges.
+/// callable-signature table and persisted privileged attribute policies.
+/// Catalog rows deliberately do not manufacture executable attribute values or
+/// source ranges, and never replay attribute hooks.
 pub fn import_catalog_product(
     catalog: &telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2,
     signatures: &crate::signature::CallableSignatureTable,
     store: &crate::types::store::TypeStore,
+    authority: &TestingPackageAuthority,
+    privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
+    values: &crate::static_value::StaticValueStore,
     limits: &telos_compiler_artifact::limits::ValidationLimits,
 ) -> Result<TestRegistrationProduct, telos_compiler_artifact::error::ArtifactError> {
     catalog.validate(limits)?;
@@ -65,6 +69,11 @@ pub fn import_catalog_product(
                 )),
             ));
         }
+        let property_policy = if kind == TestRegistrationKind::Property {
+            extract_property_policy_for_callable(authority, privileged, values, callable)
+        } else {
+            EffectivePropertyPolicy::default()
+        };
         entries.push(TestRegistration {
             kind,
             callable: callable.clone(),
@@ -85,7 +94,7 @@ pub fn import_catalog_product(
                 }),
                 skip_reason: row.skip_reason.as_deref().map(Into::into),
             },
-            property_policy: EffectivePropertyPolicy::default(),
+            property_policy,
         });
     }
     Ok(TestRegistrationProduct { entries: entries.into(), issues: Arc::from([]) })
@@ -110,7 +119,18 @@ mod import_tests {
         );
         let signatures = crate::signature::CallableSignatureTable::new();
         let store = crate::types::store::TypeStore::new();
-        let result = import_catalog_product(&catalog, &signatures, &store, &telos_compiler_artifact::limits::ValidationLimits::default());
+        let authority = TestingPackageAuthority::default();
+        let privileged = BTreeMap::new();
+        let values = crate::static_value::StaticValueStore::default();
+        let result = import_catalog_product(
+            &catalog,
+            &signatures,
+            &store,
+            &authority,
+            &privileged,
+            &values,
+            &telos_compiler_artifact::limits::ValidationLimits::default(),
+        );
         assert!(result.is_err());
     }
 
@@ -159,7 +179,18 @@ mod import_tests {
                 0,
             )],
         );
-        let result = import_catalog_product(&catalog, &signatures, &store, &telos_compiler_artifact::limits::ValidationLimits::default());
+        let authority = TestingPackageAuthority::default();
+        let privileged = BTreeMap::new();
+        let values = crate::static_value::StaticValueStore::default();
+        let result = import_catalog_product(
+            &catalog,
+            &signatures,
+            &store,
+            &authority,
+            &privileged,
+            &values,
+            &telos_compiler_artifact::limits::ValidationLimits::default(),
+        );
         assert!(result.is_err(), "corrupt catalog row returning non-Unit must be rejected on import");
     }
 }
@@ -186,14 +217,15 @@ pub struct TestingPackageAuthority {
 impl TestingPackageAuthority {
     pub fn from_projects(projects: &telos_modules::ProjectUniverse) -> Self {
         let mut authority = Self::default();
-        for project in projects.projects() {
-            let project_id = telos_modules::ProjectIdentity::Resolved(project.id);
-            if project.name == "testkit" && project.namespace.as_str() == "testkit" {
-                authority.testkit_projects.insert(project_id);
-            }
-            if project.name == "hypothesis" && project.namespace.as_str() == "hypothesis" {
-                authority.hypothesis_projects.insert(project_id);
-            }
+        for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Testkit) {
+            authority
+                .testkit_projects
+                .insert(telos_modules::ProjectIdentity::Resolved(project_id));
+        }
+        for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Hypothesis) {
+            authority
+                .hypothesis_projects
+                .insert(telos_modules::ProjectIdentity::Resolved(project_id));
         }
         authority
     }
@@ -1599,13 +1631,14 @@ fn validate_primary_registration_shape(
         kind,
         TestRegistrationKind::Test | TestRegistrationKind::Example | TestRegistrationKind::Property
     ) {
-        let returns_unit = signature.declared_return.canonical_type() == Some(store.unit())
-            || matches!(
-                &signature.declared_return.state,
-                crate::declaration_type::DeclaredTypeState::Unknown(crate::types::evidence::UnknownReason::UnannotatedDeclaration)
-            );
-        if !returns_unit {
-            return Err((illegal_code, format!("testing registration `{name}` must return `Unit`")));
+        let published = signature.published_return_knowledge();
+        if published.ty() != Some(store.unit()) {
+            let reason = if published.is_unknown() {
+                "must return `Unit` (its return type could not be verified as `Unit`)"
+            } else {
+                "must return `Unit`"
+            };
+            return Err((illegal_code, format!("testing registration `{name}` {reason}")));
         }
     }
     Ok(())
@@ -1880,5 +1913,80 @@ mod tests {
 
         let (good_test_id, good_test_sig) = sample_callable_signature(&store, DispatchSide::Instance, 0, store.unit());
         assert!(validate_primary_registration_shape(TestRegistrationKind::Test, &good_test_id, &good_test_sig, &store).is_ok());
+
+        let (unannotated_id, mut unannotated_sig) = sample_callable_signature(&store, DispatchSide::Instance, 0, store.unit());
+        unannotated_sig.declared_return = DeclaredTypeFact::unknown(crate::types::evidence::UnknownReason::UnannotatedDeclaration);
+        unannotated_sig.inferred_return = None;
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget,
+            "unknown/incomplete unannotated return must not enter testing_registrations"
+        );
+
+        unannotated_sig.inferred_return = Some(crate::types::evidence::TypeKnowledge::established(
+            store.any(),
+            crate::types::evidence::EvidenceOrigin::CallableSignature,
+        ));
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget,
+            "unannotated callable inferring non-Unit must be rejected"
+        );
+
+        unannotated_sig.inferred_return = Some(crate::types::evidence::TypeKnowledge::established(
+            store.unit(),
+            crate::types::evidence::EvidenceOrigin::CallableSignature,
+        ));
+        assert!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store).is_ok(),
+            "unannotated callable inferring Unit must be accepted"
+        );
+    }
+
+    #[test]
+    fn testing_package_authority_rejects_descriptive_spoofs_and_requires_canonical_identity() {
+        let temp = tempfile::tempdir().unwrap();
+        let spoof = temp.path().join("testkit");
+        std::fs::create_dir_all(spoof.join("src")).unwrap();
+        std::fs::write(
+            spoof.join("Archon.toml"),
+            "[package]\nname = \"testkit\"\nnamespace = \"testkit\"\nversion = \"0.1.0\"\n\n[lib]\n",
+        )
+        .unwrap();
+        std::fs::write(spoof.join("src/.telos"), "").unwrap();
+
+        let mut universe = telos_modules::ProjectUniverse::new();
+        let spoof_id = universe.load_root(spoof.join("Archon.toml")).unwrap();
+        let authority = TestingPackageAuthority::from_projects(&universe);
+        let spoof_decl = DeclarationId::new(
+            ModuleId::resolved(
+                spoof_id,
+                telos_modules::ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("registration").unwrap()]),
+            ),
+            TEST_ATTRIBUTE_NAME.into(),
+        );
+        assert!(
+            !is_test_marker_authorized(&authority, &spoof_decl),
+            "arbitrary manifest named testkit must not gain compiler testing authority"
+        );
+
+        let canonical_testkit = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit");
+        if canonical_testkit.join("Archon.toml").is_file() {
+            let mut canonical_universe = telos_modules::ProjectUniverse::new();
+            let canonical_id = canonical_universe.load_root(canonical_testkit.join("Archon.toml")).unwrap();
+            let canonical_authority = TestingPackageAuthority::from_projects(&canonical_universe);
+            let canonical_decl = DeclarationId::new(
+                ModuleId::resolved(
+                    canonical_id,
+                    telos_modules::ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("registration").unwrap()]),
+                ),
+                TEST_ATTRIBUTE_NAME.into(),
+            );
+            assert!(is_test_marker_authorized(&canonical_authority, &canonical_decl));
+        }
     }
 }

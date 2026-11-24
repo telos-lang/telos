@@ -8581,8 +8581,19 @@ fn validate_and_import_semantic_world_inner_scoped(
     let snap_sources = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_presentation_sources = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_dispatch = allocations.arc(dispatch_resolver).map_err(allocation_error)?;
+    let testing_authority = projects
+        .map(crate::testing_attribute::TestingPackageAuthority::from_projects)
+        .unwrap_or_default();
     let testing_registrations = match catalog {
-        Some(catalog) => crate::testing_attribute::import_catalog_product(catalog, &callable_signatures, &type_store, limits)?,
+        Some(catalog) => crate::testing_attribute::import_catalog_product(
+            catalog,
+            &callable_signatures,
+            &type_store,
+            &testing_authority,
+            &imported_attributes.privileged,
+            &static_values,
+            limits,
+        )?,
         None => crate::testing_attribute::TestRegistrationProduct::default(),
     };
     let testing_registrations = allocations.arc(testing_registrations).map_err(allocation_error)?;
