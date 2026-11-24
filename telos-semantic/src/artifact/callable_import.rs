@@ -94,9 +94,9 @@ pub(crate) fn reconstruct_callable_authority(
         else {
             return Err(referential("callable definition has no canonical callable-signature authority"));
         };
-        if canonical_signature.as_ref() != &definition.signature {
+        if canonical_signature.declaration_contract() != definition.contract {
             return Err(referential(
-                "callable definition signature disagrees with canonical callable-signature authority",
+                "callable definition contract disagrees with canonical callable-signature authority",
             ));
         }
         definitions.push((definition.callable.clone(), allocations.arc(definition).map_err(ArtifactError::Allocation)?));
@@ -196,7 +196,7 @@ fn reconstruct_callable_definition(
         callable,
         origin,
         source_member_index,
-        signature,
+        contract: signature.declaration_contract(),
         body_provenance,
         inherent_body_context,
     })

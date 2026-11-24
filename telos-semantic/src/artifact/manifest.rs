@@ -773,6 +773,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
         QueryKind::SemanticComponent
         | QueryKind::ConstructorInitialization
+        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
         | QueryKind::CallableTermination

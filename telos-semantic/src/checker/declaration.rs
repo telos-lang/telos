@@ -575,7 +575,8 @@ pub fn build_declared_class_surface(
                     visibility,
                 );
                 surface.add_stored_property(product);
-                for signature in generated {
+                for contract in generated {
+            let signature = contract.to_initial_effective_signature();
                     let projection = super::declaration_signature::project_semantic_signature(&signature);
                     surface.add_callable_with_visibility(signature.side, projection, visibility);
                     signatures.insert(signature.callable.clone(), signature);
@@ -663,8 +664,8 @@ pub fn build_declared_class_surface(
         let ClassMember::Delegation(delegation) = member else {
             continue;
         };
-        let generated = match super::declaration_signature::delegated_accessor_signatures(ctx, &decl_id, delegation) {
-            Ok(signatures) => signatures,
+        let generated = match super::declaration_signature::delegated_accessor_contracts(ctx, &decl_id, delegation) {
+            Ok(contracts) => contracts,
             Err(error) => {
                 let (code, message, range) = match error {
                     super::declaration_signature::DelegationError::FieldNotFound(range) => (
@@ -692,7 +693,8 @@ pub fn build_declared_class_surface(
                 continue;
             }
         };
-        for signature in generated {
+        for contract in generated {
+            let signature = contract.to_initial_effective_signature();
             if surface.get_callable(signature.side, &signature.selector).is_some() || signatures.contains_key(&signature.callable) {
                 ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),

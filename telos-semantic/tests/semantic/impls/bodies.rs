@@ -564,7 +564,7 @@ impl<Tag> Id<Tag> {
     let context = definition.inherent_body_context.as_ref().expect("covering context");
     let mut store = update.snapshot.store.as_ref().clone();
     let body_signature = context
-        .signature_for_body(&mut store, &update.snapshot.declarations, definition.signature.clone())
+        .signature_for_body(&mut store, &update.snapshot.declarations, definition.contract.to_initial_effective_signature())
         .expect("covering signature materializes");
     assert_eq!(body_signature.declared_return.canonical_type(), Some(context.source_target_head));
 }
@@ -741,8 +741,8 @@ impl<A, B, C> Triple<{target}> {{
         }
 
         let public_signature = update.snapshot.callable_signatures.get(&callable).expect("published canonical signature");
-        assert_eq!(public_signature.callable, definition.signature.callable);
-        assert_eq!(public_signature.generics, definition.signature.generics);
+        assert_eq!(public_signature.callable, definition.contract.callable);
+        assert_eq!(public_signature.generics, definition.contract.generics);
         assert_eq!(
             public_signature
                 .parameters
@@ -750,7 +750,7 @@ impl<A, B, C> Triple<{target}> {{
                 .map(|parameter| parameter.declared_type.canonical_type())
                 .collect::<Vec<_>>(),
             definition
-                .signature
+                .contract
                 .parameters
                 .iter()
                 .map(|parameter| parameter.declared_type.canonical_type())
@@ -759,7 +759,7 @@ impl<A, B, C> Triple<{target}> {{
         );
         assert_eq!(
             public_signature.declared_return.canonical_type(),
-            definition.signature.declared_return.canonical_type()
+            definition.contract.declared_return.canonical_type()
         );
         let implementation_parameter_set = implementation_parameters.iter().copied().collect::<HashSet<_>>();
         assert!(
@@ -968,7 +968,7 @@ impl<A, B> Pair<B, A> {
     let context = definition.inherent_body_context.as_ref().expect("covering impl body context");
     let mut store = update.snapshot.store.as_ref().clone();
     let body_signature = context
-        .signature_for_body(&mut store, &update.snapshot.declarations, definition.signature.clone())
+        .signature_for_body(&mut store, &update.snapshot.declarations, definition.contract.to_initial_effective_signature())
         .expect("accepted covering signature materializes for its source body");
     let generics = body_signature.generics.as_ref().expect("retain generic signature");
     let parameter = generics.parameters[0];
@@ -1034,7 +1034,7 @@ impl<T> Box<T> {
     let context = definition.inherent_body_context.as_ref().unwrap();
     let declaration_parameter = update.snapshot.declarations.generic_signature(callable.declaration_owner()).unwrap().parameters[0];
     let impl_parameter = context.generic_signature.as_ref().unwrap().parameters[0];
-    let callable_parameter = definition.signature.generics.as_ref().unwrap().parameters[0];
+    let callable_parameter = definition.contract.generics.as_ref().unwrap().parameters[0];
     assert_ne!(declaration_parameter, impl_parameter);
     assert_ne!(declaration_parameter, callable_parameter);
     assert_ne!(impl_parameter, callable_parameter);
@@ -1047,7 +1047,7 @@ impl<T> Box<T> {
     );
     let mut store = update.snapshot.store.as_ref().clone();
     let body = context
-        .signature_for_body(&mut store, &update.snapshot.declarations, definition.signature.clone())
+        .signature_for_body(&mut store, &update.snapshot.declarations, definition.contract.to_initial_effective_signature())
         .unwrap();
     for ty in [
         body.parameters[0].declared_type.canonical_type().unwrap(),

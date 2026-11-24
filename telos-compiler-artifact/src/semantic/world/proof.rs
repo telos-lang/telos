@@ -746,7 +746,10 @@ impl ProofValidator<'_> {
                 }
                 for (index, candidate) in candidates.iter().enumerate() {
                     self.row(depth)?;
-                    if candidates[..index].iter().any(|other| other.variant == candidate.variant) {
+                    if candidates[..index]
+                        .iter()
+                        .any(|other| other.variant == candidate.variant && other.exact_case == candidate.exact_case)
+                    {
                         return Err(invalid("callable pattern variant candidate is duplicated"));
                     }
                     self.exact_case(&candidate.variant, candidate.exact_case)?;

@@ -7193,7 +7193,7 @@ impl SemanticWorkspaceSession {
                                                 callable: callable.clone(),
                                                 origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(contribution.impl_id.clone()),
                                                 source_member_index,
-                                                signature: signature.clone(),
+                                                contract: signature.declaration_contract(),
                                                 body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
                                                 inherent_body_context: None,
                                             };
@@ -7332,7 +7332,7 @@ impl SemanticWorkspaceSession {
                                             callable: callable.clone(),
                                             origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(rule_head.impl_id.clone()),
                                             source_member_index,
-                                            signature: signature.clone(),
+                                            contract: signature.declaration_contract(),
                                             body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
                                             inherent_body_context: None,
                                         };
@@ -7656,7 +7656,7 @@ impl SemanticWorkspaceSession {
                                     callable: member.callable.clone(),
                                     origin: crate::impls::CallableDefinitionOrigin::InherentImpl(contrib.id.clone()),
                                     source_member_index: member.source_member,
-                                    signature: member.signature.clone(),
+                                    contract: member.signature.declaration_contract(),
                                     body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
                                     inherent_body_context: Some(crate::impls::InherentBodyContext {
                                         generic_signature: contrib.generic_signature.clone(),
@@ -7687,7 +7687,7 @@ impl SemanticWorkspaceSession {
                                 domain,
                                 is_conditionally_applicable: contrib.is_conditionally_applicable,
                                 callable: member.callable.clone(),
-                                signature_template: member.signature.clone(),
+                                signature_template: member.signature.declaration_contract(),
                                 visibility: member.visibility,
                                 source_member: member.source_member,
                                 is_requirement: member.is_requirement,
@@ -14969,6 +14969,7 @@ fn static_constant_outcome_diagnostics(
         E::StaticRaise { .. } => DiagnosticCode::StaticRaise,
         E::CallableBlocked(block) if block.reason == crate::static_callable::StaticBlockReason::CrossPackageNonConst => DiagnosticCode::StaticCalleeNotConst,
         E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => DiagnosticCode::ConstBodyNotStatic,
+        E::UnsupportedExpression if checked.diagnostics.is_empty() => DiagnosticCode::ConstBodyNotStatic,
         _ => return checked.diagnostics.clone(),
     };
     let name = &checked.id.0.name;
@@ -17879,7 +17880,7 @@ mod tests {
             callable: callable.clone(),
             origin: CallableDefinitionOrigin::InherentImpl(ImplId::new(module.clone(), ImplLocalId(1))),
             source_member_index: 0,
-            signature,
+            contract: signature.declaration_contract(),
             inherent_body_context: None,
             body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
         };

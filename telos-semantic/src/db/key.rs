@@ -222,6 +222,7 @@ pub enum QueryKey {
     FieldSignature(FieldId),
     /// Canonical owner-scoped constructor/initializer path set.
     ConstructorInitialization(DeclarationId),
+    CallableDeclarationContract(CallableId),
     CallableSignature(CallableId),
     CallableBody(CallableId),
     CallableEffects(CallableId),
@@ -292,6 +293,7 @@ pub enum QueryKind {
     HierarchyEdge,
     FieldSignature,
     ConstructorInitialization,
+    CallableDeclarationContract,
     CallableSignature,
     CallableBody,
     CallableEffects,
@@ -333,7 +335,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -407,6 +409,7 @@ impl QueryKind {
             Self::HierarchyEdge => "hierarchy_edge",
             Self::FieldSignature => "field_signature",
             Self::ConstructorInitialization => "constructor_initialization",
+            Self::CallableDeclarationContract => "callable_declaration_contract",
             Self::CallableSignature => "callable_signature",
             Self::CallableBody => "callable_body",
             Self::CallableEffects => "callable_effects",
@@ -463,6 +466,7 @@ impl QueryKey {
             Self::HierarchyEdge(_) => QueryKind::HierarchyEdge,
             Self::FieldSignature(_) => QueryKind::FieldSignature,
             Self::ConstructorInitialization(_) => QueryKind::ConstructorInitialization,
+            Self::CallableDeclarationContract(_) => QueryKind::CallableDeclarationContract,
             Self::CallableSignature(_) => QueryKind::CallableSignature,
             Self::CallableBody(_) => QueryKind::CallableBody,
             Self::CallableEffects(_) => QueryKind::CallableEffects,

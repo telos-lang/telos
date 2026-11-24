@@ -646,6 +646,7 @@ use crate::identity::{DeclarationId, ModuleId};
 pub enum SemanticDependency {
     DeclarationShell(DeclarationId),
     TraitHeader(DeclarationId),
+    CallableDeclarationContract(CallableId),
     CallableSignature(CallableId),
     FieldSignature(FieldId),
     DeclarationSurface(DeclarationId),

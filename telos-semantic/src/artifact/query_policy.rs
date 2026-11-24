@@ -56,6 +56,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
         QueryKind::FieldSignature => PortableQueryKindV1::FieldSignature,
         QueryKind::ConstructorInitialization => PortableQueryKindV1::ConstructorInitialization,
+        QueryKind::CallableDeclarationContract => PortableQueryKindV1::CallableSignature,
         QueryKind::CallableSignature => PortableQueryKindV1::CallableSignature,
         QueryKind::CallableBody => PortableQueryKindV1::CallableBody,
         QueryKind::CallableEffects => PortableQueryKindV1::CallableEffects,
@@ -226,6 +227,7 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
         QueryKind::SemanticComponent
         | QueryKind::ConstructorInitialization
+        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
         | QueryKind::CallableTermination

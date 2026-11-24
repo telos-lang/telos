@@ -168,7 +168,7 @@ fn reconstruct_member(
     if callable.owner != expected_owner {
         return Err(invalid("conditional inherent callable owner disagrees with its target"));
     }
-    let signature_template = super::callable_import::reconstruct_callable_signature(&row.signature, types, owners, allocations)?;
+    let signature_template = super::callable_import::reconstruct_callable_signature(&row.signature, types, owners, allocations)?.declaration_contract();
     if signature_template.callable != callable
         || signature_template.owner != *target.declaration()
         || signature_template.side != callable.side

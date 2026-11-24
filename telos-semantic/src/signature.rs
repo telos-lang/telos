@@ -251,6 +251,138 @@ pub enum StaticCallContract {
     DeclaredConst,
 }
 
+/// Declaration-owned semantic contract for a callable, excluding body-derived
+/// return validation and inferred return knowledge.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableDeclarationContract {
+    pub callable: CallableId,
+    pub owner: DeclarationId,
+    pub side: DispatchSide,
+    pub selector: Selector,
+    pub generics: Option<GenericSignature>,
+    pub parameters: Box<[CallableParameterSemantic]>,
+    pub declared_return: DeclaredTypeFact,
+    pub source: Option<SemanticSourceSpan>,
+    pub implementation: ImplementationKind,
+    pub native_id: Option<NativeSurfaceId>,
+    pub effects: EffectSpec,
+    pub raises: RaisesSpec,
+    pub flow: ReturnFlowSpec,
+    pub lifecycle: NativeLifecycleSpec,
+    /// Declaration-owned static-call contract. Every formation path must set it
+    /// explicitly; there is no implicit default.
+    pub static_call_contract: StaticCallContract,
+    /// Whether the callable is marked `final` and cannot be overridden or redefined.
+    pub is_final: bool,
+    /// Whether the callable is marked `intrinsic` (compiler-owned semantics).
+    pub is_intrinsic: bool,
+}
+
+impl CallableDeclarationContract {
+    pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        let mut parameters = allocations.vector(self.parameters.len())?;
+        for parameter in &self.parameters {
+            parameters.push(parameter.clone_with_allocation_budget(allocations)?);
+        }
+        Ok(Self {
+            callable: self.callable.clone_with_allocation_budget(allocations)?,
+            owner: self.owner.clone_with_allocation_budget(allocations)?,
+            side: self.side,
+            selector: crate::traits::clone_selector_with_allocation_budget(&self.selector, allocations)?,
+            generics: self
+                .generics
+                .as_ref()
+                .map(|signature| signature.clone_with_allocation_budget(allocations))
+                .transpose()?,
+            parameters: allocations.boxed_slice(parameters)?,
+            declared_return: self.declared_return.clone_with_allocation_budget(allocations)?,
+            source: self
+                .source
+                .as_ref()
+                .map(|source| clone_source_span_with_allocation_budget(source, allocations))
+                .transpose()?,
+            implementation: self.implementation,
+            native_id: self.native_id,
+            effects: self.effects,
+            raises: self.raises,
+            flow: self.flow,
+            lifecycle: self.lifecycle,
+            static_call_contract: self.static_call_contract,
+            is_final: self.is_final,
+            is_intrinsic: self.is_intrinsic,
+        })
+    }
+
+    pub fn parameter_count(&self) -> usize {
+        self.parameters.len()
+    }
+
+    pub fn parameter_at(&self, index: usize) -> Option<&CallableParameterSemantic> {
+        self.parameters.get(index)
+    }
+
+    pub fn parameter_declared_type_at(&self, index: usize) -> Option<&DeclaredTypeFact> {
+        self.parameters.get(index).map(|parameter| &parameter.declared_type)
+    }
+
+    /// Whether this declaration is a constructor according to declaration-owned
+    /// semantic facts.
+    pub fn is_constructor(&self) -> bool {
+        self.declared_return.basis == DeclaredTypeBasis::ConstructorSemantics
+    }
+
+    /// Computes the initial body-return validation state implied by this
+    /// declaration contract before any body is checked.
+    pub fn initial_return_validation(&self) -> ReturnContractValidation {
+        if !matches!(self.implementation, ImplementationKind::Telos) || self.declared_return.basis != DeclaredTypeBasis::SourceAnnotation {
+            return ReturnContractValidation::NotApplicable;
+        }
+        if self.declared_return.is_dynamic() {
+            ReturnContractValidation::DynamicBoundary
+        } else if self.declared_return.is_known() {
+            ReturnContractValidation::Unchecked
+        } else {
+            ReturnContractValidation::NotApplicable
+        }
+    }
+
+    /// Projects this declaration contract into an effective caller-facing
+    /// signature by supplying body-derived validation and inferred return.
+    pub fn to_effective_signature(
+        &self,
+        return_validation: ReturnContractValidation,
+        inferred_return: Option<TypeKnowledge>,
+    ) -> CallableSemanticSignature {
+        CallableSemanticSignature {
+            callable: self.callable.clone(),
+            owner: self.owner.clone(),
+            side: self.side,
+            selector: self.selector.clone(),
+            generics: self.generics.clone(),
+            parameters: self.parameters.clone(),
+            declared_return: self.declared_return.clone(),
+            return_validation,
+            inferred_return,
+            source: self.source.clone(),
+            implementation: self.implementation,
+            native_id: self.native_id,
+            effects: self.effects,
+            raises: self.raises,
+            flow: self.flow,
+            lifecycle: self.lifecycle,
+            static_call_contract: self.static_call_contract,
+            is_final: self.is_final,
+            is_intrinsic: self.is_intrinsic,
+        }
+    }
+
+    /// Projects this declaration contract into an effective signature with
+    /// initial unchecked validation and no inferred return.
+    pub fn to_initial_effective_signature(&self) -> CallableSemanticSignature {
+        self.to_effective_signature(self.initial_return_validation(), None)
+    }
+}
+
 /// Canonical semantic type publication for a callable.
 ///
 /// `declared_return` is the declaration-owned requirement (possibly unknown).
@@ -522,6 +654,30 @@ impl CallableSemanticSignature {
 
     pub fn parameter_declared_type_at(&self, index: usize) -> Option<&DeclaredTypeFact> {
         self.parameters.get(index).map(|parameter| &parameter.declared_type)
+    }
+
+    /// Extracts the declaration-owned contract, discarding body-derived
+    /// `return_validation` and `inferred_return`.
+    pub fn declaration_contract(&self) -> CallableDeclarationContract {
+        CallableDeclarationContract {
+            callable: self.callable.clone(),
+            owner: self.owner.clone(),
+            side: self.side,
+            selector: self.selector.clone(),
+            generics: self.generics.clone(),
+            parameters: self.parameters.clone(),
+            declared_return: self.declared_return.clone(),
+            source: self.source.clone(),
+            implementation: self.implementation,
+            native_id: self.native_id,
+            effects: self.effects,
+            raises: self.raises,
+            flow: self.flow,
+            lifecycle: self.lifecycle,
+            static_call_contract: self.static_call_contract,
+            is_final: self.is_final,
+            is_intrinsic: self.is_intrinsic,
+        }
     }
 
     pub fn published_return_knowledge(&self) -> TypeKnowledge {
@@ -810,20 +966,64 @@ fn clone_source_span_with_allocation_budget(source: &SemanticSourceSpan, allocat
     })
 }
 
-/// Identity-indexed table of callable signatures.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct CallableSignatureTable {
-    parent: Option<Arc<CallableSignatureTable>>,
-    frozen: Option<Arc<FrozenCallableSignatures>>,
-    by_id: HashMap<CallableId, CallableSemanticSignature>,
+#[doc(hidden)]
+pub trait CallableTableEntry: Clone {
+    fn callable_id(&self) -> &CallableId;
+    fn is_constructor_entry(&self) -> bool;
+}
+
+impl CallableTableEntry for CallableSemanticSignature {
+    fn callable_id(&self) -> &CallableId {
+        &self.callable
+    }
+
+    fn is_constructor_entry(&self) -> bool {
+        self.is_constructor()
+    }
+}
+
+impl CallableTableEntry for CallableDeclarationContract {
+    fn callable_id(&self) -> &CallableId {
+        &self.callable
+    }
+
+    fn is_constructor_entry(&self) -> bool {
+        self.is_constructor()
+    }
+}
+
+/// Identity-indexed table of callable semantic entries (effective signatures or declaration contracts).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableIndexedTable<T> {
+    parent: Option<Arc<CallableIndexedTable<T>>>,
+    frozen: Option<Arc<FrozenCallableEntries<T>>>,
+    by_id: HashMap<CallableId, T>,
     module_callables: HashMap<ModuleId, BTreeSet<CallableId>>,
     owner_callables: HashMap<CallableOwnerId, BTreeSet<CallableId>>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct FrozenCallableSignatures {
-    entries: Vec<CallableSemanticSignature>,
+impl<T> Default for CallableIndexedTable<T> {
+    fn default() -> Self {
+        Self {
+            parent: None,
+            frozen: None,
+            by_id: HashMap::new(),
+            module_callables: HashMap::new(),
+            owner_callables: HashMap::new(),
+        }
+    }
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct FrozenCallableEntries<T> {
+    entries: Vec<T>,
+}
+
+/// Identity-indexed table of effective callable signatures.
+pub type CallableSignatureTable = CallableIndexedTable<CallableSemanticSignature>;
+
+/// Identity-indexed table of canonical callable declaration contracts.
+pub type CallableDeclarationContractTable = CallableIndexedTable<CallableDeclarationContract>;
 
 #[derive(Debug)]
 pub(crate) enum FrozenCallableSignaturesError {
@@ -831,7 +1031,7 @@ pub(crate) enum FrozenCallableSignaturesError {
     DuplicateCallable,
 }
 
-impl CallableSignatureTable {
+impl<T: CallableTableEntry> CallableIndexedTable<T> {
     pub fn new() -> Self {
         Self::default()
     }
@@ -847,19 +1047,19 @@ impl CallableSignatureTable {
         }
     }
 
-    /// Publishes artifact-imported signatures as one immutable sorted owner.
+    /// Publishes artifact-imported entries as one immutable sorted owner.
     /// The input vector must already have been allocated through the caller's
     /// transaction; this method sorts it in place and budgets its retained Arc.
     pub(crate) fn from_frozen_entries_with_allocation_budget(
-        mut entries: Vec<CallableSemanticSignature>,
+        mut entries: Vec<T>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, FrozenCallableSignaturesError> {
-        entries.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
-        if entries.windows(2).any(|pair| pair[0].callable == pair[1].callable) {
+        entries.sort_unstable_by(|left, right| left.callable_id().cmp(right.callable_id()));
+        if entries.windows(2).any(|pair| pair[0].callable_id() == pair[1].callable_id()) {
             return Err(FrozenCallableSignaturesError::DuplicateCallable);
         }
         let frozen = allocations
-            .arc(FrozenCallableSignatures { entries })
+            .arc(FrozenCallableEntries { entries })
             .map_err(FrozenCallableSignaturesError::Allocation)?;
         Ok(Self {
             frozen: Some(frozen),
@@ -883,31 +1083,30 @@ impl CallableSignatureTable {
         self.local_len() == 0 && self.parent.as_ref().is_none_or(|parent| parent.is_empty())
     }
 
-    pub fn insert(&mut self, sig: CallableSemanticSignature) {
+    pub fn insert(&mut self, entry: T) {
+        let callable = entry.callable_id().clone();
         debug_assert!(
             self.frozen
                 .as_ref()
-                .is_none_or(|frozen| { frozen.entries.binary_search_by(|signature| signature.callable.cmp(&sig.callable)).is_err() })
-                && self.parent.as_ref().is_none_or(|parent| parent.get(&sig.callable).is_none()),
+                .is_none_or(|frozen| { frozen.entries.binary_search_by(|existing| existing.callable_id().cmp(&callable)).is_err() })
+                && self.parent.as_ref().is_none_or(|parent| parent.get(&callable).is_none()),
             "local mutation cannot overwrite canonical parent callable: {:?}",
-            sig.callable
+            callable
         );
-        self.owner_callables.entry(sig.callable.owner.clone()).or_default().insert(sig.callable.clone());
-        self.module_callables
-            .entry(sig.callable.module().clone())
-            .or_default()
-            .insert(sig.callable.clone());
-        self.by_id.insert(sig.callable.clone(), sig);
+        self.owner_callables.entry(callable.owner.clone()).or_default().insert(callable.clone());
+        self.module_callables.entry(callable.module().clone()).or_default().insert(callable.clone());
+        self.by_id.insert(callable, entry);
     }
 
     pub fn remove_module(&mut self, module: &telos_modules::identity::ModuleId) {
         if let Some(callables) = self.module_callables.remove(module) {
             for callable in callables {
-                if let Some(sig) = self.by_id.remove(&callable) {
-                    if let Some(owner_entries) = self.owner_callables.get_mut(&sig.callable.owner) {
+                if let Some(entry) = self.by_id.remove(&callable) {
+                    let owner = &entry.callable_id().owner;
+                    if let Some(owner_entries) = self.owner_callables.get_mut(owner) {
                         owner_entries.remove(&callable);
                         if owner_entries.is_empty() {
-                            self.owner_callables.remove(&sig.callable.owner);
+                            self.owner_callables.remove(owner);
                         }
                     }
                 }
@@ -915,34 +1114,35 @@ impl CallableSignatureTable {
         }
     }
 
-    /// Removes one declaration-owned signature while retaining other module
+    /// Removes one declaration-owned entry while retaining other module
     /// contributions.
     pub fn remove(&mut self, callable: &CallableId) {
-        let Some(signature) = self.by_id.remove(callable) else {
+        let Some(entry) = self.by_id.remove(callable) else {
             return;
         };
-        if let Some(callables) = self.owner_callables.get_mut(&signature.callable.owner) {
+        let entry_id = entry.callable_id();
+        if let Some(callables) = self.owner_callables.get_mut(&entry_id.owner) {
             callables.remove(callable);
             if callables.is_empty() {
-                self.owner_callables.remove(&signature.callable.owner);
+                self.owner_callables.remove(&entry_id.owner);
             }
         }
-        if let Some(callables) = self.module_callables.get_mut(signature.callable.module()) {
+        if let Some(callables) = self.module_callables.get_mut(entry_id.module()) {
             callables.remove(callable);
             if callables.is_empty() {
-                self.module_callables.remove(signature.callable.module());
+                self.module_callables.remove(entry_id.module());
             }
         }
     }
 
-    pub fn get(&self, callable: &CallableId) -> Option<&CallableSemanticSignature> {
+    pub fn get(&self, callable: &CallableId) -> Option<&T> {
         self.by_id
             .get(callable)
             .or_else(|| {
                 self.frozen.as_ref().and_then(|frozen| {
                     frozen
                         .entries
-                        .binary_search_by(|signature| signature.callable.cmp(callable))
+                        .binary_search_by(|entry| entry.callable_id().cmp(callable))
                         .ok()
                         .map(|index| &frozen.entries[index])
                 })
@@ -954,42 +1154,37 @@ impl CallableSignatureTable {
     /// These three components already form the canonical CallableId, so the
     /// identity index supplies the candidate without a global signature scan.
     /// Compatibility and body/evidence validation remain the caller's job.
-    pub fn get_conformance_witness(
-        &self,
-        implementation: &crate::identity::ImplId,
-        side: DispatchSide,
-        selector: &Selector,
-    ) -> Option<&CallableSemanticSignature> {
+    pub fn get_conformance_witness(&self, implementation: &crate::identity::ImplId, side: DispatchSide, selector: &Selector) -> Option<&T> {
         let id = CallableId::new(crate::identity::CallableOwnerId::Conformance(implementation.clone()), selector.clone(), side);
         self.get(&id)
     }
 
-    /// Resolves the declaration-owned signature consumed by one analyzed body.
+    /// Resolves the declaration-owned entry consumed by one analyzed body.
     ///
     /// Constructor bodies execute instance-side while their public declaration
     /// and parameter identities are class-side. Ordinary bodies retain exact
     /// callable identity and never fall through to an unrelated class method.
-    pub fn get_for_body(&self, callable: &CallableId) -> Option<&CallableSemanticSignature> {
+    pub fn get_for_body(&self, callable: &CallableId) -> Option<&T> {
         self.get(callable).or_else(|| {
             if callable.side != DispatchSide::Instance {
                 return None;
             }
             let declared = CallableId { side: DispatchSide::Class, ..callable.clone() };
-            self.get(&declared).filter(|signature| signature.is_constructor())
+            self.get(&declared).filter(|entry| entry.is_constructor_entry())
         })
     }
 
-    pub fn get_mut(&mut self, callable: &CallableId) -> Option<&mut CallableSemanticSignature> {
+    pub fn get_mut(&mut self, callable: &CallableId) -> Option<&mut T> {
         self.by_id.get_mut(callable)
     }
 
     /// Returns the canonical declaration identity corresponding to one body.
     pub fn id_for_body(&self, callable: &CallableId) -> Option<CallableId> {
-        self.get_for_body(callable).map(|signature| signature.callable.clone())
+        self.get_for_body(callable).map(|entry| entry.callable_id().clone())
     }
 
-    /// Enumerates one source owner's signatures using the maintained module index.
-    pub fn iter_module<'a>(&'a self, module: &ModuleId) -> impl Iterator<Item = (&'a CallableId, &'a CallableSemanticSignature)> + 'a {
+    /// Enumerates one source owner's entries using the maintained module index.
+    pub fn iter_module<'a>(&'a self, module: &ModuleId) -> impl Iterator<Item = (&'a CallableId, &'a T)> + 'a {
         let module = module.clone();
         let mut tables = Vec::new();
         let mut current = Some(self);
@@ -1009,14 +1204,14 @@ impl CallableSignatureTable {
                 .frozen
                 .iter()
                 .flat_map(|frozen| frozen.entries.iter())
-                .filter(move |signature| signature.callable.module() == &module)
-                .map(|signature| (&signature.callable, signature));
+                .filter(move |entry| entry.callable_id().module() == &module)
+                .map(|entry| (entry.callable_id(), entry));
             local.chain(frozen)
         })
     }
 
-    /// Enumerates signatures owned by a callable owner using the maintained owner index.
-    pub fn iter_owner<'a>(&'a self, owner: &CallableOwnerId) -> impl Iterator<Item = (&'a CallableId, &'a CallableSemanticSignature)> {
+    /// Enumerates entries owned by a callable owner using the maintained owner index.
+    pub fn iter_owner<'a>(&'a self, owner: &CallableOwnerId) -> impl Iterator<Item = (&'a CallableId, &'a T)> {
         let owner = owner.clone();
         let mut tables = Vec::new();
         let mut current = Some(self);
@@ -1036,14 +1231,14 @@ impl CallableSignatureTable {
                 .frozen
                 .iter()
                 .flat_map(|frozen| frozen.entries.iter())
-                .filter(move |signature| signature.callable.owner == owner)
-                .map(|signature| (&signature.callable, signature));
+                .filter(move |entry| entry.callable_id().owner == owner)
+                .map(|entry| (entry.callable_id(), entry));
             local.chain(frozen)
         })
     }
 
-    /// Enumerates signatures owned by a declaration using the maintained owner index.
-    pub fn iter_declaration_owner<'a>(&'a self, owner: &DeclarationId) -> impl Iterator<Item = (&'a CallableId, &'a CallableSemanticSignature)> {
+    /// Enumerates entries owned by a declaration using the maintained owner index.
+    pub fn iter_declaration_owner<'a>(&'a self, owner: &DeclarationId) -> impl Iterator<Item = (&'a CallableId, &'a T)> {
         let key = CallableOwnerId::Declaration(owner.clone());
         let mut tables = Vec::new();
         let mut current = Some(self);
@@ -1061,15 +1256,13 @@ impl CallableSignatureTable {
         })
     }
 
-    pub fn iter_local(&self) -> impl Iterator<Item = (&CallableId, &CallableSemanticSignature)> {
-        self.by_id.iter().chain(
-            self.frozen
-                .iter()
-                .flat_map(|frozen| frozen.entries.iter().map(|signature| (&signature.callable, signature))),
-        )
+    pub fn iter_local(&self) -> impl Iterator<Item = (&CallableId, &T)> {
+        self.by_id
+            .iter()
+            .chain(self.frozen.iter().flat_map(|frozen| frozen.entries.iter().map(|entry| (entry.callable_id(), entry))))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&CallableId, &CallableSemanticSignature)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&CallableId, &T)> {
         let mut tables = Vec::new();
         let mut current = Some(self);
         while let Some(table) = current {
@@ -1488,5 +1681,48 @@ mod tests {
         table2.remove_module(&module);
         assert_eq!(table2.iter_owner(&owner1).count(), 0);
         assert_eq!(table2.iter_owner(&owner2).count(), 0);
+    }
+
+    #[test]
+    fn callable_declaration_contract_excludes_body_derived_fields_and_fingerprints_equally() {
+        let store = crate::types::store::TypeStore::new();
+        let unit_ty = store.unit();
+        let owner = DeclarationId::new(crate::identity::ModuleId::universe_root(), "Test".into());
+        let selector = Selector::method("run", vec![]).unwrap();
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let contract = CallableDeclarationContract {
+            callable: callable.clone(),
+            owner: owner.clone(),
+            side: DispatchSide::Instance,
+            selector: selector.clone(),
+            generics: None,
+            parameters: Box::new([]),
+            declared_return: DeclaredTypeFact::unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+            source: None,
+            implementation: ImplementationKind::Telos,
+            native_id: None,
+            effects: EffectSpec::Unknown,
+            raises: RaisesSpec::Unknown,
+            flow: ReturnFlowSpec::Value,
+            lifecycle: NativeLifecycleSpec::UNKNOWN,
+            static_call_contract: StaticCallContract::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
+        };
+        let sig_unchecked = contract.to_effective_signature(ReturnContractValidation::NotApplicable, None);
+        let sig_inferred = contract.to_effective_signature(
+            ReturnContractValidation::Satisfied(EvidenceStatus::Established),
+            Some(TypeKnowledge::established(unit_ty, EvidenceOrigin::Flow)),
+        );
+        assert_eq!(sig_unchecked.declaration_contract(), contract);
+        assert_eq!(sig_inferred.declaration_contract(), contract);
+        assert_eq!(
+            crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&sig_unchecked.declaration_contract(), &store),
+            crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&sig_inferred.declaration_contract(), &store),
+        );
+        assert_eq!(
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&sig_unchecked.declaration_contract(), &store),
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&sig_inferred.declaration_contract(), &store),
+        );
     }
 }

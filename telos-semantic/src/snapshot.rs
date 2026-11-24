@@ -9,7 +9,7 @@ use crate::module_bindings::ModuleStaticBindingIndex;
 use crate::module_functions::ModuleFunctionTable;
 use crate::presentation::{FormalFactRef, FormalFactSite, FormalSemanticProjection, SemanticSiteView};
 use crate::semantic_shard::ModuleSemanticStructureShard;
-use crate::signature::{CallableSignatureTable, ConstructorInitializationTable, FieldSignatureTable};
+use crate::signature::{CallableDeclarationContractTable, CallableSignatureTable, ConstructorInitializationTable, FieldSignatureTable};
 use crate::source::ParsedModuleUnit;
 use crate::source_index::{OccurrenceView, SourceSemanticIndex, SourceSite};
 use crate::static_constant::{StaticConstantId, StaticConstantProduct, StaticConstantTable};
@@ -345,6 +345,7 @@ pub struct SemanticSnapshot {
     pub documentation: Arc<crate::documentation::DocumentationIndex>,
     pub surfaces: Arc<crate::parent_map::ParentMap<DeclarationId, DeclarationSurface>>,
     pub dispatch: Arc<SurfaceDispatchResolver>,
+    pub callable_declaration_contracts: Arc<CallableDeclarationContractTable>,
     pub callable_signatures: Arc<CallableSignatureTable>,
     /// Canonical class-side factory to instance-initializer construction paths.
     pub constructor_initializations: Arc<ConstructorInitializationTable>,
@@ -534,6 +535,7 @@ impl SemanticSnapshot {
             documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
             surfaces,
             dispatch,
+            callable_declaration_contracts: Arc::new(CallableDeclarationContractTable::new()),
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
@@ -617,6 +619,7 @@ impl SemanticSnapshot {
             documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
             surfaces,
             dispatch,
+            callable_declaration_contracts: Arc::new(CallableDeclarationContractTable::new()),
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
@@ -1050,6 +1053,15 @@ impl SemanticSnapshot {
 
     pub fn dispatch(&self) -> &Arc<SurfaceDispatchResolver> {
         &self.dispatch
+    }
+
+    pub fn callable_declaration_contracts(&self) -> &Arc<CallableDeclarationContractTable> {
+        &self.callable_declaration_contracts
+    }
+
+    pub fn with_callable_declaration_contracts(mut self, contracts: Arc<CallableDeclarationContractTable>) -> Self {
+        self.callable_declaration_contracts = contracts;
+        self
     }
 
     pub fn callable_signatures(&self) -> &Arc<CallableSignatureTable> {

@@ -51,7 +51,7 @@ pub(crate) fn stored_property_products(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
     property: &telos_ast::ast::StoredPropertyDef,
-) -> Result<(crate::signature::StoredPropertyProduct, Vec<CallableSemanticSignature>), StoredPropertyError> {
+) -> Result<(crate::signature::StoredPropertyProduct, Vec<crate::signature::CallableDeclarationContract>), StoredPropertyError> {
     use telos_ast::ast::PropertyBackingSyntax;
     let backing_field_id = stored_property_backing_field_id(owner, property);
     let side = backing_field_id.side;
@@ -77,7 +77,7 @@ pub(crate) fn stored_property_products(
     let backing_field = field.field.clone();
     let getter = stored_property_getter_id(owner, property);
     let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), property.range);
-    let getter_signature = CallableSemanticSignature {
+    let getter_contract = crate::signature::CallableDeclarationContract {
         callable: getter.clone(),
         owner: owner.clone(),
         side,
@@ -85,8 +85,6 @@ pub(crate) fn stored_property_products(
         generics: None,
         parameters: Box::new([]),
         declared_return: field.declared_type.clone(),
-        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-        inferred_return: None,
         source: Some(source.clone()),
         implementation: property.implementation,
         native_id: None,
@@ -104,12 +102,12 @@ pub(crate) fn stored_property_products(
     } else {
         None
     };
-    let mut signatures = vec![getter_signature];
+    let mut contracts = vec![getter_contract];
     if let Some(setter_id) = &setter {
         let selector = setter_id.selector.clone();
         let parameter =
             CallableParameterSemantic::new(CallableParameterId::new(setter_id.clone(), 0), "value", field.declared_type.clone()).with_source(source.clone());
-        signatures.push(CallableSemanticSignature {
+        contracts.push(crate::signature::CallableDeclarationContract {
             callable: setter_id.clone(),
             owner: owner.clone(),
             side,
@@ -117,8 +115,6 @@ pub(crate) fn stored_property_products(
             generics: None,
             parameters: vec![parameter].into_boxed_slice(),
             declared_return: DeclaredTypeFact::known(TypeTerm::Canonical(ctx.store.unit()), DeclaredTypeBasis::DeclarationSemantics),
-            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-            inferred_return: None,
             source: Some(source),
             implementation: property.implementation,
             native_id: None,
@@ -146,15 +142,15 @@ pub(crate) fn stored_property_products(
             setter,
             backing_origin,
         },
-        signatures,
+        contracts,
     ))
 }
 
-pub(crate) fn delegated_accessor_signatures(
+pub(crate) fn delegated_accessor_contracts(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
     delegation: &DelegatedAccessorDef,
-) -> Result<Vec<CallableSemanticSignature>, DelegationError> {
+) -> Result<Vec<crate::signature::CallableDeclarationContract>, DelegationError> {
     let Some(field) = ctx.resolve_field_signature(owner, DispatchSide::Instance, &delegation.target_field) else {
         return Err(DelegationError::FieldNotFound(delegation.target_range));
     };
@@ -167,9 +163,9 @@ pub(crate) fn delegated_accessor_signatures(
     }
 
     let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), delegation.range);
-    let mut signatures = Vec::with_capacity(if delegation.kind == DelegatedAccessorKind::ReadWrite { 2 } else { 1 });
+    let mut contracts = Vec::with_capacity(if delegation.kind == DelegatedAccessorKind::ReadWrite { 2 } else { 1 });
 
-    let make_signature = |ctx: &mut CheckingContext<'_>, setter: bool| {
+    let make_contract = |ctx: &mut CheckingContext<'_>, setter: bool| {
         let selector = if setter {
             Selector::setter(&delegation.name).expect("parser guarantees a valid delegated setter selector")
         } else {
@@ -187,7 +183,7 @@ pub(crate) fn delegated_accessor_signatures(
         } else {
             field_type.clone()
         };
-        CallableSemanticSignature {
+        crate::signature::CallableDeclarationContract {
             callable,
             owner: owner.clone(),
             side: DispatchSide::Instance,
@@ -195,8 +191,6 @@ pub(crate) fn delegated_accessor_signatures(
             generics: None,
             parameters,
             declared_return,
-            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-            inferred_return: None,
             source: Some(source.clone()),
             implementation: telos_common::modifier::ImplementationKind::Telos,
             native_id: None,
@@ -211,14 +205,14 @@ pub(crate) fn delegated_accessor_signatures(
     };
 
     match delegation.kind {
-        DelegatedAccessorKind::Getter => signatures.push(make_signature(ctx, false)),
-        DelegatedAccessorKind::Setter => signatures.push(make_signature(ctx, true)),
+        DelegatedAccessorKind::Getter => contracts.push(make_contract(ctx, false)),
+        DelegatedAccessorKind::Setter => contracts.push(make_contract(ctx, true)),
         DelegatedAccessorKind::ReadWrite => {
-            signatures.push(make_signature(ctx, false));
-            signatures.push(make_signature(ctx, true));
+            contracts.push(make_contract(ctx, false));
+            contracts.push(make_contract(ctx, true));
         }
     }
-    Ok(signatures)
+    Ok(contracts)
 }
 
 pub(crate) fn delegated_member_visibility(_name: &str, _attributes: &[telos_ast::ast::Attribute]) -> crate::surface::MemberVisibility {
@@ -756,12 +750,12 @@ pub(crate) fn initializer_body_id(owner: &DeclarationId, initializer: &Initializ
     Some(CallableId::new(owner.clone(), selector, DispatchSide::Instance))
 }
 
-/// Forms the canonical constructor factory signature directly from `InitializerDef`.
-pub(crate) fn semantic_signature_for_initializer(
+/// Forms the canonical constructor factory declaration contract directly from `InitializerDef`.
+pub(crate) fn semantic_contract_for_initializer(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
     initializer: &InitializerDef,
-) -> Option<CallableSemanticSignature> {
+) -> Option<crate::signature::CallableDeclarationContract> {
     let callable = initializer_factory_id(owner, initializer)?;
     let type_parameters = declaration_type_level_bindings_for_side(ctx, owner, DispatchSide::Class);
     let parent_resolver = ctx.resolver.clone();
@@ -816,7 +810,7 @@ pub(crate) fn semantic_signature_for_initializer(
     });
     let knowledge = TypeKnowledge::established(self_type, EvidenceOrigin::ConstructorSemantics);
     let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), initializer.range);
-    Some(CallableSemanticSignature {
+    Some(crate::signature::CallableDeclarationContract {
         callable: callable.clone(),
         owner: owner.clone(),
         side: DispatchSide::Class,
@@ -824,8 +818,6 @@ pub(crate) fn semantic_signature_for_initializer(
         generics: generic_signature,
         parameters,
         declared_return: DeclaredTypeFact::from_knowledge_with_basis(&knowledge, DeclaredTypeBasis::ConstructorSemantics),
-        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-        inferred_return: None,
         source: Some(source),
         implementation: initializer.implementation,
         native_id: None,
@@ -837,6 +829,14 @@ pub(crate) fn semantic_signature_for_initializer(
         is_final: false,
         is_intrinsic: false,
     })
+}
+
+pub(crate) fn semantic_signature_for_initializer(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    initializer: &InitializerDef,
+) -> Option<CallableSemanticSignature> {
+    semantic_contract_for_initializer(ctx, owner, initializer).map(|contract| contract.to_initial_effective_signature())
 }
 
 pub(crate) fn semantic_field_signature_for_member(
@@ -978,22 +978,6 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
 
 pub(crate) fn project_field_signature(signature: &FieldSemanticSignature) -> TypeKnowledge {
     signature.declared_type.to_knowledge()
-}
-
-fn initial_return_validation(
-    declared_return: &DeclaredTypeFact,
-    implementation: telos_common::modifier::ImplementationKind,
-) -> crate::signature::ReturnContractValidation {
-    if !matches!(implementation, telos_common::modifier::ImplementationKind::Telos) || declared_return.basis != DeclaredTypeBasis::SourceAnnotation {
-        return crate::signature::ReturnContractValidation::NotApplicable;
-    }
-    if declared_return.is_dynamic() {
-        crate::signature::ReturnContractValidation::DynamicBoundary
-    } else if declared_return.is_known() {
-        crate::signature::ReturnContractValidation::Unchecked
-    } else {
-        crate::signature::ReturnContractValidation::NotApplicable
-    }
 }
 
 pub(crate) fn semantic_signature_for_syntax(
@@ -1188,6 +1172,19 @@ fn report_signature_evidence_error(ctx: &mut CheckingContext<'_>, error: crate::
     ctx.publish_diagnostics([SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, range)]);
 }
 
+pub(crate) fn semantic_contract_for_syntax_with_owner_and_site(
+    ctx: &mut CheckingContext<'_>,
+    owner: &CallableOwnerId,
+    declaration_owner: &DeclarationId,
+    declaration_resolver: &dyn crate::types::annotation::TypeResolver,
+    formation_site: &TypeFormationSite,
+    syntax: CallableSyntaxRef<'_>,
+    declared_side: DispatchSide,
+) -> Option<crate::signature::CallableDeclarationContract> {
+    let callable = callable_id_for_syntax(owner, syntax, declared_side)?;
+    contract_for_callable_syntax(ctx, callable, declaration_owner, declaration_resolver, formation_site, syntax)
+}
+
 pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
@@ -1197,22 +1194,22 @@ pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
     syntax: CallableSyntaxRef<'_>,
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
-    let callable = callable_id_for_syntax(owner, syntax, declared_side)?;
-    signature_for_callable_syntax(ctx, callable, declaration_owner, declaration_resolver, formation_site, syntax)
+    semantic_contract_for_syntax_with_owner_and_site(ctx, owner, declaration_owner, declaration_resolver, formation_site, syntax, declared_side)
+        .map(|contract| contract.to_initial_effective_signature())
 }
 
-/// Builds the canonical signature for one source callable whose identity has
-/// already been derived. Callers own identity construction, so a syntax form
-/// that is shared by several selector kinds (for example a module getter and
-/// a zero-argument method) keeps its own selector.
-fn signature_for_callable_syntax(
+/// Builds the canonical declaration contract for one source callable whose
+/// identity has already been derived. Callers own identity construction, so a
+/// syntax form that is shared by several selector kinds (for example a module
+/// getter and a zero-argument method) keeps its own selector.
+fn contract_for_callable_syntax(
     ctx: &mut CheckingContext<'_>,
     callable: CallableId,
     declaration_owner: &DeclarationId,
     declaration_resolver: &dyn crate::types::annotation::TypeResolver,
     formation_site: &TypeFormationSite,
     syntax: CallableSyntaxRef<'_>,
-) -> Option<CallableSemanticSignature> {
+) -> Option<crate::signature::CallableDeclarationContract> {
     let (generics, parameters, declared_return) = match syntax {
         CallableSyntaxRef::Method(method) => {
             let generic_signature = resolve_callable_local_generics(
@@ -1436,9 +1433,8 @@ fn signature_for_callable_syntax(
     };
 
     let implementation = syntax.implementation();
-    let return_validation = initial_return_validation(&declared_return, implementation);
 
-    Some(CallableSemanticSignature {
+    Some(crate::signature::CallableDeclarationContract {
         callable: callable.clone(),
         owner: declaration_owner.clone(),
         side: callable.side,
@@ -1446,8 +1442,6 @@ fn signature_for_callable_syntax(
         generics,
         parameters,
         declared_return,
-        return_validation,
-        inferred_return: None,
         source: Some(crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), syntax.range())),
         implementation,
         native_id: None,
@@ -1473,13 +1467,13 @@ pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'
     semantic_signature_for_module_function_as(ctx, function, callable)
 }
 
-/// Builds the canonical module-function signature keyed by an exact
+/// Builds the canonical module-function declaration contract keyed by an exact
 /// source-callable identity (typed route arms of one entry stay distinct).
-pub(crate) fn semantic_signature_for_module_function_as(
+pub(crate) fn semantic_contract_for_module_function_as(
     ctx: &mut CheckingContext<'_>,
     function: &FunctionDef,
     callable: CallableId,
-) -> Option<CallableSemanticSignature> {
+) -> Option<crate::signature::CallableDeclarationContract> {
     let module = ctx.current_module.clone();
     let holder = callable.declaration_owner().clone();
     let parent_resolver = ctx.resolver.clone();
@@ -1488,7 +1482,7 @@ pub(crate) fn semantic_signature_for_module_function_as(
         type_parameters: HashMap::new(),
     };
     let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::module(module));
-    let signature = signature_for_callable_syntax(
+    let contract = contract_for_callable_syntax(
         ctx,
         callable,
         &holder,
@@ -1496,12 +1490,22 @@ pub(crate) fn semantic_signature_for_module_function_as(
         &formation_site,
         CallableSyntaxRef::from(&function.behavior),
     )?;
-    if signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst
-        && signature.implementation == telos_common::modifier::ImplementationKind::Native
+    if contract.static_call_contract == crate::signature::StaticCallContract::DeclaredConst
+        && contract.implementation == telos_common::modifier::ImplementationKind::Native
     {
-        super::declaration::validate_const_native(ctx, &signature.callable, function.range());
+        super::declaration::validate_const_native(ctx, &contract.callable, function.range());
     }
-    Some(signature)
+    Some(contract)
+}
+
+/// Builds the canonical module-function signature keyed by an exact
+/// source-callable identity (typed route arms of one entry stay distinct).
+pub(crate) fn semantic_signature_for_module_function_as(
+    ctx: &mut CheckingContext<'_>,
+    function: &FunctionDef,
+    callable: CallableId,
+) -> Option<CallableSemanticSignature> {
+    semantic_contract_for_module_function_as(ctx, function, callable).map(|contract| contract.to_initial_effective_signature())
 }
 
 pub(crate) fn semantic_signature_for_conformance_syntax(
@@ -1635,9 +1639,41 @@ fn resolve_callable_local_generics(
     signature
 }
 
-pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<CallableSemanticSignature> {
+pub(crate) fn semantic_contract_for_member_in(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    members: &[ClassMember],
+    member: &ClassMember,
+) -> Option<crate::signature::CallableDeclarationContract> {
+    let callable = callable_id_for_member_in(owner, members, member)?;
+    if callable.local.is_primary() {
+        return semantic_contract_for_member(ctx, owner, member);
+    }
+    let declared_side = super::declaration::member_side(member);
+    let syntax = match member {
+        ClassMember::Method(m) => CallableSyntaxRef::Method(m),
+        ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
+        ClassMember::Index(i) => CallableSyntaxRef::Index(i),
+        ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
+        _ => return semantic_contract_for_member(ctx, owner, member),
+    };
+    let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, declared_side);
+    let parent_resolver = ctx.resolver.clone();
+    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &parent_resolver,
+        type_parameters: declaration_type_parameters,
+    };
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), declared_side));
+    contract_for_callable_syntax(ctx, callable, owner, &declaration_resolver, &formation_site, syntax)
+}
+
+pub(crate) fn semantic_contract_for_member(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    member: &ClassMember,
+) -> Option<crate::signature::CallableDeclarationContract> {
     if let ClassMember::Initializer(initializer) = member {
-        return semantic_signature_for_initializer(ctx, owner, initializer);
+        return semantic_contract_for_initializer(ctx, owner, initializer);
     }
     let declared_side = super::declaration::member_side(member);
     let syntax = match member {
@@ -1649,7 +1685,26 @@ pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner
             return None;
         }
     };
-    semantic_signature_for_syntax(ctx, &CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
+    let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, declared_side);
+    let parent_resolver = ctx.resolver.clone();
+    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &parent_resolver,
+        type_parameters: declaration_type_parameters,
+    };
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), declared_side));
+    semantic_contract_for_syntax_with_owner_and_site(
+        ctx,
+        &CallableOwnerId::Declaration(owner.clone()),
+        owner,
+        &declaration_resolver,
+        &formation_site,
+        syntax,
+        declared_side,
+    )
+}
+
+pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<CallableSemanticSignature> {
+    semantic_contract_for_member(ctx, owner, member).map(|contract| contract.to_initial_effective_signature())
 }
 
 /// Builds the canonical signature of `member` keyed by its exact
@@ -1661,26 +1716,11 @@ pub(crate) fn semantic_signature_for_member_in(
     members: &[ClassMember],
     member: &ClassMember,
 ) -> Option<CallableSemanticSignature> {
-    let callable = callable_id_for_member_in(owner, members, member)?;
-    if callable.local.is_primary() {
-        return semantic_signature_for_member(ctx, owner, member);
-    }
-    let declared_side = super::declaration::member_side(member);
-    let syntax = match member {
-        ClassMember::Method(m) => CallableSyntaxRef::Method(m),
-        ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
-        ClassMember::Index(i) => CallableSyntaxRef::Index(i),
-        ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
-        _ => return semantic_signature_for_member(ctx, owner, member),
-    };
-    let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, declared_side);
-    let parent_resolver = ctx.resolver.clone();
-    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
-        parent: &parent_resolver,
-        type_parameters: declaration_type_parameters,
-    };
-    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), declared_side));
-    signature_for_callable_syntax(ctx, callable, owner, &declaration_resolver, &formation_site, syntax)
+    semantic_contract_for_member_in(ctx, owner, members, member).map(|contract| contract.to_initial_effective_signature())
+}
+
+pub(crate) fn project_declaration_contract(contract: &crate::signature::CallableDeclarationContract) -> CallableSignature {
+    project_semantic_signature(&contract.to_initial_effective_signature())
 }
 
 pub(crate) fn project_semantic_signature(signature: &CallableSemanticSignature) -> CallableSignature {

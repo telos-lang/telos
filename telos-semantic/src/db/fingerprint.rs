@@ -793,6 +793,64 @@ fn hash_generic_signature_portable(signature: &GenericSignature, identity: &Port
     unordered(signature.constraints.iter().map(|constraint| identity.generic_constraint(constraint))).hash(hasher);
 }
 
+/// Portable digest of a callable declaration contract, excluding body-derived
+/// return validation and inferred return.
+fn hash_callable_declaration_contract_portable(
+    contract: &crate::signature::CallableDeclarationContract,
+    include_source: bool,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    contract.callable.hash(hasher);
+    contract.owner.hash(hasher);
+    contract.side.hash(hasher);
+    contract.selector.hash(hasher);
+    match &contract.generics {
+        Some(generics) => {
+            1u8.hash(hasher);
+            hash_generic_signature_portable(generics, identity, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
+    contract.parameters.len().hash(hasher);
+    for parameter in &contract.parameters {
+        parameter.id.hash(hasher);
+        parameter.local_name.hash(hasher);
+        parameter.external_label.hash(hasher);
+        hash_rest_mode(parameter.rest, hasher);
+        hash_declared_type_fact_portable(&parameter.declared_type, identity, hasher);
+        hash_parameter_contract_portable(&parameter.contract, identity, hasher);
+        if include_source {
+            match &parameter.source {
+                Some(source) => {
+                    1u8.hash(hasher);
+                    hash_source_span(source, hasher);
+                }
+                None => 0u8.hash(hasher),
+            }
+        }
+    }
+    hash_declared_type_fact_portable(&contract.declared_return, identity, hasher);
+    if include_source {
+        match &contract.source {
+            Some(source) => {
+                1u8.hash(hasher);
+                hash_callable_source_span(source, hasher);
+            }
+            None => 0u8.hash(hasher),
+        }
+    }
+    contract.implementation.hash(hasher);
+    contract.native_id.hash(hasher);
+    contract.effects.hash(hasher);
+    contract.raises.hash(hasher);
+    contract.flow.hash(hasher);
+    contract.lifecycle.hash(hasher);
+    contract.static_call_contract.hash(hasher);
+    contract.is_final.hash(hasher);
+    contract.is_intrinsic.hash(hasher);
+}
+
 /// Portable digest of a callable signature: every type is hashed by meaning
 /// through `identity`, so equal signatures in differently allocated stores
 /// fingerprint equally (fingerprint-raw-id-ledger L1).
@@ -2103,17 +2161,33 @@ pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignat
     finish_product(hasher)
 }
 
-/// Identity of the declaration contract, excluding evidence produced by checking
-/// its body. Restored evidence is a provisional seed, not part of this identity.
+/// Computes the source-sensitive input identity of a callable declaration contract.
+pub fn callable_declaration_contract_input_fingerprint(
+    contract: &crate::signature::CallableDeclarationContract,
+    store: &TypeStore,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(contract, true, &PortableIdentity::new(store), &mut hasher);
+    finish_input(hasher)
+}
+
+/// Computes the semantic product fingerprint for a callable declaration contract.
+pub fn callable_declaration_contract_product_fingerprint(
+    contract: &crate::signature::CallableDeclarationContract,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(contract, false, &PortableIdentity::new(store), &mut hasher);
+    finish_product(hasher)
+}
+
+/// Temporary compatibility helper while Tasks 7-8 migrate call sites.
 pub(crate) fn callable_declaration_contract_fingerprint(signature: &CallableSemanticSignature, store: &TypeStore) -> ProductFingerprint {
-    let mut declaration = signature.clone();
-    declaration.return_validation = crate::signature::ReturnContractValidation::Unchecked;
-    declaration.inferred_return = None;
-    callable_signature_product_fingerprint(&declaration, store)
+    callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), store)
 }
 
 fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {
-    let signature_fingerprint = callable_signature_product_fingerprint(&definition.signature, store);
+    let contract_fingerprint = callable_declaration_contract_product_fingerprint(&definition.contract, store);
     let origin_tag = match &definition.origin {
         crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => 0_u64,
         crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) => {
@@ -2132,7 +2206,7 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
         .as_ref()
         .map_or(0, |ctx| inherent_body_context_fingerprint(ctx, store));
     let body_provenance_tag = callable_definition_body_provenance_fingerprint(&definition.body_provenance);
-    signature_fingerprint.raw()
+    contract_fingerprint.raw()
         ^ origin_tag.rotate_left(17)
         ^ (definition.source_member_index as u64).rotate_left(33)
         ^ body_context_tag.rotate_left(11)
@@ -2501,7 +2575,7 @@ pub struct CallableBodyFormalInputFingerprint<'a> {
     pub linked_component_product: ProductFingerprint,
     pub lifecycle: Option<&'a crate::checker::field_lifecycle::FieldLifecycleTable>,
     pub owner_generic_signature: Option<&'a GenericSignature>,
-    pub declared_signature: Option<&'a CallableSemanticSignature>,
+    pub declared_contract: Option<&'a crate::signature::CallableDeclarationContract>,
     pub instance_self_override: Option<TypeId>,
     pub trait_surface: Option<&'a crate::traits::TraitSurface>,
     pub conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
@@ -2521,7 +2595,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         linked_component_product: _linked_component_product,
         lifecycle,
         owner_generic_signature,
-        declared_signature,
+        declared_contract,
         instance_self_override,
         trait_surface,
         conformance_semantics,
@@ -2535,7 +2609,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         _ => None,
     };
     let has_body_relative_contract =
-        declared_signature.is_some() || instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
+        declared_contract.is_some() || instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
     let has_lifecycle_inputs = lifecycle.is_some_and(|lifecycle| {
         lifecycle
             .fields
@@ -2549,9 +2623,9 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         1u8.hash(&mut hasher);
     }
     has_module_value_environment.hash(&mut hasher);
-    if let Some(signature) = declared_signature {
+    if let Some(contract) = declared_contract {
         1u8.hash(&mut hasher);
-        callable_declaration_contract_fingerprint(signature, store).hash(&mut hasher);
+        callable_declaration_contract_product_fingerprint(contract, store).hash(&mut hasher);
     } else {
         0u8.hash(&mut hasher);
     }

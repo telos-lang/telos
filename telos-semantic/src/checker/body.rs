@@ -76,7 +76,7 @@ pub struct CallableBodyRequest<'a> {
     /// Source-relative type for type-level `Self`; it does not alter the
     /// runtime lowercase `self` value.
     pub instance_self_override: Option<crate::types::id::TypeId>,
-    pub declared_signature: Option<(&'a CallableId, &'a crate::signature::CallableSemanticSignature)>,
+    pub declared_contract: Option<(&'a CallableId, &'a crate::signature::CallableDeclarationContract)>,
     pub budget: QueryBudget,
     pub cancel: &'a CancellationToken,
     pub field_signatures: Option<&'a crate::signature::FieldSignatureTable>,
@@ -151,7 +151,7 @@ fn analyze_callable_body_with_attribute_context(
         owner_generic_signature,
         receiver_value_override,
         instance_self_override,
-        declared_signature,
+        declared_contract,
         budget,
         cancel,
         field_signatures,
@@ -181,8 +181,8 @@ fn analyze_callable_body_with_attribute_context(
             Vec::new()
         }
     });
-    let callable_parameters = declared_signature
-        .and_then(|(_, signature)| signature.generics.as_ref())
+    let callable_parameters = declared_contract
+        .and_then(|(_, contract)| contract.generics.as_ref())
         .map(|signature| signature.parameters.to_vec())
         .unwrap_or_default();
     let impl_domain = match &callable.owner {
@@ -285,8 +285,8 @@ fn analyze_callable_body_with_attribute_context(
             let receiver_env = receiver_env?;
             generic_evidence = generic_evidence.try_compose(&receiver_env, trait_surfaces)?;
         }
-        if let Some((_, signature)) = declared_signature {
-            if let Some(generics) = &signature.generics {
+        if let Some((_, contract)) = declared_contract {
+            if let Some(generics) = &contract.generics {
                 let callable_env =
                     crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces)?;
                 generic_evidence = generic_evidence.try_compose(&callable_env, trait_surfaces)?;
@@ -370,20 +370,20 @@ fn analyze_callable_body_with_attribute_context(
     // Bind parameters and the constraining return requirement from the exact
     // canonical declaration signature. `inferred_return` is deliberately not
     // consulted here; a body-derived result can never become its own premise.
-    let constructor_owner = declared_signature.and_then(|(signature_id, signature)| {
+    let constructor_owner = declared_contract.and_then(|(contract_id, contract)| {
         let owner = callable.try_declaration_owner()?;
-        let product = constructor_initializations?.get(signature_id)?;
-        (signature.is_constructor()
-            && signature.callable == *signature_id
-            && signature.owner == *owner
-            && &product.factory == signature_id
+        let product = constructor_initializations?.get(contract_id)?;
+        (contract.is_constructor()
+            && contract.callable == *contract_id
+            && contract.owner == *owner
+            && &product.factory == contract_id
             && product.initializer == callable
-            && signature.selector == signature_id.selector
-            && signature_id.selector == signature.selector
-            && signature_id.try_declaration_owner() == Some(&signature.owner)
-            && signature_id.side == crate::identity::DispatchSide::Class
+            && contract.selector == contract_id.selector
+            && contract_id.selector == contract.selector
+            && contract_id.try_declaration_owner() == Some(&contract.owner)
+            && contract_id.side == crate::identity::DispatchSide::Class
             && callable.side == crate::identity::DispatchSide::Instance)
-            .then(|| signature.owner.clone())
+            .then(|| contract.owner.clone())
     });
     let constructor_body = constructor_owner.is_some();
     ctx.current_constructor_owner = constructor_owner.clone();
@@ -428,13 +428,13 @@ fn analyze_callable_body_with_attribute_context(
         }
     }
 
-    if let Some((signature_id, signature)) = declared_signature {
+    if let Some((contract_id, contract)) = declared_contract {
         // Ordinary body queries record the declaration prerequisite separately
         // from semantic reads made by the checker. In particular, a recursive
         // call must remain distinguishable from binding the body's parameters.
         // Attribute queries retain their existing declaration dependency.
         if attribute_context.is_some() && trait_surface.is_none() {
-            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::CallableSignature(signature_id.clone()));
+            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone()));
         }
         // Method contracts (`@requires`/`@ensures`) see the callable's own
         // parameters; other attribute contexts do not.
@@ -444,26 +444,26 @@ fn analyze_callable_body_with_attribute_context(
         );
         if contract_attribute {
             ctx.push_scope();
-            for parameter in &signature.parameters {
+            for parameter in &contract.parameters {
                 ctx.bind_canonical_callable_parameter(parameter, body_range);
             }
         }
         if attribute_context.is_none() {
-            for parameter in signature.parameters.iter() {
+            for parameter in contract.parameters.iter() {
                 if let Some(ty) = parameter.declared_type.canonical_type() {
                     ctx.seed_stable_record_row_lacks(crate::checker::row_inference::collect_stable_record_row_lacks(ctx.store, ty));
                 }
             }
-            if let Some(ty) = signature.declared_return.canonical_type() {
+            if let Some(ty) = contract.declared_return.canonical_type() {
                 ctx.seed_stable_record_row_lacks(crate::checker::row_inference::collect_stable_record_row_lacks(ctx.store, ty));
             }
             ctx.push_scope();
-            for parameter in &signature.parameters {
+            for parameter in &contract.parameters {
                 ctx.bind_canonical_callable_parameter(parameter, body_range);
             }
-            if !signature.is_constructor() || constructor_body {
-                let is_dynamic = signature.declared_return.is_dynamic();
-                let declared_return = signature.declared_return.to_knowledge();
+            if !contract.is_constructor() || constructor_body {
+                let is_dynamic = contract.declared_return.is_dynamic();
+                let declared_return = contract.declared_return.to_knowledge();
                 if let Some(ret_ty) = declared_return.ty() {
                     // Keep the published signature symbolic so callers can
                     // specialize `Self` to their receiver. Inside this body,
@@ -479,7 +479,7 @@ fn analyze_callable_body_with_attribute_context(
                     });
                     ctx.expected_return = Some(CallableReturnContract {
                         ty: ret_ty,
-                        basis: signature.declared_return.basis,
+                        basis: contract.declared_return.basis,
                         origin: crate::types::evidence::EvidenceOrigin::CallableSignature,
                         is_dynamic: false,
                         source: None,
@@ -487,7 +487,7 @@ fn analyze_callable_body_with_attribute_context(
                 } else if is_dynamic {
                     ctx.expected_return = Some(CallableReturnContract {
                         ty: ctx.store.unit(),
-                        basis: signature.declared_return.basis,
+                        basis: contract.declared_return.basis,
                         origin: crate::types::evidence::EvidenceOrigin::CallableSignature,
                         is_dynamic: true,
                         source: None,

@@ -3,7 +3,7 @@
 use crate::checker::analysis_map::AnalysisMap;
 use crate::checker::context::{CheckerControl, CheckingContext};
 use crate::checker::declaration_signature::{
-    CallableSyntaxRef, DelegationError, callable_id_for_syntax, delegated_accessor_signatures, delegated_member_visibility,
+    CallableSyntaxRef, DelegationError, callable_id_for_syntax, delegated_accessor_contracts, delegated_member_visibility,
 };
 use crate::core_surface::universe_declaration;
 use crate::db::ProductFingerprint;
@@ -180,7 +180,7 @@ pub fn resolve_effective_inherent_witness(
         let signature = callable_signatures
             .get(&member.callable)
             .cloned()
-            .unwrap_or_else(|| member.signature_template.clone());
+            .unwrap_or_else(|| member.signature_template.to_initial_effective_signature());
         return match applicability {
             ImplApplicabilityResult::Applicable(applicability) => EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
                 callable: member.callable,
@@ -4616,7 +4616,7 @@ pub struct ConditionalInherentMember {
     /// on their hidden variant class.
     pub is_conditionally_applicable: bool,
     pub callable: CallableId,
-    pub signature_template: CallableSemanticSignature,
+    pub signature_template: crate::signature::CallableDeclarationContract,
     pub visibility: MemberVisibility,
     pub source_member: usize,
     pub is_requirement: bool,
@@ -4739,7 +4739,7 @@ impl ConditionalInherentMemberSet {
         // through `accepts_selector`.
         self.members.iter().find(|member| {
             member.signature_template.side == side
-                && crate::checker::declaration_signature::project_semantic_signature(&member.signature_template).accepts_selector(selector)
+                && crate::checker::declaration_signature::project_declaration_contract(&member.signature_template).accepts_selector(selector)
         })
     }
 }
@@ -4833,7 +4833,7 @@ pub struct EffectiveCallableDefinition {
     pub callable: CallableId,
     pub origin: CallableDefinitionOrigin,
     pub source_member_index: usize,
-    pub signature: CallableSemanticSignature,
+    pub contract: crate::signature::CallableDeclarationContract,
     /// Portable authority for how the callable body is obtained.
     pub body_provenance: CallableDefinitionBodyProvenance,
     /// Source-only provenance for an accepted inherent implementation body.
@@ -4881,7 +4881,7 @@ impl EffectiveCallableDefinition {
             callable: self.callable.clone_with_allocation_budget(allocations)?,
             origin,
             source_member_index: self.source_member_index,
-            signature: self.signature.clone_with_allocation_budget(allocations)?,
+            contract: self.contract.clone_with_allocation_budget(allocations)?,
             body_provenance,
             inherent_body_context,
         })
@@ -5163,7 +5163,7 @@ pub fn build_effective_surface(
                         callable: callable_id,
                         origin: CallableDefinitionOrigin::PrimaryDeclaration,
                         source_member_index: 0,
-                        signature: sem_sig.clone(),
+                        contract: sem_sig.declaration_contract(),
                         body_provenance: CallableDefinitionBodyProvenance::SourceBody,
                         inherent_body_context: None,
                     },
@@ -5267,7 +5267,7 @@ pub fn build_effective_surface(
                     domain: domain.clone(),
                     is_conditionally_applicable: contribution.is_conditionally_applicable,
                     callable: callable_id.clone(),
-                    signature_template: member.signature.clone(),
+                    signature_template: member.signature.declaration_contract(),
                     visibility: member.visibility,
                     source_member: member.source_member,
                     is_requirement: member.is_requirement,
@@ -5291,7 +5291,7 @@ pub fn build_effective_surface(
                         callable: callable_id.clone(),
                         origin: CallableDefinitionOrigin::InherentImpl(contribution.id.clone()),
                         source_member_index: member.source_member,
-                        signature: member.signature.clone(),
+                        contract: member.signature.declaration_contract(),
                         body_provenance: member.body_provenance.clone(),
                         inherent_body_context: Some(InherentBodyContext {
                             generic_signature: contribution.generic_signature.clone(),
@@ -7185,8 +7185,8 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 continue;
             }
             let target_declaration = target_owner.declaration().clone();
-            let generated = match delegated_accessor_signatures(ctx, &target_declaration, delegation) {
-                Ok(signatures) => signatures,
+            let generated = match delegated_accessor_contracts(ctx, &target_declaration, delegation) {
+                Ok(contracts) => contracts,
                 Err(error) => {
                     let (code, message, range) = match error {
                         DelegationError::FieldNotFound(range) => (
@@ -7209,7 +7209,8 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     continue;
                 }
             };
-            for signature in generated {
+            for contract in generated {
+                let signature = contract.to_initial_effective_signature();
                 let final_sig = if let Some(ref instantiation) = covering_instantiation {
                     match apply_covering_instantiation_to_signature(ctx.store, instantiation, signature) {
                         Ok(signature) => signature,
@@ -7280,7 +7281,8 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 }
             };
             let mut property_admitted = true;
-            for signature in generated {
+            for contract in generated {
+                let signature = contract.to_initial_effective_signature();
                 let final_sig = if let Some(ref instantiation) = covering_instantiation {
                     match apply_covering_instantiation_to_signature(ctx.store, instantiation, signature) {
                         Ok(signature) => signature,

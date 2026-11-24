@@ -38,15 +38,15 @@ pub(super) fn register_callable_definition_roots(
     types: &mut TypeExportContext<'_>,
     definition: &crate::impls::EffectiveCallableDefinition,
 ) -> Result<(), ArtifactError> {
-    if definition.callable != definition.signature.callable {
-        return Err(ArtifactError::LimitExceeded("callable definition key disagrees with its signature".into()));
+    if definition.callable != definition.contract.callable {
+        return Err(ArtifactError::LimitExceeded("callable definition key disagrees with its contract".into()));
     }
     let mut roots = Roots::new(
         types,
         StableOwnerRef::Callable(to_stable_callable_with_context(&definition.callable, types.identity_context())),
         Family::CallableDefinition,
     );
-    roots.callable_signature(&definition.signature)?;
+    roots.callable_signature(&definition.contract.to_initial_effective_signature())?;
     if let Some(context) = &definition.inherent_body_context {
         roots.generic(&context.generic_signature)?;
         roots.ty(context.source_target_head)?;
@@ -1505,7 +1505,7 @@ pub fn register_semantic_world_roots_scoped(
                 Family::SurfaceAndDispatch,
                 *next_ordinal,
             );
-            roots.callable_signature(&member.signature_template)?;
+            roots.callable_signature(&member.signature_template.to_initial_effective_signature())?;
             *next_ordinal = roots.next_ordinal();
         }
     }
@@ -2126,7 +2126,7 @@ mod tests {
             callable: callable.clone(),
             origin: crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id),
             source_member_index: 0,
-            signature: callable_signature(callable, &owner, definition_return),
+            contract: callable_signature(callable, &owner, definition_return).declaration_contract(),
             body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
             inherent_body_context: Some(crate::impls::InherentBodyContext {
                 generic_signature: None,

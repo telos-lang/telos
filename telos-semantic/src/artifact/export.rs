@@ -3716,8 +3716,8 @@ fn export_callable_definition(
 ) -> Result<CallableDefinitionRecordV1, ArtifactError> {
     use crate::impls::{CallableDefinitionBodyProvenance, CallableDefinitionOrigin};
 
-    if definition.callable != definition.signature.callable {
-        return Err(referential("accepted callable definition key disagrees with its complete signature"));
+    if definition.callable != definition.contract.callable {
+        return Err(referential("accepted callable definition key disagrees with its declaration contract"));
     }
     let origin = match &definition.origin {
         CallableDefinitionOrigin::PrimaryDeclaration => CallableDefinitionOriginV1::PrimaryDeclaration,
@@ -3775,7 +3775,7 @@ fn export_callable_definition(
                             .try_type_parameter(declaration_parameter)
                             .ok_or_else(|| referential("covering impl substitution references an absent declaration parameter"))?;
                         if impl_info.owner != TypeParameterOwner::Impl(expected_impl.clone())
-                            || declaration_info.owner != TypeParameterOwner::Declaration(definition.signature.owner.clone())
+                            || declaration_info.owner != TypeParameterOwner::Declaration(definition.contract.owner.clone())
                             || impl_info.kind != declaration_info.kind
                         {
                             return Err(referential("covering impl substitution is not an owner-correct, kind-preserving bijection"));
@@ -3831,7 +3831,7 @@ fn export_callable_definition(
         callable: to_stable_callable_with_context(&definition.callable, types.identity_context()),
         origin,
         source_member_index: u32::try_from(definition.source_member_index).map_err(|_| referential("callable source member index exceeds portable range"))?,
-        signature: export_callable_signature(&definition.signature, types)?,
+        signature: export_callable_signature(&definition.contract.to_initial_effective_signature(), types)?,
         body_provenance,
         inherent_body_context,
     })
@@ -5131,7 +5131,7 @@ pub fn export_semantic_world_scoped(
             .get(callable)
             .ok_or_else(|| referential("callable definition has no canonical signature row"))?;
         let mut synchronized = definition.clone();
-        synchronized.signature = canonical_sig.clone();
+        synchronized.contract = canonical_sig.declaration_contract();
         callable_definitions.push(export_callable_definition(&synchronized, &snapshot.store, types)?);
     }
     callable_definitions.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
@@ -5570,7 +5570,7 @@ pub fn export_semantic_world_scoped(
                     member_order,
                     is_conditionally_applicable: member.is_conditionally_applicable,
                     callable: to_stable_callable_with_context(&member.callable, projection.identity_context()),
-                    signature: export_callable_signature(&member.signature_template, types)?,
+                    signature: export_callable_signature(&member.signature_template.to_initial_effective_signature(), types)?,
                     visibility: export_visibility(member.visibility),
                     source_member_index: u32::try_from(member.source_member)
                         .map_err(|_| referential("conditional inherent source ordinal exceeds portable range"))?,

@@ -4900,7 +4900,7 @@ impl<'a> CheckingContext<'a> {
             return ConditionalLookup::Terminal(incomplete_provenance_terminal());
         };
 
-        let mut signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature_template);
+        let mut signature = crate::checker::declaration_signature::project_declaration_contract(&member.signature_template);
         let unspecialized_return = signature.return_type.clone();
         let environment = capability.applicability.environment.clone();
         let specialize_type = |ctx: &mut Self, ty| {
@@ -5630,7 +5630,7 @@ impl<'a> CheckingContext<'a> {
                     let Some(capability) = self.conditional_selected_call_capability(selection.clone(), &member.domain, spec) else {
                         return ResolvedDispatchResult::TraitTerminal(incomplete_provenance_terminal());
                     };
-                    let mut signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature_template);
+                    let mut signature = crate::checker::declaration_signature::project_declaration_contract(&member.signature_template);
                     let unspecialized_return = signature.return_type.clone();
                     let mut environment = receiver_spec.environment;
                     for (&p, &t) in &capability.applicability.bindings {

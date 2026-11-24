@@ -684,13 +684,18 @@ fn try_resolve_contextual_singleton(
         if !owner_candidates.contains(owner) {
             owner_candidates.push(owner.clone());
         }
-        candidates.push(ResolvedVariantCandidate {
-            variant: variant_id.clone(),
-            exact_case: *exact_case,
-            fields: Box::new([]),
-            proof: proof.clone(),
-            case_instantiation: Some(case_instantiation.clone()),
-        });
+        if !candidates
+            .iter()
+            .any(|existing: &ResolvedVariantCandidate| existing.variant == *variant_id && existing.exact_case == *exact_case)
+        {
+            candidates.push(ResolvedVariantCandidate {
+                variant: variant_id.clone(),
+                exact_case: *exact_case,
+                fields: Box::new([]),
+                proof: proof.clone(),
+                case_instantiation: Some(case_instantiation.clone()),
+            });
+        }
     }
 
     if owner_candidates.len() > 1 {
@@ -1178,14 +1183,19 @@ fn resolve_variant_pattern(
                     VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. } => {}
                 }
 
-                candidate_resolutions.push(ResolvedVariantCandidate {
-                    variant: variant_id.clone(),
-                    exact_case,
-                    fields: resolved_fields.into_boxed_slice(),
-                    proof,
-                    case_instantiation: Some(case_instantiation),
-                });
-                candidate_bindings.push(local_bindings);
+                if !candidate_resolutions
+                    .iter()
+                    .any(|existing: &ResolvedVariantCandidate| existing.variant == *variant_id && existing.exact_case == exact_case)
+                {
+                    candidate_resolutions.push(ResolvedVariantCandidate {
+                        variant: variant_id.clone(),
+                        exact_case,
+                        fields: resolved_fields.into_boxed_slice(),
+                        proof,
+                        case_instantiation: Some(case_instantiation),
+                    });
+                    candidate_bindings.push(local_bindings);
+                }
             }
         }
 

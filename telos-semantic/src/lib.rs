@@ -191,7 +191,8 @@ pub use session::{
     SemanticWorkspaceSession, SemanticWorkspaceUpdate, SemanticWorkspaceUpdateError,
 };
 pub use signature::{
-    CallableParameterSemantic, CallableSemanticSignature, CallableSignatureTable, ConstructorInitializationProduct, ConstructorInitializationTable,
+    CallableDeclarationContract, CallableDeclarationContractTable, CallableParameterSemantic, CallableSemanticSignature, CallableSignatureTable,
+    ConstructorInitializationProduct, ConstructorInitializationTable,
     ConstructorOrigin, ConstructorParameterField, FieldSemanticSignature, FieldSignatureTable, ReturnContractValidation, StoredPropertyBackingOrigin,
     StoredPropertyProduct,
 };

@@ -4043,7 +4043,7 @@ fn import_callable_definition(
         callable,
         origin,
         source_member_index,
-        signature,
+        contract: signature.declaration_contract(),
         body_provenance,
         inherent_body_context,
     })
@@ -8141,7 +8141,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                 .get(&impl_id)
                 .cloned()
                 .ok_or_else(|| referential("conditional inherent member has no reconstructed domain"))?;
-            let signature_template = import_callable_signature(&member.signature, &type_relocation, &type_store, allocations)?;
+            let signature_template = import_callable_signature(&member.signature, &type_relocation, &type_store, allocations)?.declaration_contract();
             let source_member =
                 usize::try_from(member.source_member_index).map_err(|_| referential("conditional inherent source ordinal exceeds address space"))?;
             members.push(crate::impls::ConditionalInherentMember {
@@ -8693,6 +8693,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         documentation: snap_documentation,
         surfaces,
         dispatch: snap_dispatch,
+        callable_declaration_contracts: allocations.arc(crate::signature::CallableDeclarationContractTable::new()).map_err(allocation_error)?,
         callable_signatures: snap_callable_signatures,
         constructor_initializations: snap_constructor_initializations,
         callable_definitions: snap_callable_definitions,

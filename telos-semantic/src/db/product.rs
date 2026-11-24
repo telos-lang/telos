@@ -131,6 +131,23 @@ impl DeclarationSurfaceProduct {
 /// forming its source annotations. The signature remains the semantic product;
 /// diagnostics are retained as owner-local publication data.
 #[derive(Clone, Debug)]
+/// Canonical declaration-contract query result and diagnostics produced while
+/// forming its declaration-owned types.
+#[derive(Clone, Debug)]
+pub struct CallableDeclarationContractProduct {
+    /// Canonical declaration contract owned by this query.
+    pub contract: Arc<crate::signature::CallableDeclarationContract>,
+    /// Diagnostics emitted while forming declaration annotation types.
+    pub diagnostics: Arc<[SemanticDiagnostic]>,
+}
+
+impl CallableDeclarationContractProduct {
+    /// Constructs a declaration-contract product with diagnostics from its formation attempt.
+    pub fn new(contract: Arc<crate::signature::CallableDeclarationContract>, diagnostics: Arc<[SemanticDiagnostic]>) -> Self {
+        Self { contract, diagnostics }
+    }
+}
+
 pub struct CallableSignatureProduct {
     /// Canonical source or effective signature owned by this query.
     pub signature: Arc<CallableSemanticSignature>,
@@ -272,6 +289,7 @@ pub enum SemanticProduct {
     GenericConformance(Arc<GenericConformanceQueryProduct>),
     CallableDefinition(Arc<crate::impls::EffectiveCallableDefinition>),
     HierarchyEdge(Arc<HierarchyEdgeProduct>),
+    CallableDeclarationContract(Arc<CallableDeclarationContractProduct>),
     CallableSignature(Arc<CallableSignatureProduct>),
     FieldSignature(Arc<FieldSignatureProduct>),
     ConstructorInitialization(Arc<ConstructorInitializationOwnerProduct>),
@@ -396,6 +414,21 @@ impl SemanticProduct {
     pub fn as_hierarchy_edge(&self) -> Option<&Arc<HierarchyEdgeProduct>> {
         match self {
             Self::HierarchyEdge(edge) => Some(edge),
+            _ => None,
+        }
+    }
+
+    pub fn as_callable_declaration_contract(&self) -> Option<&Arc<crate::signature::CallableDeclarationContract>> {
+        match self {
+            Self::CallableDeclarationContract(product) => Some(&product.contract),
+            _ => None,
+        }
+    }
+
+    /// Returns diagnostics emitted while forming a canonical callable declaration contract.
+    pub fn as_callable_declaration_contract_diagnostics(&self) -> Option<&Arc<[SemanticDiagnostic]>> {
+        match self {
+            Self::CallableDeclarationContract(product) => Some(&product.diagnostics),
             _ => None,
         }
     }
@@ -640,6 +673,7 @@ impl SemanticProduct {
             Self::GenericConformance(_) => b"generic-conformance".as_slice(),
             Self::CallableDefinition(_) => b"callable-definition".as_slice(),
             Self::HierarchyEdge(_) => b"hierarchy-edge".as_slice(),
+            Self::CallableDeclarationContract(_) => b"callable-declaration-contract".as_slice(),
             Self::CallableSignature(_) => b"callable-signature".as_slice(),
             Self::FieldSignature(_) => b"field-signature".as_slice(),
             Self::ConstructorInitialization(_) => b"constructor-initialization".as_slice(),

@@ -769,3 +769,87 @@ class Client {
     assert!(update_v5.snapshot.callable_analyses.contains_key(&api_value));
     assert!(update_v5.snapshot.internal_incidents.is_empty());
 }
+
+#[test]
+fn callable_body_separates_declaration_contract_from_recursive_effective_signature() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
+    );
+    let source = r#"
+class Worker {
+  init Self(_ value: Int) { }
+  Self.ordinary() -> Int { 1 }
+  Self.recur(_ n: Int) -> Int {
+    if n <= 0 { 0 } else { Self.recur(n - 1) }
+  }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(single_module_input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let worker_decl = DeclarationId::new(module, "Worker".into());
+    let ordinary_id = CallableId::new(worker_decl.clone(), Selector::method("ordinary", []).unwrap(), DispatchSide::Class);
+    let recur_id = CallableId::new(
+        worker_decl.clone(),
+        Selector::method("recur", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let factory_id = CallableId::new(
+        worker_decl.clone(),
+        Selector::method("init", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let init_body_id = update
+        .snapshot
+        .constructor_initializations()
+        .get(&worker_decl)
+        .and_then(|table| table.entries().iter().find(|entry| entry.factory == factory_id))
+        .map(|entry| entry.initializer.clone())
+        .expect("canonical constructor initialization entry");
+
+    let ordinary_edges = session
+        .db()
+        .index()
+        .dependencies_of(&QueryKey::CallableBody(ordinary_id.clone()))
+        .expect("ordinary body edges");
+    assert!(
+        ordinary_edges
+            .iter()
+            .any(|edge| edge.dependency == QueryKey::CallableDeclarationContract(ordinary_id.clone())),
+        "ordinary body must depend on its CallableDeclarationContract"
+    );
+    assert!(
+        !ordinary_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(ordinary_id.clone())),
+        "nonrecursive ordinary body must not depend on its own CallableSignature"
+    );
+
+    let recur_edges = session
+        .db()
+        .index()
+        .dependencies_of(&QueryKey::CallableBody(recur_id.clone()))
+        .expect("recursive body edges");
+    assert!(
+        recur_edges
+            .iter()
+            .any(|edge| edge.dependency == QueryKey::CallableDeclarationContract(recur_id.clone())),
+        "recursive body must depend on its CallableDeclarationContract"
+    );
+    assert!(
+        recur_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(recur_id)),
+        "recursive body must depend on its own CallableSignature for the recursive call"
+    );
+
+    let init_edges = session
+        .db()
+        .index()
+        .dependencies_of(&QueryKey::CallableBody(init_body_id))
+        .expect("initializer body edges");
+    assert!(
+        init_edges
+            .iter()
+            .any(|edge| edge.dependency == QueryKey::CallableDeclarationContract(factory_id)),
+        "constructor instance body must depend on its class-side factory CallableDeclarationContract"
+    );
+}
