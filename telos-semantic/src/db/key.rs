@@ -352,6 +352,7 @@ impl QueryKind {
         Self::HierarchyEdge,
         Self::FieldSignature,
         Self::ConstructorInitialization,
+        Self::CallableDeclarationContract,
         Self::CallableSignature,
         Self::CallableBody,
         Self::CallableEffects,
