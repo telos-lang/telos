@@ -83,6 +83,9 @@ pub struct SemanticDb {
     revision_revalidated: BTreeSet<QueryKey>,
     product_changes: Vec<ProductChange>,
     pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
+    // Retained products whose current-revision validation was revoked by a
+    // publication. This is not eviction and is not a provider worklist.
+    dirty_current: BTreeSet<QueryKey>,
     transaction: Option<SemanticDbUndoJournal>,
     query_recompute_started: BTreeMap<QueryKey, Instant>,
     incremental: Option<crate::incremental::IncrementalRevision>,
@@ -95,6 +98,9 @@ struct SemanticDbUndoJournal {
     revision_revalidated: BTreeSet<QueryKey>,
     product_changes: Vec<ProductChange>,
     pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
+    // Retained products whose current-revision validation was revoked by a
+    // publication. This is not eviction and is not a provider worklist.
+    dirty_current: BTreeSet<QueryKey>,
     query_states: BTreeMap<QueryKey, Option<QueryState>>,
     query_keys_by_module: BTreeMap<ModuleId, Option<BTreeSet<QueryKey>>>,
     products: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
@@ -122,6 +128,7 @@ impl SemanticDbUndoJournal {
             revision_revalidated: std::mem::take(&mut db.revision_revalidated),
             product_changes: std::mem::take(&mut db.product_changes),
             pending_replacements: std::mem::take(&mut db.pending_replacements),
+            dirty_current: db.dirty_current.clone(),
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
@@ -154,6 +161,7 @@ impl SemanticDb {
             revision_revalidated: BTreeSet::new(),
             product_changes: Vec::new(),
             pending_replacements: BTreeMap::new(),
+            dirty_current: BTreeSet::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
@@ -176,6 +184,7 @@ impl SemanticDb {
             revision_revalidated: BTreeSet::new(),
             product_changes: Vec::new(),
             pending_replacements: BTreeMap::new(),
+            dirty_current: BTreeSet::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
@@ -261,7 +270,7 @@ impl SemanticDb {
     /// current-revision validation even when their fingerprint did not change.
     pub fn is_current(&self, key: &QueryKey) -> bool {
         if let Some(state) = self.query_states.get(key) {
-            return state.is_ready() && state.validated_revision() == Some(self.revision);
+            return state.is_ready() && state.validated_revision() == Some(self.revision) && !self.dirty_current.contains(key);
         }
         self.canonical_entry(key).is_some()
     }
@@ -270,7 +279,7 @@ impl SemanticDb {
     /// This does not make aggregate-only products reusable database queries.
     pub fn dependency_fingerprint(&self, key: &QueryKey) -> Option<ProductFingerprint> {
         if let Some(state) = self.query_states.get(key) {
-            return (state.is_ready() && state.validated_revision() == Some(self.revision))
+            return (state.is_ready() && state.validated_revision() == Some(self.revision) && !self.dirty_current.contains(key))
                 .then(|| state.product_fingerprint())
                 .flatten();
         }
@@ -285,6 +294,11 @@ impl SemanticDb {
     /// leaf without creating local query state.
     pub(crate) fn is_dependency_current(&self, key: &QueryKey) -> bool {
         self.dependency_fingerprint(key).is_some()
+    }
+
+    /// A current-revision product may be retained but no longer authoritative.
+    pub(crate) fn needs_current_revalidation(&self, key: &QueryKey) -> bool {
+        self.dirty_current.contains(key)
     }
 
     fn dependency_matches(&self, edge: &DependencyEdge) -> bool {
@@ -360,6 +374,7 @@ impl SemanticDb {
         self.revision_revalidated = undo.revision_revalidated;
         self.product_changes = undo.product_changes;
         self.pending_replacements = undo.pending_replacements;
+        self.dirty_current = undo.dirty_current;
         self.scheduler = undo.scheduler;
     }
 
@@ -421,6 +436,7 @@ impl SemanticDb {
         self.revision_revalidated.clear();
         self.product_changes.clear();
         self.pending_replacements.clear();
+        self.dirty_current.clear();
         self.revision
     }
 
@@ -453,6 +469,27 @@ impl SemanticDb {
         let previous = self.pending_replacements.remove(key).or_else(|| self.query_states.get(key).and_then(QueryState::product_fingerprint));
         if previous != current {
             self.product_changes.push(ProductChange { key: key.clone(), previous, current });
+            self.revoke_dependent_validation(key, current);
+        }
+    }
+
+    /// Revokes validation, not computation, along the live reverse graph.
+    /// A changed direct observation makes descendants provisional even before
+    /// the intermediate provider has had an opportunity to evaluate. Stop at
+    /// old-revision and already-dirty rows: neither can furnish new current
+    /// evidence through the normal dependency recorder.
+    fn revoke_dependent_validation(&mut self, root: &QueryKey, current: Option<ProductFingerprint>) {
+        let mut work: Vec<QueryKey> = self.index.dependents_of(root).into_iter().flatten()
+            .filter(|dependent| self.index.dependencies_of(dependent).is_some_and(|edges| {
+                edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current)
+            }))
+            .cloned().collect();
+        while let Some(key) = work.pop() {
+            if &key == root || !self.is_current(&key) {
+                continue;
+            }
+            self.dirty_current.insert(key.clone());
+            work.extend(self.index.dependents_of(&key).into_iter().flatten().cloned());
         }
     }
 
@@ -590,6 +627,7 @@ impl SemanticDb {
         if !state.is_ready() {
             self.products.remove(&key);
         }
+        self.dirty_current.remove(&key);
         self.query_states.insert(key, state);
     }
 
@@ -712,7 +750,7 @@ impl SemanticDb {
     /// computation revision and product fingerprint remain unchanged.
     pub fn validate_reuse(&mut self, key: &QueryKey, input_fingerprint: InputFingerprint) -> bool {
         self.record_query_event(key, QueryLifecycleEvent::Request, None);
-        let was_current = self.query_states.get(key).and_then(QueryState::validated_revision) == Some(self.revision);
+        let was_current = self.is_current(key);
         if let Some(reason) = self.reuse_failure_reason(key, input_fingerprint) {
             self.metrics.record_invalidation_reason(reason);
             self.record_query_recompute_start(key);
@@ -732,6 +770,7 @@ impl SemanticDb {
             return false;
         };
         *validated_revision = current_revision;
+        self.dirty_current.remove(key);
         self.revision_revalidated.insert(key.clone());
         self.record_query_event(
             key,
@@ -749,7 +788,7 @@ impl SemanticDb {
     /// been revalidated by the caller and confirmed matching observed fingerprints.
     pub fn validate_ready(&mut self, key: &QueryKey) -> bool {
         self.record_query_event(key, QueryLifecycleEvent::Request, None);
-        let was_current = self.query_states.get(key).and_then(QueryState::validated_revision) == Some(self.revision);
+        let was_current = self.is_current(key);
         if let Some(deps) = self.index.dependencies_of(key) {
             for edge in deps {
                 if !self.dependency_matches(edge) {
@@ -776,6 +815,7 @@ impl SemanticDb {
             return false;
         };
         *validated_revision = current_revision;
+        self.dirty_current.remove(key);
         self.revision_revalidated.insert(key.clone());
         self.record_query_event(
             key,
@@ -824,7 +864,7 @@ impl SemanticDb {
             return Err(format!("query dependency {:?} is not Ready", dependency));
         };
 
-        if *validated_revision != self.revision {
+        if *validated_revision != self.revision || self.dirty_current.contains(&dependency) {
             return Err(format!(
                 "query dependency {:?} is Ready but not validated for current revision {:?}",
                 dependency, self.revision
@@ -860,6 +900,7 @@ impl SemanticDb {
             !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
         self.record_product_transition(&key, Some(product_fingerprint));
+        self.dirty_current.remove(&key);
         self.query_states.insert(
             key.clone(),
             QueryState::Ready {
@@ -893,6 +934,7 @@ impl SemanticDb {
         self.remember_query_state(key);
         self.remember_query_products(key);
         self.remember_pending_replacement(key);
+        self.dirty_current.remove(key);
         let had_state = self.query_states.remove(key).is_some();
         let had_product = self.products.remove(key).is_some();
         self.index.remove_dependencies(key);
@@ -985,7 +1027,10 @@ impl SemanticDb {
             targets.push(QueryKey::DeclarationSurface(owner.clone()));
         }
         for target_key in targets {
-            if !self.is_dependency_current(&target_key) {
+            // The signature publication may just have revoked this target's
+            // validation. Its raw stamp still identifies an already checked
+            // product eligible for the narrowly scoped feedback-edge repair.
+            if self.query_states.get(&target_key).and_then(QueryState::validated_revision) != Some(self.revision) {
                 continue;
             }
             // A recursive call consumes the published result as an ordinary
@@ -1024,9 +1069,12 @@ impl SemanticDb {
                 .collect::<Vec<_>>();
             let canonical_image = self.canonical.clone();
             let local_states = &self.query_states;
-            self.index.replace_dependencies_with_leaves(target_key, updated, |dependency| {
+            self.index.replace_dependencies_with_leaves(target_key.clone(), updated, |dependency| {
                 !local_states.contains_key(dependency) && canonical_image.as_ref().is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
             });
+            if self.dirty_current.contains(&target_key) && !self.has_stale_dependency_edge(&target_key) {
+                self.validate_ready(&target_key);
+            }
         }
     }
 
@@ -1037,6 +1085,7 @@ impl SemanticDb {
             self.remember_query_state(key);
             self.remember_query_products(key);
             self.remember_pending_replacement(key);
+            self.dirty_current.remove(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1054,6 +1103,7 @@ impl SemanticDb {
             self.remember_query_state(key);
             self.remember_query_products(key);
             self.remember_pending_replacement(key);
+            self.dirty_current.remove(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1077,6 +1127,7 @@ impl SemanticDb {
             self.remember_query_state(dependent);
             self.remember_query_products(dependent);
             self.remember_pending_replacement(dependent);
+            self.dirty_current.remove(dependent);
             retired += usize::from(self.query_states.remove(dependent).is_some());
             retired += usize::from(self.products.remove(dependent).is_some());
             self.index.remove_dependencies(dependent);
@@ -1087,6 +1138,7 @@ impl SemanticDb {
         self.remember_query_products(key);
         self.remember_last_known_good(key);
         self.record_product_transition(key, None);
+        self.dirty_current.remove(key);
         retired += usize::from(self.query_states.remove(key).is_some());
         retired += usize::from(self.products.remove(key).is_some());
         retired += usize::from(self.last_known_good.remove(key).is_some());
@@ -1128,6 +1180,7 @@ impl SemanticDb {
             self.remember_query_products(key);
             self.remember_last_known_good(key);
             self.record_product_transition(key, None);
+            self.dirty_current.remove(key);
             purged += usize::from(self.query_states.remove(key).is_some());
             purged += usize::from(self.products.remove(key).is_some());
             purged += usize::from(self.last_known_good.remove(key).is_some());
@@ -1345,6 +1398,61 @@ mod transaction_tests {
         assert_eq!(db.revision(), revision);
         assert_eq!(db.ready_product_fingerprint(&key), Some(a));
         assert_eq!(db.revision_product_changes(), &[super::ProductChange { key, previous: None, current: Some(a) }]);
+    }
+
+    #[test]
+    fn same_revision_changes_revoke_transitive_validation_without_eviction() {
+        let module = ModuleId::universe_root();
+        let root = QueryKey::PublicExport(module.clone(), "root".to_owned());
+        let middle = QueryKey::PublicExport(module.clone(), "middle".to_owned());
+        let leaf = QueryKey::PublicExport(module, "leaf".to_owned());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let input = InputFingerprint::new(1);
+        let a = ProductFingerprint::new(11);
+        let b = ProductFingerprint::new(22);
+        let m = ProductFingerprint::new(33);
+        let l = ProductFingerprint::new(44);
+        let edge = |dependent: &QueryKey, dependency: &QueryKey, observed_fingerprint| DependencyEdge {
+            dependent: dependent.clone(),
+            dependency: dependency.clone(),
+            observed_fingerprint,
+        };
+        db.publish_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
+        db.publish_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, a)]).unwrap();
+        db.publish_product_ready(leaf.clone(), revision, input, l, empty_diagnostics(), [edge(&leaf, &middle, m)]).unwrap();
+        let retained_leaf = db.product(&leaf).unwrap().clone();
+
+        db.discard_for_recompute(&root);
+        db.publish_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
+        assert!(db.is_current(&middle));
+        assert!(db.is_current(&leaf));
+
+        db.begin_transaction();
+        db.publish_product_ready(root.clone(), revision, input, b, empty_diagnostics(), []).unwrap();
+        assert!(!db.is_current(&middle));
+        assert!(!db.is_current(&leaf));
+        assert_eq!(db.ready_product_fingerprint(&middle), Some(m));
+        assert_eq!(db.ready_product_fingerprint(&leaf), Some(l));
+        assert_eq!(db.dependency_fingerprint(&middle), None);
+        assert_eq!(db.dependency_fingerprint(&leaf), None);
+        let mut recorder = super::DependencyRecorder::new(root.clone());
+        assert!(db.record_dependency(&mut recorder, leaf.clone()).is_err());
+        assert!(!db.validate_ready(&middle));
+        assert!(!db.validate_ready(&leaf));
+
+        db.publish_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)]).unwrap();
+        assert!(db.is_current(&middle));
+        assert!(db.validate_ready(&leaf));
+        assert!(Arc::ptr_eq(db.product(&leaf).unwrap(), &retained_leaf));
+        assert_eq!(db.query_state(&leaf).and_then(QueryState::revision), Some(revision));
+        assert!(!db.revision_recomputed_keys().any(|key| key == &leaf));
+
+        db.rollback_transaction();
+        assert!(db.is_current(&middle));
+        assert!(db.is_current(&leaf));
+        assert_eq!(db.dependency_fingerprint(&root), Some(a));
+        assert_eq!(db.index().dependencies_of(&middle).unwrap()[0].observed_fingerprint, a);
     }
 
     #[test]

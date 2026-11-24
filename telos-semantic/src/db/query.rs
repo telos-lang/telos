@@ -2356,6 +2356,12 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
     store: &mut TypeStore,
 ) -> QueryOutcome<()> {
     let key = semantic_dependency_query_key(dependency);
+    // A publication can revoke an already checked query in the same revision.
+    // Replay its retained dependencies first: an unchanged intermediate need
+    // not invoke its provider simply because a transitive input was examined.
+    if db.needs_current_revalidation(&key) {
+        let _ = revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new());
+    }
     if db.is_dependency_current(&key) {
         if let crate::checker::analysis::SemanticDependency::TraitDispatchBucket(bucket_key) = dependency {
             let Some(view) = inputs.conformance_semantics else {
@@ -3365,7 +3371,7 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
             product_fingerprint: current,
             ..
         }) if *validated_revision == db.revision() && *current == product_fingerprint
-    ) {
+    ) && db.is_dependency_current(&key) {
         return QueryOutcome::Ready(());
     }
     let prior_dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
