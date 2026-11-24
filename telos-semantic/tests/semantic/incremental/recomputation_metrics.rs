@@ -635,7 +635,7 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
 
     let updated = session
         .update(high_fanout_input(
-            "class Provider { Self.value() -> String { \"changed\" } }\nexport Provider\n",
+            "base class Provider { Self.value() -> String { \"changed\" } }\nexport Provider\n",
             2,
         ))
         .expect("semantic test update should succeed");
@@ -676,7 +676,7 @@ fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute()
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
     let updated = session
-        .update(high_fanout_input("class Provider { Self.value() -> Int { 2 } }\nexport Provider\n", 2))
+        .update(high_fanout_input("base class Provider { Self.value() -> Int { 2 } }\nexport Provider\n", 2))
         .expect("semantic test update should succeed");
     assert!(
         !updated.snapshot.has_errors(),

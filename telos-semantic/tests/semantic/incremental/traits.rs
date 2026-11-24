@@ -401,7 +401,7 @@ fn trait_bodyless_to_bodyful_preserves_requirement_and_source_callable_identity(
 }
 
 #[test]
-fn inferred_trait_result_replaces_conformance_plans_and_rechecks_clients() {
+fn trait_result_contract_edit_replaces_conformance_plans_and_rechecks_clients() {
     use telos_common::selector::{Selector, SelectorSlot};
     use telos_semantic::core_surface::CoreDeclarationIds;
     use telos_semantic::db::QueryKey;
@@ -428,8 +428,16 @@ impl Contract for Bad {}
 class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
 "#;
     let source_int = source_string
-        .replace("value() -> Dynamic { \"text\" }", "value() -> Dynamic { 1 }")
-        .replace("value() -> String { \"witness\" }", "value() -> Int { 1 }");
+        .replace(
+            "value() -> String { \"text\" }",
+            "value() -> Int { 1 }",
+        )
+        .replace(
+            "value() -> String { \"witness\" }",
+            "value() -> Int { 1 }",
+        );
+    assert_ne!(source_string, source_int);
+
     let source_same_result = source_string.replace("\"text\"", "\"other text\"");
     let module = module_id();
     let stable_module = ModuleId::resolved(
