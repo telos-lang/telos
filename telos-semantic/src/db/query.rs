@@ -2500,6 +2500,8 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
     dependency: &crate::checker::analysis::SemanticDependency,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
+    proof_budget: Option<QueryBudget>,
+    proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
     let key = semantic_dependency_query_key(dependency);
     // A publication can revoke an already checked query in the same revision.
@@ -2696,7 +2698,17 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(view) = inputs.conformance_semantics else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            refresh_generic_conformance_root(db, conformance_key, view, inputs.declarations, inputs.hierarchy, store)
+            let default_cancel = CancellationToken::new();
+            refresh_generic_conformance_root(
+                db,
+                conformance_key,
+                view,
+                inputs.declarations,
+                inputs.hierarchy,
+                store,
+                proof_budget.unwrap_or_default(),
+                proof_cancel.unwrap_or(&default_cancel),
+            )
         }
         crate::checker::analysis::SemanticDependency::HierarchyEdge(declaration) => {
             if !inputs.sources.contains_key(&declaration.module) && declaration.module.project == telos_modules::ProjectIdentity::Universe {
@@ -3326,13 +3338,22 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
     key: &QueryKey,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
+    proof_budget: Option<QueryBudget>,
+    proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
     let dependencies = db.index().dependencies_of(key).map(|edges| edges.to_vec()).unwrap_or_default();
     for edge in dependencies {
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
         };
-        match ensure_formal_semantic_dependency_current(db, &dependency, inputs, store) {
+        match ensure_formal_semantic_dependency_current(
+            db,
+            &dependency,
+            inputs,
+            store,
+            proof_budget,
+            proof_cancel,
+        ) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
