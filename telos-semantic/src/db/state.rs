@@ -1,7 +1,7 @@
 //! Query evaluation states, stored values, and outcomes.
 
 use crate::db::budget::BudgetReport;
-use crate::db::key::{InputFingerprint, ProductFingerprint};
+use crate::db::key::{InputFingerprint, ProductFingerprint, QueryKey};
 use crate::identity::SemanticRevision;
 use crate::types::outcome::BlockReason;
 use std::sync::Arc;
@@ -144,6 +144,54 @@ impl<T> QueryOutcome<T> {
         matches!(self, Self::BudgetExceeded(_))
     }
 }
+
+/// Error returned when a mutable semantic provider cannot certify the exact
+/// observations it consumed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LivePublicationError {
+    StaleRevision {
+        expected: SemanticRevision,
+        actual: SemanticRevision,
+    },
+    StaleObservation {
+        dependency: QueryKey,
+        observed: ProductFingerprint,
+        current: Option<ProductFingerprint>,
+    },
+    InvalidObservation {
+        dependent: QueryKey,
+        message: String,
+    },
+    ImmutableCanonical {
+        key: QueryKey,
+    },
+}
+
+impl std::fmt::Display for LivePublicationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StaleRevision { expected, actual } => {
+                write!(formatter, "stale semantic publication revision: expected {expected:?}, attempted {actual:?}")
+            }
+            Self::StaleObservation {
+                dependency,
+                observed,
+                current,
+            } => write!(
+                formatter,
+                "stale semantic observation for {dependency:?}: observed {observed:?}, current {current:?}"
+            ),
+            Self::InvalidObservation { dependent, message } => {
+                write!(formatter, "invalid semantic observations for {dependent:?}: {message}")
+            }
+            Self::ImmutableCanonical { key } => {
+                write!(formatter, "immutable canonical query {key:?} rejected mutable publication")
+            }
+        }
+    }
+}
+
+impl std::error::Error for LivePublicationError {}
 
 /// Error returned for a stale revision or an immutable canonical query identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
