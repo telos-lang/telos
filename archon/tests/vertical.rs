@@ -1505,6 +1505,15 @@ fn skippedProp(_ x: Int) -> Unit { () }
         "passing bench must not cause `archon test --changed` to skip tests: {out_changed_after_bench}"
     );
 
+    for mode in ["--list", "--catalog"] {
+        let (code, output) = archon_output(&manifest, &toolchain, &[mode, "--changed"]);
+        assert_eq!(code, Some(0), "{output}");
+        assert!(
+            !output.lines().any(|line| line.contains("alpha()") || line.contains("beta()") || line.contains("skippedProp")),
+            "{mode} --changed must not select an unchanged passing target: {output}"
+        );
+    }
+
     let (code_changed_second, out_changed_second) = archon_output(&manifest, &toolchain, &["--changed"]);
     assert_eq!(code_changed_second, Some(0), "{out_changed_second}");
     assert!(

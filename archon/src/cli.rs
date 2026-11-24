@@ -5485,6 +5485,87 @@ struct CatalogedV2Target {
     catalog: telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2,
 }
 
+impl CatalogedV2Target {
+    fn is_unchanged(&self, request: &WorkspaceTestRequest<'_>, state: &TestStateStore) -> bool {
+        request.changed
+            && state.passed_artifacts.get(&self.state_target).map(String::as_str)
+                == Some(self.catalog.artifact_identity.to_hex().as_str())
+    }
+
+    fn select(
+        &self,
+        request: &WorkspaceTestRequest<'_>,
+        shard_cursor: &mut usize,
+    ) -> Result<crate::test_plan::TestPlanV2, ArchonError> {
+        let present: std::collections::BTreeSet<String> =
+            self.catalog.registrations.iter().map(|entry| entry.test_id.to_hex()).collect();
+        let target_ids: Vec<String> = request.ids.iter()
+            .filter(|id| present.contains(&id.to_ascii_lowercase()))
+            .cloned()
+            .collect();
+        if !request.ids.is_empty() && target_ids.is_empty() {
+            return Ok(crate::test_plan::TestPlanV2 {
+                target: self.catalog.target.clone(),
+                artifact_identity: self.catalog.artifact_identity,
+                selected: Vec::new(),
+                deselected: self.catalog.registrations.clone(),
+            });
+        }
+        let options = crate::test_plan::TestPlanOptions {
+            filter: request.filter,
+            ids: &target_ids,
+            tags: request.tags,
+            kinds: request.effective_kinds(),
+            only_failed_ids: request.only_failed_ids,
+            shard: request.shard,
+        };
+        let plan = crate::test_plan::TestPlanV2::build_with_options(
+            &self.catalog, &self.display_prefix, &options, shard_cursor,
+        ).map_err(|error| ArchonError::Run(error.to_string()))?;
+        plan.verify_against(&self.catalog).map_err(|error| ArchonError::Run(error.to_string()))?;
+        Ok(plan)
+    }
+}
+
+impl CatalogedV1Target {
+    fn is_empty_unit(&self) -> bool {
+        self.is_unit
+            && self.capability == telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1
+    }
+
+    // Inspection and execution must reject unsupported legacy selectors before
+    // rendering anything or invoking a reflective legacy harness.
+    fn validate_selection(&self, request: &WorkspaceTestRequest<'_>) -> Result<(), ArchonError> {
+        if !request.allow_legacy || self.is_empty_unit() {
+            return Ok(());
+        }
+        let unsupported = if request.only_failed_ids.is_some() {
+            Some("--failed requires stable static test identities")
+        } else if !request.tags.is_empty() {
+            Some("--tag requires typed static test metadata")
+        } else if !request.kinds.is_empty() {
+            Some("--kind requires typed static test metadata")
+        } else if request.changed {
+            Some("--changed requires artifact-bound V2 target identity")
+        } else if request.shard.is_some() {
+            Some("--shard requires deterministic V2 catalog ordering")
+        } else if request.replay.is_some() {
+            Some("--replay requires a V2 property registration")
+        } else {
+            None
+        };
+        if let Some(reason) = unsupported {
+            return Err(ArchonError::Run(format!(
+                "target `{}` has no V2 test catalog; {reason}", self.display_prefix
+            )));
+        }
+        if !request.ids.is_empty() && self.v1_catalog.is_none() {
+            return Err(ArchonError::Run(crate::test_plan::PlanError::NoCatalog(self.name.clone()).to_string()));
+        }
+        Ok(())
+    }
+}
+
 enum CatalogedRuntimeTarget {
     V2(CatalogedV2Target),
     V1(CatalogedV1Target),
@@ -5635,7 +5716,7 @@ impl WorkspaceTestCatalog {
             let name = test_target_label(&target);
             let display_prefix = test_target_display_prefix(manifest, &target);
             let state_target = test_state_target_key(manifest, &target, request.operation_label);
-            let action = if request.no_run || request.catalog {
+            let action = if request.no_run {
                 BuildAction::Build
             } else {
                 BuildAction::Test
@@ -5750,43 +5831,25 @@ impl WorkspaceTestCatalog {
             });
         }
 
+        // Preflight the entire catalog before inspection can print or reflect.
+        for package in &self.packages {
+            for target in &package.runtime_targets {
+                if let CatalogedRuntimeTarget::V1(legacy) = target {
+                    legacy.validate_selection(request)?;
+                }
+            }
+        }
+
         if request.list || request.catalog {
             let include_ids = request.catalog;
             for pkg in self.packages {
                 for runtime_target in pkg.runtime_targets {
                     match runtime_target {
                         CatalogedRuntimeTarget::V2(v2) => {
-                            let target_ids: Vec<String> = if request.ids.is_empty() {
-                                Vec::new()
-                            } else {
-                                let present: std::collections::BTreeSet<String> =
-                                    v2.catalog.registrations.iter().map(|entry| entry.test_id.to_hex()).collect();
-                                request
-                                    .ids
-                                    .iter()
-                                    .filter(|id| present.contains(&id.to_ascii_lowercase()))
-                                    .cloned()
-                                    .collect()
-                            };
-                            if !request.ids.is_empty() && target_ids.is_empty() {
+                            if v2.is_unchanged(request, state) {
                                 continue;
                             }
-                            let options = crate::test_plan::TestPlanOptions {
-                                filter: request.filter,
-                                ids: &target_ids,
-                                tags: request.tags,
-                                kinds: request.effective_kinds(),
-                                only_failed_ids: request.only_failed_ids,
-                                shard: request.shard,
-                            };
-                            let built = crate::test_plan::TestPlanV2::build_with_options(
-                                &v2.catalog,
-                                &v2.display_prefix,
-                                &options,
-                                &mut shard_cursor,
-                            )
-                            .map_err(|error| ArchonError::Run(error.to_string()))?;
-                            built.verify_against(&v2.catalog).map_err(|error| ArchonError::Run(error.to_string()))?;
+                            let built = v2.select(request, &mut shard_cursor)?;
                             for entry in &built.selected {
                                 let name = format!("{}::{}::{}::{}", v2.display_prefix, entry.module, entry.owner, entry.selector);
                                 if include_ids {
@@ -5803,16 +5866,10 @@ impl WorkspaceTestCatalog {
                             }
                         }
                         CatalogedRuntimeTarget::V1(v1) => {
-                            if !request.allow_legacy {
+                            if !request.allow_legacy || v1.is_empty_unit() {
                                 continue;
                             }
                             if let Some(catalog) = &v1.v1_catalog {
-                                if !request.tags.is_empty() || !request.kinds.is_empty() {
-                                    return Err(ArchonError::Run(format!(
-                                        "target `{}` has no V2 test catalog; --tag and --kind cannot be evaluated against the V1 catalog",
-                                        v1.display_prefix
-                                    )));
-                                }
                                 let target_ids: Vec<String> = if request.ids.is_empty() {
                                     Vec::new()
                                 } else {
@@ -5890,54 +5947,14 @@ impl WorkspaceTestCatalog {
                 match runtime_target {
                     CatalogedRuntimeTarget::V2(v2) => {
                         let total = v2.catalog.registrations.len();
-                        let current_hex = v2.catalog.artifact_identity.to_hex();
-                        if request.changed
-                            && state.passed_artifacts.get(&v2.state_target).map(String::as_str) == Some(current_hex.as_str())
-                        {
+                        if v2.is_unchanged(request, state) {
                             runtime_targets.push(PlannedRuntimeTarget::SkippedUnchanged {
                                 name: v2.name,
                                 total,
                             });
                             continue;
                         }
-                        let target_ids: Vec<String> = if request.ids.is_empty() {
-                            Vec::new()
-                        } else {
-                            let present: std::collections::BTreeSet<String> =
-                                v2.catalog.registrations.iter().map(|entry| entry.test_id.to_hex()).collect();
-                            request
-                                .ids
-                                .iter()
-                                .filter(|id| present.contains(&id.to_ascii_lowercase()))
-                                .cloned()
-                                .collect()
-                        };
-                        let plan = if !request.ids.is_empty() && target_ids.is_empty() {
-                            crate::test_plan::TestPlanV2 {
-                                target: v2.catalog.target.clone(),
-                                artifact_identity: v2.catalog.artifact_identity,
-                                selected: Vec::new(),
-                                deselected: v2.catalog.registrations.clone(),
-                            }
-                        } else {
-                            let options = crate::test_plan::TestPlanOptions {
-                                filter: request.filter,
-                                ids: &target_ids,
-                                tags: request.tags,
-                                kinds: request.effective_kinds(),
-                                only_failed_ids: request.only_failed_ids,
-                                shard: request.shard,
-                            };
-                            let built = crate::test_plan::TestPlanV2::build_with_options(
-                                &v2.catalog,
-                                &v2.display_prefix,
-                                &options,
-                                &mut shard_cursor,
-                            )
-                            .map_err(|error| ArchonError::Run(error.to_string()))?;
-                            built.verify_against(&v2.catalog).map_err(|error| ArchonError::Run(error.to_string()))?;
-                            built
-                        };
+                        let plan = v2.select(request, &mut shard_cursor)?;
                         if !request.ids.is_empty() && plan.selected.is_empty() {
                             continue;
                         }
@@ -6010,56 +6027,14 @@ impl WorkspaceTestCatalog {
                         }));
                     }
                     CatalogedRuntimeTarget::V1(v1) => {
-                        if request.only_failed_ids.is_some() {
-                            if v1.is_unit && v1.capability == telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1 {
-                                continue;
-                            }
-                            if !request.allow_legacy {
-                                continue;
-                            }
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --failed requires stable static test identities",
-                                v1.display_prefix
-                            )));
-                        }
                         if !request.allow_legacy {
                             continue;
                         }
-                        if v1.is_unit && v1.capability == telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::LegacyHarnessV1 {
-                            if v1.explicit_unit {
+                        if v1.is_empty_unit() {
+                            if v1.explicit_unit && request.only_failed_ids.is_none() {
                                 runtime_targets.push(PlannedRuntimeTarget::EmptyUnit { name: v1.name });
                             }
                             continue;
-                        }
-                        if !request.tags.is_empty() {
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --tag requires typed static test metadata",
-                                v1.display_prefix
-                            )));
-                        }
-                        if !request.kinds.is_empty() {
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --kind requires typed static test metadata",
-                                v1.display_prefix
-                            )));
-                        }
-                        if request.changed {
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --changed requires artifact-bound V2 target identity",
-                                v1.display_prefix
-                            )));
-                        }
-                        if request.shard.is_some() {
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --shard requires deterministic V2 catalog ordering",
-                                v1.display_prefix
-                            )));
-                        }
-                        if request.replay.is_some() {
-                            return Err(ArchonError::Run(format!(
-                                "target `{}` has no V2 test catalog; --replay requires a V2 property registration",
-                                v1.display_prefix
-                            )));
                         }
                         let target_ids: Vec<String> = if request.ids.is_empty() {
                             Vec::new()
