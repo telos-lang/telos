@@ -61,9 +61,7 @@ class ValueParser<T> {
   }
 }
 
-export fn cliValue<T>() -> ValueParser<T>
-  where T |= CliValue
-{
+export fn cliValue<T>() -> ValueParser<T> where T |= CliValue {
   ValueParser<T>(
     T.cliValueName,
     |source| { T.parseCli(source) },

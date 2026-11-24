@@ -454,7 +454,7 @@ fn incremental_delegated_backing_field_type_edit_refreshes_accessors_and_callers
 class Counter {
   mut _count: Int
   mut count via _count
-  read() -> Object { self.count }
+  read() -> Any { self.count }
   write() -> Unit { self.count = self.count }
 }
 "#;

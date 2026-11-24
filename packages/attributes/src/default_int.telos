@@ -7,19 +7,13 @@ impl Attribute for defaultInt {}
 
 data defaultIntBody(_ value: Int)
 
-impl<R>
-  GetterImplementationBody<R, Int>
-  for defaultIntBody
-{
+impl<R> GetterImplementationBody<R, Int> for defaultIntBody {
   invoke(_ invocation: DerivedGetterInvocation<R, Int>) -> Int {
     self.value
   }
 }
 
-impl<R>
-  ImplementationDerive<R, PendingGetterTarget<R, Int>>
-  for defaultInt
-{
+impl<R> ImplementationDerive<R, PendingGetterTarget<R, Int>> for defaultInt {
   deriveImplementation(
     _ target: PendingGetterTarget<R, Int>,
     _ context: ImplementationContext<R, PendingGetterTarget<R, Int>>,

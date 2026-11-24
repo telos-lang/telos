@@ -20,10 +20,15 @@ use std::sync::Arc;
 
 /// Reconstructs catalog-only registrations against the canonical imported
 /// callable-signature table and persisted privileged attribute policies.
+/// When private `TEST_ENTRIES` bindings (`entry_bindings`) are present, each
+/// row resolves directly through its exact `TestEntryId -> CallableId` binding
+/// and cross-checks descriptive catalog fields rather than searching by text.
 /// Catalog rows deliberately do not manufacture executable attribute values or
 /// source ranges, and never replay attribute hooks.
+#[allow(clippy::too_many_arguments)]
 pub fn import_catalog_product(
     catalog: &telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2,
+    entry_bindings: Option<&BTreeMap<telos_compiler_artifact::test_catalog_v2::TestEntryId, CallableId>>,
     signatures: &crate::signature::CallableSignatureTable,
     store: &crate::types::store::TypeStore,
     authority: &TestingPackageAuthority,
@@ -39,23 +44,55 @@ pub fn import_catalog_product(
                 "test catalog v2 callable selector has malformed local identity".into(),
             ))
         })?;
-        let mut matches = signatures.iter().filter(|(callable, signature)| {
-            callable.local == local
-                && callable.selector.encode() == selector_text
-                && callable.module().path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/") == row.module
-                && signature.owner.name.as_ref() == row.owner
-                && signature.parameters.len() == row.parameter_count as usize
-        });
-        let Some((callable, signature)) = matches.next() else {
-            return Err(telos_compiler_artifact::error::ArtifactError::Validation(
-                telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable does not resolve canonically".into()),
-            ));
+        let (callable, signature) = if let Some(bindings) = entry_bindings {
+            let callable = bindings.get(&row.entry_id).ok_or_else(|| {
+                telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                        "test catalog v2 entry is missing its private callable authority binding".into(),
+                    ),
+                )
+            })?;
+            let signature = signatures.get(callable).ok_or_else(|| {
+                telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                        "test entry authority callable does not exist in imported signature table".into(),
+                    ),
+                )
+            })?;
+            let rendered_module = callable.module().path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
+            if callable.local != local
+                || callable.selector.encode() != selector_text
+                || rendered_module != row.module
+                || signature.owner.name.as_ref() != row.owner
+                || signature.parameters.len() != row.parameter_count as usize
+            {
+                return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                        "test catalog v2 descriptive row disagrees with its exact private callable authority".into(),
+                    ),
+                ));
+            }
+            (callable, signature)
+        } else {
+            let mut matches = signatures.iter().filter(|(callable, signature)| {
+                callable.local == local
+                    && callable.selector.encode() == selector_text
+                    && callable.module().path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/") == row.module
+                    && signature.owner.name.as_ref() == row.owner
+                    && signature.parameters.len() == row.parameter_count as usize
+            });
+            let Some((callable, signature)) = matches.next() else {
+                return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable does not resolve canonically".into()),
+                ));
+            };
+            if matches.next().is_some() {
+                return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable identity is ambiguous".into()),
+                ));
+            }
+            (callable, signature)
         };
-        if matches.next().is_some() {
-            return Err(telos_compiler_artifact::error::ArtifactError::Validation(
-                telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable identity is ambiguous".into()),
-            ));
-        }
         let kind = match row.kind {
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => TestRegistrationKind::Test,
             telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Example => TestRegistrationKind::Example,
@@ -70,7 +107,11 @@ pub fn import_catalog_product(
             ));
         }
         let property_policy = if kind == TestRegistrationKind::Property {
-            extract_property_policy_for_callable(authority, privileged, values, callable)
+            extract_property_policy_for_callable_strict(authority, privileged, values, callable).map_err(|message| {
+                telos_compiler_artifact::error::ArtifactError::Validation(
+                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(message),
+                )
+            })?
         } else {
             EffectivePropertyPolicy::default()
         };
@@ -124,6 +165,7 @@ mod import_tests {
         let values = crate::static_value::StaticValueStore::default();
         let result = import_catalog_product(
             &catalog,
+            None,
             &signatures,
             &store,
             &authority,
@@ -184,6 +226,7 @@ mod import_tests {
         let values = crate::static_value::StaticValueStore::default();
         let result = import_catalog_product(
             &catalog,
+            None,
             &signatures,
             &store,
             &authority,
@@ -1335,6 +1378,83 @@ pub fn build_registration_product(
         entries: accepted.into(),
         issues: issues.into(),
     }
+}
+
+/// Strictly extracts `@propertyOptions`, `@example`, and parameter `@strategy`
+/// policies for `callable` during artifact import. Unlike the lenient helper,
+/// rejects duplicate `@propertyOptions`, duplicate parameter `@strategy`,
+/// malformed metadata, or Hypothesis-shaped property policy metadata whose
+/// framework authority is missing (preventing silent fallback to defaults).
+pub fn extract_property_policy_for_callable_strict(
+    authority: &TestingPackageAuthority,
+    privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
+    values: &crate::static_value::StaticValueStore,
+    callable: &CallableId,
+) -> Result<EffectivePropertyPolicy, String> {
+    use crate::attribute_analysis::AttributeOwnerId;
+    use crate::attribute_context::{HookOutcome, StagedHookEffect};
+
+    let mut policy = EffectivePropertyPolicy::default();
+    for (id, app) in privileged {
+        if !id.is_construction() || id.context != AttributeAnalysisContext::ModuleInitialization {
+            continue;
+        }
+        let belongs_to_callable = match &id.owner {
+            AttributeOwnerId::Callable(owner_callable) | AttributeOwnerId::Parameter { callable: owner_callable, .. } => owner_callable == callable,
+            _ => false,
+        };
+        if !belongs_to_callable {
+            continue;
+        }
+        for hook in &app.hooks {
+            let HookOutcome::Completed(effects) = &hook.outcome else { continue };
+            for effect in effects {
+                let StagedHookEffect::Publish { key, metadata, .. } = effect else { continue };
+                let Some(key_kind) = registration_key_kind_authorized(authority, values, *key) else {
+                    if let Some(owner) = registration_key_owner(values, *key)
+                        && declaration_path(owner) == PROPERTY_MARKER_MODULE
+                        && matches!(
+                            owner.name.as_ref(),
+                            PROPERTY_OPTIONS_KEY_NAME | PROPERTY_EXAMPLE_KEY_NAME | PROPERTY_STRATEGY_KEY_NAME
+                        )
+                    {
+                        return Err(format!(
+                            "imported property policy key `{}` requires authorized Hypothesis framework authority",
+                            owner.name
+                        ));
+                    }
+                    continue;
+                };
+                match (&id.owner, key_kind) {
+                    (AttributeOwnerId::Callable(_), TestingRegistrationKeyKind::PropertyOptions) => {
+                        let Some(settings) = property_options_from_metadata_authorized(authority, values, *metadata) else {
+                            return Err("imported property `@propertyOptions` metadata is malformed".to_string());
+                        };
+                        if policy.settings.is_some() {
+                            return Err("imported property declares duplicate `@propertyOptions`".to_string());
+                        }
+                        policy.settings = Some(settings);
+                    }
+                    (AttributeOwnerId::Callable(_), TestingRegistrationKeyKind::PropertyExample) => {
+                        let Some(example) = property_example_from_metadata_authorized(authority, values, *metadata) else {
+                            return Err("imported property `@example` metadata is malformed".to_string());
+                        };
+                        policy.explicit_examples.push(example);
+                    }
+                    (AttributeOwnerId::Parameter { index, .. }, TestingRegistrationKeyKind::PropertyStrategy) => {
+                        let Some(strategy) = property_strategy_from_metadata_authorized(authority, values, *metadata) else {
+                            return Err(format!("imported property parameter {index} `@strategy` metadata is malformed"));
+                        };
+                        if policy.parameter_strategies.insert(*index, strategy).is_some() {
+                            return Err(format!("imported property parameter {index} declares duplicate `@strategy`"));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(policy)
 }
 
 /// Extracts `@propertyOptions`, `@example`, and parameter `@strategy` policies

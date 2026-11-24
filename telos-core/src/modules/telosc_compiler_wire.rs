@@ -169,6 +169,7 @@ pub(crate) struct StagedTeloscCompilerWire {
     pub query_image: QueryImageV4,
     pub attributes: Option<AttributeArtifactSectionV1>,
     pub test_catalog_v2: Option<TestCatalogSectionV2>,
+    pub test_entries: Option<telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
 }
 
 impl StagedTeloscCompilerWire {
@@ -267,6 +268,10 @@ impl StagedTeloscCompilerWire {
     /// Container digest bound by trusted package receipts.
     pub(crate) fn artifact_digest(&self) -> telos_compiler_artifact::digest::ArtifactDigest {
         self.header.artifact_digest
+    }
+
+    pub(crate) fn source_digest(&self) -> telos_compiler_artifact::digest::ArtifactDigest {
+        self.header.source_digest
     }
 
     /// Portable module authority of this artifact.
@@ -528,6 +533,16 @@ impl StagedTeloscCompilerWire {
         if let Some(section) = &test_catalog_v2 {
             section.validate_for_package(*header.package_identity.digest().as_bytes(), limits)?;
         }
+        let test_entries = sections
+            .test_entries
+            .map(|bytes| {
+                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
+                    bytes,
+                    limits,
+                    &mut decode_budget,
+                )
+            })
+            .transpose()?;
         let staged = Self {
             header,
             module_world_schema,
@@ -536,6 +551,7 @@ impl StagedTeloscCompilerWire {
             query_image,
             attributes,
             test_catalog_v2,
+            test_entries,
         };
         allocations.commit_child(decode_budget).map_err(ArtifactError::Allocation)?;
         Ok(staged)
@@ -573,6 +589,7 @@ impl StagedTeloscCompilerWire {
             &self.module_world.module_world.module_world,
             modules.linked().universe.as_ref(),
             self.test_catalog_v2.as_ref(),
+            self.test_entries.as_ref(),
             limits,
             &mut generation_budget,
         )?;
@@ -734,6 +751,7 @@ impl StagedTeloscCompilerWire {
             &self.module_world.module_world.module_world,
             modules.linked().universe.as_ref(),
             self.test_catalog_v2.as_ref(),
+            self.test_entries.as_ref(),
             &mut type_candidate,
             &mut static_candidate,
             upstream_witness_fingerprints,

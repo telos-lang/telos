@@ -199,8 +199,8 @@ fn encodeBytesHex(_ bytes: Bytes) -> String {
   let mut out = ""
   let mut i = 0
   while i < bytes.size {
-    let b = bytes[i]
-    out = out + hexDigit((b / 16) % 16) + hexDigit(b % 16)
+    let b = bytes.at(i)
+    out = out + hexDigit((b ~/ 16) % 16) + hexDigit(b % 16)
     i += 1
   }
   out
@@ -222,7 +222,7 @@ fn decodeBytesHex(_ text: String) -> Option<Bytes> {
   if text.size % 2 != 0 {
     return Option<Bytes>::None
   }
-  let out = Bytes(text.size / 2)
+  let out = Bytes(text.size ~/ 2)
   let mut i = 0
   while i < out.size {
     match text.codePointAt(i * 2) {

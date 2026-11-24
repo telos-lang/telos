@@ -1,6 +1,6 @@
 from slotmap.dense_slot_map import DenseSlotMap
 from testkit import test
-from testkit.assertions import expect, expectEqual
+from testkit.assertions import expect(_, message), expectEqual(_, _)
 
 data Concepts()
 

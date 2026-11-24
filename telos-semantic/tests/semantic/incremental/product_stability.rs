@@ -744,11 +744,11 @@ fn signature_edit_recomputes_exact_callers_and_reuses_unrelated_bodies() {
 
     let source_v1 = r#"
 class Api {
-  Self.value() -> Object { "one" }
+  Self.value() -> Any { "one" }
 }
 
 class Consumer {
-  Self.read() -> Object { Api.value() }
+  Self.read() -> Any { Api.value() }
 }
 
 class Unrelated {
@@ -780,7 +780,7 @@ class Api {
 }
 
 class Consumer {
-  Self.read() -> Object { Api.value() }
+  Self.read() -> Any { Api.value() }
 }
 
 class Unrelated {
@@ -983,7 +983,7 @@ class Api {
   Self.value() -> Int { 1 }
 }
 class Consumer {
-  Self.read() -> Object { Api.value() }
+  Self.read() -> Any { Api.value() }
 }
 "#;
     let source_b = r#"
@@ -991,7 +991,7 @@ class Api {
   Self.value() -> String { "changed" }
 }
 class Consumer {
-  Self.read() -> Object { Api.value() }
+  Self.read() -> Any { Api.value() }
 }
 "#;
     let source_c = r#"
@@ -999,7 +999,7 @@ class Api {
   Self.value() -> String { "changed again" }
 }
 class Consumer {
-  Self.read() -> Object { Api.value() }
+  Self.read() -> Any { Api.value() }
 }
 "#;
 
@@ -1050,7 +1050,7 @@ class Consumer {
 fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
     let (_a, b, c) = layered_modules();
     let source_a_v1 = "class Api { Self.value(_ first: Int) -> Int { 1 } }\nexport Api\n";
-    let source_a_v2 = "class Api { Self.value(_ second: Object) -> Int { 2 } }\nexport Api\n";
+    let source_a_v2 = "class Api { Self.value(_ second: Any) -> Int { 2 } }\nexport Api\n";
     let source_b = "import stable_a.Api\nclass Middle { Self.value() -> Int { Api.value(0) } }\nexport Middle\n";
     let source_c = "import stable_b.Middle\nclass Top { Self.value() -> Int { Middle.value() } }\n";
     let mut session = SemanticWorkspaceSession::new();
@@ -1122,7 +1122,7 @@ base class BaseB {
 }
 class Child is BaseA {}
 class Consumer {
-  Self.read(_ child: Child) -> Object { child.value() }
+  Self.read(_ child: Child) -> Any { child.value() }
 }
 class Unrelated {
   Self.stable() -> Int { 9 }
@@ -1161,7 +1161,7 @@ base class BaseB {
 }
 class Child is BaseB {}
 class Consumer {
-  Self.read(_ child: Child) -> Object { child.value() }
+  Self.read(_ child: Child) -> Any { child.value() }
 }
 class Unrelated {
   Self.stable() -> Int { 9 }

@@ -119,7 +119,7 @@ impl SelectorPattern {
   /// Equality comparison.
   ///
   /// @param other — The value to compare against.
-  native ==(_ other: Object) -> Bool
+  native ==(_ other: Any) -> Bool
 
   /// Hash code for this pattern.
   native hash -> Int

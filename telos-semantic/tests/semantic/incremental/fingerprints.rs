@@ -1508,7 +1508,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_products");
-    let initial = "class Parent {\n  _required: Int\n  _defaulted: Int = 1\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let initial = "base class Parent {\n  mut _required: Int\n  _defaulted: Int = 1\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
@@ -1524,7 +1524,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         Some(telos_semantic::ConstructorOrigin::DerivedFields)
     );
 
-    let changed_default = "class Parent {\n  _required: Int\n  _defaulted: Int = 9\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let changed_default = "base class Parent {\n  mut _required: Int\n  _defaulted: Int = 9\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let second = session
         .update(super::support::single_module_input(module.clone(), changed_default, 2))
         .expect("semantic test update should succeed");
@@ -1542,7 +1542,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         "editing a field declaration/default changes the canonical construction product"
     );
 
-    let without_deriving = "class Parent {\n  _required: Int\n  _defaulted: Int = 2\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let without_deriving = "base class Parent {\n  mut _required: Int\n  _defaulted: Int = 2\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let third = session
         .update(super::support::single_module_input(module.clone(), without_deriving, 3))
         .expect("semantic test update should succeed");
@@ -1562,7 +1562,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         "a default-only child path cannot omit the parent's required initialization lifecycle"
     );
 
-    let no_defaults = "class Parent {}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let no_defaults = "base class Parent {}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let fourth = session
         .update(super::support::single_module_input(module.clone(), no_defaults, 4))
         .expect("semantic test update should succeed");
@@ -1597,7 +1597,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_super_dependency");
-    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
+    let initial = "base class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
@@ -1622,7 +1622,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "the child body query must publish its constructor-owner dependency edge"
     );
 
-    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
+    let changed = "base class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let second = session
         .update(super::support::single_module_input(module, changed, 2))
         .expect("semantic test update should succeed");

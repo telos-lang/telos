@@ -2771,7 +2771,7 @@ fn normalize_exact_contract_trait_ref(
     Ok(TraitRef::new(trait_ref.declaration, arguments))
 }
 
-fn normalize_exact_trait_contract_constraint(
+pub(crate) fn normalize_exact_trait_contract_constraint(
     store: &mut TypeStore,
     constraint: GenericConstraint,
     normalization: &mut crate::types::ProjectionNormalizationContext<'_>,

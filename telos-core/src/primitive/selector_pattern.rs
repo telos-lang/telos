@@ -168,9 +168,9 @@ pub fn selector_pattern_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]
 #[telos_native_macros::primitive(
     SelectorPattern,
     "==(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn selector_pattern_equals(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {

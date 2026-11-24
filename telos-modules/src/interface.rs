@@ -743,7 +743,13 @@ impl InterfaceBuilder {
                     authored_functions.push((selector.clone(), name.clone()));
                     if let Some(export_range) = function.export_range {
                         Self::validate_dunder(&name, DunderRole::Export, export_range)?;
-                        if routes.contains_key(&selector) {
+                        if let Some(existing) = routes.get(&selector) {
+                            // Multiple inline `export fn` arms sharing one exact
+                            // selector contribute to the same typed local-function
+                            // route; non-function collisions remain an error.
+                            if matches!(existing.target, UnlinkedModuleRouteTarget::LocalFunction { .. }) {
+                                continue;
+                            }
                             return Err(InterfaceError::DuplicateExportRoute {
                                 selector: selector.encode(),
                                 range: export_range,

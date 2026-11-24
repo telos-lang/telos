@@ -5394,21 +5394,25 @@ impl SemanticWorkspaceSession {
                 continue;
             };
             for (statement_index, statement) in shard.source.program.statements.iter().enumerate() {
-                let (name, super_ref) = match statement {
-                    Statement::Class(class_def) => (class_def.name.clone(), class_def.superclass_ref()),
-                    Statement::Data(data_def) => (data_def.name.clone(), None),
+                let (name, super_ref, policy) = match statement {
+                    Statement::Class(class_def) => (
+                        class_def.name.clone(),
+                        class_def.superclass_ref(),
+                        crate::types::relation::ClassInheritancePolicy {
+                            is_base: class_def.is_base,
+                            is_sealed: class_def.is_sealed,
+                        },
+                    ),
+                    Statement::Data(data_def) => (data_def.name.clone(), None, crate::types::relation::ClassInheritancePolicy::default()),
                     _ => continue,
                 };
+                let decl = DeclarationId::new(module_id.clone(), name.into());
+                hierarchy.insert_inheritance_policy(decl.clone(), policy);
                 let super_decl = super_ref.and_then(|super_ref| {
                     let members = super_ref.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
                     resolver.resolve_type_name(module_id, &super_ref.root, &members)
                 });
-                hierarchy_items.push((
-                    module_id.clone(),
-                    statement_index,
-                    DeclarationId::new(module_id.clone(), name.into()),
-                    super_decl,
-                ));
+                hierarchy_items.push((module_id.clone(), statement_index, decl, super_decl));
             }
         }
         let hierarchy_order = superclass_first_order(&hierarchy_items.iter().map(|(_, _, decl, sup)| (decl.clone(), sup.clone())).collect::<Vec<_>>());
@@ -6020,11 +6024,25 @@ impl SemanticWorkspaceSession {
                 ) {
                     QueryOutcome::Ready(signature) => {
                         let mut signature = (*signature).clone();
+                        let mut restored_post_body = false;
                         if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
                             if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
-                                signature.return_validation = previous.return_validation;
-                                signature.inferred_return = previous.inferred_return.clone();
+                                if signature.return_validation != previous.return_validation {
+                                    signature.return_validation = previous.return_validation;
+                                    restored_post_body = true;
+                                }
+                                if signature.inferred_return != previous.inferred_return {
+                                    signature.inferred_return = previous.inferred_return.clone();
+                                    restored_post_body = true;
+                                }
                             }
+                        }
+                        if restored_post_body {
+                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                &mut self.db,
+                                &self.store,
+                                Arc::new(signature.clone()),
+                            ))?;
                         }
                         // Source-published native members carry no catalog
                         // identity; the canonical baseline bound it (typed
@@ -7776,11 +7794,25 @@ impl SemanticWorkspaceSession {
                         ) {
                             QueryOutcome::Ready(signature) => {
                                 let mut signature = (*signature).clone();
+                                let mut restored_post_body = false;
                                 if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
                                     if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
-                                        signature.return_validation = previous.return_validation;
-                                        signature.inferred_return = previous.inferred_return.clone();
+                                        if signature.return_validation != previous.return_validation {
+                                            signature.return_validation = previous.return_validation;
+                                            restored_post_body = true;
+                                        }
+                                        if signature.inferred_return != previous.inferred_return {
+                                            signature.inferred_return = previous.inferred_return.clone();
+                                            restored_post_body = true;
+                                        }
                                     }
+                                }
+                                if restored_post_body {
+                                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                        &mut self.db,
+                                        &self.store,
+                                        Arc::new(signature.clone()),
+                                    ))?;
                                 }
                                 callable_signatures.insert(signature);
                             }
@@ -8681,6 +8713,12 @@ impl SemanticWorkspaceSession {
                                             if sig.return_validation != analysis.return_validation {
                                                 sig.return_validation = analysis.return_validation;
                                                 dispatch.update_callable_return_type(&callable_id, sig.published_return_knowledge());
+                                                let updated_signature = Arc::new(sig.clone());
+                                                ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                                    &mut self.db,
+                                                    &self.store,
+                                                    updated_signature,
+                                                ))?;
                                             }
                                         }
                                         callable_analyses.insert(callable_id.clone(), analysis);
@@ -8870,6 +8908,12 @@ impl SemanticWorkspaceSession {
                                             && sig.return_validation != analysis.return_validation
                                         {
                                             sig.return_validation = analysis.return_validation;
+                                            let updated_signature = Arc::new(sig.clone());
+                                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                                &mut self.db,
+                                                &self.store,
+                                                updated_signature,
+                                            ))?;
                                         }
                                         callable_analyses.insert(callable, analysis);
                                     }
@@ -9110,6 +9154,12 @@ impl SemanticWorkspaceSession {
                                             if sig.return_validation != analysis.return_validation {
                                                 sig.return_validation = analysis.return_validation;
                                                 dispatch.update_callable_return_type(&callable_id, sig.published_return_knowledge());
+                                                let updated_signature = Arc::new(sig.clone());
+                                                ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                                    &mut self.db,
+                                                    &self.store,
+                                                    updated_signature,
+                                                ))?;
                                             }
                                         }
                                         callable_analyses.insert(callable_id.clone(), analysis);
@@ -9130,102 +9180,118 @@ impl SemanticWorkspaceSession {
 
         // Only a recomputed callable signature can publish a changed contract
         // to callers. A body-only recomputation with an unchanged declared
-        // signature must stop at the provider.
-        let downstream_body_roots = self
-            .db
-            .revision_recomputed_keys()
-            .filter_map(|key| match key {
-                QueryKey::CallableSignature(callable) => Some(QueryKey::CallableSignature(callable.clone())),
-                QueryKey::CallableBody(callable) => Some(QueryKey::CallableSignature(callable.clone())),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        let downstream_body_work = self
-            .db
-            .index()
-            .reverse_closure(downstream_body_roots)
-            .into_iter()
-            .filter_map(|key| match key {
-                QueryKey::CallableBody(callable)
-                    if current_modules.contains(callable.module())
-                        && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed) =>
-                {
-                    Some(callable)
-                }
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
-        for callable in downstream_body_work {
-            let Some(unit) = retained_sources.get(callable.module()).cloned() else {
-                continue;
-            };
-            let callable_signature_snapshot = callable_signatures.clone();
-            let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
-            let formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(module_behaviors.as_ref()),
-                static_values: &self.static_values,
-                imported_static_constants: imported_static_constants.as_deref(),
-                sources: &retained_sources,
-                source_resolution_input,
-                linked_component_product,
-                linked: &input.linked,
-                topology: semantic_topology.as_ref(),
-                import_products: &input.import_products,
-                hierarchy: &hierarchy,
-                base_resolver: &resolver,
-                declarations: &declarations,
-                type_aliases: &type_aliases,
-                field_signatures: Some(&field_signatures),
-                field_lifecycle: Some(if is_constructor { &default_field_lifecycle } else { &field_lifecycle }),
-                constructor_initializations: Some(&constructor_initializations),
-                callable_signatures: Some(&callable_signature_snapshot),
-                enum_semantics: Some(&enum_semantics),
-                data_semantics: Some(&data_semantics),
-                associated_families: Some(&associated_surfaces_table),
-                type_member_declarations: Some(&type_member_declarations_table),
-                conformance_semantics: Some(&conformance_semantics),
-                module_values: None,
-                semantic_linked: input.semantic_linked.as_deref(),
-            };
-            let has_declared_return = callable_signatures
-                .get_for_body(&callable)
-                .is_some_and(|signature| !signature.declared_return.is_unknown())
-                || callable_analyses
-                    .get(&callable)
-                    .is_some_and(|analysis| matches!(analysis.return_validation, crate::signature::ReturnContractValidation::Satisfied(_)));
-            if has_declared_return
-                && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed)
-                && callable_analyses.contains_key(&callable)
-            {
-                refresh_cached_body_dependencies(
-                    &mut self.db,
-                    &QueryKey::CallableBody(callable.clone()),
-                    &formal_inputs,
-                    Arc::make_mut(&mut self.store),
-                )?;
-                if self.db.validate_ready(&QueryKey::CallableBody(callable.clone())) {
-                    continue;
-                }
+        // signature must stop at the provider. Iterate to a bounded fixed point
+        // so callers analyzed earlier in the same revision re-observe any
+        // callee whose return_validation stabilized later in the body loop.
+        for pass in 0..8 {
+            let downstream_body_roots = self
+                .db
+                .revision_recomputed_keys()
+                .filter_map(|key| match key {
+                    QueryKey::CallableSignature(callable) => Some(QueryKey::CallableSignature(callable.clone())),
+                    QueryKey::CallableBody(callable) => Some(QueryKey::CallableSignature(callable.clone())),
+                    _ => None,
+                })
+                .collect::<BTreeSet<_>>();
+            let downstream_body_work = self
+                .db
+                .index()
+                .reverse_closure(downstream_body_roots)
+                .into_iter()
+                .filter_map(|key| match key {
+                    QueryKey::CallableBody(callable)
+                        if current_modules.contains(callable.module())
+                            && ((pass == 0
+                                && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed))
+                                || self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()))) =>
+                    {
+                        Some(callable)
+                    }
+                    _ => None,
+                })
+                .collect::<BTreeSet<_>>();
+            if downstream_body_work.is_empty() {
+                break;
             }
-            revalidate_downstream_callable_body(
-                &mut self.db,
-                &callable,
-                &unit,
-                &formal_inputs,
-                &default_field_lifecycle,
-                DownstreamCallableBodyState {
-                    definitions: &callable_definitions,
-                    store: Arc::make_mut(&mut self.store),
+            semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
+            let mut any_revalidated = false;
+            for callable in downstream_body_work {
+                let Some(unit) = retained_sources.get(callable.module()).cloned() else {
+                    continue;
+                };
+                let callable_signature_snapshot = callable_signatures.clone();
+                let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
+                let formal_inputs = FormalQueryInputs {
+                    module_behaviors: Some(module_behaviors.as_ref()),
+                    static_values: &self.static_values,
+                    imported_static_constants: imported_static_constants.as_deref(),
+                    sources: &retained_sources,
+                    source_resolution_input,
+                    linked_component_product,
+                    linked: &input.linked,
+                    topology: semantic_topology.as_ref(),
+                    import_products: &input.import_products,
                     hierarchy: &hierarchy,
-                    dispatch: &mut dispatch,
-                    callable_signatures: &mut callable_signatures,
-                    callable_analyses: &mut callable_analyses,
-                    callable_dispositions: &mut callable_dispositions,
-                    budget,
-                    cancel,
-                },
-            )?;
+                    base_resolver: &resolver,
+                    declarations: &declarations,
+                    type_aliases: &type_aliases,
+                    field_signatures: Some(&field_signatures),
+                    field_lifecycle: Some(if is_constructor { &default_field_lifecycle } else { &field_lifecycle }),
+                    constructor_initializations: Some(&constructor_initializations),
+                    callable_signatures: Some(&callable_signature_snapshot),
+                    enum_semantics: Some(&enum_semantics),
+                    data_semantics: Some(&data_semantics),
+                    associated_families: Some(&associated_surfaces_table),
+                    type_member_declarations: Some(&type_member_declarations_table),
+                    conformance_semantics: Some(&conformance_semantics),
+                    module_values: None,
+                    semantic_linked: input.semantic_linked.as_deref(),
+                };
+                let has_declared_return = callable_signatures
+                    .get_for_body(&callable)
+                    .is_some_and(|signature| !signature.declared_return.is_unknown())
+                    || callable_analyses
+                        .get(&callable)
+                        .is_some_and(|analysis| matches!(analysis.return_validation, crate::signature::ReturnContractValidation::Satisfied(_)));
+                let stale_edge = self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()));
+                if !stale_edge
+                    && has_declared_return
+                    && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed)
+                    && callable_analyses.contains_key(&callable)
+                {
+                    refresh_cached_body_dependencies(
+                        &mut self.db,
+                        &QueryKey::CallableBody(callable.clone()),
+                        &formal_inputs,
+                        Arc::make_mut(&mut self.store),
+                    )?;
+                    if self.db.validate_ready(&QueryKey::CallableBody(callable.clone())) {
+                        continue;
+                    }
+                }
+                any_revalidated = true;
+                revalidate_downstream_callable_body(
+                    &mut self.db,
+                    &callable,
+                    &unit,
+                    &formal_inputs,
+                    &default_field_lifecycle,
+                    DownstreamCallableBodyState {
+                        definitions: &callable_definitions,
+                        store: Arc::make_mut(&mut self.store),
+                        hierarchy: &hierarchy,
+                        dispatch: &mut dispatch,
+                        callable_signatures: &mut callable_signatures,
+                        callable_analyses: &mut callable_analyses,
+                        callable_dispositions: &mut callable_dispositions,
+                        budget,
+                        cancel,
+                    },
+                )?;
+            }
+            if !any_revalidated {
+                break;
+            }
         }
 
         // 7. Retract stale inferred results for current unseeded direct cycles
@@ -9493,6 +9559,7 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&callable_signatures),
         };
 
+        let revision_recomputed_set: HashSet<QueryKey> = self.db.revision_recomputed_keys().cloned().collect();
         let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
             .iter()
             .filter(|module_id| {
@@ -9510,13 +9577,13 @@ impl SemanticWorkspaceSession {
                 if old_main.dependencies.iter().any(|dep| {
                     let sig_key = QueryKey::CallableSignature(dep.clone());
                     let body_key = QueryKey::CallableBody(dep.clone());
-                    invalidated_keys.contains(&sig_key) || self.db.revision_recomputed_keys().any(|r| r == &sig_key || r == &body_key)
+                    invalidated_keys.contains(&sig_key) || revision_recomputed_set.contains(&sig_key) || revision_recomputed_set.contains(&body_key)
                 }) {
                     return true;
                 }
                 old_main.semantic_dependencies.iter().any(|dep| {
                     let key = crate::db::query::semantic_dependency_query_key(dep);
-                    invalidated_keys.contains(&key) || self.db.revision_recomputed_keys().any(|r| r == &key)
+                    invalidated_keys.contains(&key) || revision_recomputed_set.contains(&key)
                 })
             })
             .cloned()
@@ -9702,43 +9769,6 @@ impl SemanticWorkspaceSession {
         // bindings. Revalidate declaration bodies against that same value
         // environment so selective and qualified imports share one semantic
         // owner and their exact dependencies are recorded on CallableBody.
-        let module_body_signature_snapshot = callable_signatures.clone();
-        let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-            trait_dispatch: &trait_dispatch_index,
-            conformance_index: &conformance_index,
-            witness_plans: &conformance_witness_plans,
-            trait_surfaces: &trait_surfaces,
-            derived_conformance_rules: &derived_conformance_rules,
-            callable_signatures: Some(&module_body_signature_snapshot),
-        };
-        let module_body_inputs = FormalQueryInputs {
-            module_behaviors: Some(module_behaviors.as_ref()),
-            static_values: &self.static_values,
-            imported_static_constants: imported_static_constants.as_deref(),
-            sources: &retained_sources,
-            source_resolution_input,
-            linked_component_product,
-            linked: &input.linked,
-            topology: semantic_topology.as_ref(),
-            import_products: &input.import_products,
-            hierarchy: &hierarchy,
-            base_resolver: &resolver,
-            declarations: &declarations,
-            type_aliases: &type_aliases,
-            field_signatures: Some(&field_signatures),
-            field_lifecycle: Some(&field_lifecycle),
-            constructor_initializations: Some(&constructor_initializations),
-            callable_signatures: Some(&module_body_signature_snapshot),
-            data_semantics: Some(&data_semantics),
-            enum_semantics: Some(&enum_semantics),
-            associated_families: Some(&associated_surfaces_table),
-            type_member_declarations: Some(&type_member_declarations_table),
-            conformance_semantics: Some(&module_body_conformance_semantics),
-            module_values: Some(crate::module_bindings::ModuleValueEnvironment {
-                bindings: &module_static_bindings,
-            }),
-            semantic_linked: input.semantic_linked.as_deref(),
-        };
         let mut module_body_callables = callable_analyses.keys().cloned().collect::<BTreeSet<_>>();
         for (module, shard) in &self.semantic_structure_shards {
             for statement in &shard.source.program.statements {
@@ -9758,25 +9788,111 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        for callable in module_body_callables {
-            let Some(unit) = retained_sources.get(callable.module()) else {
-                continue;
+        // Pass 0 visits every retained body under the module value environment.
+        // Subsequent bounded fixpoint passes only revisit bodies whose recorded
+        // dependency edges became stale because a callee's `return_validation`
+        // or `inferred_return` stabilized later in the same pass.
+        for pass in 0..8 {
+            let pass_callables: Vec<CallableId> = if pass == 0 {
+                module_body_callables.iter().cloned().collect()
+            } else {
+                module_body_callables
+                    .iter()
+                    .filter(|callable| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
+                    .cloned()
+                    .collect()
             };
-            if matches!(callable.owner, crate::identity::CallableOwnerId::Conformance(_)) {
-                // Conformance witnesses are first checked before module values are
-                // published. Recheck them under the same module value environment
-                // as declaration-owned bodies, so a witness reading a module binding
-                // records it instead of retaining an unresolved name.
-                revalidate_conformance_witness_body(
+            if pass_callables.is_empty() {
+                break;
+            }
+            let module_body_signature_snapshot = callable_signatures.clone();
+            let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                trait_dispatch: &trait_dispatch_index,
+                conformance_index: &conformance_index,
+                witness_plans: &conformance_witness_plans,
+                trait_surfaces: &trait_surfaces,
+                derived_conformance_rules: &derived_conformance_rules,
+                callable_signatures: Some(&module_body_signature_snapshot),
+            };
+            let module_body_inputs = FormalQueryInputs {
+                module_behaviors: Some(module_behaviors.as_ref()),
+                static_values: &self.static_values,
+                imported_static_constants: imported_static_constants.as_deref(),
+                sources: &retained_sources,
+                source_resolution_input,
+                linked_component_product,
+                linked: &input.linked,
+                topology: semantic_topology.as_ref(),
+                import_products: &input.import_products,
+                hierarchy: &hierarchy,
+                base_resolver: &resolver,
+                declarations: &declarations,
+                type_aliases: &type_aliases,
+                field_signatures: Some(&field_signatures),
+                field_lifecycle: Some(&field_lifecycle),
+                constructor_initializations: Some(&constructor_initializations),
+                callable_signatures: Some(&module_body_signature_snapshot),
+                data_semantics: Some(&data_semantics),
+                enum_semantics: Some(&enum_semantics),
+                associated_families: Some(&associated_surfaces_table),
+                type_member_declarations: Some(&type_member_declarations_table),
+                conformance_semantics: Some(&module_body_conformance_semantics),
+                module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                    bindings: &module_static_bindings,
+                }),
+                semantic_linked: input.semantic_linked.as_deref(),
+            };
+            for callable in pass_callables {
+                let Some(unit) = retained_sources.get(callable.module()) else {
+                    continue;
+                };
+                if matches!(callable.owner, crate::identity::CallableOwnerId::Conformance(_)) {
+                    // Conformance witnesses are first checked before module values are
+                    // published. Recheck them under the same module value environment
+                    // as declaration-owned bodies, so a witness reading a module binding
+                    // records it instead of retaining an unresolved name.
+                    revalidate_conformance_witness_body(
+                        &mut self.db,
+                        &callable,
+                        unit,
+                        &module_body_inputs,
+                        ConformanceWitnessSources {
+                            conformance_index: &conformance_index,
+                            derived_rules: &derived_conformance_rules,
+                            trait_surfaces: &trait_surfaces,
+                        },
+                        DownstreamCallableBodyState {
+                            definitions: &callable_definitions,
+                            store: Arc::make_mut(&mut self.store),
+                            hierarchy: &hierarchy,
+                            dispatch: &mut dispatch,
+                            callable_signatures: &mut callable_signatures,
+                            callable_analyses: &mut callable_analyses,
+                            callable_dispositions: &mut callable_dispositions,
+                            budget,
+                            cancel,
+                        },
+                    )?;
+                    if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
+                        semantic_work_modules.insert(callable.module().clone());
+                        diagnostic_work_modules.insert(callable.module().clone());
+                    }
+                    continue;
+                }
+                let definition = self
+                    .db
+                    .product(&QueryKey::CallableDefinition(callable.clone()))
+                    .and_then(|product| product.as_callable_definition())
+                    .cloned();
+                if callable_signatures.get(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
+                    continue;
+                }
+                revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
                     unit,
                     &module_body_inputs,
-                    ConformanceWitnessSources {
-                        conformance_index: &conformance_index,
-                        derived_rules: &derived_conformance_rules,
-                        trait_surfaces: &trait_surfaces,
-                    },
+                    &default_field_lifecycle,
                     DownstreamCallableBodyState {
                         definitions: &callable_definitions,
                         store: Arc::make_mut(&mut self.store),
@@ -9789,45 +9905,14 @@ impl SemanticWorkspaceSession {
                         cancel,
                     },
                 )?;
+                // This pass visits every retained body. Only a body that actually
+                // recomputed under the module value environment makes its module
+                // semantic/diagnostic work; a revalidated body keeps its module's
+                // retained diagnostics untouched.
                 if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
                     semantic_work_modules.insert(callable.module().clone());
                     diagnostic_work_modules.insert(callable.module().clone());
                 }
-                continue;
-            }
-            let definition = self
-                .db
-                .product(&QueryKey::CallableDefinition(callable.clone()))
-                .and_then(|product| product.as_callable_definition())
-                .cloned();
-            if callable_signatures.get(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
-                continue;
-            }
-            revalidate_downstream_callable_body(
-                &mut self.db,
-                &callable,
-                unit,
-                &module_body_inputs,
-                &default_field_lifecycle,
-                DownstreamCallableBodyState {
-                    definitions: &callable_definitions,
-                    store: Arc::make_mut(&mut self.store),
-                    hierarchy: &hierarchy,
-                    dispatch: &mut dispatch,
-                    callable_signatures: &mut callable_signatures,
-                    callable_analyses: &mut callable_analyses,
-                    callable_dispositions: &mut callable_dispositions,
-                    budget,
-                    cancel,
-                },
-            )?;
-            // This pass visits every retained body. Only a body that actually
-            // recomputed under the module value environment makes its module
-            // semantic/diagnostic work; a revalidated body keeps its module's
-            // retained diagnostics untouched.
-            if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
-                semantic_work_modules.insert(callable.module().clone());
-                diagnostic_work_modules.insert(callable.module().clone());
             }
         }
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
@@ -16257,6 +16342,8 @@ fn revalidate_downstream_callable_body(
                 if sig.return_validation != analysis.return_validation {
                     sig.return_validation = analysis.return_validation;
                     dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
+                    let updated_signature = Arc::new(sig.clone());
+                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
                 }
             }
             callable_analyses.insert(callable.clone(), analysis);
@@ -16405,6 +16492,8 @@ fn revalidate_conformance_witness_body(
             {
                 sig.return_validation = analysis.return_validation;
                 dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
+                let updated_signature = Arc::new(sig.clone());
+                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
@@ -16769,9 +16858,10 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 continue;
             };
 
-            let mut inferred_return_mutated = false;
+            let mut signature_mutated = false;
             if signature_mut.return_validation != analysis.return_validation {
                 signature_mut.return_validation = analysis.return_validation;
+                signature_mutated = true;
             }
 
             if signature_mut.declared_return.is_unknown() {
@@ -16779,7 +16869,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 let next_inferred = publishable_inferred_return(analysis.status, summary);
                 if signature_mut.inferred_return != next_inferred {
                     signature_mut.inferred_return = next_inferred;
-                    inferred_return_mutated = true;
+                    signature_mutated = true;
                 }
             }
 
@@ -16793,7 +16883,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                     QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
-            } else if inferred_return_mutated {
+            } else if signature_mutated {
                 let updated_signature = Arc::new(signature_mut.clone());
                 ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
             }

@@ -273,6 +273,16 @@ impl SemanticDb {
         self.dependency_fingerprint(&edge.dependency) == Some(edge.observed_fingerprint)
     }
 
+    /// Returns true if `key` has any recorded dependency edge whose current
+    /// ready fingerprint differs from the fingerprint observed when `key` was
+    /// last computed (for example, when a callee's `return_validation` updated
+    /// later in the same revision).
+    pub(crate) fn has_stale_dependency_edge(&self, key: &QueryKey) -> bool {
+        self.index
+            .dependencies_of(key)
+            .is_some_and(|deps| deps.iter().any(|edge| !self.dependency_matches(edge)))
+    }
+
     pub fn workspace(&self) -> WorkspaceId {
         self.workspace
     }
@@ -910,6 +920,44 @@ impl SemanticDb {
         if changed {
             self.record_query_recompute_finish(&key, QueryLifecycleEvent::Recomputed);
             self.revision_recomputed.insert(key);
+        }
+    }
+
+    /// Synchronizes `CallableBody(callable)`'s and its owning `DeclarationSurface`'s
+    /// edges to `CallableSignature(callable)` after post-body `return_validation` or
+    /// `inferred_return` publication. External callers' edges are untouched so callers
+    /// observe the updated signature fingerprint.
+    pub(crate) fn sync_body_self_signature_edge(&mut self, callable: &crate::identity::CallableId, fingerprint: ProductFingerprint) {
+        let sig_key = QueryKey::CallableSignature(callable.clone());
+        let mut targets = vec![QueryKey::CallableBody(callable.clone())];
+        if let Some(owner) = callable.try_declaration_owner() {
+            targets.push(QueryKey::DeclarationSurface(owner.clone()));
+        }
+        for target_key in targets {
+            if !self.is_dependency_current(&target_key) {
+                continue;
+            }
+            let Some(existing) = self.index.dependencies_of(&target_key) else {
+                continue;
+            };
+            if !existing.iter().any(|edge| edge.dependency == sig_key && edge.observed_fingerprint != fingerprint) {
+                continue;
+            }
+            let updated = existing
+                .iter()
+                .cloned()
+                .map(|mut edge| {
+                    if edge.dependency == sig_key {
+                        edge.observed_fingerprint = fingerprint;
+                    }
+                    edge
+                })
+                .collect::<Vec<_>>();
+            let canonical_image = self.canonical.clone();
+            let local_states = &self.query_states;
+            self.index.replace_dependencies_with_leaves(target_key, updated, |dependency| {
+                !local_states.contains_key(dependency) && canonical_image.as_ref().is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
+            });
         }
     }
 

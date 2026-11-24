@@ -327,6 +327,10 @@ impl CallableSourceAttachment {
             if let Some(resolution) = analysis.associated_resolutions.get(&expression.id) {
                 let target = match &resolution.kind {
                     AssociatedResolutionKind::ExactValue {
+                        member: AssociatedMemberId::Variant(variant),
+                        ..
+                    } => Some(SemanticTargetId::Variant(variant.clone())),
+                    AssociatedResolutionKind::ExactValue {
                         member: AssociatedMemberId::DataComponent(component),
                         ..
                     } => Some(SemanticTargetId::DataComponent(component.clone())),

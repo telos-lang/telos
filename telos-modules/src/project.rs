@@ -51,6 +51,7 @@ pub struct ValidatedPackageAuthorityReceipt {
     stable_project: StableProjectRef,
     artifact_digest: ArtifactDigest,
     project_id: ResolvedProjectId,
+    testing_framework: Option<TestingFrameworkPackage>,
 }
 
 impl ValidatedPackageAuthorityReceipt {
@@ -64,7 +65,19 @@ impl ValidatedPackageAuthorityReceipt {
             stable_project,
             artifact_digest,
             project_id,
+            testing_framework: None,
         })
+    }
+
+    /// Designates this receipt as an authenticated canonical testing framework
+    /// package at the trusted resolver boundary.
+    pub fn with_testing_framework(mut self, kind: TestingFrameworkPackage) -> Self {
+        self.testing_framework = Some(kind);
+        self
+    }
+
+    pub fn testing_framework(&self) -> Option<TestingFrameworkPackage> {
+        self.testing_framework
     }
 
     pub fn stable_project(&self) -> &StableProjectRef {
@@ -151,22 +164,26 @@ impl ResolvedProject {
     /// File paths are sorted before hashing so filesystem enumeration order and
     /// project-graph allocation order cannot affect durable identity.
     pub fn revision_fingerprint(&self) -> crate::identity::ProjectRevisionFingerprint {
-        let mut files = Vec::new();
-        collect_source_files(&self.source_root, &mut files);
-        files.sort();
-
-        let mut state = 0x6c62272e07bb014262b821756295c58du128;
-        for path in files {
-            let relative = path.strip_prefix(&self.source_root).unwrap_or(&path);
-            update_revision_hash(&mut state, relative.to_string_lossy().as_bytes());
-            if let Ok(bytes) = std::fs::read(&path) {
-                update_revision_hash(&mut state, &bytes);
-            } else {
-                update_revision_hash(&mut state, b"<unreadable>");
-            }
-        }
-        crate::identity::ProjectRevisionFingerprint::from_bytes(state.to_be_bytes())
+        revision_fingerprint_for_source_root(&self.source_root)
     }
+}
+
+fn revision_fingerprint_for_source_root(source_root: &Path) -> crate::identity::ProjectRevisionFingerprint {
+    let mut files = Vec::new();
+    collect_source_files(source_root, &mut files);
+    files.sort();
+
+    let mut state = 0x6c62272e07bb014262b821756295c58du128;
+    for path in files {
+        let relative = path.strip_prefix(source_root).unwrap_or(&path);
+        update_revision_hash(&mut state, relative.to_string_lossy().as_bytes());
+        if let Ok(bytes) = std::fs::read(&path) {
+            update_revision_hash(&mut state, &bytes);
+        } else {
+            update_revision_hash(&mut state, b"<unreadable>");
+        }
+    }
+    crate::identity::ProjectRevisionFingerprint::from_bytes(state.to_be_bytes())
 }
 
 fn collect_source_files(root: &Path, files: &mut Vec<PathBuf>) {
@@ -257,6 +274,13 @@ fn canonical_testing_framework_for_source(
         }
     }
     None
+}
+
+/// Returns the canonical `src` directory of the toolchain's built-in testing
+/// framework package (`testkit` or `hypothesis`), when present.
+pub fn canonical_testing_framework_source_root(kind: TestingFrameworkPackage) -> Option<PathBuf> {
+    let canonical_src = canonical_testing_framework_root(kind)?.join("src");
+    canonical_src.is_dir().then_some(canonical_src)
 }
 
 /// The set of all resolved projects participating in a compilation or analysis session.
@@ -476,27 +500,17 @@ impl ProjectUniverse {
         expected_artifact_digest: Option<ArtifactDigest>,
     ) -> Result<ResolvedProjectId, PackageAuthorityRegistrationError> {
         let project_id = self.validate_package_authority_receipt(stable_project, &receipt, expected_artifact_digest)?;
+        let testing_framework = receipt.testing_framework();
         self.package_authorities.entry(stable_project.clone()).or_insert(receipt);
-        if let StableProjectRef::Package { package, .. } = stable_project
+        if let Some(kind) = testing_framework
+            && let StableProjectRef::Package { package, .. } = stable_project
             && let Some(project) = self.get_project(project_id)
             && project.persistent_project
             && project.id.namespace() == ProjectIdNamespace::Stable
+            && package.as_ref() == kind.package_name()
+            && project.namespace.as_str() == kind.package_name()
         {
-            match package.as_ref() {
-                "testkit" if project.namespace.as_str() == "testkit" => {
-                    self.testing_framework_projects
-                        .entry(TestingFrameworkPackage::Testkit)
-                        .or_default()
-                        .insert(project_id);
-                }
-                "hypothesis" if project.namespace.as_str() == "hypothesis" => {
-                    self.testing_framework_projects
-                        .entry(TestingFrameworkPackage::Hypothesis)
-                        .or_default()
-                        .insert(project_id);
-                }
-                _ => {}
-            }
+            self.testing_framework_projects.entry(kind).or_default().insert(project_id);
         }
         Ok(project_id)
     }

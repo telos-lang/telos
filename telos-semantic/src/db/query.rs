@@ -1028,22 +1028,25 @@ pub fn query_hierarchy_edge(
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     for dependency in captured_dependencies {
+        let dependency_key = semantic_dependency_query_key(&dependency);
         match ensure_semantic_dependency_current(db, &dependency, Some(linked), declarations, None, Some(import_products), store, resolver) {
             QueryOutcome::Ready(()) => {}
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+                if matches!(dependency, crate::checker::analysis::SemanticDependency::HierarchyEdge(_)) =>
+            {
+                // Callers publish superclass edges before subclass edges, so a
+                // superclass edge that is not current here belongs to an
+                // inheritance cycle (or an unqueried parent): its own query
+                // depends on this one. The cycle is diagnosed from the published
+                // hierarchy, and this edge's reuse still keys on its syntax and shells.
+                continue;
+            }
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
             QueryOutcome::Blocked(reason) => {
                 return QueryOutcome::Blocked(reason);
             }
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
-        }
-        let dependency_key = semantic_dependency_query_key(&dependency);
-        // Callers publish superclass edges before subclass edges, so a superclass
-        // edge that is not current here belongs to an inheritance cycle: its own
-        // query depends on this one. The cycle is diagnosed from the published
-        // hierarchy, and this edge's reuse still keys on its syntax and shells.
-        if matches!(dependency, crate::checker::analysis::SemanticDependency::HierarchyEdge(_)) && !db.is_dependency_current(&dependency_key) {
-            continue;
         }
         if let Err(error) = db.record_dependency(&mut recorder, dependency_key) {
             return query_failure(db, key, error);
@@ -1060,12 +1063,18 @@ pub fn query_hierarchy_edge(
         if super_decl == &class_decl {
             Some(inheritance_policy)
         } else {
-            db.product(&QueryKey::HierarchyEdge(super_decl.clone()))
-                .and_then(|product| product.as_hierarchy_edge())
-                .map(|product| product.inheritance_policy())
-                // A superclass this database never queried (a source-free
-                // imported declaration) keeps its published policy.
-                .or_else(|| hierarchy.and_then(|hierarchy| hierarchy.inheritance_policy(super_decl)))
+            let super_key = QueryKey::HierarchyEdge(super_decl.clone());
+            if db.is_dependency_current(&super_key) {
+                db.product(&super_key)
+                    .and_then(|product| product.as_hierarchy_edge())
+                    .map(|product| product.inheritance_policy())
+            } else {
+                None
+            }
+            // A superclass not yet current in this revision (a cycle peer or a
+            // source-free imported declaration) uses its seeded current-revision
+            // declaration policy rather than a stale previous-revision product.
+            .or_else(|| hierarchy.and_then(|hierarchy| hierarchy.inheritance_policy(super_decl)))
         }
     });
     // `SumData` is a base class whose only subclasses are data sum roots,
@@ -2287,19 +2296,29 @@ fn ensure_semantic_dependency_current(
         }
         crate::checker::analysis::SemanticDependency::HierarchyEdge(declaration) => {
             let key = QueryKey::HierarchyEdge(declaration.clone());
-            if db.query_state(&key).is_some() && !db.is_dependency_current(&key) {
-                let mut visiting = BTreeSet::new();
-                let _ = revalidate_existing_query_dependency(db, &key, &mut visiting);
+            if db.is_dependency_current(&key) {
+                return QueryOutcome::Ready(());
             }
-            QueryOutcome::Ready(())
+            if db.query_state(&key).is_some() {
+                let mut visiting = BTreeSet::new();
+                if revalidate_existing_query_dependency(db, &key, &mut visiting) {
+                    return QueryOutcome::Ready(());
+                }
+            }
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
         }
         crate::checker::analysis::SemanticDependency::DeclarationSurface(declaration) => {
             let key = QueryKey::DeclarationSurface(declaration.clone());
-            if db.query_state(&key).is_some() && !db.is_dependency_current(&key) {
-                let mut visiting = BTreeSet::new();
-                let _ = revalidate_existing_query_dependency(db, &key, &mut visiting);
+            if db.is_dependency_current(&key) {
+                return QueryOutcome::Ready(());
             }
-            QueryOutcome::Ready(())
+            if db.query_state(&key).is_some() {
+                let mut visiting = BTreeSet::new();
+                if revalidate_existing_query_dependency(db, &key, &mut visiting) {
+                    return QueryOutcome::Ready(());
+                }
+            }
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
         }
         crate::checker::analysis::SemanticDependency::ConstructorInitialization(_) => QueryOutcome::Blocked(BlockReason::SuppressedDependency),
         _ => QueryOutcome::Ready(()),
@@ -2368,7 +2387,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(unit) = inputs.sources.get(callable.module()).cloned() else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            unit_outcome(query_callable_signature_with_inputs(
+            let sig_outcome = query_callable_signature_with_inputs(
                 db,
                 callable.clone(),
                 unit,
@@ -2383,7 +2402,21 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     import_products: Some(inputs.import_products),
                     trait_surfaces: inputs.conformance_semantics.map(|view| view.trait_surfaces),
                 },
-            ))
+            );
+            match sig_outcome {
+                QueryOutcome::Ready(signature) => {
+                    if let Some(table_sig) = inputs.callable_signatures.and_then(|table| table.get(callable))
+                        && table_sig.parameters == signature.parameters
+                        && table_sig.declared_return == signature.declared_return
+                        && (table_sig.return_validation != signature.return_validation || table_sig.inferred_return != signature.inferred_return)
+                    {
+                        refresh_callable_signature_in_db(db, store, Arc::new(table_sig.clone()))
+                    } else {
+                        QueryOutcome::Ready(())
+                    }
+                }
+                other => unit_outcome(other),
+            }
         }
         crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
             if !inputs.sources.contains_key(&field.owner.module) && field.owner.module.project == telos_modules::ProjectIdentity::Universe {
@@ -3061,16 +3094,46 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     // Semantic resolution is query-owned and only runs after the source-contract
     // cache lookup misses. Body-only source edits therefore avoid this branch.
     let mut parent_dispatch = crate::dispatch::SurfaceDispatchResolver::new();
-    let parent_product = hierarchy.superclass(&decl_id).and_then(|parent| {
-        if !db.is_dependency_current(&QueryKey::DeclarationSurface(parent.clone())) {
-            return None;
+    let parent_product = if let Some(parent) = hierarchy.superclass(&decl_id) {
+        let is_cyclic_ancestor = {
+            let mut visited = BTreeSet::from([decl_id.clone()]);
+            let mut cursor = Some(parent);
+            let mut cyclic = false;
+            while let Some(ancestor) = cursor {
+                if !visited.insert(ancestor.clone()) {
+                    cyclic = true;
+                    break;
+                }
+                cursor = hierarchy.superclass(ancestor);
+            }
+            cyclic
+        };
+        if is_cyclic_ancestor {
+            None
+        } else {
+            let parent_key = QueryKey::DeclarationSurface(parent.clone());
+            if !db.is_dependency_current(&parent_key) && db.query_state(&parent_key).is_some() {
+                let mut visiting = BTreeSet::new();
+                let _ = revalidate_existing_query_dependency(db, &parent_key, &mut visiting);
+            }
+            if db.is_dependency_current(&parent_key) {
+                if let Some(product) = db.product(&parent_key).and_then(|product| product.as_declaration_surface_product()) {
+                    for route in product.effective_routes.iter() {
+                        parent_dispatch.register_effective_route((**route).clone());
+                    }
+                    Some(parent.clone())
+                } else {
+                    None
+                }
+            } else if db.query_state(&parent_key).is_some() {
+                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+            } else {
+                None
+            }
         }
-        let product = db.product(&QueryKey::DeclarationSurface(parent.clone()))?.as_declaration_surface_product()?;
-        for route in product.effective_routes.iter() {
-            parent_dispatch.register_effective_route((**route).clone());
-        }
-        Some(parent.clone())
-    });
+    } else {
+        None
+    };
     let (computed_surface, mut computed_diagnostics, mut captured_dependencies, generated_signatures, effective_routes) = {
         let mut context =
             crate::checker::context::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, &parent_dispatch, decl_id.module.clone());
@@ -3309,13 +3372,18 @@ pub(crate) fn refresh_callable_signature_in_db(
     ) {
         return QueryOutcome::Ready(());
     }
-    let dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    let prior_dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     let mut visiting = BTreeSet::new();
-    for edge in &dependencies {
+    for edge in &prior_dependencies {
         if !revalidate_existing_query_dependency(db, &edge.dependency, &mut visiting) {
             return query_failure(db, key, format!("query dependency {:?} could not be revalidated", edge.dependency));
         }
+        if let Err(error) = db.record_dependency(&mut recorder, edge.dependency.clone()) {
+            return query_failure(db, key, error);
+        }
     }
+    let dependencies = recorder.finish();
     if matches!(
         db.query_state(&key),
         Some(QueryState::Ready {
@@ -3336,6 +3404,7 @@ pub(crate) fn refresh_callable_signature_in_db(
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
+    let callable_for_sync = signature.callable.clone();
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -3346,6 +3415,7 @@ pub(crate) fn refresh_callable_signature_in_db(
     ) {
         return query_failure(db, key, error);
     }
+    db.sync_body_self_signature_edge(&callable_for_sync, product_fingerprint);
     QueryOutcome::Ready(())
 }
 

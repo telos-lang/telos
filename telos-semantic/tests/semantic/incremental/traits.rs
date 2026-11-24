@@ -754,7 +754,7 @@ fn invalidated_static_domain_trait_binder_retires_previous_header() {
     assert!(first.snapshot.trait_headers.contains(&declaration));
 
     let second = session
-        .update(input(module, "data Shape { Scalar }\ntrait Tagged<S: Shape> {}\n", 2))
+        .update(input(module, "type data Shape { Scalar }\ntrait Tagged<S: Shape> {}\n", 2))
         .expect("semantic test update should succeed");
     assert!(
         second.snapshot.all_diagnostics().any(|diagnostic| {

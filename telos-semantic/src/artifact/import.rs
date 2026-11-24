@@ -7130,19 +7130,23 @@ pub fn validate_and_import_semantic_world_with_attributes_and_module_world_and_p
         Some(module_world),
         Some(projects),
         None,
+        None,
         limits,
         transaction,
     )
 }
 
 /// As above, additionally reconstructs the optional typed Catalog V2 product
-/// against the canonical imported callable signatures.
+/// against the canonical imported callable signatures and optional private
+/// `TEST_ENTRIES` callable authority.
+#[allow(clippy::too_many_arguments)]
 pub fn validate_and_import_semantic_world_with_attributes_module_world_projects_and_catalog(
     world: SemanticWorldV4,
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
     projects: &telos_modules::ProjectUniverse,
     catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: Option<&telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
@@ -7152,6 +7156,7 @@ pub fn validate_and_import_semantic_world_with_attributes_module_world_projects_
         Some(module_world),
         Some(projects),
         catalog,
+        test_entries,
         limits,
         transaction,
     )
@@ -7212,6 +7217,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_attributes_and_mo
         attributes,
         Some(module_world),
         Some(projects),
+        None,
         None,
         Some(&mut candidate),
         None,
@@ -7315,6 +7321,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
         module_world,
         projects,
         None,
+        None,
         receiving_type_store,
         receiving_static_values,
         upstream_witness_fingerprints,
@@ -7333,6 +7340,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_rou
     module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
     projects: &telos_modules::ProjectUniverse,
     catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: Option<&telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
     receiving_type_store: &mut TypeStore,
     receiving_static_values: &mut StaticValueStore,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -7352,6 +7360,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_rou
         Some(module_world),
         Some(projects),
         catalog,
+        test_entries,
         Some(&mut type_candidate),
         Some(&mut static_candidate),
         upstream_witness_fingerprints,
@@ -7434,17 +7443,20 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes(
         module_world,
         projects,
         None,
+        None,
         limits,
         transaction,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_and_import_semantic_world_with_optional_module_world_and_attributes_and_catalog(
     world: SemanticWorldV4,
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
     catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: Option<&telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
@@ -7456,6 +7468,7 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes_
         module_world,
         projects,
         catalog,
+        test_entries,
         None,
         None,
         &[],
@@ -7483,6 +7496,7 @@ fn validate_and_import_semantic_world_inner(
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
     catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: Option<&telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
     receiving_type_store: Option<&mut TypeStore>,
     receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -7499,6 +7513,7 @@ fn validate_and_import_semantic_world_inner(
             module_world,
             projects,
             catalog,
+            test_entries,
             receiving_type_store,
             receiving_static_values,
             upstream_witness_fingerprints,
@@ -7518,6 +7533,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
     catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    test_entries: Option<&telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
     mut receiving_type_store: Option<&mut TypeStore>,
     mut receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -8585,15 +8601,34 @@ fn validate_and_import_semantic_world_inner_scoped(
         .map(crate::testing_attribute::TestingPackageAuthority::from_projects)
         .unwrap_or_default();
     let testing_registrations = match catalog {
-        Some(catalog) => crate::testing_attribute::import_catalog_product(
-            catalog,
-            &callable_signatures,
-            &type_store,
-            &testing_authority,
-            &imported_attributes.privileged,
-            &static_values,
-            limits,
-        )?,
+        Some(catalog) => {
+            let entry_bindings = if let Some(private_entries) = test_entries {
+                private_entries.validate_against_catalog(catalog, limits)?;
+                let owner_catalog = owner_catalog
+                    .as_ref()
+                    .ok_or_else(|| referential("test entry authority requires a module world owner catalog"))?;
+                let mut bindings = BTreeMap::new();
+                for entry in &private_entries.entries {
+                    let callable = owner_catalog.callable(&entry.callable)?;
+                    if bindings.insert(entry.entry_id, callable).is_some() {
+                        return Err(referential("test entry authority section contains duplicate TestEntryId"));
+                    }
+                }
+                Some(bindings)
+            } else {
+                None
+            };
+            crate::testing_attribute::import_catalog_product(
+                catalog,
+                entry_bindings.as_ref(),
+                &callable_signatures,
+                &type_store,
+                &testing_authority,
+                &imported_attributes.privileged,
+                &static_values,
+                limits,
+            )?
+        }
         None => crate::testing_attribute::TestRegistrationProduct::default(),
     };
     let testing_registrations = allocations.arc(testing_registrations).map_err(allocation_error)?;

@@ -1152,5 +1152,113 @@ fn fakeTest() -> Unit { () }
             catalog.is_none(),
             "spoof package named testkit must not receive compiler testing registration authority"
         );
+
+        // Source-free artifact admission path (REG-01): admitting the spoof
+        // testkit artifact as a dependency must never escalate it to canonical
+        // testing-framework authority for a downstream consumer.
+        let consumer = temp.path().join("spoof_consumer");
+        std::fs::create_dir_all(consumer.join("src")).unwrap();
+        std::fs::write(
+            consumer.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"spoof_consumer\"\nnamespace = \"spoof_consumer\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                spoof_testkit.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(consumer.join("src/.telos"), "expose .suite\n").unwrap();
+        std::fs::write(
+            consumer.join("src/suite.telos"),
+            "from testkit.registration import test\n\n@test\nfn fakeConsumerTest() -> Unit { () }\n",
+        )
+        .unwrap();
+        let consumer_built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&built.bytes), &limits)
+            .expect("consumer over spoof testkit compiles as an ordinary package");
+        let consumer_catalog = TestCatalogSectionV2::read_from_artifact(&consumer_built.bytes, &limits).unwrap();
+        assert!(
+            consumer_catalog.is_none(),
+            "admitted spoof testkit artifact must not grant testing registration authority to downstream consumers"
+        );
+        let consumer_loaded = crate::modules::load_package_telosc_from_bytes(&consumer_built.bytes, &universe, &[built.bytes], &limits)
+            .expect("admit consumer over spoof artifact");
+        assert!(
+            consumer_loaded.testing_registrations().entries.is_empty(),
+            "source-free imported consumer must contain zero testing registrations from spoof testkit"
+        );
+    }
+
+    #[test]
+    fn custom_test_attribute_enforces_unit_return_contract_end_to_end() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
+        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
+
+        let build_with = |body: &str| {
+            let temp = tempfile::tempdir().unwrap();
+            let pkg = temp.path().join("custom_reg");
+            std::fs::create_dir_all(pkg.join("src")).unwrap();
+            std::fs::write(
+                pkg.join("Archon.toml"),
+                format!(
+                    "[package]\nname = \"custom_reg\"\nnamespace = \"custom_reg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                    testkit_root.display()
+                ),
+            )
+            .unwrap();
+            std::fs::write(pkg.join("src/.telos"), "expose .checks\n").unwrap();
+            std::fs::write(
+                pkg.join("src/checks.telos"),
+                format!(
+                    r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+
+data customTest()
+impl Attribute for customTest {{}}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {{
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }}
+}}
+
+{body}
+"#
+                ),
+            )
+            .unwrap();
+            build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+        };
+
+        // Explicit Unit succeeds and registers cleanly.
+        let ok = build_with("@customTest\nfn accepted() -> Unit { () }\n").expect("explicit Unit custom test should compile");
+        let catalog = TestCatalogSectionV2::read_from_artifact(&ok.bytes, &limits)
+            .unwrap()
+            .expect("accepted custom test must emit TEST_CATALOG_V2");
+        assert_eq!(catalog.registrations.len(), 1);
+        assert_eq!(catalog.registrations[0].selector, "accepted()");
+
+        // Explicit Int is rejected.
+        assert!(
+            build_with("@customTest\nfn badInt() -> Int { 42 }\n").is_err(),
+            "custom test returning Int must be rejected"
+        );
+
+        // Explicit Dynamic is rejected.
+        assert!(
+            build_with("@customTest\nfn badDynamic() -> Dynamic { () }\n").is_err(),
+            "custom test returning Dynamic must be rejected"
+        );
+
+        // Invalid annotated Unit body fails compilation.
+        assert!(
+            build_with("@customTest\nfn badBody() -> Unit { 42 }\n").is_err(),
+            "custom test with invalid Unit body must fail compilation"
+        );
     }
 }

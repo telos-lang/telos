@@ -139,7 +139,7 @@ export primitive class String is Value {
   ///
   /// A `Substring` operand delegates to `other == self`; any other operand
   /// compares string contents.
-  const native ==(_ other: Object) -> Bool
+  const native ==(_ other: Any) -> Bool
 
   /// Returns the string itself as its string representation.
   const native toString -> String

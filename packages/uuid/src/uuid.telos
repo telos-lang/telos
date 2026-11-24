@@ -3,6 +3,7 @@ from universe.random import SecureRandom
 from universe.time.timestamp import Timestamp
 from universe.crypto.sha1 import SHA1
 from universe.diagnostic.argument import ArgumentError
+from universe.traits import Eq, Hash
 from .errors import UUIDParseError, UUIDBytesError, UUIDGenerationError
 from .metadata import UUIDVersion, UUIDVariant
 
@@ -171,7 +172,7 @@ impl UUID {
   urn -> String = "urn:uuid:" + self.toString
   braced -> String = "{" + self.toString + "}"
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not UUID { return false }
     self.high == other.high and self.low == other.low
   }
@@ -235,5 +236,8 @@ impl UUID {
   Self.namespaceOID -> UUID = UUID.parseCanonical("6ba7b812-9dad-11d1-80b4-00c04fd430c8").unwrap
   Self.namespaceX500 -> UUID = UUID.parseCanonical("6ba7b814-9dad-11d1-80b4-00c04fd430c8").unwrap
 }
+
+impl Eq for UUID {}
+impl Hash for UUID {}
 
 export UUID

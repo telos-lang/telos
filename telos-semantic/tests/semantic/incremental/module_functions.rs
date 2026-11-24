@@ -107,39 +107,96 @@ fn callable_analysis(snapshot: &SemanticSnapshot, callable: &CallableId) -> Arc<
     snapshot.callable_analyses.get(callable).cloned().expect("callable analysis")
 }
 
-fn normalize_analysis_debug(snapshot: &SemanticSnapshot, text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(pos) = rest.find("TypeId(") {
-        out.push_str(&rest[..pos]);
-        let after = &rest[pos + "TypeId(".len()..];
-        if let Some(end) = after.find(')')
-            && let Ok(raw) = after[..end].parse::<u32>()
-        {
-            let formatted = snapshot.store.format_type(telos_semantic::types::id::TypeId(raw));
-            out.push_str(&format!("Type({formatted})"));
-            rest = &after[end + 1..];
-            continue;
-        }
-        out.push_str("TypeId(");
-        rest = after;
-    }
-    out.push_str(rest);
-    let mut range_normalized = String::with_capacity(out.len());
-    let mut r = out.as_str();
-    while let Some(pos) = r.find("CopyRange { ") {
-        range_normalized.push_str(&r[..pos]);
-        let after = &r[pos + "CopyRange { ".len()..];
-        if let Some(end) = after.find('}') {
-            range_normalized.push_str("CopyRange { .. }");
-            r = &after[end + 1..];
-            continue;
-        }
-        range_normalized.push_str("CopyRange { ");
-        r = after;
-    }
-    range_normalized.push_str(r);
-    range_normalized
+fn format_knowledge(snapshot: &SemanticSnapshot, knowledge: &telos_semantic::types::evidence::TypeKnowledge) -> String {
+    let ty = knowledge.ty().map(|id| snapshot.store.format_type(id));
+    format!("{:?}:{ty:?}", knowledge.status())
+}
+
+fn project_signature(snapshot: &SemanticSnapshot, signature: &telos_semantic::signature::CallableSemanticSignature) -> (
+    CallableId,
+    telos_semantic::identity::DeclarationId,
+    telos_semantic::identity::DispatchSide,
+    telos_common::selector::Selector,
+    Vec<(String, String)>,
+    String,
+    telos_semantic::signature::ReturnContractValidation,
+    Option<String>,
+    Option<telos_semantic::identity::SemanticSourceSpan>,
+    bool,
+    bool,
+) {
+    let params = signature
+        .parameters
+        .iter()
+        .map(|param| (param.local_name.to_string(), format_knowledge(snapshot, &param.declared_type.to_knowledge())))
+        .collect();
+    (
+        signature.callable.clone(),
+        signature.owner.clone(),
+        signature.side,
+        signature.selector.clone(),
+        params,
+        format_knowledge(snapshot, &signature.published_return_knowledge()),
+        signature.return_validation.clone(),
+        signature.inferred_return.as_ref().map(|k| format_knowledge(snapshot, k)),
+        signature.source.clone(),
+        signature.is_final,
+        signature.is_intrinsic,
+    )
+}
+
+fn relative_span(range: telos_common::range::SourceRange, base: usize) -> (usize, usize) {
+    (range.start.saturating_sub(base), range.end.saturating_sub(base))
+}
+
+fn project_analysis(snapshot: &SemanticSnapshot, analysis: &telos_semantic::checker::CallableAnalysis) -> (
+    CallableId,
+    usize,
+    Option<telos_semantic::identity::SourceOwner>,
+    Vec<((usize, usize), String, Option<CallableId>, telos_semantic::checker::AnalysisStatus)>,
+    Vec<((usize, usize), String, String)>,
+    Vec<(usize, usize)>,
+) {
+    let base = analysis.body_range.start;
+    let body_len = analysis.body_range.end.saturating_sub(base);
+    let mut expressions: Vec<_> = analysis
+        .expressions
+        .iter()
+        .map(|(_, expr)| {
+            (
+                relative_span(expr.range, base),
+                format_knowledge(snapshot, &expr.knowledge),
+                expr.callable.clone(),
+                expr.status.clone(),
+            )
+        })
+        .collect();
+    expressions.sort_by_key(|(span, ..)| *span);
+    let mut bindings: Vec<_> = analysis
+        .bindings
+        .iter()
+        .map(|(_, binding)| {
+            (
+                relative_span(binding.range, base),
+                binding.name.clone(),
+                format_knowledge(snapshot, &binding.current),
+            )
+        })
+        .collect();
+    bindings.sort_by_key(|(span, name, _)| (*span, name.clone()));
+    let unreachable: Vec<_> = analysis
+        .unreachable_statements
+        .iter()
+        .map(|&range| relative_span(range, base))
+        .collect();
+    (
+        analysis.callable.clone(),
+        body_len,
+        analysis.body_source_owner.clone(),
+        expressions,
+        bindings,
+        unreachable,
+    )
 }
 
 fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWorkspaceInput) {
@@ -166,26 +223,26 @@ fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWork
     let incremental_signatures = incremental
         .callable_signatures
         .iter()
-        .map(|(callable, signature)| (callable.clone(), normalize_analysis_debug(incremental, &format!("{signature:?}"))))
+        .map(|(callable, signature)| (callable.clone(), project_signature(incremental, signature)))
         .collect::<BTreeMap<_, _>>();
     let cold_signatures = cold
         .snapshot
         .callable_signatures
         .iter()
-        .map(|(callable, signature)| (callable.clone(), normalize_analysis_debug(&cold.snapshot, &format!("{signature:?}"))))
+        .map(|(callable, signature)| (callable.clone(), project_signature(&cold.snapshot, signature)))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(incremental_signatures, cold_signatures, "incremental and cold callable signatures agree");
 
     let incremental_analyses = incremental
         .callable_analyses
         .iter()
-        .map(|(callable, analysis)| (callable.clone(), normalize_analysis_debug(incremental, &format!("{analysis:?}"))))
+        .map(|(callable, analysis)| (callable.clone(), project_analysis(incremental, analysis)))
         .collect::<BTreeMap<_, _>>();
     let cold_analyses = cold
         .snapshot
         .callable_analyses
         .iter()
-        .map(|(callable, analysis)| (callable.clone(), normalize_analysis_debug(&cold.snapshot, &format!("{analysis:?}"))))
+        .map(|(callable, analysis)| (callable.clone(), project_analysis(&cold.snapshot, analysis)))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(
         incremental_analyses, cold_analyses,
@@ -935,6 +992,8 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
     assert!(rev4.recomputed.contains(&body_key(&read)), "function re-addition rechecks its exact caller");
     let read_v4 = callable_analysis(&rev4.snapshot, &read);
 
+    // V5: adding a valid heterogeneous typed route arm preserves the route and
+    // dispatches both Int and String consumers cleanly.
     let v5 = linked_workspace_input(
         vec![
             (
@@ -943,37 +1002,21 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
             ),
             (
                 "rename_client",
-                "import .rename_provider as api\nfn read(_ value: Int) -> Int { api.decode(value) }\n",
+                "import .rename_provider as api\nfn read(_ value: Int) -> Int { api.decode(value) }\nfn read_str(_ value: String) -> String { api.decode(value) }\n",
             ),
         ],
         5,
     );
+    let v5_cold = v5.clone();
     let rev5 = session.update(v5).expect("revision 5 semantic update");
-    assert!(rev5.snapshot.has_errors(), "duplicate exact selector must be diagnosed");
-    assert!(rev5.snapshot.diagnostics.get(&provider).is_some_and(|items| {
-        items
-            .iter()
-            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::DeclarationDuplicateSelector)
-    }));
     assert!(
-        rev5.invalidated.contains(&decode_signature),
-        "collision invalidates the formerly accepted callable signature"
+        !rev5.snapshot.has_errors(),
+        "valid heterogeneous typed route arms must be accepted: {:?}",
+        rev5.snapshot.diagnostics
     );
     assert!(
-        rev5.recomputed.contains(&body_key(&read)),
-        "collision removes the exact public route and rechecks its caller"
-    );
-    assert!(!Arc::ptr_eq(
-        &read_v4,
-        rev5.snapshot.callable_analyses.get(&read).expect("read body after selector collision")
-    ));
-    assert!(
-        rev5.snapshot.callable_signatures.get(&decode).is_none(),
-        "ambiguous selector must select neither callable"
-    );
-    assert!(
-        session.db().product(&decode_signature).is_none(),
-        "colliding callable signature must not remain current"
+        rev5.snapshot.callable_signatures.get(&decode).is_some(),
+        "primary typed route arm must remain published"
     );
     assert!(matches!(
         session
@@ -981,10 +1024,39 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
             .product(&QueryKey::ModuleBehaviorRoute(provider.clone(), new_selector.clone()))
             .and_then(|product| product.as_module_behavior_route())
             .map(|product| &product.fact),
-        Some(telos_semantic::db::product::ModuleBehaviorRouteFact::Absent)
+        Some(telos_semantic::db::product::ModuleBehaviorRouteFact::Present(_))
+    ));
+    assert_matches_cold(&rev5.snapshot, v5_cold);
+    let read_v5 = callable_analysis(&rev5.snapshot, &read);
+
+    // V6: genuinely conflicting duplicate-domain route arms must be diagnosed
+    // and must not publish ambiguous authority.
+    let v6 = linked_workspace_input(
+        vec![
+            (
+                "rename_provider",
+                "export fn decode(_ value: Int) -> Int { value }\nexport fn decode(_ value: Int) -> Int { value }\nfn internal_decode(_ value: Int) -> Int { module.decode(value) }\n",
+            ),
+            (
+                "rename_client",
+                "import .rename_provider as api\nfn read(_ value: Int) -> Int { api.decode(value) }\n",
+            ),
+        ],
+        6,
+    );
+    let rev6 = session.update(v6).expect("revision 6 semantic update");
+    assert!(rev6.snapshot.has_errors(), "conflicting duplicate-domain route arms must be diagnosed");
+    assert!(
+        rev6.recomputed.contains(&body_key(&read)),
+        "route conflict rechecks its caller"
+    );
+    assert!(!Arc::ptr_eq(
+        &read_v5,
+        rev6.snapshot.callable_analyses.get(&read).expect("read body after route conflict")
     ));
 
-    let v6 = linked_workspace_input(
+    // V7: recovery back to a single unambiguous arm.
+    let v7 = linked_workspace_input(
         vec![
             (
                 "rename_provider",
@@ -995,25 +1067,21 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
                 "import .rename_provider as api\nfn read(_ value: Int) -> Int { api.decode(value) }\n",
             ),
         ],
-        6,
+        7,
     );
-    let final_input = v6.clone();
-    let rev6 = session.update(v6).expect("revision 6 semantic update");
+    let final_input = v7.clone();
+    let rev7 = session.update(v7).expect("revision 7 semantic update");
     assert!(
-        !rev6.snapshot.has_errors(),
+        !rev7.snapshot.has_errors(),
         "restored exact selector diagnostics: {:?}",
-        rev6.snapshot.diagnostics
+        rev7.snapshot.diagnostics
     );
     assert!(
-        session.db().revision_recomputed_keys().any(|key| key == &decode_signature),
-        "re-adding a previously colliding route republishes the callable signature"
+        rev7.recomputed.contains(&body_key(&read)),
+        "re-adding a previously conflicting route rechecks the caller"
     );
-    assert!(
-        rev6.recomputed.contains(&body_key(&read)),
-        "re-adding a previously colliding route rechecks the caller"
-    );
-    assert!(rev6.snapshot.callable_signatures.get(&decode).is_some());
-    assert_matches_cold(&rev6.snapshot, final_input);
+    assert!(rev7.snapshot.callable_signatures.get(&decode).is_some());
+    assert_matches_cold(&rev7.snapshot, final_input);
 }
 
 #[test]

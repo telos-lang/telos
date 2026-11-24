@@ -12,10 +12,7 @@ fn clearObservedCounts() -> Unit {
 export data counted()
 impl Attribute for counted {}
 
-impl<R, A: CompletePack<Type>, Out>
-  LayoutDerive<R, CallableTarget<R, A, Out>>
-  for counted
-{
+impl<R, A: CompletePack<Type>, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for counted {
   deriveLayout(
     _ target: CallableTarget<R, A, Out>,
     _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
@@ -26,10 +23,7 @@ impl<R, A: CompletePack<Type>, Out>
 
 data countedTransform<R>(_ count: LayoutSlot<R, Int>)
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationTransform<R, A, Out>
-  for countedTransform<R>
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for countedTransform<R> {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
     let previous = self.count.getOrInit(
       invocation.receiver,
@@ -42,10 +36,7 @@ impl<R, A: CompletePack<Type>, Out>
   }
 }
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationDerive<R, CallableTarget<R, A, Out>>
-  for counted
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for counted {
   deriveImplementation(
     _ target: CallableTarget<R, A, Out>,
     _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,

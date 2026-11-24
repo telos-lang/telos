@@ -1,6 +1,6 @@
 from slotmap.slot_map import SlotKey, SlotMap
 from testkit import test
-from testkit.assertions import expect, expectEqual
+from testkit.assertions import expect(_, message), expectEqual(_, _)
 
 data Philosophers()
 data Thinkers()

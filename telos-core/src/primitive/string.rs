@@ -300,9 +300,9 @@ pub fn string_uppercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 #[telos_native_macros::primitive(
     String,
     "==(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn string_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {

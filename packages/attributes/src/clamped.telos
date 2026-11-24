@@ -7,10 +7,7 @@ impl Attribute for clamped {}
 
 data clampSetter(_ minimum: Int, _ maximum: Int)
 
-impl<R>
-  SetterImplementationTransform<R, Int>
-  for clampSetter
-{
+impl<R> SetterImplementationTransform<R, Int> for clampSetter {
   invoke(_ invocation: SetterImplementationInvocation<R, Int>) -> Unit {
     let value = invocation.value
 
@@ -28,10 +25,7 @@ impl<R>
   }
 }
 
-impl<R>
-  ImplementationDerive<R, MutablePropertyTarget<R, Int>>
-  for clamped
-{
+impl<R> ImplementationDerive<R, MutablePropertyTarget<R, Int>> for clamped {
   deriveImplementation(
     _ target: MutablePropertyTarget<R, Int>,
     _ context: ImplementationContext<R, MutablePropertyTarget<R, Int>>,

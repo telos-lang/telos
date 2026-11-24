@@ -14,10 +14,7 @@ impl Attribute for trace {}
 
 data traceTransform(_ label: String)
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationTransform<R, A, Out>
-  for traceTransform
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for traceTransform {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
     traceEvents.append("enter:" + self.label)
     let result = invocation.proceed()
@@ -26,10 +23,7 @@ impl<R, A: CompletePack<Type>, Out>
   }
 }
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationDerive<R, CallableTarget<R, A, Out>>
-  for trace
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for trace {
   deriveImplementation(
     _ target: CallableTarget<R, A, Out>,
     _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,

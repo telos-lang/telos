@@ -13,10 +13,7 @@ impl Attribute for registeredTest {}
 export data registeredTestKey(_ name: String)
 export data registeredTestMetadata()
 
-impl<R>
-  RegistrationDerive<NullaryMethodTarget<R, Unit>>
-  for registeredTest
-{
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for registeredTest {
   register(
     _ target: NullaryMethodTarget<R, Unit>,
     _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,

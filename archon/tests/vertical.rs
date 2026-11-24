@@ -1394,3 +1394,121 @@ fn workspace_sharding_partitions_across_v2_and_source_lanes_deterministically() 
     assert!(out1.contains("lib: 1 passed") && out1.contains("source: 0 passed, 0 failed, 0 skipped, 1 filtered out"), "{out1}");
     assert!(out2.contains("lib: 0 passed, 0 failed, 0 skipped, 1 filtered out") && out2.contains("source: 1 passed"), "{out2}");
 }
+
+#[test]
+fn workspace_inspection_replay_validation_and_bench_test_history_isolation() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    let hypothesis = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/hypothesis");
+    write(
+        scratch.path(),
+        "pkg/Archon.toml",
+        &format!(
+            "[package]\nname = \"pkg\"\nnamespace = \"pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\nhypothesis = {{ path = \"{hypothesis}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "pkg/src/.telos", "expose .checks\n");
+    write(
+        scratch.path(),
+        "pkg/src/checks.telos",
+        r#"from testkit import bench, skip, test
+from hypothesis import property
+
+@test
+fn alpha() -> Unit { () }
+
+@test
+fn beta() -> Unit { () }
+
+@bench
+fn microBench() -> Int { 1 }
+
+@property
+@skip("skipped prop")
+fn skippedProp(_ x: Int) -> Unit { () }
+"#,
+    );
+    let manifest = scratch.path().join("pkg/Archon.toml");
+
+    // ARC-01: --list and --catalog run through the canonical planner (--shard, --id validation).
+    let (code_list_1, out_list_1) = archon_output(&manifest, &toolchain, &["--list", "--shard", "1/2"]);
+    let (code_list_2, out_list_2) = archon_output(&manifest, &toolchain, &["--list", "--shard", "2/2"]);
+    assert_eq!(code_list_1, Some(0), "{out_list_1}");
+    assert_eq!(code_list_2, Some(0), "{out_list_2}");
+    let lines_1: Vec<&str> = out_list_1.lines().filter(|line| line.contains("pkg::")).collect();
+    let lines_2: Vec<&str> = out_list_2.lines().filter(|line| line.contains("pkg::")).collect();
+    assert_eq!(lines_1.len() + lines_2.len(), 3, "shards must partition all 3 test/property entries: 1={lines_1:?} 2={lines_2:?}");
+    for line in &lines_1 {
+        assert!(!lines_2.contains(line), "shards must not overlap: {line}");
+    }
+
+    let (code_cat, out_cat) = archon_output(&manifest, &toolchain, &["--catalog"]);
+    assert_eq!(code_cat, Some(0), "{out_cat}");
+    let alpha_id = out_cat
+        .lines()
+        .find(|line| line.contains("alpha()"))
+        .and_then(|line| line.split_whitespace().nth(1))
+        .expect("alpha id in --catalog")
+        .to_string();
+    let skipped_prop_id = out_cat
+        .lines()
+        .find(|line| line.contains("skippedProp"))
+        .and_then(|line| line.split_whitespace().nth(1))
+        .expect("skippedProp id in --catalog")
+        .to_string();
+
+    let unknown_id = "f".repeat(32);
+    let (code_bad_list_id, out_bad_list_id) = archon_output(&manifest, &toolchain, &["--list", "--id", &unknown_id]);
+    assert_ne!(code_bad_list_id, Some(0), "--list --id unknown must fail: {out_bad_list_id}");
+
+    // ARC-02: strict replay token grammar, option conflicts, non-property rejection, skipped-property rejection.
+    let bad_token = format!("hyp-v1-{skipped_prop_id}-badtoken");
+    let (code_bad_token, out_bad_token) = archon_output(&manifest, &toolchain, &["--replay", &bad_token]);
+    assert_ne!(code_bad_token, Some(0), "malformed replay choice payload must fail: {out_bad_token}");
+
+    let non_prop_token = format!("hyp-v1-{alpha_id}-i:1:0:10:0");
+    let (code_non_prop, out_non_prop) = archon_output(&manifest, &toolchain, &["--replay", &non_prop_token]);
+    assert_ne!(code_non_prop, Some(0), "replaying a non-property @test must fail: {out_non_prop}");
+    assert!(out_non_prop.contains("not a `@property`"), "{out_non_prop}");
+
+    let skipped_token = format!("hyp-v1-{skipped_prop_id}-i:1:0:10:0");
+    let (code_skipped, out_skipped) = archon_output(&manifest, &toolchain, &["--replay", &skipped_token]);
+    assert_ne!(code_skipped, Some(0), "replaying a skipped @property must fail: {out_skipped}");
+    assert!(out_skipped.contains("skipped"), "{out_skipped}");
+
+    let (code_shard_conflict, out_shard_conflict) =
+        archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--shard", "1/2"]);
+    assert_ne!(code_shard_conflict, Some(0), "--replay with --shard must fail: {out_shard_conflict}");
+
+    let (code_id_conflict, out_id_conflict) =
+        archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--id", &alpha_id]);
+    assert_ne!(code_id_conflict, Some(0), "--replay with conflicting --id must fail: {out_id_conflict}");
+
+    // ARC-03: passing `archon bench` must NOT satisfy `archon test --changed`.
+    let bench_out = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["bench", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
+        .output()
+        .expect("run archon bench");
+    let bench_text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&bench_out.stdout),
+        String::from_utf8_lossy(&bench_out.stderr)
+    );
+    assert_eq!(bench_out.status.code(), Some(0), "archon bench should pass: {bench_text}");
+    assert!(bench_text.contains("1 passed"), "{bench_text}");
+
+    let (code_changed_after_bench, out_changed_after_bench) = archon_output(&manifest, &toolchain, &["--changed"]);
+    assert_eq!(code_changed_after_bench, Some(0), "{out_changed_after_bench}");
+    assert!(
+        out_changed_after_bench.contains("2 passed") && !out_changed_after_bench.contains("skipped by --changed"),
+        "passing bench must not cause `archon test --changed` to skip tests: {out_changed_after_bench}"
+    );
+
+    let (code_changed_second, out_changed_second) = archon_output(&manifest, &toolchain, &["--changed"]);
+    assert_eq!(code_changed_second, Some(0), "{out_changed_second}");
+    assert!(
+        out_changed_second.contains("skipped by --changed"),
+        "second `archon test --changed` after passing test run should skip unchanged target: {out_changed_second}"
+    );
+}

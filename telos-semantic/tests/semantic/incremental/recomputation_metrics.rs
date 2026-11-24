@@ -1468,7 +1468,7 @@ fn parity_input(step: usize, generation: u64) -> SemanticWorkspaceInput {
     };
     let value_return = if step == 4 { "String" } else { "Int" };
     let provider_source: Arc<str> = Arc::from(format!(
-        "class Base {{ Self.value() -> {value_return} {{ {provider_body} }} }}\nclass Alt {{ Self.value() -> Int {{ 1 }} }}{provider_field}{provider_extra}{provider_cycle}\ntype Alias = Base\nexport Base\nexport Alt\nexport Alias\n"
+        "base class Base {{ Self.value() -> {value_return} {{ {provider_body} }} }}\nbase class Alt {{ Self.value() -> Int {{ 1 }} }}{provider_field}{provider_extra}{provider_cycle}\ntype Alias = Base\nexport Base\nexport Alt\nexport Alias\n"
     ));
 
     let (imports, child_target, local_target) = if step == 7 {

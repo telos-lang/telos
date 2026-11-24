@@ -37,6 +37,7 @@ pub(crate) struct StagedCompilerSections<'a> {
     pub metadata: &'a [u8],
     pub attributes: Option<&'a [u8]>,
     pub test_catalog_v2: Option<&'a [u8]>,
+    pub test_entries: Option<&'a [u8]>,
     pub executable: Option<&'a [u8]>,
 }
 
@@ -83,6 +84,7 @@ impl<'a> StagedCompilerSections<'a> {
             .transpose()
             .map_err(|_| TeloscStagingError::Capability("missing EXECUTABLE section"))?;
         let test_catalog_v2 = container.get_section(SectionKind::TestCatalogV2);
+        let test_entries = container.get_section(SectionKind::TestEntries);
         validate_section_provenance(header, module_world, semantic_world, query_image, metadata)?;
         Ok(Self {
             module_world,
@@ -91,6 +93,7 @@ impl<'a> StagedCompilerSections<'a> {
             metadata,
             attributes,
             test_catalog_v2,
+            test_entries,
             executable,
         })
     }

@@ -1614,6 +1614,116 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             }
                         }
 
+                        if failure_proof.is_none()
+                            && let Some(surface) = surfaces.get(&key.trait_ref.declaration)
+                            && let Some(signature) = &surface.generic_signature
+                            && !signature.constraints.is_empty()
+                        {
+                            let contract_constraints = if let Some(store) = context.store.as_deref_mut() {
+                                let raw = crate::traits::instantiate_trait_generic_contract_for_term(
+                                    store,
+                                    signature,
+                                    &key.subject,
+                                    &key.trait_ref,
+                                );
+                                let staged_associated_types: crate::checker::analysis_map::AnalysisMap<_, _> = rule
+                                    .associated_type_plan
+                                    .bindings
+                                    .iter()
+                                    .map(|(req, binding)| {
+                                        let instantiated_value = match &binding.value_template {
+                                            crate::impls::AssociatedTypeBindingValue::Type(ty) => {
+                                                let subst_ty = impl_bindings.apply(store, *ty);
+                                                crate::impls::AssociatedTypeBindingValue::Type(subst_ty)
+                                            }
+                                            other => other.clone(),
+                                        };
+                                        (
+                                            req.clone(),
+                                            crate::impls::ExactAssociatedTypeBinding {
+                                                requirement: req.clone(),
+                                                value: instantiated_value,
+                                                source_impl: binding.source_impl.clone(),
+                                                source: binding.source.clone(),
+                                            },
+                                        )
+                                    })
+                                    .collect();
+                                if let (Some(decls), Some(hier)) = (context.declarations, context.hierarchy) {
+                                    let mode = if let Some(env) = context.lexical_evidence {
+                                        Some(crate::types::ProjectionNormalizationMode::Generic {
+                                            evidence: env,
+                                            conformance_index: context.conformance_index,
+                                            witness_plans: context.witness_plans,
+                                            trait_surfaces: surfaces,
+                                            derived_rules: context.derived_rules,
+                                            declarations: decls,
+                                            hierarchy: hier,
+                                        })
+                                    } else if let (Some(index), Some(plans)) = (context.conformance_index, context.witness_plans) {
+                                        Some(crate::types::ProjectionNormalizationMode::Exact {
+                                            conformance_index: index,
+                                            witness_plans: plans,
+                                            trait_surfaces: surfaces,
+                                            derived_rules: context.derived_rules,
+                                            declarations: decls,
+                                            hierarchy: hier,
+                                        })
+                                    } else {
+                                        None
+                                    };
+                                    if let Some(mode) = mode {
+                                        let mut normalized = Vec::with_capacity(raw.len());
+                                        let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(
+                                            mode,
+                                            &mut context.budget,
+                                            &context.cancellation,
+                                        )
+                                        .with_current_exact_evidence(target_type, &key.trait_ref, &staged_associated_types);
+                                        for constraint in raw {
+                                            match crate::impls::normalize_exact_trait_contract_constraint(store, constraint, &mut norm_ctx) {
+                                                Ok(c) => normalized.push(c),
+                                                Err(_) => {
+                                                    failure_proof = Some(GenericConformanceProof::Missing);
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        normalized
+                                    } else {
+                                        raw
+                                    }
+                                } else {
+                                    raw
+                                }
+                            } else {
+                                Vec::new()
+                            };
+                            if failure_proof.is_none() {
+                                let empty_subst = TypeSubstitution::new();
+                                for constraint in &contract_constraints {
+                                    let obligation_proof = prove_constraint(constraint, &empty_subst, context);
+                                    match obligation_proof {
+                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(_))
+                                        | GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {}
+                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {}
+                                        GenericObligationProof::Conformance(failing) => {
+                                            failure_proof = Some(failing);
+                                            break;
+                                        }
+                                        GenericObligationProof::Equivalent(failing) => {
+                                            failure_proof = Some(map_equivalence_proof_to_conformance_proof(failing));
+                                            break;
+                                        }
+                                        GenericObligationProof::Subtype(outcome) => {
+                                            failure_proof = Some(map_subtype_outcome_to_conformance_proof(outcome));
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if let Some(failing) = failure_proof {
                             failure_proofs.push(failing);
                         } else {

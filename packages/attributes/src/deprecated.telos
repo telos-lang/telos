@@ -18,10 +18,7 @@ impl Attribute for deprecated {}
 
 data deprecatedTransform(_ message: String)
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationTransform<R, A, Out>
-  for deprecatedTransform
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for deprecatedTransform {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
     // Warn only after the wrapped implementation completes successfully. That
     // keeps a bilateral candidate that declines with unsupported() from
@@ -32,10 +29,7 @@ impl<R, A: CompletePack<Type>, Out>
   }
 }
 
-impl<R, A: CompletePack<Type>, Out>
-  ImplementationDerive<R, CallableTarget<R, A, Out>>
-  for deprecated
-{
+impl<R, A: CompletePack<Type>, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for deprecated {
   deriveImplementation(
     _ target: CallableTarget<R, A, Out>,
     _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,

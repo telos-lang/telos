@@ -17,25 +17,16 @@ fn clearDynamicTraceEvents() -> Unit {
 export data dynamicTrace()
 impl Attribute for dynamicTrace {}
 
-impl<R>
-  DeclarationIntercept<R>
-  for dynamicTrace
-{
+impl<R> DeclarationIntercept<R> for dynamicTrace {
   intercept<S, Site, Arm>(
     around invocation: DeclarationInvocation<R, S, Site, Arm>,
-  ) -> Arm::Result
-    where Site |= CallSite<S>,
-          Arm |= Intercepted<S>
-  {
+  ) -> Arm::Result where Site |= CallSite<S>, Arm |= Intercepted<S> {
     dynamicTraceEvents.append("entered")
     invocation.proceed()
   }
 }
 
-impl<R, A: CompletePack<Type>, Out>
-  DynamicBehavior<R, CallableTarget<R, A, Out>>
-  for dynamicTrace
-{
+impl<R, A: CompletePack<Type>, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for dynamicTrace {
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
