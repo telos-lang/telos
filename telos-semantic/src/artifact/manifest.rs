@@ -742,7 +742,7 @@ pub const SESSION_BASE_FAMILY_MANIFEST: &[SessionBaseFamilyManifestRow] = &[
     },
 ];
 
-/// Exhaustive classification for all 48 [`QueryKind`] variants.
+/// Exhaustive classification for every current [`QueryKind`] variant.
 pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow {
     let in_memory_persistence = canonical_query_persistence(kind);
     let root_requirement = canonical_query_root_requirement(kind);
@@ -753,6 +753,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::LinkedInterface
         | QueryKind::DeclarationShell
         | QueryKind::CallableDefinition
+        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableSignature
         | QueryKind::FieldSignature
         | QueryKind::DeclarationSurface
@@ -773,7 +774,6 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
         QueryKind::SemanticComponent
         | QueryKind::ConstructorInitialization
-        | QueryKind::CallableDeclarationContract
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
         | QueryKind::CallableTermination
@@ -808,7 +808,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 49] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 50] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -825,6 +825,7 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 49] = [
     query_kind_disposition(QueryKind::HierarchyEdge),
     query_kind_disposition(QueryKind::FieldSignature),
     query_kind_disposition(QueryKind::ConstructorInitialization),
+    query_kind_disposition(QueryKind::CallableDeclarationContract),
     query_kind_disposition(QueryKind::CallableSignature),
     query_kind_disposition(QueryKind::CallableBody),
     query_kind_disposition(QueryKind::CallableEffects),
