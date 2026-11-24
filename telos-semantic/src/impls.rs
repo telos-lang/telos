@@ -136,6 +136,101 @@ pub struct EffectiveInherentWitness {
     pub conditional_domain: Option<Arc<InherentImplDomain>>,
 }
 
+/// Candidate identity and applicability selected by exact inherent witness
+/// routing. Effective callable result semantics are deliberately excluded:
+/// compatibility observes the selected callable's `CallableSignature`
+/// separately.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveWitnessRouteCandidate {
+    pub callable: CallableId,
+    pub visibility: MemberVisibility,
+    pub owner: DeclarationId,
+    pub conditional_impl: Option<ImplId>,
+    pub applicability: Option<InherentImplSpecialization>,
+    pub conditional_domain: Option<Arc<InherentImplDomain>>,
+}
+
+impl EffectiveWitnessRouteCandidate {
+    pub fn with_signature(&self, signature: CallableSemanticSignature) -> EffectiveInherentWitness {
+        EffectiveInherentWitness {
+            callable: self.callable.clone(),
+            signature,
+            visibility: self.visibility,
+            owner: self.owner.clone(),
+            conditional_impl: self.conditional_impl.clone(),
+            applicability: self.applicability.clone(),
+            conditional_domain: self.conditional_domain.clone(),
+        }
+    }
+
+    fn from_effective(candidate: EffectiveInherentWitness) -> Self {
+        Self {
+            callable: candidate.callable,
+            visibility: candidate.visibility,
+            owner: candidate.owner,
+            conditional_impl: candidate.conditional_impl,
+            applicability: candidate.applicability,
+            conditional_domain: candidate.conditional_domain,
+        }
+    }
+}
+
+/// Fingerprintable result of one exact inherent-witness route lookup.
+///
+/// `NotFound` is a first-class semantic fact: a later candidate appearing
+/// must transition this product and invalidate only the conformance heads that
+/// observed this exact route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectiveWitnessRouteFact {
+    Candidate(EffectiveWitnessRouteCandidate),
+    Deferred {
+        candidate: EffectiveWitnessRouteCandidate,
+        state: ConformanceCompleteness,
+    },
+    NotFound,
+    Terminal(ConformanceCompleteness),
+}
+
+impl EffectiveWitnessRouteFact {
+    pub fn from_resolution(resolution: EffectiveInherentWitnessResolution) -> Result<Self, EffectiveWitnessRouteTerminal> {
+        match resolution {
+            EffectiveInherentWitnessResolution::Candidate(candidate) => {
+                Ok(Self::Candidate(EffectiveWitnessRouteCandidate::from_effective(candidate)))
+            }
+            EffectiveInherentWitnessResolution::Deferred { candidate, state } => Ok(Self::Deferred {
+                candidate: EffectiveWitnessRouteCandidate::from_effective(candidate),
+                state,
+            }),
+            EffectiveInherentWitnessResolution::NotFound => Ok(Self::NotFound),
+            EffectiveInherentWitnessResolution::Unknown(reason) => {
+                Ok(Self::Terminal(ConformanceCompleteness::Unknown(reason)))
+            }
+            EffectiveInherentWitnessResolution::Blocked(reason) => {
+                Ok(Self::Terminal(ConformanceCompleteness::Blocked(reason)))
+            }
+            EffectiveInherentWitnessResolution::Dynamic(obligation) => {
+                Ok(Self::Terminal(ConformanceCompleteness::Dynamic(obligation)))
+            }
+            EffectiveInherentWitnessResolution::Cancelled => Err(EffectiveWitnessRouteTerminal::Cancelled),
+            EffectiveInherentWitnessResolution::BudgetExceeded(report) => {
+                Err(EffectiveWitnessRouteTerminal::BudgetExceeded(report))
+            }
+            EffectiveInherentWitnessResolution::InternalFailure(message) => {
+                Err(EffectiveWitnessRouteTerminal::InternalFailure(message))
+            }
+        }
+    }
+}
+
+/// Operational terminal from route evaluation that must not be cached as a
+/// semantic lookup result.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectiveWitnessRouteTerminal {
+    Cancelled,
+    BudgetExceeded(BudgetReport),
+    InternalFailure(Box<str>),
+}
+
 /// Proof-aware result of resolving one inherent witness candidate. A terminal
 /// applicability result is distinct from `NotFound`, because conformance
 /// completeness must not turn an unresolved C2 query into a false absence.
