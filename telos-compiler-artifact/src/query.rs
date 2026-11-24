@@ -1028,7 +1028,6 @@ fn portable_structural_root_fingerprints_for_world(root: &QueryRootEntryV4, worl
             | PortableQueryKindV1::TypeMemberDeclaration
             | PortableQueryKindV1::CallableDefinition
             | PortableQueryKindV1::CallableDeclarationContract
-            | PortableQueryKindV1::CallableDeclarationContract
     ) {
         return Ok(None);
     }
