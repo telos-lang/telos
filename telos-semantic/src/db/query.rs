@@ -1497,7 +1497,7 @@ pub(crate) fn query_effective_witness_route(
             return query_budget_exceeded(db, query_key, report);
         }
         Err(crate::impls::EffectiveWitnessRouteTerminal::InternalFailure(message)) => {
-            return query_failure(db, query_key, message.into_string());
+            return query_failure(db, query_key, String::from(message));
         }
     };
 
