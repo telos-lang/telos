@@ -26,10 +26,15 @@ pub use query::{
 pub use scheduler::QueryScheduler;
 pub use state::{LivePublicationError, PublishError, QueryOutcome, QueryState, QueryValue};
 
+use crate::diagnostic::SemanticDiagnostic;
 use crate::identity::{ModuleId, SemanticRevision, WorkspaceId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
+
+/// Current owner-local diagnostics keyed by the semantic product that emitted
+/// them. Aggregate module-diagnostic rows are deliberately excluded.
+pub type QueryDiagnosticIndex = BTreeMap<QueryKey, Arc<[SemanticDiagnostic]>>;
 
 #[derive(Clone, Copy)]
 enum QueryLifecycleEvent {
@@ -624,6 +629,29 @@ impl SemanticDb {
         #[cfg(feature = "perf-observability")]
         record_semantic_db_counter(telos_observability::PerfCounter::CanonicalQueryImmutableHits, 1);
         Some(&entry.product)
+    }
+
+    /// Collects diagnostics from current workspace-owned semantic products.
+    ///
+    /// Query identity is retained so diagnostic retirement follows query
+    /// retirement/replacement automatically. Immutable canonical products and
+    /// aggregate `ModuleDiagnostics` rows are not projected through this
+    /// workspace diagnostic index.
+    pub fn current_query_diagnostics(&self) -> QueryDiagnosticIndex {
+        let mut diagnostics = BTreeMap::new();
+        for key in self.query_keys() {
+            if matches!(key, QueryKey::ModuleDiagnostics(_)) || !self.is_current(key) {
+                continue;
+            }
+            let Some(product) = self.product(key) else {
+                continue;
+            };
+            let owned = product.owned_diagnostics();
+            if !owned.is_empty() {
+                diagnostics.insert(key.clone(), Arc::from(owned.to_vec().into_boxed_slice()));
+            }
+        }
+        diagnostics
     }
 
     /// Captures current dependency evidence at the same semantic read boundary
@@ -1457,6 +1485,50 @@ mod transaction_tests {
 
     fn empty_diagnostics() -> SemanticProduct {
         SemanticProduct::ModuleDiagnostics(Arc::from([]))
+    }
+
+    #[test]
+    fn product_owned_diagnostics_retire_with_their_query() {
+        use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
+        use crate::identity::DeclarationId;
+        use crate::traits::TraitSurface;
+        use telos_common::range::SourceRange;
+
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "DiagnosticOwner".into());
+        let key = QueryKey::TraitSurface(declaration.clone());
+        let diagnostic = SemanticDiagnostic::error_in(
+            module,
+            DiagnosticCode::TraitMemberConflict,
+            "owned diagnostic",
+            SourceRange::new(0, 1),
+        );
+        let mut surface = TraitSurface::new(declaration, None);
+        surface.diagnostics = vec![diagnostic.clone()].into_boxed_slice();
+
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        db.publish_trusted_product_ready(
+            key.clone(),
+            revision,
+            InputFingerprint::new(1),
+            ProductFingerprint::new(11),
+            SemanticProduct::TraitSurface(Arc::new(surface)),
+            [],
+        )
+        .expect("trait surface publishes");
+
+        let diagnostics = db.current_query_diagnostics();
+        assert_eq!(
+            diagnostics.get(&key).map(|items| items.as_ref()),
+            Some(&[diagnostic][..])
+        );
+
+        db.retire_query(&key);
+        assert!(
+            !db.current_query_diagnostics().contains_key(&key),
+            "retiring the owner product must retire its diagnostics without a separate cleanup pass"
+        );
     }
 
     #[test]

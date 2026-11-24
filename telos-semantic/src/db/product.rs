@@ -674,6 +674,31 @@ impl SemanticProduct {
         }
     }
 
+    /// Diagnostics owned by this exact semantic product.
+    ///
+    /// `ModuleDiagnostics` is an aggregate projection and therefore does not
+    /// participate here: it must never become a second owner of diagnostics
+    /// already retained by declaration/body products.
+    pub fn owned_diagnostics(&self) -> &[SemanticDiagnostic] {
+        match self {
+            Self::DeclarationSurface(product) => product.diagnostics.as_ref(),
+            Self::TraitSurface(surface) => surface.diagnostics.as_ref(),
+            Self::HierarchyEdge(edge) => edge.diagnostics.as_slice(),
+            Self::CallableDeclarationContract(product) => product.diagnostics.as_ref(),
+            Self::CallableSignature(product) => product.diagnostics.as_ref(),
+            Self::FieldSignature(product) => product.diagnostics.as_ref(),
+            Self::CallableBody(analysis) => analysis.diagnostics.as_ref(),
+            Self::AttributeArgument(argument) => argument.analysis.diagnostics.as_ref(),
+            Self::DataDeclaration(product) => product.diagnostics.as_ref(),
+            Self::EnumDeclaration(product) => product.diagnostics.as_ref(),
+            Self::EnumRequirements(product) => product.diagnostics.as_ref(),
+            Self::StaticDefinition(product) => product.diagnostics.as_ref(),
+            Self::StaticConstant(product) => product.diagnostics.as_ref(),
+            Self::CheckedStaticBody(body) => body.diagnostics.as_ref(),
+            _ => &[],
+        }
+    }
+
     /// Converts typed product into type-erased `QueryValue`.
     pub fn to_query_value(&self) -> QueryValue {
         let kind = match self {
