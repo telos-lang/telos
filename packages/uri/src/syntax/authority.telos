@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import byteAt, findByte, validateAsciiInputAt
+from uri.lexical import byteAt(_, _), findByte(_, _, _, _), validateAsciiInputAt(_, _)
 from .host import Host
 from .port import Port
 from .userinfo import UserInfo
@@ -34,14 +34,14 @@ impl Authority {
     }
     userInfo + self.hostValue.toString + port
   }
-  const Self.parse(_ source: String) -> Result<Authority, URIParseError> = Authority.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Authority, URIParseError> {
+  Self.parse(_ source: String) -> Result<Authority, URIParseError> = Authority.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<Authority, URIParseError> {
     match validateAsciiInputAt(source, offset) {
       Result::Error(error) => return Result::Error(error)
       Result::Ok(_) => ()
     }
-    let userInfo: Option<UserInfo>
-    let start: Int
+    let mut userInfo: Option<UserInfo> = None
+    let mut start: Int = 0
     match findByte(source, 64, 0, source.byteCount) {
       Option::Some(at) => {
         match findByte(source, 64, at + 1, source.byteCount) {
@@ -59,7 +59,7 @@ impl Authority {
         start = 0
       }
     }
-    let end: Int
+    let mut end: Int = 0
     if byteAt(source, start) == 91 {
       match findByte(source, 93, start + 1, source.byteCount) {
         Option::Some(close) => end = close + 1
@@ -81,7 +81,7 @@ impl Authority {
       Result::Ok(value) => value
       Result::Error(error) => return Result::Error(error)
     }
-    let port: Option<Port>
+    let mut port: Option<Port> = None
     if end == source.byteCount {
       port = None
     } else {

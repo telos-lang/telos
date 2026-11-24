@@ -3,8 +3,8 @@ from testkit import example, bench
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
 from .errors import URIParseError, URIConstructionError, URIResolveError
-from .lexical import validateAsciiInput, findByte, byteAt, potentialSchemeColon
-from .resolution import mergePaths, removeDotSegments
+from .lexical import validateAsciiInput(_), findByte(_, _, _, _), byteAt(_, _), potentialSchemeColon(_, _)
+from .resolution import mergePaths(_, _, _), removeDotSegments(_)
 
 export data URI private(_ schemeValue: Scheme, _ bodyValue: Body, _ queryValue: Option<Query>, _ fragmentValue: Option<Fragment>)
 export data RelativeReference private(_ bodyValue: RelativeBody, _ queryValue: Option<Query>, _ fragmentValue: Option<Fragment>)
@@ -76,7 +76,7 @@ impl URI {
   }
   const Self.of(_ scheme: Scheme, _ body: Body) -> URI = URI(scheme, body, None, None)
   const Self.of(_ scheme: Scheme, _ body: Body, query: Option<Query>, fragment: Option<Fragment>) -> URI = URI(scheme, body, query, fragment)
-  const Self.parse(_ source: String) -> Result<URI, URIParseError> {
+  Self.parse(_ source: String) -> Result<URI, URIParseError> {
     match parseReference(source) {
       Result::Ok(reference) => match reference {
         URIReference::Absolute(value) => Result::Ok(value)
@@ -91,31 +91,31 @@ impl URI {
   const withoutQuery -> URI = URI(self.schemeValue, self.bodyValue, None, self.fragmentValue)
   const withFragment(_ fragment: Fragment) -> URI = URI(self.schemeValue, self.bodyValue, self.queryValue, Some(fragment))
   const withoutFragment -> URI = URI(self.schemeValue, self.bodyValue, self.queryValue, None)
-  const withPath(_ path: Path) -> Result<URI, URIConstructionError> {
+  withPath(_ path: Path) -> Result<URI, URIConstructionError> {
     match Body.of(self.authority, path) {
       Result::Ok(body) => Result::Ok(self.withBody(body))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const withAuthority(_ authority: Authority) -> Result<URI, URIConstructionError> {
+  withAuthority(_ authority: Authority) -> Result<URI, URIConstructionError> {
     match Body.of(Some(authority), self.path) {
       Result::Ok(body) => Result::Ok(self.withBody(body))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const withoutAuthority() -> Result<URI, URIConstructionError> {
+  withoutAuthority() -> Result<URI, URIConstructionError> {
     match Body.of(None, self.path) {
       Result::Ok(body) => Result::Ok(self.withBody(body))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const withHost(_ host: Host) -> Result<URI, URIConstructionError> {
+  withHost(_ host: Host) -> Result<URI, URIConstructionError> {
     match self.authority {
       Option::Some(value) => self.withAuthority(value.withHost(host))
       Option::None => Result::Error(URIConstructionError::MissingAuthority)
     }
   }
-  const withPort(_ port: Port) -> Result<URI, URIConstructionError> {
+  withPort(_ port: Port) -> Result<URI, URIConstructionError> {
     match self.authority {
       Option::Some(value) => self.withAuthority(value.withPort(port))
       Option::None => Result::Error(URIConstructionError::MissingAuthority)
@@ -127,13 +127,13 @@ impl URI {
       _ => self
     }
   }
-  const withUserInfo(_ userInfo: UserInfo) -> Result<URI, URIConstructionError> {
+  withUserInfo(_ userInfo: UserInfo) -> Result<URI, URIConstructionError> {
     match self.authority {
       Option::Some(value) => self.withAuthority(value.withUserInfo(userInfo))
       Option::None => Result::Error(URIConstructionError::MissingAuthority)
     }
   }
-  const appendingPathSegment(_ text: String) -> Result<URI, URIConstructionError> {
+  appendingPathSegment(_ text: String) -> Result<URI, URIConstructionError> {
     if text == "." or text == ".." { return Result::Error(URIConstructionError::InvalidPathSegment) }
     let segment = PathSegment.fromText(text)
     let path = if self.hasAuthority and self.path.isEmpty { Path.root } else { self.path }
@@ -148,16 +148,16 @@ impl URI {
   const toURI -> URI = self
   const toReference -> URIReference = URIReference::Absolute(self)
   const toString -> String = self.schemeValue.name + ":" + self.bodyValue.toString + renderSuffix(self.queryValue, self.fragmentValue)
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not URI { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
-  const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(self, reference)
-  const resolveGeneric(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveGenericReference(self, reference)
+  resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(self, reference)
+  resolveGeneric(_ reference: URIReference) -> Result<URI, URIResolveError> = resolveGenericReference(self, reference)
 }
 impl RelativeReference {
-  const Self.parse(_ source: String) -> Result<RelativeReference, URIParseError> {
+  Self.parse(_ source: String) -> Result<RelativeReference, URIParseError> {
     match parseReference(source) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(reference) => match reference {
@@ -179,34 +179,34 @@ impl RelativeReference {
   const withoutQuery -> RelativeReference = RelativeReference(self.bodyValue, None, self.fragmentValue)
   const withFragment(_ fragment: Fragment) -> RelativeReference = RelativeReference(self.bodyValue, self.queryValue, Some(fragment))
   const withoutFragment -> RelativeReference = RelativeReference(self.bodyValue, self.queryValue, None)
-  const withPath(_ path: Path) -> Result<RelativeReference, URIConstructionError> {
+  withPath(_ path: Path) -> Result<RelativeReference, URIConstructionError> {
     match RelativeBody.of(self.authority, path) {
       Result::Ok(value) => Result::Ok(self.withBody(value))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const withAuthority(_ authority: Authority) -> Result<RelativeReference, URIConstructionError> {
+  withAuthority(_ authority: Authority) -> Result<RelativeReference, URIConstructionError> {
     match RelativeBody.of(Some(authority), self.path) {
       Result::Ok(value) => Result::Ok(self.withBody(value))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const withoutAuthority() -> Result<RelativeReference, URIConstructionError> {
+  withoutAuthority() -> Result<RelativeReference, URIConstructionError> {
     match RelativeBody.of(None, self.path) {
       Result::Ok(value) => Result::Ok(self.withBody(value))
       Result::Error(error) => Result::Error(error)
     }
   }
-  const resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self.toReference)
+  resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self.toReference)
   const toString -> String = self.bodyValue.toString + renderSuffix(self.queryValue, self.fragmentValue)
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not RelativeReference { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
 }
 impl URIReference {
-  const Self.parse(_ source: String) -> Result<URIReference, URIParseError> = parseReference(source)
+  Self.parse(_ source: String) -> Result<URIReference, URIParseError> = parseReference(source)
   const scheme -> Option<Scheme> {
     match self {
       URIReference::Absolute(value) => Some(value.scheme)
@@ -238,7 +238,7 @@ impl URIReference {
     }
   }
   const encodedPath -> String = self.path.encoded
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not URIReference { return false }
     self.toString == other.toString
   }
@@ -249,7 +249,7 @@ impl URIReference {
       URIReference::Relative(_) => false
     }
   }
-  const isRelative -> Bool = not self.isAbsolute
+  isRelative -> Bool = not self.isAbsolute
   const absolute -> Option<URI> {
     match self {
       URIReference::Absolute(value) => Some(value)
@@ -268,9 +268,9 @@ impl URIReference {
       URIReference::Relative(value) => value.toString
     }
   }
-  const resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self)
+  resolveAgainst(_ base: URI) -> Result<URI, URIResolveError> = resolveReference(base, self)
 }
-const fn parseReference(_ source: String) -> Result<URIReference, URIParseError> {
+fn parseReference(_ source: String) -> Result<URIReference, URIParseError> {
   match validateAsciiInput(source) {
     Result::Error(error) => return Result::Error(error)
     Result::Ok(_) => ()
@@ -311,8 +311,8 @@ const fn parseReference(_ source: String) -> Result<URIReference, URIParseError>
     Option::Some(at) => at + 1
     Option::None => 0
   }
-  let authority: Option<Authority>
-  let pathStart: Int
+  let mut authority: Option<Authority> = None
+  let mut pathStart: Int = start
   if start + 1 < bodyEnd and byteAt(source, start) == 47 and byteAt(source, start + 1) == 47 {
     pathStart = match findByte(source, 47, start + 2, bodyEnd) {
       Option::Some(at) => at
@@ -341,7 +341,7 @@ const fn parseReference(_ source: String) -> Result<URIReference, URIParseError>
     }
   }
 }
-const fn normalizeTarget(_ scheme: Scheme, _ authority: Option<Authority>, _ path: String, _ query: Option<Query>, _ fragment: Option<Fragment>) -> Result<URI, URIResolveError> {
+fn normalizeTarget(_ scheme: Scheme, _ authority: Option<Authority>, _ path: String, _ query: Option<Query>, _ fragment: Option<Fragment>) -> Result<URI, URIResolveError> {
   let parsed = match Path.parse(path) {
     Result::Ok(value) => value
     Result::Error(_) => return Result::Error(URIResolveError::InvalidTarget(URIConstructionError::InvalidRelativePath))
@@ -356,7 +356,7 @@ const fn usesOpaquePolicy(_ scheme: Scheme) -> Bool {
   let name = scheme.name
   name == "urn" or name == "mailto" or name == "data" or name == "tel" or name == "sms" or name == "tag"
 }
-const fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
+fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
   match reference {
     URIReference::Absolute(value) => {
       if usesOpaquePolicy(value.scheme) { return Result::Ok(value) }
@@ -369,7 +369,7 @@ const fn resolveReference(_ base: URI, _ reference: URIReference) -> Result<URI,
 }
 /// RFC 3986 section 5.2, without imposing scheme-specific opaque semantics.
 /// The result still satisfies the structural URI invariants.
-const fn resolveGenericReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
+fn resolveGenericReference(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> {
   match reference {
     URIReference::Absolute(value) => {
       return normalizeTarget(value.scheme, value.authority, removeDotSegments(value.encodedPath), value.query, value.fragment)
@@ -396,23 +396,23 @@ const fn resolveGenericReference(_ base: URI, _ reference: URIReference) -> Resu
     }
   }
 }
-const fn parseURI(_ source: String) -> Result<URI, URIParseError> = URI.parse(source)
-const fn uri(_ source: String) -> URI {
+fn parseURI(_ source: String) -> Result<URI, URIParseError> = URI.parse(source)
+fn uri(_ source: String) -> URI {
   match URI.parse(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
-const fn reference(_ source: String) -> URIReference {
+fn reference(_ source: String) -> URIReference {
   match parseReference(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
 
-const fn resolve(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(base, reference)
-const fn parseRelativeReference(_ source: String) -> Result<RelativeReference, URIParseError> = RelativeReference.parse(source)
-const fn relativeReference(_ source: String) -> RelativeReference {
+fn resolve(_ base: URI, _ reference: URIReference) -> Result<URI, URIResolveError> = resolveReference(base, reference)
+fn parseRelativeReference(_ source: String) -> Result<RelativeReference, URIParseError> = RelativeReference.parse(source)
+fn relativeReference(_ source: String) -> RelativeReference {
   match RelativeReference.parse(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
@@ -505,12 +505,11 @@ fn parseURI4096Bytes() -> Unit {
   }
 }
 
-const resolutionBase = uri("https://example.com/a/b/c/index.html?old=1")
-const resolutionReference = reference("../../assets/./images/../logo.svg?v=2")
-
 /// Uses constant operands so this workload measures resolution rather than parsing.
 @bench
 fn resolvePreconstructedReference() -> Unit {
+  let resolutionBase = uri("https://example.com/a/b/c/index.html?old=1")
+  let resolutionReference = reference("../../assets/./images/../logo.svg?v=2")
   match resolutionBase.resolve(resolutionReference) {
     Result::Ok(value) => { if value.encodedPath != "/a/assets/logo.svg" { throw Error("unexpected resolved path") } }
     Result::Error(error) => throw Error(error.toString)

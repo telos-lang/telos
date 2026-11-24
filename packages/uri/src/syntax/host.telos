@@ -1,5 +1,5 @@
 from uri.errors import URIParseError
-from uri.lexical import byteAt, isValidIpv4, isValidIpv6, isValidIpvFuture, validateRegisteredName, normalizeRegisteredName, lowercaseAscii
+from uri.lexical import byteAt(_, _), isValidIpv4(_), isValidIpv6(_), isValidIpvFuture(_), validateRegisteredName(_, _), normalizeRegisteredName(_), lowercaseAscii(_)
 
 export data RegisteredName private(_ encodedValue: String)
 export data IPv4Literal private(_ encodedValue: String)
@@ -9,7 +9,7 @@ export data IPvFutureLiteral private(_ encodedValue: String)
 impl RegisteredName {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<RegisteredName, URIParseError> {
+  Self.parse(_ source: String) -> Result<RegisteredName, URIParseError> {
     if source == "" or isValidIpv4(source) { return Result::Error(URIParseError::InvalidHost(0)) }
     match validateRegisteredName(source, 0) {
       Result::Error(error) => Result::Error(error)
@@ -20,7 +20,7 @@ impl RegisteredName {
 impl IPv4Literal {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<IPv4Literal, URIParseError> {
+  Self.parse(_ source: String) -> Result<IPv4Literal, URIParseError> {
     if not isValidIpv4(source) { return Result::Error(URIParseError::InvalidIpv4(0)) }
     Result::Ok(IPv4Literal(source))
   }
@@ -28,7 +28,7 @@ impl IPv4Literal {
 impl IPv6Literal {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<IPv6Literal, URIParseError> {
+  Self.parse(_ source: String) -> Result<IPv6Literal, URIParseError> {
     if not isValidIpv6(source) { return Result::Error(URIParseError::InvalidIpv6(0)) }
     Result::Ok(IPv6Literal(lowercaseAscii(source)))
   }
@@ -36,7 +36,7 @@ impl IPv6Literal {
 impl IPvFutureLiteral {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<IPvFutureLiteral, URIParseError> {
+  Self.parse(_ source: String) -> Result<IPvFutureLiteral, URIParseError> {
     if not isValidIpvFuture(source) { return Result::Error(URIParseError::InvalidIpvFuture(0)) }
     Result::Ok(IPvFutureLiteral(lowercaseAscii(source.byteSlice(0, 1)) + source.byteSlice(1, source.byteCount)))
   }
@@ -85,8 +85,8 @@ impl Host {
       _ => self.value
     }
   }
-  const Self.parse(_ source: String) -> Result<Host, URIParseError> = Host.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Host, URIParseError> {
+  Self.parse(_ source: String) -> Result<Host, URIParseError> = Host.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<Host, URIParseError> {
     if source == "" { return Result::Ok(Host::Empty) }
     if byteAt(source, 0) == 91 {
       if source.byteCount < 3 or byteAt(source, source.byteCount - 1) != 93 {

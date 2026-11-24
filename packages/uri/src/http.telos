@@ -2,7 +2,7 @@
 from universe.traits import Eq, Hash
 from .url import URL, url(_)
 from .syntax import Scheme, Host
-from .lexical import byteAt, findByte
+from .lexical import byteAt(_, _), findByte(_, _, _, _)
 from testkit import example, bench
 
 export data HTTPURIError {
@@ -10,6 +10,7 @@ export data HTTPURIError {
   MissingHost
   InvalidPort
 }
+
 impl HTTPURIError {
   toString -> String {
     match self {
@@ -19,7 +20,9 @@ impl HTTPURIError {
     }
   }
 }
+
 export data Origin private(_ schemeValue: Scheme, _ hostValue: Host, _ portValue: Int)
+
 impl Origin {
   scheme -> Scheme = self.schemeValue
   host -> Host = self.hostValue
@@ -32,17 +35,22 @@ impl Origin {
   hash -> Int = (self.scheme.name + ":" + hostKey(self.host) + ":" + self.port.toString).hash
   internal Self.of(_ scheme: Scheme, _ host: Host, _ port: Int) -> Origin = Origin(scheme, host, port)
 }
+
 impl Eq for Origin {}
+
 impl Hash for Origin {}
+
 /// Convert a validated IPv6 spelling to its numeric group key.
-fn ipv6Key(_ source: String) -> String {
+export fn ipv6Key(_ source: String) -> String {
   let groups = List<Int>()
   let mut compression = -1
   let mut i = 0
+
   if byteAt(source, 0) == 58 and byteAt(source, 1) == 58 {
     compression = 0
     i = 2
   }
+
   while i < source.byteCount {
     let start = i
     while i < source.byteCount and byteAt(source, i) != 58 { i = i + 1 }
@@ -82,6 +90,7 @@ fn ipv6Key(_ source: String) -> String {
       }
     }
   }
+
   let mut key = ""
   let mut index = 0
   while index <= groups.size {
@@ -97,24 +106,27 @@ fn ipv6Key(_ source: String) -> String {
   }
   key
 }
-fn hostKey(_ host: Host) -> String {
+
+export fn hostKey(_ host: Host) -> String {
   match host {
     Host::Ipv6(value) => "ipv6" + ipv6Key(value.encoded)
     _ => host.toString
   }
 }
-fn effectivePort(_ value: URL) -> Result<Int, HTTPURIError> {
-  let defaultPort = match value.scheme.name {
-    "http" => 80
-    "https" => 443
-    _ => return Result::Error(HTTPURIError::NotHTTP)
-  }
+
+export fn effectivePort(_ value: URL) -> Result<Int, HTTPURIError> {
+  let defaultPort = if value.scheme.name == "http"
+    then 80
+    else if value.scheme.name == "https"
+    then 443
+    else return Result::Error(HTTPURIError::NotHTTP)
   match value.transportPort {
     Option::None => Result::Ok(defaultPort)
     Option::Some(number) => Result::Ok(number)
   }
 }
-fn origin(_ value: URL) -> Result<Origin, HTTPURIError> {
+
+export fn origin(_ value: URL) -> Result<Origin, HTTPURIError> {
   let port = match effectivePort(value) {
     Result::Ok(port) => port
     Result::Error(error) => return Result::Error(error)
@@ -124,7 +136,8 @@ fn origin(_ value: URL) -> Result<Origin, HTTPURIError> {
     Option::None => Result::Error(HTTPURIError::MissingHost)
   }
 }
-fn sameOrigin(_ first: URL, _ second: URL) -> Result<Bool, HTTPURIError> {
+
+export fn sameOrigin(_ first: URL, _ second: URL) -> Result<Bool, HTTPURIError> {
   let a = match origin(first) {
     Result::Ok(value) => value
     Result::Error(error) => return Result::Error(error)
@@ -134,8 +147,9 @@ fn sameOrigin(_ first: URL, _ second: URL) -> Result<Bool, HTTPURIError> {
     Result::Error(error) => Result::Error(error)
   }
 }
+
 /// HTTP origin-form request target; excludes fragment and credentials.
-fn requestTarget(_ value: URL) -> Result<String, HTTPURIError> {
+export fn requestTarget(_ value: URL) -> Result<String, HTTPURIError> {
   if value.scheme.name != "http" and value.scheme.name != "https" {
     return Result::Error(HTTPURIError::NotHTTP)
   }
@@ -145,10 +159,9 @@ fn requestTarget(_ value: URL) -> Result<String, HTTPURIError> {
     Option::None => Result::Ok(path)
   }
 }
-export effectivePort(_), origin(_), sameOrigin(_, _), requestTarget(_)
 
 @example
-fn comparingResourceOrigins() -> Unit {
+export fn comparingResourceOrigins() -> Unit {
   let first = url("https://example.com/api/users?q=1#results")
   let second = url("https://example.com:443/assets")
   let third = url("http://example.com/api/users")
@@ -156,8 +169,9 @@ fn comparingResourceOrigins() -> Unit {
   System.print(sameOrigin(first, third))
   System.print(requestTarget(first))
 }
+
 @bench
-fn compareIPv6Origins() -> Unit {
+export fn compareIPv6Origins() -> Unit {
   let first = url("https://[2001:db8::1]/a")
   let second = url("https://[2001:0db8:0:0:0:0:0:1]:443/b")
   match sameOrigin(first, second) {

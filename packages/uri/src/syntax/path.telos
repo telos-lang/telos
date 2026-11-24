@@ -1,7 +1,7 @@
 from uri.errors import URIParseError
-from uri.lexical import validatePath, normalizePercentEscapes, hasPrefix, byteAt, findLastByte
+from uri.lexical import validatePath(_, _), normalizePercentEscapes(_), hasPrefix(_, _), byteAt(_, _), findLastByte(_, _, _, _)
 from .segment import PathSegment
-from uri.resolution import removeDotSegments
+from uri.resolution import removeDotSegments(_)
 from testkit import example, bench
 
 export data Path private(_ encodedValue: String)
@@ -10,8 +10,8 @@ impl Path {
   const toString -> String = self.encodedValue
   const isEmpty -> Bool = self.encodedValue == ""
   const Self.empty -> Path = Path("")
-  const Self.parse(_ source: String) -> Result<Path, URIParseError> = Path.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Path, URIParseError> {
+  Self.parse(_ source: String) -> Result<Path, URIParseError> = Path.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<Path, URIParseError> {
     match validatePath(source, offset) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(_) => Result::Ok(Path(normalizePercentEscapes(source)))
@@ -27,7 +27,7 @@ impl Path {
     Path(self.encodedValue + "/" + segment.encoded)
   }
   /// Split at the last literal slash; an escaped slash stays inside its segment.
-  const lastSegment -> Option<PathSegment> {
+  lastSegment -> Option<PathSegment> {
     if self.isEmpty { return None }
     let start = match findLastByte(self.encodedValue, 47, 0, self.encodedValue.byteCount) {
       Option::Some(position) => position + 1
@@ -47,7 +47,7 @@ impl Path {
       Option::None => Some(Path.empty)
     }
   }
-  const removingDotSegments -> Path = Path(removeDotSegments(self.encodedValue))
+  removingDotSegments -> Path = Path(removeDotSegments(self.encodedValue))
   /// Inverse of segments for every Path value. A singleton empty segment
   /// serializes as the empty path, just like an empty list.
   Self.fromSegments(_ segments: List<PathSegment>) -> Path {

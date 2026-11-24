@@ -1,7 +1,7 @@
 //! Ordered parameter interpretation layered on an opaque generic query.
 from .syntax import Query
-from .encoding import percentEncode, percentDecode, formEncode, formDecode, PercentDecodeError
-from .lexical import findByte, byteAt
+from .encoding import percentEncode(_), percentDecode(_), formEncode(_), formDecode(_), PercentDecodeError
+from .lexical import findByte(_, _, _, _), byteAt(_, _)
 from testkit import example, bench
 
 export data Parameter(_ name: String, _ value: Option<String>)
@@ -127,10 +127,15 @@ fn parseEntries(_ query: Query, _ form: Bool) -> Result<Parameters, PercentDecod
   }
   Result::Ok(Parameters.of(entries))
 }
-fn parameters(_ entries: List<Parameter>) -> Parameters = Parameters.of(entries)
-fn parseParameters(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseEntries(query, false)
-fn parseForm(_ query: Query) -> Result<Parameters, PercentDecodeError> = parseEntries(query, true)
-export parameters(_), parseParameters(_), parseForm(_)
+
+export fn parameters(_ entries: List<Parameter>) -> Parameters
+  = Parameters.of(entries)
+
+export fn parseParameters(_ query: Query) -> Result<Parameters, PercentDecodeError>
+  = parseEntries(query, false)
+
+export fn parseForm(_ query: Query) -> Result<Parameters, PercentDecodeError> =
+  parseEntries(query, true)
 
 @example
 fn constructingSearchQuery() -> Unit {
@@ -146,6 +151,7 @@ fn constructingSearchQuery() -> Unit {
   System.print(nextPage.toQuery.encoded)
   System.print(nextPage.all("tag"))
 }
+
 @bench
 fn parseRepeatedParameters() -> Unit {
   let query = match Query.parse("q=type%20systems&tag=compiler&tag=runtime&tag=telos&page=2&debug&empty=") {
@@ -157,8 +163,15 @@ fn parseRepeatedParameters() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
 }
+
 @bench
 fn serializeRepeatedParameters() -> Unit {
-  let values = parameters([Parameter("q", Some("type systems")), Parameter("tag", Some("compiler")), Parameter("tag", Some("runtime"))])
-  if values.toQuery.isEmpty { throw Error("empty query") }
+  let values = parameters([
+    Parameter("q", Some("type systems")),
+    Parameter("tag", Some("compiler")),
+    Parameter("tag", Some("runtime"))
+  ])
+
+  if values.toQuery.isEmpty
+    then throw Error("empty query")
 }
