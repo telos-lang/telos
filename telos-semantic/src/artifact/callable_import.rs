@@ -97,10 +97,13 @@ pub(crate) fn reconstruct_callable_authority(
         .vector::<(CallableId, Arc<CallableSemanticSignature>)>(rows.len())
         .map_err(ArtifactError::Allocation)?;
     for row in rows {
-        let signature = reconstruct_callable_signature(row, types, owners, allocations)?;
-        let callable = signature.callable.clone();
-        let contract = signature.declaration_contract();
-        contracts.push((callable.clone(), allocations.arc(contract).map_err(ArtifactError::Allocation)?));
+        let contract = reconstruct_callable_declaration_contract(row, types, owners, allocations)?;
+        let callable = contract.callable.clone();
+        let retained_contract = contract
+            .clone_with_allocation_budget(allocations)
+            .map_err(ArtifactError::Allocation)?;
+        let signature = reconstruct_callable_signature_from_contract(row, contract, types, allocations)?;
+        contracts.push((callable.clone(), allocations.arc(retained_contract).map_err(ArtifactError::Allocation)?));
         signatures.push((callable, allocations.arc(signature).map_err(ArtifactError::Allocation)?));
     }
     contracts.sort_by(|left, right| left.0.cmp(&right.0));
@@ -239,12 +242,12 @@ fn frozen_ordered_map_error(error: crate::ordered_map::FrozenOrderedMapError) ->
     }
 }
 
-pub(crate) fn reconstruct_callable_signature(
+pub(crate) fn reconstruct_callable_declaration_contract(
     record: &CallableSignatureRecordV1,
     types: &ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
-) -> Result<CallableSemanticSignature, ArtifactError> {
+) -> Result<CallableDeclarationContract, ArtifactError> {
     let callable = owners.callable(&record.callable)?;
     let owner = owners.declaration(&record.owner)?;
     let side = match record.side {
@@ -311,22 +314,6 @@ pub(crate) fn reconstruct_callable_signature(
     }
 
     let declared_return = reconstruct_declared_type(&record.declared_return, types, owners, allocations)?;
-    let return_validation = match &record.return_validation {
-        ReturnContractValidationV1::NotApplicable => ReturnContractValidation::NotApplicable,
-        ReturnContractValidationV1::Unchecked => ReturnContractValidation::Unchecked,
-        ReturnContractValidationV1::Satisfied { status } => ReturnContractValidation::Satisfied(match status {
-            EvidenceStatusV1::Established => EvidenceStatus::Established,
-            EvidenceStatusV1::Assumed => EvidenceStatus::Assumed,
-        }),
-        ReturnContractValidationV1::Refuted => ReturnContractValidation::Refuted,
-        ReturnContractValidationV1::Blocked => ReturnContractValidation::Blocked,
-        ReturnContractValidationV1::DynamicBoundary => ReturnContractValidation::DynamicBoundary,
-    };
-    let inferred_return = record
-        .inferred_return
-        .as_ref()
-        .map(|knowledge| import_type_knowledge(knowledge, types, allocations))
-        .transpose()?;
     let source = record.source.as_ref().map(|source| import_source_span(source, owners)).transpose()?;
     let implementation = match &record.implementation {
         ImplementationKindV1::Telos => ImplementationKind::Telos,
@@ -336,7 +323,7 @@ pub(crate) fn reconstruct_callable_signature(
     };
     let (native_id, effects, raises, flow, lifecycle) = import_native_metadata(record)?;
 
-    Ok(CallableSemanticSignature {
+    Ok(CallableDeclarationContract {
         callable,
         owner,
         side,
@@ -344,8 +331,6 @@ pub(crate) fn reconstruct_callable_signature(
         generics,
         parameters: allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?,
         declared_return,
-        return_validation,
-        inferred_return,
         source,
         implementation,
         native_id,
@@ -357,6 +342,83 @@ pub(crate) fn reconstruct_callable_signature(
         is_final: record.is_final,
         is_intrinsic: record.is_intrinsic,
     })
+}
+
+fn reconstruct_return_validation(record: &CallableSignatureRecordV1) -> ReturnContractValidation {
+    match &record.return_validation {
+        ReturnContractValidationV1::NotApplicable => ReturnContractValidation::NotApplicable,
+        ReturnContractValidationV1::Unchecked => ReturnContractValidation::Unchecked,
+        ReturnContractValidationV1::Satisfied { status } => ReturnContractValidation::Satisfied(match status {
+            EvidenceStatusV1::Established => EvidenceStatus::Established,
+            EvidenceStatusV1::Assumed => EvidenceStatus::Assumed,
+        }),
+        ReturnContractValidationV1::Refuted => ReturnContractValidation::Refuted,
+        ReturnContractValidationV1::Blocked => ReturnContractValidation::Blocked,
+        ReturnContractValidationV1::DynamicBoundary => ReturnContractValidation::DynamicBoundary,
+    }
+}
+
+fn reconstruct_callable_signature_from_contract(
+    record: &CallableSignatureRecordV1,
+    contract: CallableDeclarationContract,
+    types: &ReconstructedTypeGraph,
+    allocations: &mut AllocationBudget,
+) -> Result<CallableSemanticSignature, ArtifactError> {
+    let inferred_return = record
+        .inferred_return
+        .as_ref()
+        .map(|knowledge| import_type_knowledge(knowledge, types, allocations))
+        .transpose()?;
+    let CallableDeclarationContract {
+        callable,
+        owner,
+        side,
+        selector,
+        generics,
+        parameters,
+        declared_return,
+        source,
+        implementation,
+        native_id,
+        effects,
+        raises,
+        flow,
+        lifecycle,
+        static_call_contract,
+        is_final,
+        is_intrinsic,
+    } = contract;
+    Ok(CallableSemanticSignature {
+        callable,
+        owner,
+        side,
+        selector,
+        generics,
+        parameters,
+        declared_return,
+        return_validation: reconstruct_return_validation(record),
+        inferred_return,
+        source,
+        implementation,
+        native_id,
+        effects,
+        raises,
+        flow,
+        lifecycle,
+        static_call_contract,
+        is_final,
+        is_intrinsic,
+    })
+}
+
+pub(crate) fn reconstruct_callable_signature(
+    record: &CallableSignatureRecordV1,
+    types: &ReconstructedTypeGraph,
+    owners: &StableOwnerCatalog<'_>,
+    allocations: &mut AllocationBudget,
+) -> Result<CallableSemanticSignature, ArtifactError> {
+    let contract = reconstruct_callable_declaration_contract(record, types, owners, allocations)?;
+    reconstruct_callable_signature_from_contract(record, contract, types, allocations)
 }
 
 fn reconstruct_declared_type(
