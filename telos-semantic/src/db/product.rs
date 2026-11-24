@@ -266,6 +266,14 @@ pub struct ModuleBehaviorRouteProduct {
     pub fact: ModuleBehaviorRouteFact,
 }
 
+/// Exact inherent-witness route result for one admitted conformance
+/// requirement. Absence is represented explicitly by the fact.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveWitnessRouteProduct {
+    pub key: crate::db::key::EffectiveWitnessRouteKey,
+    pub fact: crate::impls::EffectiveWitnessRouteFact,
+}
+
 /// Context-independent canonical proof result for one exact generic
 /// conformance proposition. Lexical assumptions are intentionally excluded.
 #[derive(Clone, Debug)]
@@ -285,6 +293,7 @@ pub enum SemanticProduct {
     DeclarationSurface(Arc<DeclarationSurfaceProduct>),
     TraitHeader(Arc<TraitHeader>),
     TraitSurface(Arc<TraitSurface>),
+    EffectiveWitnessRoute(Arc<EffectiveWitnessRouteProduct>),
     GenericConformance(Arc<GenericConformanceQueryProduct>),
     CallableDefinition(Arc<crate::impls::EffectiveCallableDefinition>),
     HierarchyEdge(Arc<HierarchyEdgeProduct>),
@@ -383,6 +392,13 @@ impl SemanticProduct {
     pub fn as_trait_surface(&self) -> Option<&Arc<TraitSurface>> {
         match self {
             Self::TraitSurface(surface) => Some(surface),
+            _ => None,
+        }
+    }
+
+    pub fn as_effective_witness_route(&self) -> Option<&Arc<EffectiveWitnessRouteProduct>> {
+        match self {
+            Self::EffectiveWitnessRoute(product) => Some(product),
             _ => None,
         }
     }
