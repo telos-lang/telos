@@ -1,4 +1,3 @@
-use crate::error::PhResult;
 use crate::heap::Object;
 use crate::value::repr::ValueTag;
 use crate::vm::VM;

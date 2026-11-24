@@ -11,7 +11,6 @@
 //! unparameterized message, whose `A` and `R` read back as `Any`.
 
 use crate::error::RuntimeError;
-use crate::heap::Object;
 use crate::interner::Symbol;
 use crate::method::decode_selector;
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;

@@ -1,7 +1,7 @@
 //! VM execution and binding support for associated targets and families (Part 4).
 
 use crate::error::RuntimeError;
-use crate::heap::{ClassId, ObjRef};
+use crate::heap::ClassId;
 use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
 use crate::value::Value;
 use crate::vm::{ClassKey, VM};

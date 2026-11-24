@@ -9,7 +9,6 @@ use telos_core::modules::ModuleFailure;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::native::PrimitiveEntry;
 use telos_core::native::registry::MODULE_FUNCTION_PRIMITIVES;
-use telos_core::native::registry::PRIMITIVES;
 use telos_core::value::{NumericPolicy, Value};
 use telos_core::vm::VM;
 use tempfile::TempDir;

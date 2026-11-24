@@ -229,7 +229,7 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
 
     let origin = send(&mut vm, resolved_dependency, "origin", &[]);
     let origin_variant = origin.as_adt_singleton().expect("package origin is typed data");
-    let origin_descriptor = vm
+    let _origin_descriptor = vm
         .adt_registry
         .variant_descriptor(origin_variant)
         .expect("package origin variant is registered");
