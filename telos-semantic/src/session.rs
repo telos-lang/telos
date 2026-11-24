@@ -17334,7 +17334,7 @@ fn refresh_observed_generic_conformance_roots(
     for conformance_key in roots {
         let query_key = QueryKey::GenericConformance(conformance_key.clone());
         let previous = db.ready_product_fingerprint(&query_key);
-        ready_or_error(crate::db::query::refresh_generic_conformance_root(
+        match crate::db::query::refresh_generic_conformance_root(
             db,
             &conformance_key,
             view,
@@ -17343,7 +17343,18 @@ fn refresh_observed_generic_conformance_roots(
             store,
             budget,
             cancel,
-        ))?;
+        ) {
+            QueryOutcome::Ready(()) => {}
+            QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
+                // Retain the operational blocked row as a suspended proof
+                // root. Later semantic transitions in this update will revisit
+                // the same key; there is no final negative proof product.
+            }
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+        }
         if previous != db.ready_product_fingerprint(&query_key) {
             changed.insert(query_key);
         }
