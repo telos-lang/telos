@@ -148,7 +148,7 @@ impl ImportedQueryProducts {
                 observed_fingerprint: *observed,
             });
             if db
-                .publish_product_ready(
+                .publish_trusted_product_ready(
                     ready.key.clone(),
                     revision,
                     ready.input_fingerprint,
