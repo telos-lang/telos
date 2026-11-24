@@ -6770,3 +6770,78 @@ mod exact_module_fact_tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod generic_conformance_query_tests {
+    use super::*;
+    use crate::derived_conformance::DerivedConformanceRuleIndex;
+    use crate::impls::{ConformanceIndex, ConformanceWitnessPlans};
+    use crate::trait_dispatch::{ConformanceSemanticView, TraitDispatchIndex};
+    use crate::traits::{TraitRef, TraitSurfaceTable};
+    use crate::types::parameter::TypeTerm;
+    use crate::types::relation::MapTypeHierarchy;
+
+    fn run_with_controls(
+        budget: QueryBudget,
+        cancel: &CancellationToken,
+    ) -> QueryOutcome<()> {
+        let module = ModuleId::universe_root();
+        let subject_decl = DeclarationId::new(module.clone(), "ProofSubject".into());
+        let trait_decl = DeclarationId::new(module, "ProofTrait".into());
+
+        let mut store = TypeStore::new();
+        let subject = store.nominal_type(subject_decl);
+        let key = crate::generic_evidence::GenericConformanceKey::new(
+            TypeTerm::Canonical(subject),
+            TraitRef::new(trait_decl, Vec::<TypeId>::new()),
+        );
+        let trait_dispatch = TraitDispatchIndex::default();
+        let conformance_index = ConformanceIndex::new();
+        let witness_plans = ConformanceWitnessPlans::default();
+        let trait_surfaces = TraitSurfaceTable::new();
+        let derived_rules = DerivedConformanceRuleIndex::new();
+        let view = ConformanceSemanticView {
+            trait_dispatch: &trait_dispatch,
+            conformance_index: &conformance_index,
+            witness_plans: &witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_conformance_rules: &derived_rules,
+            callable_signatures: None,
+        };
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+
+        refresh_generic_conformance_root(
+            &mut db,
+            &key,
+            &view,
+            &declarations,
+            &hierarchy,
+            &mut store,
+            budget,
+            cancel,
+        )
+    }
+
+    #[test]
+    fn generic_conformance_query_uses_caller_cancellation() {
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        assert!(matches!(
+            run_with_controls(QueryBudget::default(), &cancel),
+            QueryOutcome::Cancelled
+        ));
+    }
+
+    #[test]
+    fn generic_conformance_query_uses_caller_budget() {
+        let cancel = CancellationToken::new();
+        assert!(matches!(
+            run_with_controls(QueryBudget::new(0), &cancel),
+            QueryOutcome::BudgetExceeded(_)
+        ));
+    }
+}
