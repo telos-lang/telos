@@ -9413,6 +9413,32 @@ impl SemanticWorkspaceSession {
         // interface publication iterate until return contracts stabilize.
         // During each iteration, we only run inference and update dispatch; we
         // do not run full checking or re-emit diagnostics.
+        let inference_formal_inputs = FormalQueryInputs {
+            module_behaviors: Some(module_behaviors.as_ref()),
+            static_values: &self.static_values,
+            imported_static_constants: imported_static_constants.as_deref(),
+            sources: &retained_sources,
+            source_resolution_input,
+            linked_component_product,
+            linked: &input.linked,
+            topology: semantic_topology.as_ref(),
+            import_products: &input.import_products,
+            hierarchy: &hierarchy,
+            base_resolver: &resolver,
+            declarations: &declarations,
+            type_aliases: &type_aliases,
+            field_signatures: Some(&field_signatures),
+            field_lifecycle: Some(&field_lifecycle),
+            constructor_initializations: Some(&constructor_initializations),
+            callable_signatures: None,
+            data_semantics: Some(&data_semantics),
+            enum_semantics: Some(&enum_semantics),
+            associated_families: Some(&associated_surfaces_table),
+            type_member_declarations: Some(&type_member_declarations_table),
+            conformance_semantics: Some(&conformance_semantics),
+            module_values: None,
+            semantic_linked: input.semantic_linked.as_deref(),
+        };
         refresh_inferred_callable_results(InferredCallableRefreshInputs {
             db: &mut self.db,
             sources: &retained_sources,
@@ -9422,15 +9448,9 @@ impl SemanticWorkspaceSession {
             declarations: &declarations,
             dispatch: &mut dispatch,
             callable_signatures: &mut callable_signatures,
-            constructor_initializations: &constructor_initializations,
             callable_analyses: &mut callable_analyses,
-            previous_callable_analyses: previous_snapshot.as_ref().map(|snapshot| snapshot.callable_analyses.as_ref()),
-            field_signatures: &field_signatures,
-            field_lifecycle: &field_lifecycle,
-            enum_semantics: &enum_semantics,
-            data_semantics: &data_semantics,
-            associated_surfaces: &associated_surfaces_table,
-            topology: semantic_topology.as_ref(),
+            formal_inputs: inference_formal_inputs,
+            default_field_lifecycle: &default_field_lifecycle,
             callable_dispositions: &mut callable_dispositions,
             semantic_work_modules: &semantic_work_modules,
             previous_callable_signatures: previous_snapshot.as_ref().map(|snapshot| snapshot.callable_signatures.as_ref()),
@@ -16567,15 +16587,9 @@ struct InferredCallableRefreshInputs<'a> {
     declarations: &'a DeclarationTypeTable,
     dispatch: &'a mut SurfaceDispatchResolver,
     callable_signatures: &'a mut CallableSignatureTable,
-    constructor_initializations: &'a ConstructorInitializationTable,
     callable_analyses: &'a mut HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
-    previous_callable_analyses: Option<&'a crate::checker::CallableAnalysisTable>,
-    field_signatures: &'a FieldSignatureTable,
-    field_lifecycle: &'a crate::checker::field_lifecycle::FieldLifecycleTable,
-    enum_semantics: &'a EnumSemanticTable,
-    data_semantics: &'a DataSemanticTable,
-    associated_surfaces: &'a AssociatedFamilyTable,
-    topology: &'a telos_modules::topology::ModuleTopology,
+    formal_inputs: FormalQueryInputs<'a>,
+    default_field_lifecycle: &'a crate::checker::field_lifecycle::FieldLifecycleTable,
     callable_dispositions: &'a mut BTreeMap<CallableId, CallableRevisionDisposition>,
     semantic_work_modules: &'a BTreeSet<ModuleId>,
     previous_callable_signatures: Option<&'a CallableSignatureTable>,
@@ -16808,15 +16822,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         declarations,
         dispatch,
         callable_signatures,
-        constructor_initializations,
         callable_analyses,
-        previous_callable_analyses,
-        field_signatures,
-        field_lifecycle,
-        enum_semantics,
-        data_semantics,
-        associated_surfaces,
-        topology,
+        formal_inputs,
+        default_field_lifecycle,
         callable_dispositions,
         semantic_work_modules,
         previous_callable_signatures,
@@ -16826,10 +16834,11 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         budget,
         cancel,
     } = inputs;
-    let max_iterations = callable_analyses.len().saturating_add(1).max(1);
-    let mut recomputed_in_prev_iteration = HashSet::new();
+    let mut convergence_budget = budget;
+    convergence_budget.begin_scc_round();
+    let mut first_iteration = true;
 
-    for iteration in 0..max_iterations {
+    loop {
         if cancel.is_cancelled() {
             return Err(QueryOutcome::Cancelled);
         }
@@ -16839,7 +16848,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         // skip the comparison loop below, so their retraction must be seeded
         // here; a same-result body edit seeds nothing and leaves consumers
         // reusable.
-        let mut changed_callables = if iteration == 0 {
+        let mut changed_callables = if first_iteration {
             callable_dispositions
                 .iter()
                 .filter_map(|(callable, disposition)| {
@@ -16874,7 +16883,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 continue;
             }
 
-            let old_public = if iteration == 0 {
+            let old_public = if first_iteration {
                 previous_callable_signatures
                     .and_then(|previous| previous.get(&signature_id))
                     .map(CallableSemanticSignature::published_return_knowledge)
@@ -16918,9 +16927,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             }
             let _ = dispatch.update_callable_return_type(&signature_id, new_public.clone());
 
-            if !same_published_return_contract(&old_public, &new_public)
-                || (recomputed_in_prev_iteration.contains(callable) && signature_mut.declared_return.is_unknown())
-            {
+            if !same_published_return_contract(&old_public, &new_public) {
                 changed_callables.insert(callable.clone());
             }
         }
@@ -16929,7 +16936,8 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             break;
         }
 
-        let mut recomputed_in_this_iteration = HashSet::new();
+        convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+        first_iteration = false;
         let refreshed_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: conformance_semantics.trait_dispatch,
             conformance_index: conformance_semantics.conformance_index,
@@ -16940,10 +16948,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         };
 
         // Recheck only bodies that consume a newly published return contract.
-        // This deliberately bypasses the source-surface query cache: that
-        // cache owns the pre-inference unknown contract, while this pass is
-        // producing the current revision's inferred contract. Unrelated
-        // callable products remain pointer-stable for incremental reuse.
+        // Use the same canonical body provider as the other checking passes.
+        // It validates the observed dependencies and publishes both input and
+        // product identity instead of manufacturing an exceptional body state.
         for (module_id, parsed_unit) in sources {
             if !semantic_work_modules.contains(module_id) {
                 continue;
@@ -16996,22 +17003,17 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         continue;
                     }
                     let declared_signature = callable_signatures.get_for_body(&callable).map(|signature| (&signature.callable, signature));
-                    let body_context = crate::checker::body::BodyAnalysisContext {
-                        store,
-                        hierarchy,
-                        resolver: &scoped_resolver,
-                        declarations,
-                        dispatch,
-                        trait_surface: None,
+                    let mut body_inputs = FormalQueryInputs {
+                        callable_signatures: Some(&*callable_signatures),
                         conformance_semantics: Some(&refreshed_conformance_semantics),
-                        module: module_id.clone(),
-                        caller_package: Some(topology.owning_package(module_id)),
-                        access_topology: Some(topology),
-                        module_values: None,
-                        linked_module: None,
-                        semantic_linked_module: None,
+                        ..formal_inputs
                     };
-                    let body_request = crate::checker::body::CallableBodyRequest {
+                    if callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor()) {
+                        body_inputs.field_lifecycle = Some(default_field_lifecycle);
+                    }
+                    let key = QueryKey::CallableBody(callable.clone());
+                    let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
+                    let query = CallableBodyQuery {
                         callable: callable.clone(),
                         body: match body {
                             crate::checker::body::CallableBodyContent::Block(statements) => statements,
@@ -17022,42 +17024,36 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         receiver_value_override: None,
                         instance_self_override: None,
                         declared_signature,
+                        trait_surface: None,
+                        store,
+                        hierarchy,
+                        resolver: &scoped_resolver,
+                        declarations,
+                        dispatch,
+                        module: module_id.clone(),
                         budget,
                         cancel,
-                        field_signatures: Some(field_signatures),
-                        field_lifecycle: Some(field_lifecycle),
-                        constructor_initializations: Some(constructor_initializations),
-                        callable_signatures: Some(&*callable_signatures),
-                        enum_semantics: Some(enum_semantics),
-                        data_semantics: Some(data_semantics),
-                        associated_families: Some(associated_surfaces),
-                        conformance_semantics: None,
+                        formal_inputs: Some(&body_inputs),
                     };
-                    let mut analysis = match body {
-                        crate::checker::body::CallableBodyContent::Block(_) => crate::checker::body::analyze_callable_body(body_context, body_request),
-                        crate::checker::body::CallableBodyContent::Expression(expression) => {
-                            crate::checker::body::analyze_callable_expression_body(body_context, body_request, expression)
-                        }
+                    let outcome = match body {
+                        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+                        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query::query_callable_expression_body(db, query, expression),
                     };
-                    analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
-                    let stable_previous = previous_callable_analyses
-                        .and_then(|analyses| analyses.get(&callable))
-                        .or_else(|| callable_analyses.get(&callable));
-                    let replacement = match stable_previous {
-                        Some(previous) if previous.dependency_fingerprint == analysis.dependency_fingerprint => previous.clone(),
-                        _ => Arc::new(analysis),
+                    let analysis = match outcome {
+                        QueryOutcome::Ready(analysis) => analysis,
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     };
-                    let dependencies = crate::db::query::callable_body_dependency_edges(db, &callable, &replacement, Some(conformance_semantics))
-                        .map_err(QueryOutcome::Failed)?;
-                    callable_analyses.insert(callable.clone(), replacement.clone());
-                    db.update_callable_body_product(&callable, replacement, dependencies);
-                    callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
-                    recomputed_in_this_iteration.insert(callable);
+                    if db.query_state(&key).and_then(|state| state.revision()) != previous_computation_revision {
+                        callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
+                    }
+                    callable_analyses.insert(callable, analysis);
                 }
             }
         }
 
-        recomputed_in_prev_iteration = recomputed_in_this_iteration;
     }
 
     Ok(())
