@@ -3876,11 +3876,55 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
         })
         .ok_or_else(|| format!("declaration surface {declaration:?} is not published"))?;
     for signature in generated.iter() {
+        let contract = Arc::new(signature.declaration_contract());
+        let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+        let contract_input =
+            crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+        let contract_product =
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+        let contract_current = validate_reuse_timed(db, &contract_key, contract_input, Instant::now())
+            && matches!(
+                db.query_state(&contract_key),
+                Some(QueryState::Ready {
+                    product_fingerprint: current,
+                    ..
+                }) if *current == contract_product
+            )
+            && db
+                .index()
+                .dependencies_of(&contract_key)
+                .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == surface_key));
+        if !contract_current {
+            if db.query_state(&contract_key).is_some() {
+                db.discard_for_recompute(&contract_key);
+            }
+            let mut contract_recorder = crate::db::DependencyRecorder::new(contract_key.clone());
+            db.record_dependency(&mut contract_recorder, surface_key.clone())?;
+            publish_current_product(
+                db,
+                contract_key.clone(),
+                contract_input,
+                contract_product,
+                SemanticProduct::CallableDeclarationContract(Arc::new(
+                    crate::db::product::CallableDeclarationContractProduct::new(
+                        contract,
+                        Arc::from([]),
+                    ),
+                )),
+                contract_recorder.finish(),
+            )?;
+        }
+
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
         let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(signature, store);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
+        let has_contract_edge = db
+            .index()
+            .dependencies_of(&key)
+            .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == contract_key));
         if validate_reuse_timed(db, &key, input_fingerprint, query_start)
+            && has_contract_edge
             && matches!(db.query_state(&key), Some(QueryState::Ready { product_fingerprint: current, .. }) if *current == product_fingerprint)
         {
             continue;
@@ -3890,6 +3934,7 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
         }
         let mut recorder = crate::db::DependencyRecorder::new(key.clone());
         db.record_dependency(&mut recorder, surface_key.clone())?;
+        db.record_dependency(&mut recorder, contract_key)?;
         publish_current_product(
             db,
             key,
@@ -3965,10 +4010,29 @@ pub fn query_bootstrap_callable_signature(
     store: &TypeStore,
     signature: Arc<CallableSemanticSignature>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+    match query_bootstrap_callable_declaration_contract(
+        db,
+        store,
+        Arc::new(signature.declaration_contract()),
+    ) {
+        QueryOutcome::Ready(_) => {}
+        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+        QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+    }
+
     let query_start = Instant::now();
     let key = QueryKey::CallableSignature(signature.callable.clone());
     let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+    let has_contract_edge = db
+        .index()
+        .dependencies_of(&key)
+        .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == contract_key));
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
+        && (db.is_canonical_query(&key) || has_contract_edge)
+    {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -3982,13 +4046,17 @@ pub fn query_bootstrap_callable_signature(
     }
     db.metrics().record_miss();
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
+    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    if let Err(error) = db.record_dependency(&mut recorder, contract_key) {
+        return query_failure(db, key, error);
+    }
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(signature.clone(), Arc::from([])))),
-        Vec::new(),
+        recorder.finish(),
     ) {
         return query_failure(db, key, error);
     }
@@ -4654,7 +4722,7 @@ pub fn query_field_signature_with_inputs<'a>(
             );
             dependency_context.semantic_dependencies_snapshot()
         };
-        Some(field_initializer_context_input_fingerprint(&dependencies, inference, store))
+        Some(field_initializer_context_input_fingerprint(db, &dependencies, inference, store))
     } else {
         None
     };
@@ -4918,6 +4986,7 @@ fn revalidate_existing_query_dependency(db: &mut SemanticDb, key: &QueryKey, vis
 /// republished, so query-edge fingerprints alone do not describe the table
 /// view used by the checker.
 fn field_initializer_context_input_fingerprint(
+    db: &SemanticDb,
     dependencies: &BTreeSet<crate::checker::analysis::SemanticDependency>,
     inference: &FieldInitializerInferenceContext<'_>,
     store: &TypeStore,
@@ -4933,11 +5002,12 @@ fn field_initializer_context_input_fingerprint(
                 facts.insert(QueryKey::FieldSignature(field.clone()), fingerprint);
             }
             crate::checker::analysis::SemanticDependency::CallableDeclarationContract(callable) => {
-                let fingerprint = inference.callable_signatures.get(callable).map(|signature| {
-                    let contract = signature.declaration_contract();
-                    crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store)
-                });
-                facts.insert(QueryKey::CallableDeclarationContract(callable.clone()), fingerprint);
+                let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+                let fingerprint = db
+                    .product(&contract_key)
+                    .and_then(|product| product.as_callable_declaration_contract())
+                    .map(|contract| crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, store));
+                facts.insert(contract_key, fingerprint);
             }
             crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
                 let fingerprint = inference
