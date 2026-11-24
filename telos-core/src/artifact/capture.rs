@@ -1376,6 +1376,7 @@ impl ExecutableImageCapture {
         }
     }
 
+    #[allow(unused)]
     pub(crate) fn finish(&mut self, vm: &mut VM, canonical: &dyn CaptureSource) -> Result<ExecutableImageV1, ExecutableCaptureError> {
         let (image, attributes) = self.finish_with_attributes(vm, canonical)?;
         if attributes.is_some() {

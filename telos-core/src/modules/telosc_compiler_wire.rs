@@ -22,7 +22,6 @@ use telos_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, Exter
 use telos_semantic::artifact::import::{
     validate_and_import_semantic_world_into_shared_stores_with_attributes_route_prefix_catalog_and_allocation_budget,
     validate_and_import_semantic_world_into_type_store_with_attributes_and_module_world_and_project_universe_and_allocation_budget,
-    validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget,
     validate_and_import_semantic_world_with_attributes_module_world_projects_and_catalog,
 };
 use telos_semantic::artifact::query::reconstruct_query_image_v4_with_project_catalog_and_allocation_budget;
@@ -135,9 +134,7 @@ impl ComposedArtifactSemanticBase {
             .map(|generation| &generation.snapshot)
     }
 
-    pub(crate) fn semantic_seed(
-        &self,
-    ) -> Result<ExternalSemanticSessionSeed, telos_semantic::canonical_image::CanonicalImageError> {
+    pub(crate) fn semantic_seed(&self) -> Result<ExternalSemanticSessionSeed, telos_semantic::canonical_image::CanonicalImageError> {
         ExternalSemanticSessionSeed::from_validated_authorities(
             Arc::clone(&self.modules),
             Arc::clone(&self.query_catalogue),
@@ -532,21 +529,19 @@ impl StagedTeloscCompilerWire {
         let test_entries = sections
             .test_entries
             .map(|bytes| {
-                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
-                    bytes,
-                    limits,
-                    &mut decode_budget,
-                )
+                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(bytes, limits, &mut decode_budget)
             })
             .transpose()?;
-        let direct = header.capabilities.contains(
-            telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2,
-        );
+        let direct = header
+            .capabilities
+            .contains(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2);
         match (&test_catalog_v2, &test_entries) {
             (Some(catalog), Some(entries)) => {
                 entries.validate_against_catalog(catalog, limits)?;
-                if direct && (entries.entries.is_empty() || sections.executable.is_none()
-                    || catalog.schema_version < telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
+                if direct
+                    && (entries.entries.is_empty()
+                        || sections.executable.is_none()
+                        || catalog.schema_version < telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3)
                 {
                     return Err(TeloscStagingError::Capability("invalid direct-entry V2 execution authority"));
                 }

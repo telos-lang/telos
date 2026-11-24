@@ -5,7 +5,6 @@
 //! SameValueZero handling, and re-entrant callback locking in this one place.
 //! No heap borrow may remain live while a key's Telos `hash` or `==` runs.
 
-use crate::error::PhResult;
 use crate::heap::ObjRef;
 use crate::value::Value;
 use crate::vm::VM;

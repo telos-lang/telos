@@ -3,7 +3,6 @@
 //! Realizes the private persistent hash substrate for Bag and Bijection (INV-04..INV-14).
 //! All user callbacks occur during Phase A (preflight); Phase B (commit) executes without callbacks.
 
-use crate::error::PhResult;
 use crate::heap::persistent_hash::{MAX_SHIFT, PersistentHashNode, child_bit, compact_index, fragment};
 use crate::heap::{Heap, ObjRef};
 use crate::primitive::ordered_hash::{hash_key, keys_equal};

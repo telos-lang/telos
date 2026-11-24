@@ -19,7 +19,7 @@ fn optional_string(vm: &mut VM, value: Option<&str>) -> Result<Value, RuntimeErr
     }
 }
 
-fn optional_object(value: Option<ObjRef>) -> Result<Value, RuntimeError> {
+fn _optional_object(value: Option<ObjRef>) -> Result<Value, RuntimeError> {
     match value {
         Some(value) => Value::obj(value).wrap_some(),
         None => Ok(Value::none()),

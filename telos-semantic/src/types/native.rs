@@ -560,7 +560,7 @@ fn register_native_surfaces_with_fingerprint(
 ) -> Result<NativeSurfaceImportReport, NativeSurfaceImportError> {
     use crate::surface::DeclarationSurface;
 
-    let universe_resolver = |key: UniverseKey| -> DeclarationId { crate::core_surface::universe_declaration(key) };
+    let _universe_resolver = |key: UniverseKey| -> DeclarationId { crate::core_surface::universe_declaration(key) };
 
     let mut surfaces_by_decl: HashMap<DeclarationId, DeclarationSurface> = HashMap::new();
     let mut report = NativeSurfaceImportReport {

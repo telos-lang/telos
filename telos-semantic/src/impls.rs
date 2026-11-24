@@ -4,7 +4,6 @@ use crate::checker::analysis_map::AnalysisMap;
 use crate::checker::context::{CheckerControl, CheckingContext};
 use crate::checker::declaration_signature::{
     CallableSyntaxRef, DelegationError, callable_id_for_syntax, delegated_accessor_signatures, delegated_member_visibility,
-    semantic_signature_for_syntax_with_resolver,
 };
 use crate::core_surface::universe_declaration;
 use crate::db::ProductFingerprint;

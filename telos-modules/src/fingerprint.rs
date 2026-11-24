@@ -4,7 +4,7 @@
 //! linked module interfaces.
 
 use crate::interface::{
-    ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, ModuleBindingAccess, UnlinkedModuleInterface, UnlinkedModuleRouteTarget,
+    ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, UnlinkedModuleInterface, UnlinkedModuleRouteTarget,
 };
 use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;

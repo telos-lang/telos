@@ -42,10 +42,7 @@ use telos_modules::{ModuleId, PackageAuthorityRegistrationError, ProjectError};
 use telos_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4, export_semantic_world_v4_with_runtime_requirements};
-use telos_semantic::artifact::import::{
-    validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget,
-    validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget,
-};
+use telos_semantic::artifact::import::validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget;
 use telos_semantic::artifact::query::reconstruct_query_image_v4_with_allocation_budget;
 use telos_semantic::canonical_image::{CanonicalImageError, CanonicalSemanticWorldId, CanonicalUniverseFormalImage, CanonicalWorldProvenance};
 use telos_semantic::documentation::DocumentationOwnerId;
@@ -296,7 +293,8 @@ impl LoadedUniverseArtifact {
     /// directory. The caller must protect this directory as toolchain state.
     /// Universe identity scopes the receipts independently of host paths.
     pub fn configure_testing_framework_receipts(&self, trusted_root: &Path) -> Result<(), &'static str> {
-        self.testing_framework_authority.set_receipt_root(trusted_root.join(self.artifact_digest().to_string()))
+        self.testing_framework_authority
+            .set_receipt_root(trusted_root.join(self.artifact_digest().to_string()))
     }
 
     pub(crate) fn header(&self) -> &TeloscHeaderV2 {

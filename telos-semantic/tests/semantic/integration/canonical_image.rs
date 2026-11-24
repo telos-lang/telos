@@ -4,7 +4,7 @@ use telos_semantic::canonical_image::{CanonicalUniverseFormalImage, canonical_un
 fn canonical_universe_has_only_deferred_module_metadata_errors_and_retains_unordered_shape_intrinsics() {
     use telos_modules::{ModuleComponent, ModuleId, ModulePath};
     use telos_semantic::declarations::IntrinsicTypeOwner;
-    use telos_semantic::diagnostic::{DiagnosticCode, DiagnosticSeverity};
+    use telos_semantic::diagnostic::DiagnosticSeverity;
     use telos_semantic::identity::DeclarationId;
     use telos_semantic::types::type_member::{IntrinsicTypeOperation, TypeMemberDeclarationId, TypeMemberSelector};
 

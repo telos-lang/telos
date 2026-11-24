@@ -841,7 +841,7 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                     {
                         continue;
                     }
-                    let mut specialize = |store: &mut TypeStore, ty: TypeId| {
+                    let specialize = |store: &mut TypeStore, ty: TypeId| {
                         let ty = crate::types::substitution::specialize_self_type(store, self.declarations, receiver, ty);
                         match &substitution {
                             Some(substitution) => substitution.apply(store, ty),
@@ -4680,6 +4680,7 @@ impl<'a> CheckingContext<'a> {
     /// operator resolves both orientations for one expression, so the probe
     /// resolved last would otherwise leave its callable and conditional
     /// capability attached to a call that selected the other orientation.
+    #[allow(unused)]
     pub(crate) fn record_selected_dispatch(&mut self, resolved: &crate::dispatch::ResolvedDispatch) {
         self.record_selected_dispatch_with_alternate(resolved, None);
     }

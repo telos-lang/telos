@@ -10148,7 +10148,7 @@ mod tests {
         use telos_semantic::snapshot::SemanticSnapshot;
         use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
 
-        let mut store = TypeStore::new();
+        let store = TypeStore::new();
         let int_ty = store.unit();
         let module = ModuleId::universe_root();
         let owner = module_behavior_declaration(module.clone());

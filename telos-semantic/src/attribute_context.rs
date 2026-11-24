@@ -21,7 +21,7 @@
 
 use crate::attribute_staging::{PrivilegedProtocol, TargetView, TargetViewKind};
 use crate::declarations::DeclarationTypeTable;
-use crate::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide};
+use crate::identity::{CallableId, DataConstructorId, DeclarationId, DispatchSide};
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::id::{TypeId, TypeParameterId};
 use crate::types::store::TypeStore;
@@ -492,6 +492,7 @@ pub fn context_type(
 
 #[cfg(test)]
 mod tests {
+    use crate::DataComponentId;
     use super::*;
 
     #[test]

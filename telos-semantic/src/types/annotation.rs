@@ -1657,7 +1657,7 @@ fn lower_scoped_derived_projection(
     arguments: &[telos_ast::ast::TypeMemberArgumentSyntax],
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> Option<TypeFormationOutcome<crate::types::id::ScopedTypeId>> {
-    let owner = derived_surface_owner(&selector)?;
+    let _owner = derived_surface_owner(&selector)?;
     let mut probe_diagnostics = Vec::new();
     let TypeFormationOutcome::Ready(scoped_subject) = lower_scoped_type_form(store, declarations, resolver, site, binders, subject, &mut probe_diagnostics)
     else {

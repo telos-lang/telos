@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_ast::ast::{ImportPath, NormalizedSelectorSpec, StaticSymbolRef};
 use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern, rebase_selector};
+use telos_common::selector::{Selector, SelectorPattern, rebase_selector};
 use thiserror::Error;
 
 /// Semantic identity of a module-owned global declaration.
@@ -957,7 +957,7 @@ impl ModuleLinker {
                             site: site.clone(),
                             local: ImportBindingLocalId(ordinal),
                         };
-                        ordinal += 1;
+                        //ordinal += 1;
                         imports
                             .by_local_name
                             .entry(local_box.clone())

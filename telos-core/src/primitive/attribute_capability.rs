@@ -5,6 +5,7 @@ use crate::method::{ArgumentView, CallOutcome};
 use crate::value::Value;
 use crate::vm::VM;
 
+#[allow(unused)]
 fn unavailable() -> RuntimeError {
     RuntimeError::NotAllowed("attribute capability is unavailable".into())
 }

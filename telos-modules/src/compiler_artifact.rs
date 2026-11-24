@@ -2107,6 +2107,7 @@ fn availability_producer_out(producer: RuntimeRequirementProducer) -> Availabili
 /// complete validated wire world into a separately allocated DTO.
 #[derive(Clone, Copy)]
 enum ModuleWorldRead<'a> {
+    #[allow(unused)]
     V4(&'a ModuleWorldV4),
     V5(&'a ModuleWorldV5),
 }

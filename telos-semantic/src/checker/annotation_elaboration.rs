@@ -9,7 +9,7 @@ use crate::checker::context::CheckingContext;
 use crate::checker::inference::{InferenceContextId, InferenceFrameId, InferenceStaticArgument, InferenceTerm};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::InferVarId;
-use crate::types::annotation::{TypeFormationSite, TypeResolver, resolve_static_generic_value};
+use crate::types::annotation::{TypeFormationSite, TypeResolver};
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::kind::KindData;
 use telos_ast::ast::{GenericArgumentSyntax, TypeAnnotation, TypeAnnotationExpr};

@@ -5197,7 +5197,7 @@ fn query_callable_body_with_requirement(
     };
 
     let declared_signature_for_fingerprint = explicit_declared_signature.map(|(_, signature)| signature);
-    let mut input_fingerprint = match formal_inputs {
+    let input_fingerprint = match formal_inputs {
         Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
             &callable,
             body,

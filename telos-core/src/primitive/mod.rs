@@ -160,6 +160,7 @@ macro_rules! primitive {
 /// Installs an exact-shape native primitive. Unlike `primitive!`, this keeps
 /// the receiver/argument descriptor intact for a gateway that may enter a
 /// bytecode frame without recursively driving the interpreter.
+#[allow(unused)]
 macro_rules! primitive_shape {
     ($vm:expr, $class:expr, $base:expr, $sig_kind:expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
@@ -177,6 +178,7 @@ macro_rules! primitive_shape {
 }
 
 /// Installs a shape-aware native rest primitive under its base-name family.
+#[allow(unused)]
 macro_rules! primitive_rest {
     ($vm:expr, $class:expr, $base:expr, $selector:expr, $sig_kind:expr, $arity:expr, $layout:expr, $func:expr) => {
         let symbol = $vm.get_or_intern($selector);
@@ -194,6 +196,7 @@ macro_rules! primitive_rest {
 ///
 /// The selector is an ordinary identity. Access is carried by the method's
 /// normalized visibility and declaration origin, never by selector spelling.
+#[allow(unused)]
 macro_rules! primitive_internal {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
@@ -224,6 +227,7 @@ macro_rules! primitive_static {
 }
 
 /// Static counterpart to [`primitive_internal!`].
+#[allow(unused)]
 macro_rules! primitive_static_internal {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
@@ -238,11 +242,17 @@ macro_rules! primitive_static_internal {
     };
 }
 
+#[allow(unused)]
 pub(crate) use primitive;
+#[allow(unused)]
 pub(crate) use primitive_internal;
+#[allow(unused)]
 pub(crate) use primitive_rest;
+#[allow(unused)]
 pub(crate) use primitive_shape;
+#[allow(unused)]
 pub(crate) use primitive_static;
+#[allow(unused)]
 pub(crate) use primitive_static_internal;
 
 use crate::error::{PhResult, RuntimeError};

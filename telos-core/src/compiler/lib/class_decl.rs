@@ -9,8 +9,7 @@ use crate::value::Value;
 use crate::vm::ClassKey;
 use indexmap::IndexMap;
 use telos_ast::ast::{
-    AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, PackItem,
-    RestMode, Statement, Visibility,
+    Attribute, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, ImplementationKind, IndexAccessor, RestMode, Statement, Visibility,
 };
 use telos_common::range::SourceRange;
 

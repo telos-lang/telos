@@ -164,6 +164,7 @@ pub(crate) fn alloc_dynamic_method(vm: &mut VM, method: ObjRef, route: Value) ->
 /// The `DynamicMethodView` is built here once so later `methods` queries do not
 /// allocate. `descriptor` is the table-scoped `RouteSetDescriptor` when the
 /// producer could reify one.
+#[allow(unused)]
 pub(crate) fn alloc_dynamic_route(
     vm: &mut VM,
     selector: Value,

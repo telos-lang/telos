@@ -3881,7 +3881,7 @@ impl TypeStore {
             decoded_parameters,
             decoded_rows,
             decoded_surface_rows,
-            decoded_surface_row_map,
+            decoded_surface_row_map: _,
             decoded_families,
             decoded_variants,
             decoded_domains,

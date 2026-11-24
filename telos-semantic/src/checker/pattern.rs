@@ -197,7 +197,7 @@ fn resolve_pattern_with_mode(
             let mut tuple_res = Vec::with_capacity(entries.len());
             let mut positional_index = 0usize;
             for entry in entries {
-                let (coordinate, label, child) = match entry {
+                let (coordinate, _label, child) = match entry {
                     TuplePatternEntry::Positional { pattern, .. } => {
                         let index = positional_index;
                         positional_index += 1;

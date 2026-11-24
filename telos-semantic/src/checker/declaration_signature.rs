@@ -280,6 +280,7 @@ impl<'a> CallableSyntaxRef<'a> {
         }
     }
 
+    #[allow(unused)]
     pub(crate) fn attributes(&self) -> &[telos_ast::ast::Attribute] {
         match self {
             CallableSyntaxRef::Method(m) => &m.attributes,
@@ -855,6 +856,7 @@ pub(crate) enum StoredPropertyInitializerMode {
 
 /// Builds a field signature, optionally using an unannotated stored property's
 /// default expression as its canonical type evidence.
+#[allow(unused)]
 pub(crate) fn semantic_field_signature_for_member_with_initializer_inference(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
@@ -1465,6 +1467,7 @@ fn signature_for_callable_syntax(
 /// zero-argument method forms stay distinct. The formation site is
 /// [`TypeFormationSite::module`], which carries no `Self` term: a module
 /// function has no receiver for `Self` to denote. Bodies are not checked here.
+#[allow(unused)]
 pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'_>, function: &FunctionDef) -> Option<CallableSemanticSignature> {
     let callable = callable_id_for_function(ctx.current_module.clone(), function)?;
     semantic_signature_for_module_function_as(ctx, function, callable)

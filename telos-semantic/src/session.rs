@@ -535,7 +535,7 @@ fn resolve_missing_nominal_binder_headers(
                         };
                         (declaration, data_def.generic_parameters.as_slice(), data_def.where_clause.as_ref(), result_kind)
                     }
-                    Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+                    Statement::TypeDefinition(type_def)
                         if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
                     {
                         let declaration = DeclarationId::new(module_id.clone(), type_def.name.clone().into());

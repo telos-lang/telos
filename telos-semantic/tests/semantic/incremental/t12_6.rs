@@ -338,7 +338,6 @@ export Consumer
     }
 
     let record_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collection").expect("valid component"),
         ModuleComponent::from_identifier("record").expect("valid component"),
     ]));
     let base_provider = UniverseSourceProvider::new();

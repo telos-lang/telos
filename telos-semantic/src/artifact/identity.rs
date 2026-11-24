@@ -133,6 +133,7 @@ impl<'a> StableOwnerCatalog<'a> {
         Ok(ImplId::new(self.module(&stable.module)?, ImplLocalId(stable.local_id)))
     }
 
+    #[allow(unused)]
     pub(crate) fn conformance_head(&self, stable: &StableConformanceHeadRefV1) -> Result<ConformanceHeadId, ArtifactError> {
         Ok(ConformanceHeadId::new(self.implementation(&stable.source_impl)?, stable.index))
     }

@@ -1,6 +1,6 @@
 //! Shared semantic execution context for modules, projects, and the interactive REPL.
 
-use crate::error::{PhResult, RuntimeError};
+use crate::error::RuntimeError;
 use crate::heap::{ObjRef, RuntimeExportRef};
 use crate::modules::compile::{EntrySelection, ProgramCompiler};
 use crate::modules::linkage::{BindingRef, CompileBindings, LinkedImportInfo, RuntimeLinkedRead, TopLevelBindingInfo, TopLevelBindingKind};

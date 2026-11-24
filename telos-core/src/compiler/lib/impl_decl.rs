@@ -9,7 +9,7 @@ use crate::heap::ObjRef;
 use crate::method::{MethodKind, MethodObject, Signature, SignatureKind, encode_selector, make_signature};
 use crate::value::Value;
 use telos_ast::ast::{
-    Attribute, BehaviorMember, ClosureParameters, DelegatedAccessorDef, DelegatedAccessorKind, ImplementationKind, IndexAccessor, MemberBody, Visibility,
+    Attribute, BehaviorMember, ClosureParameters, DelegatedAccessorDef, DelegatedAccessorKind, ImplementationKind, IndexAccessor, Visibility,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorKind;

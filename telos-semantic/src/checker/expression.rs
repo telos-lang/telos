@@ -1529,7 +1529,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 }
 
 fn synthesize_if_expr(ctx: &mut CheckingContext<'_>, if_expr: &telos_ast::ast::IfExpr, expected: &ExpectedType) -> TypedExpression {
-    use super::control::{ExecutableRegionResult, analyze_condition_split, analyze_executable_region, join_branch_results};
+    use super::control::{ExecutableRegionResult, analyze_condition_split, join_branch_results};
 
     let before = ctx.flow.clone();
     let split = analyze_condition_split(ctx, &if_expr.condition);

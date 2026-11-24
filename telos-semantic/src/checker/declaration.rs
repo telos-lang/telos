@@ -626,7 +626,7 @@ pub fn build_declared_class_surface(
     let local_routes = super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
     for route in local_routes {
         let side = route.entry.side;
-        let selector = route.entry.selector.clone();
+        let _selector = route.entry.selector.clone();
         let visibility = callable_visibility.get(&route.entry.primary_callable()).copied().unwrap_or_default();
         if let Some(effective) = ctx.publish_effective_route(decl_id.clone(), (*route).clone()) {
             let row = crate::routes::effective_route_entry_signature(ctx.store, &effective);

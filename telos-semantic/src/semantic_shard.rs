@@ -1,7 +1,7 @@
 //! Retained source-local semantic structure for incremental workspace updates.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId};
-use crate::module_functions::{ModuleFunctionTable, callable_id_for_function};
+use crate::module_functions::{ModuleFunctionTable};
 use crate::source::ParsedModuleUnit;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -557,7 +557,7 @@ fn declaration_header_fingerprint(source: &ParsedModuleUnit, range: telos_common
                 true
             }
             Statement::Protocol(protocol_def) if protocol_def.range == range => true,
-            Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) if type_def.range == range => true,
+            Statement::TypeDefinition(type_def) if type_def.range == range => true,
             _ => false,
         };
         if statement_range {
