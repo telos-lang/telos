@@ -2935,15 +2935,15 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
     let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
     bucket_key.hash(&mut hasher);
     let input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
-    if let Err(error) = db.publish_ready(
+    if let Err(error) = db.publish_observed_ready(
         key.clone(),
         db.revision(),
         input_fingerprint,
         fingerprint,
         crate::db::state::QueryValue::from_bytes([]),
-        Vec::new(),
+        Vec::<crate::db::SemanticObservation>::new(),
     ) {
-        return query_failure(db, key, format!("{error:?}"));
+        return query_failure(db, key, error);
     }
     QueryOutcome::Ready(())
 }
@@ -2973,15 +2973,15 @@ pub(crate) fn refresh_guarded_conformance_root(
     if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_reuse(&key, input) {
         return QueryOutcome::Ready(());
     }
-    if let Err(error) = db.publish_ready(
+    if let Err(error) = db.publish_observed_ready(
         key.clone(),
         db.revision(),
         input,
         fingerprint,
         crate::db::state::QueryValue::from_bytes([]),
-        Vec::new(),
+        Vec::<crate::db::SemanticObservation>::new(),
     ) {
-        return query_failure(db, key, format!("{error:?}"));
+        return query_failure(db, key, error);
     }
     QueryOutcome::Ready(())
 }
