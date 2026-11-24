@@ -58,6 +58,14 @@ pub enum SemanticProductOrigin {
     Workspace(WorkspaceId),
 }
 
+/// One authoritative publication transition, not a provider execution event.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProductChange {
+    pub key: QueryKey,
+    pub previous: Option<ProductFingerprint>,
+    pub current: Option<ProductFingerprint>,
+}
+
 /// Compiler-owned staged semantic database for incremental analysis.
 #[derive(Debug)]
 pub struct SemanticDb {
@@ -73,6 +81,8 @@ pub struct SemanticDb {
     metrics: Arc<QueryMetrics>,
     revision_recomputed: BTreeSet<QueryKey>,
     revision_revalidated: BTreeSet<QueryKey>,
+    product_changes: Vec<ProductChange>,
+    pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
     transaction: Option<SemanticDbUndoJournal>,
     query_recompute_started: BTreeMap<QueryKey, Instant>,
     incremental: Option<crate::incremental::IncrementalRevision>,
@@ -83,6 +93,8 @@ struct SemanticDbUndoJournal {
     revision: SemanticRevision,
     revision_recomputed: BTreeSet<QueryKey>,
     revision_revalidated: BTreeSet<QueryKey>,
+    product_changes: Vec<ProductChange>,
+    pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
     query_states: BTreeMap<QueryKey, Option<QueryState>>,
     query_keys_by_module: BTreeMap<ModuleId, Option<BTreeSet<QueryKey>>>,
     products: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
@@ -108,6 +120,8 @@ impl SemanticDbUndoJournal {
             revision: db.revision,
             revision_recomputed: std::mem::take(&mut db.revision_recomputed),
             revision_revalidated: std::mem::take(&mut db.revision_revalidated),
+            product_changes: std::mem::take(&mut db.product_changes),
+            pending_replacements: std::mem::take(&mut db.pending_replacements),
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
@@ -138,6 +152,8 @@ impl SemanticDb {
             metrics: Arc::new(QueryMetrics::new()),
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
+            product_changes: Vec::new(),
+            pending_replacements: BTreeMap::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
@@ -158,6 +174,8 @@ impl SemanticDb {
             metrics: Arc::new(QueryMetrics::new()),
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
+            product_changes: Vec::new(),
+            pending_replacements: BTreeMap::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
@@ -340,6 +358,8 @@ impl SemanticDb {
         self.revision = undo.revision;
         self.revision_recomputed = undo.revision_recomputed;
         self.revision_revalidated = undo.revision_revalidated;
+        self.product_changes = undo.product_changes;
+        self.pending_replacements = undo.pending_replacements;
         self.scheduler = undo.scheduler;
     }
 
@@ -399,6 +419,8 @@ impl SemanticDb {
         self.revision = self.revision.next();
         self.revision_recomputed.clear();
         self.revision_revalidated.clear();
+        self.product_changes.clear();
+        self.pending_replacements.clear();
         self.revision
     }
 
@@ -413,6 +435,25 @@ impl SemanticDb {
     /// Query products reused after dependency validation during the current revision.
     pub fn revision_revalidated_keys(&self) -> impl Iterator<Item = &QueryKey> {
         self.revision_revalidated.iter()
+    }
+
+    /// Ordered semantic transitions, including a change back to an earlier
+    /// fingerprint within one revision. Equal replacements emit no event.
+    pub fn revision_product_changes(&self) -> &[ProductChange] {
+        &self.product_changes
+    }
+
+    fn remember_pending_replacement(&mut self, key: &QueryKey) {
+        if let Some(previous) = self.query_states.get(key).and_then(QueryState::product_fingerprint) {
+            self.pending_replacements.entry(key.clone()).or_insert(previous);
+        }
+    }
+
+    fn record_product_transition(&mut self, key: &QueryKey, current: Option<ProductFingerprint>) {
+        let previous = self.pending_replacements.remove(key).or_else(|| self.query_states.get(key).and_then(QueryState::product_fingerprint));
+        if previous != current {
+            self.product_changes.push(ProductChange { key: key.clone(), previous, current });
+        }
     }
 
     pub fn index(&self) -> &DependencyIndex {
@@ -541,6 +582,11 @@ impl SemanticDb {
         self.remember_query_state(&key);
         self.remember_query_products(&key);
         self.index_query_key(&key);
+        if matches!(&state, QueryState::Computing { .. }) {
+            self.remember_pending_replacement(&key);
+        } else {
+            self.record_product_transition(&key, state.product_fingerprint());
+        }
         if !state.is_ready() {
             self.products.remove(&key);
         }
@@ -813,6 +859,7 @@ impl SemanticDb {
         self.index.replace_dependencies_with_leaves(key.clone(), dependencies, |dependency| {
             !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
+        self.record_product_transition(&key, Some(product_fingerprint));
         self.query_states.insert(
             key.clone(),
             QueryState::Ready {
@@ -845,6 +892,7 @@ impl SemanticDb {
         }
         self.remember_query_state(key);
         self.remember_query_products(key);
+        self.remember_pending_replacement(key);
         let had_state = self.query_states.remove(key).is_some();
         let had_product = self.products.remove(key).is_some();
         self.index.remove_dependencies(key);
@@ -894,6 +942,9 @@ impl SemanticDb {
             !local_states.contains_key(dependency) && canonical_image.as_ref().is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
         let fp = analysis.dependency_fingerprint;
+        if self.query_states.get(&key).is_some_and(QueryState::is_ready) {
+            self.record_product_transition(&key, Some(fp));
+        }
         let query_value = crate::db::product::SemanticProduct::CallableBody(analysis.clone()).to_query_value();
         let mut changed = true;
         if let Some(QueryState::Ready {
@@ -985,6 +1036,7 @@ impl SemanticDb {
         for key in &closure {
             self.remember_query_state(key);
             self.remember_query_products(key);
+            self.remember_pending_replacement(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1001,6 +1053,7 @@ impl SemanticDb {
         for key in &roots {
             self.remember_query_state(key);
             self.remember_query_products(key);
+            self.remember_pending_replacement(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1023,6 +1076,7 @@ impl SemanticDb {
         for dependent in dependents.iter().filter(|dependent| *dependent != key) {
             self.remember_query_state(dependent);
             self.remember_query_products(dependent);
+            self.remember_pending_replacement(dependent);
             retired += usize::from(self.query_states.remove(dependent).is_some());
             retired += usize::from(self.products.remove(dependent).is_some());
             self.index.remove_dependencies(dependent);
@@ -1032,6 +1086,7 @@ impl SemanticDb {
         self.remember_query_state(key);
         self.remember_query_products(key);
         self.remember_last_known_good(key);
+        self.record_product_transition(key, None);
         retired += usize::from(self.query_states.remove(key).is_some());
         retired += usize::from(self.products.remove(key).is_some());
         retired += usize::from(self.last_known_good.remove(key).is_some());
@@ -1072,6 +1127,7 @@ impl SemanticDb {
             self.remember_query_state(key);
             self.remember_query_products(key);
             self.remember_last_known_good(key);
+            self.record_product_transition(key, None);
             purged += usize::from(self.query_states.remove(key).is_some());
             purged += usize::from(self.products.remove(key).is_some());
             purged += usize::from(self.last_known_good.remove(key).is_some());
@@ -1257,6 +1313,38 @@ mod transaction_tests {
         assert_eq!(db.scheduler_mut().len(), 1);
         assert_eq!(db.scheduler_mut().pop_next(), Some(key));
         assert!(db.metrics().invalidations.load(std::sync::atomic::Ordering::Relaxed) > original_invalidations);
+    }
+
+    #[test]
+    fn publication_changes_distinguish_equal_replacements_and_same_revision_transitions() {
+        let key = QueryKey::ModuleDiagnostics(ModuleId::universe_root());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let publish = |db: &mut SemanticDb, fingerprint| {
+            db.publish_product_ready(key.clone(), db.revision(), InputFingerprint::new(1), fingerprint, empty_diagnostics(), []).unwrap();
+        };
+        let a = ProductFingerprint::new(11);
+        let b = ProductFingerprint::new(22);
+        publish(&mut db, a);
+        db.begin_transaction();
+        db.begin_revision();
+        db.discard_for_recompute(&key);
+        publish(&mut db, a);
+        assert!(db.revision_product_changes().is_empty());
+        assert!(db.revision_recomputed_keys().any(|changed| changed == &key));
+        publish(&mut db, b);
+        db.discard_for_recompute(&key);
+        publish(&mut db, a);
+        assert_eq!(db.revision_product_changes(), &[
+            super::ProductChange { key: key.clone(), previous: Some(a), current: Some(b) },
+            super::ProductChange { key: key.clone(), previous: Some(b), current: Some(a) },
+        ]);
+        db.retire_query(&key);
+        assert_eq!(db.revision_product_changes().last().unwrap().current, None);
+        db.rollback_transaction();
+        assert_eq!(db.revision(), revision);
+        assert_eq!(db.ready_product_fingerprint(&key), Some(a));
+        assert_eq!(db.revision_product_changes(), &[super::ProductChange { key, previous: None, current: Some(a) }]);
     }
 
     #[test]

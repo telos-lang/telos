@@ -9158,9 +9158,9 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        // Only a recomputed callable signature can publish a changed contract
-        // to callers. A body-only recomputation with an unchanged declared
-        // signature must stop at the provider. Iterate until consumers stop
+        // Propagate actual published product transitions, not executions. A
+        // changed body never manufactures a changed callable signature root.
+        // Iterate until consumers stop
         // observing stale edges. The caller's SCC budget, not a magic pass
         // count, bounds unsuccessful convergence; the transaction rolls back
         // on cancellation or exhaustion.
@@ -9173,10 +9173,10 @@ impl SemanticWorkspaceSession {
             }
             let downstream_body_roots = self
                 .db
-                .revision_recomputed_keys()
-                .filter_map(|key| match key {
-                    QueryKey::CallableSignature(callable) => Some(QueryKey::CallableSignature(callable.clone())),
-                    QueryKey::CallableBody(callable) => Some(QueryKey::CallableSignature(callable.clone())),
+                .revision_product_changes()
+                .iter()
+                .filter_map(|change| match &change.key {
+                    QueryKey::CallableSignature(_) | QueryKey::CallableBody(_) => Some(change.key.clone()),
                     _ => None,
                 })
                 .collect::<BTreeSet<_>>();
