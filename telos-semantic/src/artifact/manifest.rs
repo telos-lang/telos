@@ -242,6 +242,12 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["WitnessSelector", "BytecodeCompiler"],
     },
     SnapshotFieldManifestRow {
+        field_name: "conformance_admission",
+        disposition: ArtifactAuthorityDisposition::LocalOverlayOnly,
+        section_or_source: "source-owned admission inputs retained across editable semantic revisions",
+        compiler_readers: &["SemanticWorkspaceSession", "WitnessSelector"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "derived_conformance_rules",
         disposition: ArtifactAuthorityDisposition::Wire,
         section_or_source: "SEMANTIC_WORLD::derived_conformance_rules",
