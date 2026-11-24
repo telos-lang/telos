@@ -116,7 +116,7 @@ impl StableQueryKeyV1 {
             _ => crate::artifact::export::portable_query_owner_key(key, identity).ok()?,
         };
         Some(Self {
-            kind: portable_query_kind(key.kind()),
+            kind: portable_query_kind(key.kind())?,
             owner: owner.into_boxed_str(),
         })
     }
