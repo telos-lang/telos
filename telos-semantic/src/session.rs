@@ -17281,9 +17281,7 @@ fn publish_rebuilt_conformance_signature(
     let key = QueryKey::CallableSignature(signature.callable.clone());
     if retained {
         let equivalent = if let Some(previous) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, store)
-                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, store)
-            {
+            if previous.declaration_contract() == signature.declaration_contract() {
                 signature.return_validation = previous.return_validation;
                 signature.inferred_return = previous.inferred_return.clone();
                 crate::db::fingerprint::callable_signature_input_fingerprint(previous, store)
