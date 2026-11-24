@@ -17934,12 +17934,64 @@ mod tests {
     use crate::signature::{CallableSemanticSignature, ReturnContractValidation};
     use crate::types::id::TypeId;
     use crate::types::parameter::TypeTerm;
+    use std::collections::BTreeSet;
     use std::sync::Arc;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_modules::diagnostic::{ModuleDiagnostic, ModuleDiagnosticKind};
     use telos_modules::identity::ModuleId;
     use telos_modules::source::ModuleKind;
+
+    #[test]
+    fn semantic_convergence_router_keeps_provider_domains_exact() {
+        use super::SemanticConvergenceWork;
+        use crate::db::key::EffectiveWitnessRouteKey;
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::identity::{ConformanceHeadId, CallableOwnerId};
+        use crate::traits::{TraitRef, TraitRequirementId};
+
+        let module = ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Subject".into());
+        let trait_decl = DeclarationId::new(module.clone(), "Contract".into());
+        let head = ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(3)), 0);
+        let requirement = TraitRequirementId::new(
+            trait_decl.clone(),
+            Selector::getter("value").unwrap(),
+            DispatchSide::Instance,
+        );
+        let route = EffectiveWitnessRouteKey {
+            head: head.clone(),
+            requirement,
+        };
+        let callable = CallableId::new(
+            CallableOwnerId::Declaration(owner),
+            Selector::method("run", []).unwrap(),
+            DispatchSide::Instance,
+        );
+        let proof = GenericConformanceKey::new(
+            TypeTerm::Canonical(TypeId(7)),
+            TraitRef::new(trait_decl, Box::<[TypeId]>::default()),
+        );
+
+        let mut work = SemanticConvergenceWork::default();
+        let suspended = crate::db::QueryKey::GenericConformance(proof.clone());
+        work.suspended_recursive.insert(suspended.clone());
+
+        work.route(crate::db::QueryKey::EffectiveWitnessRoute(route.clone()));
+        work.route(crate::db::QueryKey::ConformanceDispatch(head.clone()));
+        work.route(crate::db::QueryKey::GenericConformance(proof.clone()));
+        work.route(crate::db::QueryKey::CallableBody(callable.clone()));
+        // Roots schedule their direct consumers; a changed signature itself is
+        // not a convergence provider domain.
+        work.route(crate::db::QueryKey::CallableSignature(callable.clone()));
+
+        assert_eq!(work.witness_routes, BTreeSet::from([route]));
+        assert_eq!(work.conformance_heads, BTreeSet::from([head]));
+        assert_eq!(work.generic_proofs, BTreeSet::from([proof]));
+        assert_eq!(work.callable_bodies, BTreeSet::from([callable]));
+        assert!(!work.suspended_recursive.contains(&suspended));
+        assert!(work.has_provider_work());
+    }
 
     #[test]
     fn module_function_deltas_use_callable_scheduling_and_retirement() {
