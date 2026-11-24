@@ -1,6 +1,7 @@
 from uri.errors import URIParseError
-from uri.lexical import validatePath, normalizePercentEscapes, validateAsciiInput, hasPrefix, byteAt
+from uri.lexical import validatePath, normalizePercentEscapes, hasPrefix, byteAt, findLastByte
 from .segment import PathSegment
+from uri.resolution import removeDotSegments
 from testkit import example, bench
 
 export data Path private(_ encodedValue: String)
@@ -24,6 +25,40 @@ impl Path {
     if self.isEmpty { return Path(segment.encoded) }
     if self.hasTrailingSlash { return Path(self.encodedValue + segment.encoded) }
     Path(self.encodedValue + "/" + segment.encoded)
+  }
+  /// Split at the last literal slash; an escaped slash stays inside its segment.
+  const lastSegment -> Option<PathSegment> {
+    if self.isEmpty { return None }
+    let start = match findLastByte(self.encodedValue, 47, 0, self.encodedValue.byteCount) {
+      Option::Some(position) => position + 1
+      Option::None => 0
+    }
+    match PathSegment.parse(self.encodedValue.byteSlice(start, self.encodedValue.byteCount)) {
+      Result::Ok(value) => Some(value)
+      Result::Error(error) => throw Error(error.toString)
+    }
+  }
+  /// Directory prefix, including its final separator. Empty and root have no parent.
+  const parent -> Option<Path> {
+    if self.isEmpty or self.encodedValue == "/" { return None }
+    let end = if self.hasTrailingSlash { self.encodedValue.byteCount - 1 } else { self.encodedValue.byteCount }
+    match findLastByte(self.encodedValue, 47, 0, end) {
+      Option::Some(position) => Some(Path(self.encodedValue.byteSlice(0, position + 1)))
+      Option::None => Some(Path.empty)
+    }
+  }
+  const removingDotSegments -> Path = Path(removeDotSegments(self.encodedValue))
+  /// Inverse of segments for every Path value. A singleton empty segment
+  /// serializes as the empty path, just like an empty list.
+  Self.fromSegments(_ segments: List<PathSegment>) -> Path {
+    let mut text = ""
+    let mut first = true
+    for segment in segments {
+      if not first { text = text + "/" }
+      text = text + segment.encoded
+      first = false
+    }
+    Path(text)
   }
   segments -> List<PathSegment> {
     let values = List<PathSegment>()

@@ -1,6 +1,6 @@
 //! Explicit percent codecs. The generic codec does not treat '+' as space.
 from universe.collection.bytes import Bytes
-from .lexical import byteAt, hasValidEscape, isUnreserved, encodeText, encodePathSegment, asciiByte, hexDigitUpper
+from .lexical import byteAt, hasValidEscape, encodeText, encodePathSegment, encodeFormText
 from testkit import example, bench
 
 export data PercentDecodeError {
@@ -19,22 +19,7 @@ impl PercentDecodeError {
 }
 const fn percentEncode(_ text: String) -> String = encodeText(text)
 const fn percentEncodePathSegment(_ text: String) -> String = encodePathSegment(text)
-const fn formEncode(_ text: String) -> String {
-  let mut result = ""
-  let mut i = 0
-  while i < text.byteCount {
-    let byte = byteAt(text, i)
-    if byte == 32 {
-      result = result + "+"
-    } else if isUnreserved(byte) and byte != 126 or byte == 42 {
-      result = result + asciiByte(byte)
-    } else {
-      result = result + "%" + hexDigitUpper(byte ~/ 16) + hexDigitUpper(byte % 16)
-    }
-    i = i + 1
-  }
-  result
-}
+const fn formEncode(_ text: String) -> String = encodeFormText(text)
 const fn hexValue(_ byte: Int) -> Int {
   if byte >= 48 and byte <= 57 { return byte - 48 }
   if byte >= 65 and byte <= 70 { return byte - 55 }
@@ -93,4 +78,10 @@ fn decodePercentHeavyText() -> Unit {
     Result::Ok(value) => { if value == "" { throw Error("empty decoded value") } }
     Result::Error(error) => throw Error(error.toString)
   }
+}
+
+@bench
+fn encodeDenseUTF8Text() -> Unit {
+  let source = "café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%"
+  if percentEncode(source).byteCount <= source.byteCount { throw Error("encoding did not expand text") }
 }

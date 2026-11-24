@@ -85,3 +85,13 @@ The older standalone url package remains intact pending a consumer migration.
 Its generic URL contract is not the same as the specialized URL here; migrate
 generic uses to URI and locator uses to URL. No compiler special cases are
 required.
+
+## Checked component constructors
+
+The package root also provides checked literal constructors:
+`scheme`, `host`, `port`, `authority`, `path`, `segment`, `query`,
+`fragment`, `userInfo`, `namespace` and `name`. These accept encoded syntax,
+not unescaped application text. Use the corresponding `Type.parse` for
+recoverable errors and `PathSegment.fromText` or `percentEncode` for raw text.
+`relativeReference` explicitly rejects absolute input. Component mutation
+preserves structural invariants, including authority/path compatibility.

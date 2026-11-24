@@ -21,7 +21,8 @@ impl AbsolutePath {
   const toPath -> Path = self.pathValue
   const encoded -> String = self.pathValue.encoded
   const Self.of(_ path: Path) -> Result<AbsolutePath, URIConstructionError> {
-    if path.isAbsolute and not hasPrefix(path.encoded, "//") { return Result::Ok(AbsolutePath(path)) }
+    if not path.isAbsolute { return Result::Error(URIConstructionError::ExpectedAbsolutePath) }
+    if not hasPrefix(path.encoded, "//") { return Result::Ok(AbsolutePath(path)) }
     Result::Error(URIConstructionError::PathWouldIntroduceAuthority)
   }
 
@@ -31,7 +32,7 @@ impl RootlessPath {
   const encoded -> String = self.pathValue.encoded
   const Self.of(_ path: Path) -> Result<RootlessPath, URIConstructionError> {
     if not path.isEmpty and not path.isAbsolute { return Result::Ok(RootlessPath(path)) }
-    Result::Error(URIConstructionError::InvalidRelativePath)
+    Result::Error(URIConstructionError::ExpectedRootlessPath)
   }
 
 }

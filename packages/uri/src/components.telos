@@ -1,0 +1,70 @@
+//! Checked component constructors for trusted literals. Use Type.parse for recoverable input.
+from .syntax import Scheme, Host, Port, Authority, Path, PathSegment, Query, Fragment, UserInfo
+from .urn import Namespace, Name
+const fn scheme(_ source: String) -> Scheme {
+  match Scheme.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn host(_ source: String) -> Host {
+  match Host.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn port(_ source: String) -> Port {
+  match Port.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn authority(_ source: String) -> Authority {
+  match Authority.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn path(_ source: String) -> Path {
+  match Path.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn segment(_ source: String) -> PathSegment {
+  match PathSegment.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn query(_ source: String) -> Query {
+  match Query.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn fragment(_ source: String) -> Fragment {
+  match Fragment.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn userInfo(_ source: String) -> UserInfo {
+  match UserInfo.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn namespace(_ source: String) -> Namespace {
+  match Namespace.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+const fn name(_ namespace: Namespace, _ source: String) -> Name {
+  match Name.of(namespace, source) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+export scheme(_), host(_), port(_), authority(_), path(_), segment(_), query(_), fragment(_), userInfo(_), namespace(_), name(_, _)

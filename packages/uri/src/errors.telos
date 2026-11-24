@@ -62,13 +62,21 @@ export data URIConstructionError {
   AuthorityRequiresAbsolutePath
   PathWouldIntroduceAuthority
   InvalidRelativePath
+  ExpectedAbsolutePath
+  ExpectedRootlessPath
+  MissingAuthority
+  InvalidPathSegment
 }
 impl URIConstructionError {
   const toString -> String {
     match self {
       URIConstructionError::AuthorityRequiresAbsolutePath => "authority requires an absolute or empty path"
       URIConstructionError::PathWouldIntroduceAuthority => "path would introduce an authority"
-      URIConstructionError::InvalidRelativePath => "relative path must not contain a colon in its first segment"
+      URIConstructionError::InvalidRelativePath => "relative path must be nonempty, rootless and have no first-segment colon"
+      URIConstructionError::ExpectedAbsolutePath => "expected slash-prefixed path"
+      URIConstructionError::ExpectedRootlessPath => "expected nonempty rootless path"
+      URIConstructionError::MissingAuthority => "operation requires an existing authority"
+      URIConstructionError::InvalidPathSegment => "dot segments are not application resource names"
     }
   }
 }

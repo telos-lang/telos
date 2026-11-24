@@ -15,6 +15,13 @@ impl Authority {
   const withHost(_ host: Host) -> Authority = Authority(self.userInfoValue, host, self.portValue)
   const withPort(_ port: Port) -> Authority = Authority(self.userInfoValue, self.hostValue, Some(port))
   const withoutPort -> Authority = Authority(self.userInfoValue, self.hostValue, None)
+  const withUserInfo(_ value: UserInfo) -> Authority = Authority(Some(value), self.hostValue, self.portValue)
+  const encodedUserInfo -> Option<String> {
+    match self.userInfoValue {
+      Option::Some(value) => Some(value.encoded)
+      Option::None => None
+    }
+  }
   const withoutUserInfo -> Authority = Authority(None, self.hostValue, self.portValue)
   const toString -> String {
     let userInfo = match self.userInfoValue {

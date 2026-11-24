@@ -67,6 +67,8 @@ impl URL {
   const query -> Option<Query> = self.identifierValue.query
   const fragment -> Option<Fragment> = self.identifierValue.fragment
   const hasAuthority -> Bool = self.identifierValue.hasAuthority
+  const encodedUserInfo -> Option<String> = self.identifierValue.encodedUserInfo
+  const toReference -> URIReference = self.identifierValue.toReference
   const encodedPath -> String = self.identifierValue.encodedPath
   const encodedQuery -> Option<String> = self.identifierValue.encodedQuery
   const encodedFragment -> Option<String> = self.identifierValue.encodedFragment
@@ -104,19 +106,35 @@ impl URL {
       Result::Error(error) => Result::Error(URLParseError::Construction(error))
     }
   }
+  const Self.of(_ scheme: Scheme, _ body: Body) -> Result<URL, URLParseError> = URL.fromURI(URI.of(scheme, body))
+  const withHost(_ host: Host) -> Result<URL, URLParseError> {
+    match self.identifierValue.withHost(host) {
+      Result::Ok(value) => URL.fromURI(value)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
+    }
+  }
+  const withPort(_ port: Port) -> Result<URL, URLParseError> {
+    match self.identifierValue.withPort(port) {
+      Result::Ok(value) => URL.fromURI(value)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
+    }
+  }
+  const withoutAuthority() -> Result<URL, URLParseError> {
+    match self.identifierValue.withoutAuthority() {
+      Result::Ok(value) => URL.fromURI(value)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
+    }
+  }
+  const withoutPort -> URL = URL(self.identifierValue.withoutPort)
   const withoutQuery -> URL = URL(self.identifierValue.withoutQuery)
   const withoutFragment -> URL = URL(self.identifierValue.withoutFragment)
   const withoutUserInfo -> URL = URL(self.identifierValue.withoutUserInfo)
   const appendingPathSegment(_ text: String) -> Result<URL, URLParseError> {
     if text == "." or text == ".." { return Result::Error(URLParseError::InvalidSegment) }
-    let segment = PathSegment.fromText(text)
-    if self.path.isEmpty {
-      match Path.parse("/" + segment.encoded) {
-        Result::Ok(path) => return self.withPath(path)
-        Result::Error(error) => return Result::Error(URLParseError::Syntax(error))
-      }
+    match self.identifierValue.appendingPathSegment(text) {
+      Result::Ok(value) => URL.fromURI(value)
+      Result::Error(error) => Result::Error(URLParseError::Construction(error))
     }
-    self.withPath(self.path.appending(segment))
   }
   const resolve(_ reference: URIReference) -> Result<URI, URIResolveError> = self.identifierValue.resolve(reference)
   const resolveURL(_ reference: URIReference) -> Result<URL, URLResolveError> {

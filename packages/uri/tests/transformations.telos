@@ -1,0 +1,63 @@
+from uri import URI, URL, URN, Path, Query, Port, URIConstructionError, uri(_), url(_), urn(_), relativeReference(_), scheme(_), host(_), port(_), authority(_), path(_), segment(_), query(_), fragment(_), userInfo(_), namespace(_), name(_, _), percentEncode(_), percentDecode(_)
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+fn checked<T, E>(_ result: Result<T, E>) -> T {
+  match result {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+}
+
+@test
+fn componentFactoriesAndMutations() -> Unit {
+  let original = uri("custom://example.com:0042/a")
+  let changed = checked(checked(original.withHost(host("EXAMPLE.NET"))).withPort(port("00080")))
+  expectEqual(changed.withoutPort.toString, "custom://example.net/a")
+  expectEqual(original.toString, "custom://example.com:0042/a")
+  expectEqual(checked(changed.withUserInfo(userInfo("account"))).toString, "custom://account@example.net:00080/a")
+  expect(uri("custom:resource").withPort(port("80")).isErr)
+  expect(url("https://example.com").withPort(port("65536")).isErr)
+  expect(url("https://example.com").withoutAuthority().isErr)
+  expectEqual(checked(uri("custom://example.com").appendingPathSegment("a/b")).toString, "custom://example.com/a%2Fb")
+  expect(uri("custom:resource").appendingPathSegment("..").isErr)
+  expectEqual(URN.of(name(namespace("EXAMPLE"), "resource")).assignedName, "urn:example:resource")
+}
+@test
+fn relativeReferenceTransformations() -> Unit {
+  let ref = relativeReference("../assets/logo.svg")
+  let withQuery = ref.withQuery(query("v=2")).withFragment(fragment("image"))
+  expectEqual(withQuery.toString, "../assets/logo.svg?v=2#image")
+  expectEqual(checked(withQuery.resolveAgainst(uri("https://example.com/docs/page"))).toString, "https://example.com/assets/logo.svg?v=2#image")
+  expect(withQuery.withPath(path("a:b")).isErr)
+  expect(withQuery.withPath(path("//host/a")).isErr)
+  expect(withQuery.withAuthority(authority("cdn.example.com")).isErr)
+  expectEqual(ref.toString, "../assets/logo.svg")
+}
+@test
+fn pathViewsRoundTrip() -> Unit {
+  for encoded in ["", "/", "/a//b%2Fc/", "a/b", "//", "a/"] {
+    let value = path(encoded)
+    expectEqual(Path.fromSegments(value.segments).encoded, value.encoded)
+  }
+  expectEqual(path("/a/b").parent, Some(path("/a/")))
+  expectEqual(path("/a/b/").parent, Some(path("/a/")))
+  expectEqual(path("/").parent, Option<Path>::None)
+  expectEqual(path("a%2Fb").lastSegment, Some(segment("a%2Fb")))
+  expectEqual(path("/a/./b/../c").removingDotSegments.encoded, "/a/c")
+}
+@test
+fn normalizationAcrossInternalChunkBoundaries() -> Unit {
+  let prefix = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let raw = prefix + "%2f" + prefix + "%ab"
+  expectEqual(path(raw).encoded, prefix + "%2F" + prefix + "%AB")
+  let rawText = prefix + "İstanbul/café/" + prefix
+  expectEqual(checked(percentDecode(percentEncode(rawText))), rawText)
+  expectEqual(host("EXAMPLE%2fCOM").value, "example%2Fcom")
+}
+@test
+fn urnEquivalenceNeverDecodesName() -> Unit {
+  expect(urn("URN:EXAMPLE:a%2fb?+x").isEquivalentTo(urn("urn:example:a%2Fb#y")))
+  expect(not urn("urn:example:a%2Fb").isEquivalentTo(urn("urn:example:a/b")))
+  expect(not urn("urn:example:A").isEquivalentTo(urn("urn:example:a")))
+}

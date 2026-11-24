@@ -511,168 +511,94 @@ const fn isValidIpv6(
 // Canonical component spelling
 // -----------------------------------------------------------------------------
 
-/// Canonicalizes only percent-escape hex digits.
-///
-/// It deliberately does not decode percent escapes.
-const fn normalizePercentEscapes(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.byteCount {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      result =
-        result +
-          "%" +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 1)
-              )
-            ) +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 2)
-              )
-            )
-
-      index = index + 3
-    } else {
-      result = result + asciiByte(byte)
-      index = index + 1
-    }
+/// Canonicalizes ASCII components using bounded leaves and balanced concatenation.
+/// Mode 0: percent hex only; mode 1: ASCII lowercase; mode 2: both (reg-name).
+const fn normalizeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
+  if end - start > 64 {
+    let middle = start + (end - start) ~/ 2
+    return normalizeRange(source, start, middle, mode) + normalizeRange(source, middle, end, mode)
   }
-
-  result
-}
-
-
-/// Lowercases ASCII letters.
-///
-/// Used for schemes and literal-address text, where all input has already been
-/// established as ASCII.
-const fn lowercaseAscii(
-  _ source: String
-) -> String {
   let mut result = ""
-  let mut index = 0
-
-  while index < source.byteCount {
-    let byte = byteAt(source, index)
-
-    let normalized =
-      if byte >= 65 and byte <= 90 {
-        byte + 32
-      } else {
-        byte
+  let mut run = start
+  let mut i = start
+  while i < end {
+    let byte = byteAt(source, i)
+    let inEscape = (i >= 1 and byteAt(source, i - 1) == 37) or (i >= 2 and byteAt(source, i - 2) == 37)
+    let normalized = if mode != 1 and inEscape {
+      uppercaseHexByte(byte)
+    } else if mode != 0 and byte >= 65 and byte <= 90 {
+      byte + 32
+    } else { byte }
+    if normalized != byte {
+      result = result + source.byteSlice(run, i) + asciiByte(normalized)
+      run = i + 1
+    }
+    i = i + 1
+  }
+  result + source.byteSlice(run, end)
+}
+const fn normalizePercentEscapes(_ source: String) -> String {
+  // Fast path for the overwhelmingly common already-canonical spelling.
+  let mut i = 0
+  while i < source.byteCount {
+    if byteAt(source, i) == 37 {
+      if uppercaseHexByte(byteAt(source, i + 1)) != byteAt(source, i + 1) or uppercaseHexByte(byteAt(source, i + 2)) != byteAt(source, i + 2) {
+        return normalizeRange(source, 0, source.byteCount, 0)
       }
-
-    result =
-      result +
-        asciiByte(normalized)
-
-    index = index + 1
+      i = i + 3
+    } else { i = i + 1 }
   }
-
-  result
+  source
 }
-
-
-/// Registered-name normalization:
-///
-/// - ASCII alphabetic characters lowercase;
-/// - percent escapes remain encoded;
-/// - percent hex digits uppercase.
-const fn normalizeRegisteredName(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.byteCount {
-    let byte = byteAt(source, index)
-
+const fn lowercaseAscii(_ source: String) -> String {
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
+    if byte >= 65 and byte <= 90 { return normalizeRange(source, 0, source.byteCount, 1) }
+    i = i + 1
+  }
+  source
+}
+const fn normalizeRegisteredName(_ source: String) -> String {
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
     if byte == 37 {
-      result =
-        result +
-          "%" +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 1)
-              )
-            ) +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 2)
-              )
-            )
-
-      index = index + 3
+      if uppercaseHexByte(byteAt(source, i + 1)) != byteAt(source, i + 1) or uppercaseHexByte(byteAt(source, i + 2)) != byteAt(source, i + 2) {
+        return normalizeRange(source, 0, source.byteCount, 2)
+      }
+      i = i + 3
     } else {
-      let normalized =
-        if byte >= 65 and byte <= 90 {
-          byte + 32
-        } else {
-          byte
-        }
-
-      result =
-        result +
-          asciiByte(normalized)
-
-      index = index + 1
+      if byte >= 65 and byte <= 90 { return normalizeRange(source, 0, source.byteCount, 2) }
+      i = i + 1
     }
   }
-
-  result
+  source
 }
 
-
-// -----------------------------------------------------------------------------
-// Safe application-text path construction
-// -----------------------------------------------------------------------------
-
-/// Percent-encodes one application-level path segment.
-///
-/// Raw `%` is encoded as `%25`; the caller cannot smuggle an already-encoded
-/// delimiter through this API. Use `withEncodedPath` when operating explicitly
-/// on URL syntax.
-const fn encodePathSegment(
-  _ source: String
-) -> String {
+/// Encoding mode 0 = unreserved, 1 = pchar, 2 = HTML form.
+const fn encodeRange(_ source: String, _ start: Int, _ end: Int, _ mode: Int) -> String {
+  if end - start > 64 {
+    let middle = start + (end - start) ~/ 2
+    return encodeRange(source, start, middle, mode) + encodeRange(source, middle, end, mode)
+  }
   let mut result = ""
-  let mut index = 0
-
-  while index < source.byteCount {
-    let byte = byteAt(source, index)
-
-    if byte >= 0 and
-      byte < 128 and
-      byte != 37 and
-      isPchar(byte) {
-      result =
-        result +
-          asciiByte(byte)
+  let mut i = start
+  while i < end {
+    let byte = byteAt(source, i)
+    if mode == 2 and byte == 32 {
+      result = result + "+"
+    } else if (mode == 0 and isUnreserved(byte)) or (mode == 1 and isPchar(byte)) or (mode == 2 and ((isUnreserved(byte) and byte != 126) or byte == 42)) {
+      result = result + asciiByte(byte)
     } else {
-      result =
-        result +
-          "%" +
-          hexDigitUpper(byte ~/ 16) +
-          hexDigitUpper(byte % 16)
+      result = result + "%" + hexDigitUpper(byte ~/ 16) + hexDigitUpper(byte % 16)
     }
-
-    index = index + 1
+    i = i + 1
   }
-
   result
 }
-
-
-// -----------------------------------------------------------------------------
-// Relative-reference resolution
-// -----------------------------------------------------------------------------
+const fn encodePathSegment(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 1)
+const fn encodeFormText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 2)
 
 const fn potentialSchemeColon(
   _ source: String,
@@ -887,19 +813,6 @@ const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
   true
 }
 
-const fn encodeText(_ source: String) -> String {
-  let mut result = ""
-  let mut i = 0
-  while i < source.byteCount {
-    let byte = byteAt(source, i)
-    if isUnreserved(byte) {
-      result = result + asciiByte(byte)
-    } else {
-      result = result + "%" + hexDigitUpper(byte ~/ 16) + hexDigitUpper(byte % 16)
-    }
-    i = i + 1
-  }
-  result
-}
+const fn encodeText(_ source: String) -> String = encodeRange(source, 0, source.byteCount, 0)
 
-export validateAsciiInput(_), validateScheme(_, _), validateUserInfo(_, _), validateRegisteredName(_, _), validatePath(_, _), validateQuery(_, _), validateFragment(_, _), isIpv4Candidate(_), isValidIpv4(_), isValidIpvFuture(_), isValidIpv6(_), normalizePercentEscapes(_), lowercaseAscii(_), normalizeRegisteredName(_), encodePathSegment(_), potentialSchemeColon(_, _), isAlpha(_), isDigit(_), isHexDigit(_), isUnreserved(_), isSubDelimiter(_), isPchar(_), hasValidEscape(_, _), byteAt(_, _), containsByte(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), uppercaseHexByte(_), hexDigitUpper(_), asciiByte(_), hasPrefix(_, _), encodeText(_)
+export encodeFormText(_), validateAsciiInput(_), validateScheme(_, _), validateUserInfo(_, _), validateRegisteredName(_, _), validatePath(_, _), validateQuery(_, _), validateFragment(_, _), isIpv4Candidate(_), isValidIpv4(_), isValidIpvFuture(_), isValidIpv6(_), normalizePercentEscapes(_), lowercaseAscii(_), normalizeRegisteredName(_), encodePathSegment(_), potentialSchemeColon(_, _), isAlpha(_), isDigit(_), isHexDigit(_), isUnreserved(_), isSubDelimiter(_), isPchar(_), hasValidEscape(_, _), byteAt(_, _), containsByte(_, _), findByte(_, _, _, _), findLastByte(_, _, _, _), uppercaseHexByte(_), hexDigitUpper(_), asciiByte(_), hasPrefix(_, _), encodeText(_)

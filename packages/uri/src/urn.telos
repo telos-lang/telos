@@ -1,5 +1,5 @@
 //! RFC 8141 lexical structure; namespace registration and assignment are external.
-from .uri import URI
+from .uri import URI, URIReference
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, RootlessPath, Path, Query, Fragment
 from .errors import URIParseError, decimalText
@@ -157,6 +157,8 @@ impl URN {
     }
     URI.of(Scheme.urn, Body::RootlessPath(rootless), query: query, fragment: self.fragmentValue)
   }
+  const toReference -> URIReference = self.toURI.toReference
+  const withName(_ name: Name) -> URN = URN(name, self.resolutionValue, self.queryValue, self.fragmentValue)
   const ==(_ other: Any) -> Bool {
     if other is not URN { return false }
     self.toString == other.toString
