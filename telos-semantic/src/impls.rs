@@ -28,10 +28,11 @@ use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use crate::types::substitution::TypeSubstitution;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 use telos_ast::ast::{BehaviorMember, ImplDef, ImplMember, TypeAnnotationExpr};
 use telos_native_meta::UniverseKey;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
+use telos_type_meta::stable_hash::StableHasher;
 
 /// Lists the conditional inherent members that are proven applicable for one
 /// canonical receiver form. Terminal candidates are dropped, so this projection
@@ -606,17 +607,160 @@ pub struct AssociatedTypeBindingFailure {
     pub requirement: Option<crate::traits::AssociatedTypeRequirementId>,
 }
 
-/// Source admission inputs that cannot be recovered from selected witnesses.
+/// Source-owned admission authority for one implementation declaration.
 ///
-/// Accepted callable definitions already retain the source member coordinates
-/// and identity; these head-relative facts retain rejected declarations and
-/// associated-type admission independently of witness compatibility.
-/// This is editable-workspace snapshot authority, not an artifact query root.
-#[derive(Clone, Debug, Default)]
-pub struct ConformanceAdmissionFacts {
+/// Witness selection is deliberately absent. This product answers only which
+/// exact heads were admitted and which declaration-owned defects/associated
+/// bindings belong to those heads. It can therefore survive witness-plan
+/// reconsideration unchanged.
+#[derive(Clone, Debug)]
+pub struct ConformanceAdmissionProduct {
+    pub source_impl: ImplId,
+    pub heads: Box<[ConformanceHeadId]>,
     pub invalid_requirements: BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
     pub invalid_members: BTreeSet<ConformanceHeadId>,
     pub associated_type_plans: BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    pub fingerprint: ProductFingerprint,
+}
+
+impl ConformanceAdmissionProduct {
+    fn fingerprint_parts(
+        source_impl: &ImplId,
+        heads: &[ConformanceHeadId],
+        invalid_requirements: &BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+        invalid_members: &BTreeSet<ConformanceHeadId>,
+        associated_type_plans: &BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    ) -> ProductFingerprint {
+        let mut hasher = StableHasher::new();
+        "ConformanceAdmissionProduct/v1".hash(&mut hasher);
+        source_impl.hash(&mut hasher);
+        heads.hash(&mut hasher);
+        invalid_requirements.len().hash(&mut hasher);
+        for (head, requirements) in invalid_requirements {
+            head.hash(&mut hasher);
+            requirements.hash(&mut hasher);
+        }
+        invalid_members.hash(&mut hasher);
+        associated_type_plans.len().hash(&mut hasher);
+        for (head, plan) in associated_type_plans {
+            head.hash(&mut hasher);
+            plan.fingerprint.hash(&mut hasher);
+        }
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    }
+
+    pub fn new(
+        source_impl: ImplId,
+        mut heads: Vec<ConformanceHeadId>,
+        invalid_requirements: BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+        invalid_members: BTreeSet<ConformanceHeadId>,
+        associated_type_plans: BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    ) -> Self {
+        heads.sort();
+        heads.dedup();
+        let fingerprint = Self::fingerprint_parts(
+            &source_impl,
+            &heads,
+            &invalid_requirements,
+            &invalid_members,
+            &associated_type_plans,
+        );
+        Self {
+            source_impl,
+            heads: heads.into_boxed_slice(),
+            invalid_requirements,
+            invalid_members,
+            associated_type_plans,
+            fingerprint,
+        }
+    }
+}
+
+/// Retained source-admission authority indexed by source implementation.
+///
+/// Head-indexed maps are projections of these products during a workspace
+/// update; they are not independently retained semantic owners.
+#[derive(Clone, Debug, Default)]
+pub struct ConformanceAdmissionFacts {
+    by_impl: BTreeMap<ImplId, ConformanceAdmissionProduct>,
+}
+
+impl ConformanceAdmissionFacts {
+    pub fn from_head_facts(
+        heads: impl IntoIterator<Item = ConformanceHeadId>,
+        invalid_requirements: BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+        invalid_members: BTreeSet<ConformanceHeadId>,
+        associated_type_plans: BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    ) -> Self {
+        let mut head_sets = BTreeMap::<ImplId, Vec<ConformanceHeadId>>::new();
+        for head in heads {
+            head_sets.entry(head.source_impl.clone()).or_default().push(head);
+        }
+        for head in invalid_requirements.keys().chain(invalid_members.iter()).chain(associated_type_plans.keys()) {
+            let entries = head_sets.entry(head.source_impl.clone()).or_default();
+            if !entries.contains(head) {
+                entries.push(head.clone());
+            }
+        }
+
+        let mut by_impl = BTreeMap::new();
+        for (source_impl, heads) in head_sets {
+            let head_set = heads.iter().cloned().collect::<BTreeSet<_>>();
+            let product_invalid_requirements = invalid_requirements
+                .iter()
+                .filter(|(head, _)| head_set.contains(*head))
+                .map(|(head, requirements)| (head.clone(), requirements.clone()))
+                .collect();
+            let product_invalid_members = invalid_members
+                .iter()
+                .filter(|head| head_set.contains(*head))
+                .cloned()
+                .collect();
+            let product_associated_type_plans = associated_type_plans
+                .iter()
+                .filter(|(head, _)| head_set.contains(*head))
+                .map(|(head, plan)| (head.clone(), plan.clone()))
+                .collect();
+            let product = ConformanceAdmissionProduct::new(
+                source_impl.clone(),
+                heads,
+                product_invalid_requirements,
+                product_invalid_members,
+                product_associated_type_plans,
+            );
+            by_impl.insert(source_impl, product);
+        }
+        Self { by_impl }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&ImplId, &ConformanceAdmissionProduct)> {
+        self.by_impl.iter()
+    }
+
+    pub fn get(&self, source_impl: &ImplId) -> Option<&ConformanceAdmissionProduct> {
+        self.by_impl.get(source_impl)
+    }
+
+    pub fn invalid_requirements(&self) -> BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>> {
+        self.by_impl
+            .values()
+            .flat_map(|product| product.invalid_requirements.iter().map(|(head, requirements)| (head.clone(), requirements.clone())))
+            .collect()
+    }
+
+    pub fn invalid_members(&self) -> BTreeSet<ConformanceHeadId> {
+        self.by_impl
+            .values()
+            .flat_map(|product| product.invalid_members.iter().cloned())
+            .collect()
+    }
+
+    pub fn associated_type_plans(&self) -> BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan> {
+        self.by_impl
+            .values()
+            .flat_map(|product| product.associated_type_plans.iter().map(|(head, plan)| (head.clone(), plan.clone())))
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
