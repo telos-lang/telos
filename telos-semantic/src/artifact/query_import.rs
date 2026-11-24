@@ -30,6 +30,7 @@ impl QueryKey {
             K::DeclarationShell => Self::DeclarationShell(declaration_owner(owner, owners)?),
             K::HierarchyEdge => Self::HierarchyEdge(declaration_owner(owner, owners)?),
             K::CallableDefinition => Self::CallableDefinition(callable_owner(owner, owners)?),
+            K::CallableDeclarationContract => Self::CallableDeclarationContract(callable_owner(owner, owners)?),
             K::CallableSignature => Self::CallableSignature(callable_owner(owner, owners)?),
             K::FieldSignature => Self::FieldSignature(field_owner(owner, owners)?),
             K::DeclarationSurface => Self::DeclarationSurface(declaration_owner(owner, owners)?),
