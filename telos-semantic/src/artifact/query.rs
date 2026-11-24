@@ -5,7 +5,7 @@ use crate::canonical_image::{
     CanonicalDependencyFingerprints, CanonicalImageError, CanonicalQueryEntries, CanonicalQueryEntry, CanonicalSemanticQueryImage, CanonicalSemanticWorldId,
 };
 use crate::db::key::QueryKey;
-use crate::db::product::{CallableSignatureProduct, DeclarationSurfaceProduct, SemanticProduct};
+use crate::db::product::{CallableDeclarationContractProduct, CallableSignatureProduct, DeclarationSurfaceProduct, SemanticProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKind};
 use crate::snapshot::SemanticSnapshot;
 use std::sync::Arc;
@@ -121,8 +121,10 @@ static QUERY_PRODUCT_KIND_OBSERVED: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()]
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
+    AtomicUsize::new(0),
 ];
 static QUERY_PRODUCT_KIND_LEDGER: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()] = [
+    AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
@@ -746,6 +748,22 @@ fn product_and_fingerprints(
             let product = DeclarationSurfaceProduct::new(allocations.arc(surface).map_err(allocation_error)?, empty_diagnostics);
             (
                 SemanticProduct::DeclarationSurface(allocations.arc(product).map_err(allocation_error)?),
+                product_fingerprint,
+                input_fingerprint,
+            )
+        }
+        QueryKey::CallableDeclarationContract(callable) => {
+            let contract = snapshot
+                .callable_declaration_contracts
+                .get(callable)
+                .ok_or_else(|| incomplete("missing callable declaration contract product for portable owner"))?;
+            let contract = contract.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
+            let product_fingerprint = fp::callable_declaration_contract_product_fingerprint(&contract, &snapshot.store);
+            let input_fingerprint = fp::callable_declaration_contract_input_fingerprint(&contract, &snapshot.store);
+            let contract = allocations.arc(contract).map_err(allocation_error)?;
+            let product = CallableDeclarationContractProduct::new(contract, empty_diagnostics);
+            (
+                SemanticProduct::CallableDeclarationContract(allocations.arc(product).map_err(allocation_error)?),
                 product_fingerprint,
                 input_fingerprint,
             )
@@ -1391,6 +1409,12 @@ fn resolve_query_key_v3(
                 return Err(incomplete("portable query owner is not a callable"));
             };
             QueryKey::CallableDefinition(resolve_query_callable_authorized(callable, allocations, owner_catalog)?)
+        }
+        K::CallableDeclarationContract => {
+            let O::Callable(callable) = &key.owner else {
+                return Err(incomplete("portable query owner is not a callable"));
+            };
+            QueryKey::CallableDeclarationContract(resolve_query_callable_authorized(callable, allocations, owner_catalog)?)
         }
         K::CallableSignature => {
             let O::Callable(callable) = &key.owner else {
