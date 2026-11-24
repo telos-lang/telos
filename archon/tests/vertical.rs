@@ -689,7 +689,7 @@ fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
     // the plan keeps `alpha` from starting.
     let (code, text) = archon_output(&manifest, &toolchain, &["--id", &beta]);
     assert_eq!(code, Some(0), "{text}");
-    assert!(text.contains("plan: 1 of 2 catalog tests selected"), "{text}");
+    assert!(text.contains("plan: 1 of 2 catalog entries selected"), "{text}");
     assert!(text.contains("BETA-RAN"), "the selected test ran: {text}");
     assert!(!text.contains("ALPHA-RAN"), "a deselected test must not start: {text}");
 
@@ -1155,7 +1155,7 @@ fn microBench() -> Int {
     // 4. `--failed` re-runs only `betaTarget`
     let (code, failed_only) = archon_output(&manifest, &toolchain, &["--failed"]);
     assert_ne!(code, Some(0), "{failed_only}");
-    assert!(failed_only.contains("plan: 1 of 3 catalog tests selected"), "{failed_only}");
+    assert!(failed_only.contains("plan: 1 of 3 catalog entries selected"), "{failed_only}");
     assert!(failed_only.contains("0 passed, 1 failed"), "{failed_only}");
 
     // 5. Fix `betaTarget`, run `--failed` (passes and clears failure history)
@@ -1218,6 +1218,77 @@ fn stepBench() -> Int {
     let (code2, shard2) = archon_output(&manifest, &toolchain, &["--kind", "test", "--seed", "99", "--shard", "2/2"]);
     assert_eq!(code1, Some(0), "{shard1}");
     assert_eq!(code2, Some(0), "{shard2}");
-    assert!(shard1.contains("plan: 1 of 3 catalog tests selected"), "{shard1}");
-    assert!(shard2.contains("plan: 1 of 3 catalog tests selected"), "{shard2}");
+    assert!(shard1.contains("plan: 1 of 3 catalog entries selected"), "{shard1}");
+    assert!(shard2.contains("plan: 1 of 3 catalog entries selected"), "{shard2}");
+}
+
+#[test]
+fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    write(
+        scratch.path(),
+        "ws/Archon.toml",
+        "[workspace]\nmembers = [\"packages/*\"]\n",
+    );
+    write(
+        scratch.path(),
+        "ws/packages/alpha/Archon.toml",
+        &format!(
+            "[package]\nname = \"alpha\"\nnamespace = \"alpha\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "ws/packages/alpha/src/.telos", "expose .checks\n");
+    write(
+        scratch.path(),
+        "ws/packages/alpha/src/checks.telos",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\n@test\nfn alphaFails() -> Unit {\n  System.print(\"ALPHA-EXECUTED\")\n  expectEqual(1, 2)\n}\n\n@test\nfn alphaPasses() -> Unit {\n  System.print(\"ALPHA-PASS-EXECUTED\")\n}\n",
+    );
+    write(
+        scratch.path(),
+        "ws/packages/beta/Archon.toml",
+        &format!(
+            "[package]\nname = \"beta\"\nnamespace = \"beta\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "ws/packages/beta/src/.telos", "expose .checks\n");
+    write(
+        scratch.path(),
+        "ws/packages/beta/src/checks.telos",
+        "from testkit import test\n\n@test\nfn betaPasses() -> Unit {\n  System.print(\"BETA-EXECUTED\")\n}\n",
+    );
+    let ws_manifest = scratch.path().join("ws/Archon.toml");
+
+    // Seed TestStateStore with an initial failing run (`alphaFails` recorded in failed_ids).
+    let (init_code, init_out) = archon_output(&ws_manifest, &toolchain, &["--workspace"]);
+    assert_ne!(init_code, Some(0), "{init_out}");
+    assert!(init_out.contains("ALPHA-EXECUTED"), "{init_out}");
+    let state_path = scratch.path().join("ws/.telos/test-state/state-v2.json");
+    let before_state = std::fs::read(&state_path).expect("state-v2.json written after initial run");
+
+    let (_, catalog_out) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--catalog"]);
+    let alpha_pass_id = catalog_out
+        .lines()
+        .find(|line| line.contains("::alphaPasses"))
+        .and_then(|line| line.split("  ").nth(1))
+        .expect("alphaPasses id in catalog")
+        .to_owned();
+
+    // Combining a valid ID in an earlier workspace member with an unknown ID must fail
+    // during global planning before any test body runs or TestStateStore is mutated.
+    let unknown_id = "f".repeat(32);
+    let (err_code, err_out) = archon_output(
+        &ws_manifest,
+        &toolchain,
+        &["--workspace", "--id", &alpha_pass_id, "--id", &unknown_id],
+    );
+    assert_ne!(err_code, Some(0), "{err_out}");
+    assert!(err_out.contains(&unknown_id), "expected unknown id error: {err_out}");
+    assert!(
+        !err_out.contains("ALPHA-PASS-EXECUTED") && !err_out.contains("ALPHA-EXECUTED") && !err_out.contains("BETA-EXECUTED"),
+        "no test body may execute when any explicit --id is unknown: {err_out}"
+    );
+    let after_state = std::fs::read(&state_path).expect("state-v2.json still present");
+    assert_eq!(before_state, after_state, "TestStateStore must not be mutated when planning fails");
 }

@@ -5432,15 +5432,62 @@ fn test_target_display_prefix(manifest: &Manifest, target: &target::SelectedBuil
     }
 }
 
+struct CatalogedV1Target {
+    name: String,
+    display_prefix: String,
+    artifact: PathBuf,
+    dependency_artifacts: Vec<PathBuf>,
+    target_ids: Vec<String>,
+}
+
+struct CatalogedV2Target {
+    name: String,
+    display_prefix: String,
+    state_target: String,
+    artifact: PathBuf,
+    dependency_artifacts: Vec<PathBuf>,
+    loaded: telos_core::modules::LoadedPackageArtifact,
+    execution: telos_core::modules::PreparedDirectTestExecution,
+    total: usize,
+}
+
+enum CatalogedRuntimeTarget {
+    V2(CatalogedV2Target),
+    V1(CatalogedV1Target),
+    EmptyUnit { name: String },
+}
+
+struct CatalogedPackage {
+    package_name: String,
+    package_version: String,
+    package_root: PathBuf,
+    has_runtime: bool,
+    runtime_targets: Vec<CatalogedRuntimeTarget>,
+}
+
+/// Phase 1 workspace/package test catalog: resolves, builds, and inspects all
+/// targets and source fixtures without executing any test bodies or mutating
+/// persistent test history.
+#[derive(Default)]
+struct WorkspaceTestCatalog {
+    packages: Vec<CatalogedPackage>,
+    saw_catalog: bool,
+    first_uncataloged_target: Option<String>,
+    known_ids: std::collections::BTreeSet<String>,
+    shard_cursor: usize,
+}
+
+/// Phase 2 validated execution plan ready to run without unknown `--id`s.
+struct WorkspaceTestPlan {
+    packages: Vec<CatalogedPackage>,
+    source_shard_cursor: usize,
+}
+
 #[derive(Default)]
 struct TestRunSummary {
     passed: usize,
     failed: usize,
     crashed: usize,
-    saw_catalog: bool,
-    first_uncataloged_target: Option<String>,
-    matched_ids: std::collections::BTreeSet<String>,
-    shard_cursor: usize,
     state: TestStateStore,
     state_dir: Option<PathBuf>,
 }
@@ -5477,8 +5524,8 @@ fn matching_target_ids(
     Ok((false, Vec::new()))
 }
 
-impl TestRunSummary {
-    fn run_package(
+impl WorkspaceTestCatalog {
+    fn collect_package(
         &mut self,
         request: &WorkspaceTestRequest<'_>,
         manifest: &Manifest,
@@ -5516,6 +5563,7 @@ impl TestRunSummary {
             selected
         };
         let mut has_runtime = targets.iter().any(|(target, explicit_unit)| !target.requested.is_unit_test() || *explicit_unit);
+        let mut runtime_targets = Vec::new();
         for (target, explicit_unit) in targets {
             let is_unit = target.requested.is_unit_test();
             let name = test_target_label(&target);
@@ -5543,33 +5591,29 @@ impl TestRunSummary {
                 has_runtime = true;
                 continue;
             }
-            let mut host_variables = std::collections::BTreeMap::new();
-            host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{display_prefix}"));
-            if let Some(seed) = request.seed {
-                host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
-            }
-            if let Some(replay) = request.replay {
-                host_variables.insert("ARCHON_TEST_REPLAY".to_string(), replay.to_string());
-            }
             if request.list {
                 if is_unit {
                     continue;
                 }
-                // List mode: the runtime prints one `<suite>::<case>` per line and
-                // executes no case bodies; nothing is aggregated or counted.
+                let mut host_variables = std::collections::BTreeMap::new();
+                host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{display_prefix}"));
+                if let Some(seed) = request.seed {
+                    host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
+                }
+                if let Some(replay) = request.replay {
+                    host_variables.insert("ARCHON_TEST_REPLAY".to_string(), replay.to_string());
+                }
                 host_variables.insert("ARCHON_TEST_LIST".to_string(), "1".to_string());
                 if let Some(filter) = request.filter.filter(|filter| !display_prefix.contains(*filter)) {
                     let runtime_filter = filter.strip_prefix(&format!("{display_prefix}::")).unwrap_or(filter);
                     host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
                 }
-                if let Err(error) = run_program(toolchain, &artifact, &outcome.dependency_artifacts, None, host_variables) {
-                    self.crashed += 1;
-                    println!("  CRASH listing {} target `{name}`: {error}", request.operation_label);
-                }
+                run_program(toolchain, &artifact, &outcome.dependency_artifacts, None, host_variables)?;
                 continue;
             }
             let target_ids: Vec<String>;
             let target_request = if request.ids.is_empty() {
+                target_ids = Vec::new();
                 *request
             } else {
                 let (has_catalog, matched) = matching_target_ids(&display_prefix, &artifact, request.ids, &toolchain.limits)?;
@@ -5579,7 +5623,7 @@ impl TestRunSummary {
                     self.first_uncataloged_target = Some(name.clone());
                 }
                 for id in &matched {
-                    self.matched_ids.insert(id.to_ascii_lowercase());
+                    self.known_ids.insert(id.to_ascii_lowercase());
                 }
                 if matched.is_empty() {
                     continue;
@@ -5598,175 +5642,41 @@ impl TestRunSummary {
             )? {
                 V2DirectPlan::Ready { loaded, execution, total } => {
                     has_runtime = true;
-                    let artifact_hex = loaded
-                        .test_catalog_v2()
-                        .map(|catalog| catalog.artifact_identity.to_hex());
-                    if request.changed
-                        && let Some(current_hex) = artifact_hex.as_deref()
-                        && self.state.passed_artifacts.get(&state_target).map(String::as_str) == Some(current_hex)
-                    {
-                        println!("running {} target `{name}`", request.operation_label);
-                        println!("  {name}: unchanged (skipped by --changed)");
-                        continue;
-                    }
-                    println!("running {} target `{name}`", request.operation_label);
-                    if execution.entries.len() != total {
-                        println!("  plan: {} of {total} catalog entries selected", execution.entries.len());
-                    }
-                    if execution.entries.is_empty() {
-                        println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
-                        continue;
-                    }
-                    let supervised = run_v2_direct_target(
-                        &display_prefix,
-                        &artifact,
-                        &outcome.dependency_artifacts,
-                        toolchain,
-                        &loaded,
-                        &execution,
-                        request.seed.unwrap_or(0),
-                        &host_variables,
-                        request.timeout,
-                    );
-                    print_benchmark_records(&display_prefix, &supervised.benchmarks);
-                    let run = supervised.run;
-                    let report = TargetReport::aggregate(&display_prefix, &supervised.records, None);
-                    for (case, message) in &report.failed {
-                        println!("  FAIL {case}: {message}");
-                    }
-                    for (case, label, message) in &report.abnormal {
-                        println!("  {label} {case}: {message}");
-                    }
-                    for (case, reason) in &report.skipped {
-                        println!("  skip {case}: {reason}");
-                    }
-                    for record in &supervised.records {
-                        let Some(test_id_hex) = record.test_id.as_ref() else { continue };
-                        if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
-                            self.state.failed_ids.remove(test_id_hex);
-                        } else {
-                            self.state.failed_ids.insert(test_id_hex.clone());
-                        }
-                    }
-                    if let Err(error) = &run {
-                        self.crashed += 1;
-                        println!(
-                            "  CRASH {} target `{name}` stopped before reporting every selected V2 entry: {error}",
-                            request.operation_label
-                        );
-                    }
-                    let target_failed = report.failed.len() + report.abnormal.len();
-                    let is_partial = !request.ids.is_empty()
-                        || !request.tags.is_empty()
-                        || !request.kinds.is_empty()
-                        || request.filter.is_some()
-                        || request.only_failed_ids.is_some()
-                        || request.shard.is_some()
-                        || request.replay.is_some();
-                    if let Some(current_hex) = artifact_hex {
-                        if target_failed == 0 && run.is_ok() && !is_partial {
-                            self.state.passed_artifacts.insert(state_target.clone(), current_hex);
-                        } else if target_failed > 0 || run.is_err() {
-                            self.state.passed_artifacts.remove(&state_target);
-                        }
-                    }
-                    println!(
-                        "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
-                        report.passed,
-                        target_failed,
-                        report.skipped.len(),
-                        total.saturating_sub(execution.entries.len())
-                    );
-                    self.passed += report.passed;
-                    self.failed += target_failed;
-                    continue;
+                    runtime_targets.push(CatalogedRuntimeTarget::V2(CatalogedV2Target {
+                        name,
+                        display_prefix,
+                        state_target,
+                        artifact,
+                        dependency_artifacts: outcome.dependency_artifacts,
+                        loaded,
+                        execution,
+                        total,
+                    }));
                 }
-                V2DirectPlan::Absent if request.only_failed_ids.is_some() => {
-                    continue;
-                }
-                V2DirectPlan::Absent if !request.allow_legacy => {
-                    continue;
-                }
+                V2DirectPlan::Absent if request.only_failed_ids.is_some() => {}
+                V2DirectPlan::Absent if !request.allow_legacy => {}
                 V2DirectPlan::Absent if is_unit => {
                     if explicit_unit {
-                        println!("running {} target `{name}`", request.operation_label);
-                        println!("  {name}: 0 passed, 0 failed, 0 skipped, 0 filtered out");
+                        runtime_targets.push(CatalogedRuntimeTarget::EmptyUnit { name });
                     }
-                    continue;
                 }
-                V2DirectPlan::Absent => {}
-            }
-
-            println!("running {} target `{name}`", request.operation_label);
-            // Legacy V1 compatibility lane for targets without a V2 test catalog.
-            if let Some(plan) = plan_catalog_tests(&display_prefix, &artifact, &target_request, toolchain)? {
-                if !plan.deselected.is_empty() {
-                    println!(
-                        "  plan: {} of {} catalog entries selected",
-                        plan.selected.len(),
-                        plan.selected.len() + plan.deselected.len()
-                    );
+                V2DirectPlan::Absent => {
+                    runtime_targets.push(CatalogedRuntimeTarget::V1(CatalogedV1Target {
+                        name,
+                        display_prefix,
+                        artifact,
+                        dependency_artifacts: outcome.dependency_artifacts,
+                        target_ids,
+                    }));
                 }
-                host_variables.extend(plan.variables());
             }
-            if let Some(filter) = request
-                .filter
-                .filter(|filter| request.ids.is_empty() && !display_prefix.contains(*filter))
-            {
-                // Runtime pre-filter: `testkit` selects cases before executing them.
-                // Reports qualify names as `<target>::<suite>::<case>`; the runtime
-                // only sees `<suite>::<case>`, so drop a leading target qualifier.
-                let runtime_filter = filter
-                    .strip_prefix(&format!("{display_prefix}::"))
-                    .unwrap_or(filter);
-                host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
-            }
-            let supervised = run_target_supervised(toolchain, &artifact, &outcome.dependency_artifacts, &host_variables, request.timeout);
-            let run = supervised.run;
-            if supervised.restarts > 0 {
-                println!("  restarted `{name}` {} time(s) after timeouts or crashes", supervised.restarts);
-            }
-            let records = supervised.records;
-            let report = TargetReport::aggregate(&display_prefix, &records, request.filter);
-            for (case, message) in &report.failed {
-                println!("  FAIL {case}: {message}");
-            }
-            for (case, label, message) in &report.abnormal {
-                println!("  {label} {case}: {message}");
-            }
-            for (case, reason) in &report.skipped {
-                println!("  skip {case}: {reason}");
-            }
-            match run {
-                Err(error) => {
-                    self.crashed += 1;
-                    println!("  CRASH {} target `{name}` stopped before reporting every case: {error}", request.operation_label);
-                }
-                Ok(()) if records.is_empty() && request.filter.is_none() => {
-                    self.crashed += 1;
-                    println!(
-                        "  CRASH {} target `{name}` reported no cases; does its entry call `Harness.run`?",
-                        request.operation_label
-                    );
-                }
-                Ok(()) => {}
-            }
-            println!(
-                "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
-                report.passed,
-                report.failed.len() + report.abnormal.len(),
-                report.skipped.len(),
-                report.filtered
-            );
-            self.passed += report.passed;
-            self.failed += report.failed.len() + report.abnormal.len();
         }
 
-        let package_name = manifest.package.name.spelling();
+        let package_name = manifest.package.name.spelling().to_string();
         let package_version = manifest.package.version.to_string();
         if request.list {
             if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-                for identity in crate::source_test::plan_source_fixtures(package_name, &package_version, package_root, request.filter)
+                for identity in crate::source_test::plan_source_fixtures(&package_name, &package_version, package_root, request.filter)
                     .map_err(|error| ArchonError::Run(error.to_string()))?
                 {
                     println!("{}", identity.filter_name());
@@ -5776,7 +5686,7 @@ impl TestRunSummary {
         }
         if request.catalog {
             if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-                for id in crate::source_test::catalog_source_fixtures(package_name, &package_version, package_root, request.filter)
+                for id in crate::source_test::catalog_source_fixtures(&package_name, &package_version, package_root, request.filter)
                     .map_err(|error| ArchonError::Run(error.to_string()))?
                 {
                     println!("{}  {}  source", id.filter_name(), id.stable_id.to_hex());
@@ -5784,57 +5694,29 @@ impl TestRunSummary {
             }
             return Ok(());
         }
-        let source = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
-            crate::source_test::run_source_lane(
-                package_name,
-                &package_version,
-                package_root,
-                toolchain,
-                request.filter,
-                request.ids,
-                request.only_failed_ids,
-                request.shard,
-                &mut self.shard_cursor,
-                request.no_run,
-            )
-            .map_err(|error| ArchonError::Run(error.to_string()))?
-        } else {
-            crate::source_test::SourceLaneReport::default()
-        };
-        self.matched_ids.extend(source.matched_ids.iter().cloned());
-        for record in &source.records {
-            let Some(test_id) = record.test_id.as_ref() else { continue };
-            if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
-                self.state.failed_ids.remove(test_id);
-            } else {
-                self.state.failed_ids.insert(test_id.clone());
+        if !request.no_run && matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+            for id in crate::source_test::catalog_source_fixtures(&package_name, &package_version, package_root, None)
+                .map_err(|error| ArchonError::Run(error.to_string()))?
+            {
+                self.known_ids.insert(id.stable_id.to_hex().to_ascii_lowercase());
             }
         }
-        if !request.no_run && !has_runtime && source.passed == 0 && source.failed == 0 {
-            println!("no {} targets in {package_name}", request.operation_label);
-        }
-        self.passed += source.passed;
-        self.failed += source.failed;
+        self.packages.push(CatalogedPackage {
+            package_name,
+            package_version,
+            package_root: package_root.to_path_buf(),
+            has_runtime,
+            runtime_targets,
+        });
         Ok(())
     }
 
-    fn finish(self, no_run: bool, validate_ids: bool, requested_ids: &[String], result_label: &str) -> Result<(), ArchonError> {
-        let Self {
-            passed,
-            failed,
-            crashed,
-            saw_catalog,
-            first_uncataloged_target,
-            matched_ids,
-            shard_cursor: _,
-            state,
-            state_dir,
-        } = self;
+    fn plan(self, no_run: bool, validate_ids: bool, requested_ids: &[String]) -> Result<WorkspaceTestPlan, ArchonError> {
         if !no_run && validate_ids && !requested_ids.is_empty() {
             for id in requested_ids {
-                if !matched_ids.contains(&id.to_ascii_lowercase()) {
-                    if !saw_catalog
-                        && let Some(target) = first_uncataloged_target
+                if !self.known_ids.contains(&id.to_ascii_lowercase()) {
+                    if !self.saw_catalog
+                        && let Some(target) = self.first_uncataloged_target
                     {
                         return Err(ArchonError::Run(crate::test_plan::PlanError::NoCatalog(target).to_string()));
                     }
@@ -5842,8 +5724,243 @@ impl TestRunSummary {
                 }
             }
         }
+        Ok(WorkspaceTestPlan {
+            packages: self.packages,
+            source_shard_cursor: self.shard_cursor,
+        })
+    }
+}
+
+impl TestRunSummary {
+    fn execute_plan(&mut self, mut plan: WorkspaceTestPlan, request: &WorkspaceTestRequest<'_>, toolchain: &Toolchain) -> Result<(), ArchonError> {
+        if request.no_run || request.list || request.catalog {
+            return Ok(());
+        }
+        for pkg in plan.packages {
+            for runtime_target in pkg.runtime_targets {
+                match runtime_target {
+                    CatalogedRuntimeTarget::EmptyUnit { name } => {
+                        println!("running {} target `{name}`", request.operation_label);
+                        println!("  {name}: 0 passed, 0 failed, 0 skipped, 0 filtered out");
+                    }
+                    CatalogedRuntimeTarget::V2(v2) => {
+                        let artifact_hex = v2
+                            .loaded
+                            .test_catalog_v2()
+                            .map(|catalog| catalog.artifact_identity.to_hex());
+                        if request.changed
+                            && let Some(current_hex) = artifact_hex.as_deref()
+                            && self.state.passed_artifacts.get(&v2.state_target).map(String::as_str) == Some(current_hex)
+                        {
+                            println!("running {} target `{}`", request.operation_label, v2.name);
+                            println!("  {}: unchanged (skipped by --changed)", v2.name);
+                            continue;
+                        }
+                        println!("running {} target `{}`", request.operation_label, v2.name);
+                        if v2.execution.entries.len() != v2.total {
+                            println!("  plan: {} of {} catalog entries selected", v2.execution.entries.len(), v2.total);
+                        }
+                        if v2.execution.entries.is_empty() {
+                            println!("  {}: 0 passed, 0 failed, 0 skipped, {} filtered out", v2.name, v2.total);
+                            continue;
+                        }
+                        let mut host_variables = std::collections::BTreeMap::new();
+                        host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{}", v2.display_prefix));
+                        if let Some(seed) = request.seed {
+                            host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
+                        }
+                        if let Some(replay) = request.replay {
+                            host_variables.insert("ARCHON_TEST_REPLAY".to_string(), replay.to_string());
+                        }
+                        let supervised = run_v2_direct_target(
+                            &v2.display_prefix,
+                            &v2.artifact,
+                            &v2.dependency_artifacts,
+                            toolchain,
+                            &v2.loaded,
+                            &v2.execution,
+                            request.seed.unwrap_or(0),
+                            &host_variables,
+                            request.timeout,
+                        );
+                        print_benchmark_records(&v2.display_prefix, &supervised.benchmarks);
+                        let run = supervised.run;
+                        let report = TargetReport::aggregate(&v2.display_prefix, &supervised.records, None);
+                        for (case, message) in &report.failed {
+                            println!("  FAIL {case}: {message}");
+                        }
+                        for (case, label, message) in &report.abnormal {
+                            println!("  {label} {case}: {message}");
+                        }
+                        for (case, reason) in &report.skipped {
+                            println!("  skip {case}: {reason}");
+                        }
+                        for record in &supervised.records {
+                            let Some(test_id_hex) = record.test_id.as_ref() else { continue };
+                            if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
+                                self.state.failed_ids.remove(test_id_hex);
+                            } else {
+                                self.state.failed_ids.insert(test_id_hex.clone());
+                            }
+                        }
+                        if let Err(error) = &run {
+                            self.crashed += 1;
+                            println!(
+                                "  CRASH {} target `{}` stopped before reporting every selected V2 entry: {error}",
+                                request.operation_label, v2.name
+                            );
+                        }
+                        let target_failed = report.failed.len() + report.abnormal.len();
+                        let is_partial = !request.ids.is_empty()
+                            || !request.tags.is_empty()
+                            || !request.kinds.is_empty()
+                            || request.filter.is_some()
+                            || request.only_failed_ids.is_some()
+                            || request.shard.is_some()
+                            || request.replay.is_some();
+                        if let Some(current_hex) = artifact_hex {
+                            if target_failed == 0 && run.is_ok() && !is_partial {
+                                self.state.passed_artifacts.insert(v2.state_target.clone(), current_hex);
+                            } else if target_failed > 0 || run.is_err() {
+                                self.state.passed_artifacts.remove(&v2.state_target);
+                            }
+                        }
+                        println!(
+                            "  {}: {} passed, {} failed, {} skipped, {} filtered out",
+                            v2.name,
+                            report.passed,
+                            target_failed,
+                            report.skipped.len(),
+                            v2.total.saturating_sub(v2.execution.entries.len())
+                        );
+                        self.passed += report.passed;
+                        self.failed += target_failed;
+                    }
+                    CatalogedRuntimeTarget::V1(v1) => {
+                        println!("running {} target `{}`", request.operation_label, v1.name);
+                        let mut host_variables = std::collections::BTreeMap::new();
+                        host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{}", v1.display_prefix));
+                        if let Some(seed) = request.seed {
+                            host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
+                        }
+                        if let Some(replay) = request.replay {
+                            host_variables.insert("ARCHON_TEST_REPLAY".to_string(), replay.to_string());
+                        }
+                        let target_request = if request.ids.is_empty() {
+                            *request
+                        } else {
+                            WorkspaceTestRequest { ids: &v1.target_ids, ..*request }
+                        };
+                        if let Some(plan) = plan_catalog_tests(&v1.display_prefix, &v1.artifact, &target_request, toolchain)? {
+                            if !plan.deselected.is_empty() {
+                                println!(
+                                    "  plan: {} of {} catalog entries selected",
+                                    plan.selected.len(),
+                                    plan.selected.len() + plan.deselected.len()
+                                );
+                            }
+                            host_variables.extend(plan.variables());
+                        }
+                        if let Some(filter) = request
+                            .filter
+                            .filter(|filter| request.ids.is_empty() && !v1.display_prefix.contains(*filter))
+                        {
+                            let runtime_filter = filter
+                                .strip_prefix(&format!("{}::", v1.display_prefix))
+                                .unwrap_or(filter);
+                            host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
+                        }
+                        let supervised = run_target_supervised(toolchain, &v1.artifact, &v1.dependency_artifacts, &host_variables, request.timeout);
+                        let run = supervised.run;
+                        if supervised.restarts > 0 {
+                            println!("  restarted `{}` {} time(s) after timeouts or crashes", v1.name, supervised.restarts);
+                        }
+                        let records = supervised.records;
+                        let report = TargetReport::aggregate(&v1.display_prefix, &records, request.filter);
+                        for (case, message) in &report.failed {
+                            println!("  FAIL {case}: {message}");
+                        }
+                        for (case, label, message) in &report.abnormal {
+                            println!("  {label} {case}: {message}");
+                        }
+                        for (case, reason) in &report.skipped {
+                            println!("  skip {case}: {reason}");
+                        }
+                        match run {
+                            Err(error) => {
+                                self.crashed += 1;
+                                println!(
+                                    "  CRASH {} target `{}` stopped before reporting every case: {error}",
+                                    request.operation_label, v1.name
+                                );
+                            }
+                            Ok(()) if records.is_empty() && request.filter.is_none() => {
+                                self.crashed += 1;
+                                println!(
+                                    "  CRASH {} target `{}` reported no cases; does its entry call `Harness.run`?",
+                                    request.operation_label, v1.name
+                                );
+                            }
+                            Ok(()) => {}
+                        }
+                        println!(
+                            "  {}: {} passed, {} failed, {} skipped, {} filtered out",
+                            v1.name,
+                            report.passed,
+                            report.failed.len() + report.abnormal.len(),
+                            report.skipped.len(),
+                            report.filtered
+                        );
+                        self.passed += report.passed;
+                        self.failed += report.failed.len() + report.abnormal.len();
+                    }
+                }
+            }
+
+            let source = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+                crate::source_test::run_source_lane(
+                    &pkg.package_name,
+                    &pkg.package_version,
+                    &pkg.package_root,
+                    toolchain,
+                    request.filter,
+                    request.ids,
+                    request.only_failed_ids,
+                    request.shard,
+                    &mut plan.source_shard_cursor,
+                    request.no_run,
+                )
+                .map_err(|error| ArchonError::Run(error.to_string()))?
+            } else {
+                crate::source_test::SourceLaneReport::default()
+            };
+            for record in &source.records {
+                let Some(test_id) = record.test_id.as_ref() else { continue };
+                if matches!(record.status, CaseStatus::Pass | CaseStatus::Skip(_)) {
+                    self.state.failed_ids.remove(test_id);
+                } else {
+                    self.state.failed_ids.insert(test_id.clone());
+                }
+            }
+            if !pkg.has_runtime && source.passed == 0 && source.failed == 0 {
+                println!("no {} targets in {}", request.operation_label, pkg.package_name);
+            }
+            self.passed += source.passed;
+            self.failed += source.failed;
+        }
+        Ok(())
+    }
+
+    fn finish(self, no_run: bool, save_state: bool, result_label: &str) -> Result<(), ArchonError> {
+        let Self {
+            passed,
+            failed,
+            crashed,
+            state,
+            state_dir,
+        } = self;
         if !no_run
-            && validate_ids
+            && save_state
             && let Some(dir) = state_dir.as_deref()
         {
             state.save(dir);
@@ -6096,11 +6213,17 @@ fn run_test_command(
         ..TestRunSummary::default()
     };
 
+    let mut catalog = WorkspaceTestCatalog::default();
+    let validate_ids = !args.list && !args.catalog;
+    let no_run = args.no_run || args.list || args.catalog;
+    let active_toolchain: Toolchain;
+
     match context {
         crate::discovery::InvocationContext::Standalone(_) => {
             let session = Session::open(&args.common)?;
             let package_root = &session.graph.nodes[session.graph.root()].root_dir;
-            summary.run_package(&request, session.manifest(), package_root, &session.toolchain, &mut session.builder())?;
+            catalog.collect_package(&request, session.manifest(), package_root, &session.toolchain, &mut session.builder())?;
+            active_toolchain = session.toolchain;
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
             let selected_member_ids =
@@ -6192,12 +6315,15 @@ fn run_test_command(
                     builder.inject_built_package(dep_node_id.index(), built_pkg.clone());
                 }
 
-                summary.run_package(&request, &member.manifest, &member.canonical_root, &toolchain, &mut builder)?;
+                catalog.collect_package(&request, &member.manifest, &member.canonical_root, &toolchain, &mut builder)?;
             }
+            active_toolchain = toolchain;
         }
     }
 
-    summary.finish(args.no_run || args.list || args.catalog, !args.list && !args.catalog, &ids, result_label)
+    let plan = catalog.plan(no_run, validate_ids, &ids)?;
+    summary.execute_plan(plan, &request, &active_toolchain)?;
+    summary.finish(no_run, validate_ids, result_label)
 }
 
 /// `archon bench`: runs standalone `@bench` registrations through the same
