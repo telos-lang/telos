@@ -159,3 +159,26 @@ fn rejectsRootlessResolutionAndEncodesPathSegmentsSafely() -> Unit {
     _ => throw Error("expected MissingScheme")
   }
 }
+
+@test
+fn compatibilityKeepsGenericSchemesAndPortPolicy() -> Unit {
+  let value = match URL.parse("custom://Example.COM:00080/a") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  expectEqual(value.toString, "custom://example.com:80/a")
+  match URL.parse("custom://example.com:") {
+    Result::Error(URLParseError::InvalidPort(position)) => expectEqual(position, 21)
+    _ => throw Error("expected historical empty-port rejection")
+  }
+  match URL.parse("custom://127.1/a") {
+    Result::Error(URLParseError::InvalidIpv4(position)) => expectEqual(position, 9)
+    _ => throw Error("expected historical numeric-host rejection")
+  }
+  expect(URL.parse("custom://[1:2:3:4:5:6:7:8:]/").isErr)
+  let root = match URL.parse("custom:/a") {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error(error.toString)
+  }
+  expect(root.withEncodedPath("//host/path").isErr)
+}

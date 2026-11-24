@@ -81,10 +81,10 @@ IPv6, percent codecs, ordered parameters and origin comparison. Benchmarks
 include parsing at 64, 256, 1024 and 4096 bytes, UTF-8 encoding, decoding,
 authority parsing, URN/URL parsing and resolution with preconstructed operands.
 
-The older standalone url package remains intact pending a consumer migration.
-Its generic URL contract is not the same as the specialized URL here; migrate
-generic uses to URI and locator uses to URL. No compiler special cases are
-required.
+The older standalone url package is a compatibility projection over the canonical
+URI parser. Its generic URL contract is not the same as the specialized URL
+here; migrate generic uses to URI and locator uses to URL. No compiler special
+cases are required.
 
 ## Checked component constructors
 

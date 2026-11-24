@@ -1,7 +1,3 @@
-@!documentation("Strict RFC-style generic URL/URI syntax and relative-reference resolution.")
-
+@!documentation("Compatibility interface for historical generic URL syntax; prefer uri for new code.")
 expose .url
-
-from .url import URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError
-
-export URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError
+export (URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError) from .url

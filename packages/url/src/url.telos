@@ -1,4 +1,8 @@
-//! Generic URI/URL syntax and relative-reference resolution.
+//! Compatibility surface for the historical generic URL package.
+//! The canonical grammar is owned by uri; this module projects validated
+//! generic values onto the historical string/Int-based interface.
+from uri import URIReference, URIParseError, Host, Authority, Path, Query, Fragment, percentEncodePathSegment(_) 
+from universe.traits import Eq, Hash
 //!
 //! This module implements strict, deterministic RFC-style generic URL syntax.
 //! It deliberately does not implement browser/WHATWG recovery semantics.
@@ -58,10 +62,10 @@ export data URLHost {
 ///
 /// `userinfo` deliberately remains one opaque encoded component. The generic URL
 /// layer does not impose browser-style username/password semantics.
-export data URLAuthority private(
-  _ userInfo: Option<String>,
-  _ host: URLHost,
-  _ port: Option<Int>
+export data URLAuthority module(
+  _ encodedUserInfoValue: Option<String>,
+  _ hostValue: URLHost,
+  _ portValue: Option<Int>
 )
 
 impl URLAuthority {
@@ -152,12 +156,12 @@ export data URLResolveError {
 ///     ?page=2
 ///     #chapter
 ///     https://example.com/absolute
-export data URLReference private(
-  _ scheme: Option<String>,
-  _ authority: Option<URLAuthority>,
-  _ path: String,
-  _ query: Option<String>,
-  _ fragment: Option<String>
+export data URLReference module(
+  _ schemeValue: Option<String>,
+  _ authorityValue: Option<URLAuthority>,
+  _ encodedPathValue: String,
+  _ encodedQueryValue: Option<String>,
+  _ encodedFragmentValue: Option<String>
 )
 
 
@@ -168,22 +172,11 @@ export data URLReference private(
 ///
 /// The value is immutable. Every modifying operation returns a new `URL`.
 export data URL private(
-  _ scheme: String,
-  _ authority: Option<URLAuthority>,
-  _ path: String,
-  _ query: Option<String>,
-  _ fragment: Option<String>
-)
-
-
-// -----------------------------------------------------------------------------
-// Internal parser products
-// -----------------------------------------------------------------------------
-
-/// Internal result of parsing an authority.
-data ParsedAuthority(
-  _ value: URLAuthority,
-  _ rendered: String
+  _ schemeValue: String,
+  _ authorityValue: Option<URLAuthority>,
+  _ encodedPathValue: String,
+  _ encodedQueryValue: Option<String>,
+  _ encodedFragmentValue: Option<String>
 )
 
 
@@ -271,46 +264,46 @@ impl URLParseError {
   const toString -> String {
     match self {
       URLParseError::MissingScheme(position) =>
-        "URL parse error at byte \(position): absolute URL requires a scheme"
+         "URL parse error at byte " + position.toString + ": absolute URL requires a scheme"
 
       URLParseError::InvalidScheme(position) =>
-        "URL parse error at byte \(position): invalid scheme"
+         "URL parse error at byte " + position.toString + ": invalid scheme"
 
       URLParseError::NonAsciiInput(position) =>
-        "URL parse error at byte \(position): non-ASCII input must be percent-encoded"
+         "URL parse error at byte " + position.toString + ": non-ASCII input must be percent-encoded"
 
       URLParseError::InvalidCharacter(position) =>
-        "URL parse error at byte \(position): character is not legal in this URL component"
+         "URL parse error at byte " + position.toString + ": character is not legal in this URL component"
 
       URLParseError::InvalidPercentEncoding(position) =>
-        "URL parse error at byte \(position): malformed percent escape"
+         "URL parse error at byte " + position.toString + ": malformed percent escape"
 
       URLParseError::InvalidAuthority(position) =>
-        "URL parse error at byte \(position): malformed authority"
+         "URL parse error at byte " + position.toString + ": malformed authority"
 
       URLParseError::InvalidUserInfo(position) =>
-        "URL parse error at byte \(position): malformed userinfo"
+         "URL parse error at byte " + position.toString + ": malformed userinfo"
 
       URLParseError::InvalidHost(position) =>
-        "URL parse error at byte \(position): malformed host"
+         "URL parse error at byte " + position.toString + ": malformed host"
 
       URLParseError::InvalidIpv4(position) =>
-        "URL parse error at byte \(position): invalid IPv4 literal"
+         "URL parse error at byte " + position.toString + ": invalid IPv4 literal"
 
       URLParseError::InvalidIpv6(position) =>
-        "URL parse error at byte \(position): invalid IPv6 literal"
+         "URL parse error at byte " + position.toString + ": invalid IPv6 literal"
 
       URLParseError::InvalidIpvFuture(position) =>
-        "URL parse error at byte \(position): invalid IPvFuture literal"
+         "URL parse error at byte " + position.toString + ": invalid IPvFuture literal"
 
       URLParseError::InvalidPort(position) =>
-        "URL parse error at byte \(position): invalid port"
+         "URL parse error at byte " + position.toString + ": invalid port"
 
       URLParseError::PortOutOfRange(position) =>
-        "URL parse error at byte \(position): port must be in 0..65535"
+         "URL parse error at byte " + position.toString + ": port must be in 0..65535"
 
       URLParseError::AuthorityPathMustBeAbsolute(position) =>
-        "URL parse error at byte \(position): authority URL path must be empty or slash-prefixed"
+         "URL parse error at byte " + position.toString + ": authority URL path must be empty or slash-prefixed"
     }
   }
 }
@@ -504,7 +497,7 @@ impl URL {
 
   /// URL value equality is equality of canonical URL serialization.
   const ==(_ other: Any) -> Bool {
-    if not URL.hasInstance(other) {
+    if other is not URL {
       return false
     }
 
@@ -512,7 +505,7 @@ impl URL {
   }
 
   /// Hash compatible with URL equality.
-  const hash -> Int = self.toString.hash
+  hash -> Int = self.toString.hash
 
   /// Removes the query while preserving every other component.
   const withoutQuery -> URL {
@@ -556,30 +549,17 @@ impl URL {
   }
 
   /// Replaces the encoded path after validating URL syntax.
-  const withEncodedPath(
-    _ path: String
-  ) -> Result<URL, URLParseError> {
-    match validatePath(path, 0) {
-      Result::Error(error) => Result::Error(error)
-
-      Result::Ok(_) => {
-        if self.hasAuthority and
-          path.size > 0 and
-          byteAt(path, 0) != 47 {
-          return Result::Error(
-            URLParseError::AuthorityPathMustBeAbsolute(0)
-          )
+  const withEncodedPath(_ path: String) -> Result<URL, URLParseError> {
+    match Path.parse(path) {
+      Result::Error(error) => Result::Error(legacyError(error))
+      Result::Ok(value) => {
+        if self.hasAuthority and not value.isEmpty and not value.isAbsolute {
+          return Result::Error(URLParseError::AuthorityPathMustBeAbsolute(0))
         }
-
-        Result::Ok(
-          URL(
-            self.schemeValue,
-            self.authorityValue,
-            normalizePercentEscapes(path),
-            self.encodedQueryValue,
-            self.encodedFragmentValue
-          )
-        )
+        if not self.hasAuthority and introducesAuthority(value.encoded) {
+          return Result::Error(URLParseError::InvalidAuthority(0))
+        }
+        Result::Ok(URL(self.schemeValue, self.authorityValue, value.encoded, self.encodedQueryValue, self.encodedFragmentValue))
       }
     }
   }
@@ -588,42 +568,18 @@ impl URL {
   ///
   /// This method accepts already-encoded URL syntax. It does not implement
   /// form/query-parameter encoding.
-  const withEncodedQuery(
-    _ query: String
-  ) -> Result<URL, URLParseError> {
-    match validateQuery(query, 0) {
-      Result::Error(error) => Result::Error(error)
-
-      Result::Ok(_) =>
-        Result::Ok(
-          URL(
-            self.schemeValue,
-            self.authorityValue,
-            self.encodedPathValue,
-            Option::Some(normalizePercentEscapes(query)),
-            self.encodedFragmentValue
-          )
-        )
+  const withEncodedQuery(_ query: String) -> Result<URL, URLParseError> {
+    match Query.parse(query) {
+      Result::Error(error) => Result::Error(legacyError(error))
+      Result::Ok(value) => Result::Ok(URL(self.schemeValue, self.authorityValue, self.encodedPathValue, Some(value.encoded), self.encodedFragmentValue))
     }
   }
 
   /// Replaces the encoded fragment.
-  const withEncodedFragment(
-    _ fragment: String
-  ) -> Result<URL, URLParseError> {
-    match validateFragment(fragment, 0) {
-      Result::Error(error) => Result::Error(error)
-
-      Result::Ok(_) =>
-        Result::Ok(
-          URL(
-            self.schemeValue,
-            self.authorityValue,
-            self.encodedPathValue,
-            self.encodedQueryValue,
-            Option::Some(normalizePercentEscapes(fragment))
-          )
-        )
+  const withEncodedFragment(_ fragment: String) -> Result<URL, URLParseError> {
+    match Fragment.parse(fragment) {
+      Result::Error(error) => Result::Error(legacyError(error))
+      Result::Ok(value) => Result::Ok(URL(self.schemeValue, self.authorityValue, self.encodedPathValue, self.encodedQueryValue, Some(value.encoded)))
     }
   }
 
@@ -639,7 +595,7 @@ impl URL {
       return Result::Error(URLResolveError::CannotBeBase)
     }
 
-    let encoded = encodePathSegment(segment)
+    let encoded = percentEncodePathSegment(segment)
     let path = self.encodedPathValue
 
     let result =
@@ -672,11 +628,13 @@ impl URL {
   ) -> Result<URL, URLResolveError> {
     match reference.scheme {
       Option::Some(scheme) => {
+        let path = removeDotSegments(reference.encodedPath)
+        if not reference.hasAuthority and introducesAuthority(path) { return Result::Error(URLResolveError::CannotBeBase) }
         return Result::Ok(
           URL(
             scheme,
             reference.authority,
-            removeDotSegments(reference.encodedPath),
+            path,
             reference.encodedQuery,
             reference.encodedFragment
           )
@@ -692,6 +650,7 @@ impl URL {
 
     match reference.authority {
       Option::Some(authority) => {
+        let path = removeDotSegments(reference.encodedPath)
         return Result::Ok(
           URL(
             self.schemeValue,
@@ -721,6 +680,8 @@ impl URL {
         )
       }
 
+    if not self.hasAuthority and introducesAuthority(path) { return Result::Error(URLResolveError::CannotBeBase) }
+
     let query =
       if reference.encodedPath.size == 0 {
         match reference.encodedQuery {
@@ -744,1508 +705,144 @@ impl URL {
 }
 
 
-// -----------------------------------------------------------------------------
-// Main reference parser
-// -----------------------------------------------------------------------------
 
-const fn parseReference(
-  _ source: String
-) -> Result<URLReference, URLParseError> {
-  match validateAsciiInput(source) {
-    Result::Error(error) => return Result::Error(error)
-    Result::Ok(_) => {}
-  }
-
-  // Fragment is split first because '?' inside a fragment is ordinary data.
-  let fragmentMark = findByte(source, 35, 0, source.size)
-
-  let beforeFragmentEnd = match fragmentMark {
-    Option::Some(position) => position
-    Option::None => source.size
-  }
-
-  let fragment = match fragmentMark {
-    Option::Some(position) => {
-      let raw = source.byteSlice(position + 1, source.size)
-
-      match validateFragment(raw, position + 1) {
-        Result::Error(error) => return Result::Error(error)
-        Result::Ok(_) =>
-          Option::Some(normalizePercentEscapes(raw))
-      }
-    }
-
-    Option::None =>
-      Option::None
-  }
-
-  // Query is located only before the fragment delimiter.
-  let queryMark = findByte(source, 63, 0, beforeFragmentEnd)
-
-  let hierarchicalEnd = match queryMark {
-    Option::Some(position) => position
-    Option::None => beforeFragmentEnd
-  }
-
-  let query = match queryMark {
-    Option::Some(position) => {
-      let raw = source.byteSlice(position + 1, beforeFragmentEnd)
-
-      match validateQuery(raw, position + 1) {
-        Result::Error(error) => return Result::Error(error)
-        Result::Ok(_) =>
-          Option::Some(normalizePercentEscapes(raw))
-      }
-    }
-
-    Option::None =>
-      Option::None
-  }
-
-  let colon = potentialSchemeColon(source, hierarchicalEnd)
-
-  let scheme: Option<String> = match colon {
-    Option::Some(position) => {
-      match validateScheme(source, position) {
-        Result::Error(error) => return Result::Error(error)
-
-        Result::Ok(_) =>
-          Option::Some(
-            lowercaseAscii(
-              source.byteSlice(0, position)
-            )
-          )
-      }
-    }
-
-    Option::None =>
-      Option::None
-  }
-
-  let afterScheme = match colon {
-    Option::Some(position) => position + 1
-    Option::None => 0
-  }
-
-  let hasAuthority =
-    afterScheme + 1 < hierarchicalEnd and
-      byteAt(source, afterScheme) == 47 and
-      byteAt(source, afterScheme + 1) == 47
-
-  let authority: Option<URLAuthority>
-
-  let pathStart: Int
-
-  if hasAuthority {
-    let authorityStart = afterScheme + 2
-
-    let slash =
-      findByte(
-        source,
-        47,
-        authorityStart,
-        hierarchicalEnd
-      )
-
-    let authorityEnd = match slash {
-      Option::Some(position) => position
-      Option::None => hierarchicalEnd
-    }
-
-    let rawAuthority =
-      source.byteSlice(authorityStart, authorityEnd)
-
-    match parseAuthority(rawAuthority, authorityStart) {
-      Result::Error(error) =>
-        return Result::Error(error)
-
-      Result::Ok(parsed) => {
-        authority = Option::Some(parsed.value)
-      }
-    }
-
-    pathStart = authorityEnd
-  } else {
-    authority = Option::None
-    pathStart = afterScheme
-  }
-
-  let rawPath =
-    source.byteSlice(pathStart, hierarchicalEnd)
-
-  match validatePath(rawPath, pathStart) {
-    Result::Error(error) =>
-      return Result::Error(error)
-
-    Result::Ok(_) => {}
-  }
-
-  if hasAuthority and
-    rawPath.size > 0 and
-    byteAt(rawPath, 0) != 47 {
-    return Result::Error(
-      URLParseError::AuthorityPathMustBeAbsolute(pathStart)
-    )
-  }
-
-  Result::Ok(
-    URLReference(
-      scheme,
-      authority,
-      normalizePercentEscapes(rawPath),
-      query,
-      fragment
-    )
-  )
-}
-
-
-// -----------------------------------------------------------------------------
-// Authority parser
-// -----------------------------------------------------------------------------
-
-const fn parseAuthority(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<ParsedAuthority, URLParseError> {
-  let firstAt =
-    findByte(source, 64, 0, source.size)
-
-  let lastAt =
-    findLastByte(source, 64, 0, source.size)
-
-  // Only one raw '@' may delimit userinfo. An '@' inside userinfo must be
-  // percent encoded.
-  match firstAt {
-    Option::Some(first) => {
-      match lastAt {
-        Option::Some(last) => {
-          if first != last {
-            return Result::Error(
-              URLParseError::InvalidUserInfo(sourceOffset + first)
-            )
-          }
-        }
-
-        Option::None => {}
-      }
-    }
-
-    Option::None => {}
-  }
-
-  let userInfo: Option<String>
-  let hostStart: Int
-
-  match lastAt {
-    Option::Some(position) => {
-      let raw =
-        source.byteSlice(0, position)
-
-      match validateUserInfo(raw, sourceOffset) {
-        Result::Error(error) =>
-          return Result::Error(error)
-
-        Result::Ok(_) => {
-          userInfo =
-            Option::Some(
-              normalizePercentEscapes(raw)
-            )
-
-          hostStart = position + 1
-        }
-      }
-    }
-
-    Option::None => {
-      userInfo = Option::None
-      hostStart = 0
-    }
-  }
-
-  if hostStart < source.size and
-    byteAt(source, hostStart) == 91 {
-    return parseBracketedAuthority(
-      source,
-      sourceOffset,
-      userInfo,
-      hostStart
-    )
-  }
-
-  parseOrdinaryAuthority(
-    source,
-    sourceOffset,
-    userInfo,
-    hostStart
-  )
-}
-
-
-const fn parseBracketedAuthority(
-  _ source: String,
-  _ sourceOffset: Int,
-  _ userInfo: Option<String>,
-  _ hostStart: Int
-) -> Result<ParsedAuthority, URLParseError> {
-  let close =
-    findByte(
-      source,
-      93,
-      hostStart + 1,
-      source.size
-    )
-
-  let closePosition = match close {
-    Option::Some(position) => position
-
-    Option::None =>
-      return Result::Error(
-        URLParseError::InvalidHost(
-          sourceOffset + hostStart
-        )
-      )
-  }
-
-  let raw =
-    source.byteSlice(
-      hostStart + 1,
-      closePosition
-    )
-
-  if raw.size == 0 {
-    return Result::Error(
-      URLParseError::InvalidHost(
-        sourceOffset + hostStart + 1
-      )
-    )
-  }
-
-  let normalized = lowercaseAscii(raw)
-
-  let host: URLHost
-
-  if byteAt(normalized, 0) == 118 {
-    if not isValidIpvFuture(normalized) {
-      return Result::Error(
-        URLParseError::InvalidIpvFuture(
-          sourceOffset + hostStart + 1
-        )
-      )
-    }
-
-    host = URLHost::IpvFuture(normalized)
-  } else {
-    if not isValidIpv6(normalized) {
-      return Result::Error(
-        URLParseError::InvalidIpv6(
-          sourceOffset + hostStart + 1
-        )
-      )
-    }
-
-    host = URLHost::Ipv6(normalized)
-  }
-
-  let afterClose = closePosition + 1
-  let port: Option<Int>
-
-  if afterClose == source.size {
-    port = Option::None
-  } else {
-    if byteAt(source, afterClose) != 58 {
-      return Result::Error(
-        URLParseError::InvalidAuthority(
-          sourceOffset + afterClose
-        )
-      )
-    }
-
-    match parsePort(
-      source.byteSlice(afterClose + 1, source.size),
-      sourceOffset + afterClose + 1
-    ) {
-      Result::Error(error) =>
-        return Result::Error(error)
-
-      Result::Ok(value) =>
-        port = Option::Some(value)
-    }
-  }
-
-  let authority =
-    URLAuthority(
-      userInfo,
-      host,
-      port
-    )
-
-  Result::Ok(
-    ParsedAuthority(
-      authority,
-      authority.toString
-    )
-  )
-}
-
-
-const fn parseOrdinaryAuthority(
-  _ source: String,
-  _ sourceOffset: Int,
-  _ userInfo: Option<String>,
-  _ hostStart: Int
-) -> Result<ParsedAuthority, URLParseError> {
-  let colon =
-    findByte(
-      source,
-      58,
-      hostStart,
-      source.size
-    )
-
-  let hostEnd: Int
-  let port: Option<Int>
-
-  match colon {
-    Option::Some(position) => {
-      // A second raw ':' means an unbracketed IPv6-looking authority.
-      match findByte(
-        source,
-        58,
-        position + 1,
-        source.size
-      ) {
-        Option::Some(second) =>
-          return Result::Error(
-            URLParseError::InvalidHost(
-              sourceOffset + second
-            )
-          )
-
-        Option::None => {}
-      }
-
-      hostEnd = position
-
-      match parsePort(
-        source.byteSlice(position + 1, source.size),
-        sourceOffset + position + 1
-      ) {
-        Result::Error(error) =>
-          return Result::Error(error)
-
-        Result::Ok(value) =>
-          port = Option::Some(value)
-      }
-    }
-
-    Option::None => {
-      hostEnd = source.size
-      port = Option::None
-    }
-  }
-
-  let rawHost =
-    source.byteSlice(hostStart, hostEnd)
-
-  let host: URLHost
-
-  if rawHost.size == 0 {
-    host = URLHost::Empty
-  } else if isIpv4Candidate(rawHost) {
-    if not isValidIpv4(rawHost) {
-      return Result::Error(
-        URLParseError::InvalidIpv4(
-          sourceOffset + hostStart
-        )
-      )
-    }
-
-    host = URLHost::Ipv4(rawHost)
-  } else {
-    match validateRegisteredName(
-      rawHost,
-      sourceOffset + hostStart
-    ) {
-      Result::Error(error) =>
-        return Result::Error(error)
-
-      Result::Ok(_) =>
-        host =
-          URLHost::Registered(
-            normalizeRegisteredName(rawHost)
-          )
-    }
-  }
-
-  let authority =
-    URLAuthority(
-      userInfo,
-      host,
-      port
-    )
-
-  Result::Ok(
-    ParsedAuthority(
-      authority,
-      authority.toString
-    )
-  )
-}
-
-
-const fn parsePort(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Int, URLParseError> {
-  if source.size == 0 {
-    return Result::Error(
-      URLParseError::InvalidPort(sourceOffset)
-    )
-  }
-
-  let mut index = 0
-  let mut value = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if not isDigit(byte) {
-      return Result::Error(
-        URLParseError::InvalidPort(
-          sourceOffset + index
-        )
-      )
-    }
-
-    value = value * 10 + byte - 48
-
-    if value > 65_535 {
-      return Result::Error(
-        URLParseError::PortOutOfRange(
-          sourceOffset + index
-        )
-      )
-    }
-
-    index = index + 1
-  }
-
-  Result::Ok(value)
-}
-
-
-// -----------------------------------------------------------------------------
-// Component validation
-// -----------------------------------------------------------------------------
-
-const fn validateAsciiInput(
-  _ source: String
-) -> Result<Unit, URLParseError> {
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte < 0 or byte >= 128 {
-      return Result::Error(
-        URLParseError::NonAsciiInput(index)
-      )
-    }
-
-    if byte <= 31 or byte == 127 {
-      return Result::Error(
-        URLParseError::InvalidCharacter(index)
-      )
-    }
-
-    // Raw spaces are not part of the generic URI syntax.
-    if byte == 32 {
-      return Result::Error(
-        URLParseError::InvalidCharacter(index)
-      )
-    }
-
-    // Backslash is deliberately not treated as a slash.
-    if byte == 92 {
-      return Result::Error(
-        URLParseError::InvalidCharacter(index)
-      )
-    }
-
-    index = index + 1
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validateScheme(
-  _ source: String,
-  _ end: Int
-) -> Result<Unit, URLParseError> {
-  if end == 0 {
-    return Result::Error(
-      URLParseError::InvalidScheme(0)
-    )
-  }
-
-  if not isAlpha(byteAt(source, 0)) {
-    return Result::Error(
-      URLParseError::InvalidScheme(0)
-    )
-  }
-
-  let mut index = 1
-
-  while index < end {
-    let byte = byteAt(source, index)
-
-    if not (
-      isAlpha(byte) or
-      isDigit(byte) or
-      byte == 43 or
-      byte == 45 or
-      byte == 46
-    ) {
-      return Result::Error(
-        URLParseError::InvalidScheme(index)
-      )
-    }
-
-    index = index + 1
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validateUserInfo(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Unit, URLParseError> {
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      if not hasValidEscape(source, index) {
-        return Result::Error(
-          URLParseError::InvalidPercentEncoding(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 3
-    } else {
-      if not (
-        isUnreserved(byte) or
-        isSubDelimiter(byte) or
-        byte == 58
-      ) {
-        return Result::Error(
-          URLParseError::InvalidUserInfo(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 1
-    }
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validateRegisteredName(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Unit, URLParseError> {
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      if not hasValidEscape(source, index) {
-        return Result::Error(
-          URLParseError::InvalidPercentEncoding(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 3
-    } else {
-      if not (
-        isUnreserved(byte) or
-        isSubDelimiter(byte)
-      ) {
-        return Result::Error(
-          URLParseError::InvalidHost(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 1
-    }
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validatePath(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Unit, URLParseError> {
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      if not hasValidEscape(source, index) {
-        return Result::Error(
-          URLParseError::InvalidPercentEncoding(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 3
-    } else {
-      if not (
-        isPchar(byte) or
-        byte == 47
-      ) {
-        return Result::Error(
-          URLParseError::InvalidCharacter(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 1
-    }
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validateQuery(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Unit, URLParseError> {
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      if not hasValidEscape(source, index) {
-        return Result::Error(
-          URLParseError::InvalidPercentEncoding(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 3
-    } else {
-      if not (
-        isPchar(byte) or
-        byte == 47 or
-        byte == 63
-      ) {
-        return Result::Error(
-          URLParseError::InvalidCharacter(
-            sourceOffset + index
-          )
-        )
-      }
-
-      index = index + 1
-    }
-  }
-
-  Result::Ok(())
-}
-
-
-const fn validateFragment(
-  _ source: String,
-  _ sourceOffset: Int
-) -> Result<Unit, URLParseError> {
-  // RFC generic query and fragment syntax share the same character set.
-  validateQuery(source, sourceOffset)
-}
-
-
-// -----------------------------------------------------------------------------
-// IPv4
-// -----------------------------------------------------------------------------
-
-const fn isIpv4Candidate(
-  _ source: String
-) -> Bool {
-  if source.size == 0 {
-    return false
-  }
-
-  let mut index = 0
-  let mut sawDot = false
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 46 {
-      sawDot = true
-    } else if not isDigit(byte) {
-      return false
-    }
-
-    index = index + 1
-  }
-
-  sawDot
-}
-
-
-/// Strict dotted decimal.
-///
-/// Historical integer, octal, hexadecimal, abbreviated, and leading-zero
-/// spellings are deliberately rejected.
-const fn isValidIpv4(
-  _ source: String
-) -> Bool {
-  let mut index = 0
-  let mut component = 0
-
-  while component < 4 {
-    if index >= source.size {
-      return false
-    }
-
-    let start = index
-    let mut value = 0
-    let mut digits = 0
-
-    while index < source.size and
-      isDigit(byteAt(source, index)) {
-      value =
-        value * 10 +
-          byteAt(source, index)
-          - 48
-
-      digits = digits + 1
-
-      if value > 255 {
-        return false
-      }
-
-      index = index + 1
-    }
-
-    if digits == 0 {
-      return false
-    }
-
-    if digits > 1 and
-      byteAt(source, start) == 48 {
-      return false
-    }
-
-    component = component + 1
-
-    if component < 4 {
-      if index >= source.size or
-        byteAt(source, index) != 46 {
-        return false
-      }
-
-      index = index + 1
-    }
-  }
-
-  index == source.size
-}
-
-
-// -----------------------------------------------------------------------------
-// IPv6 / IPvFuture
-// -----------------------------------------------------------------------------
-
-const fn isValidIpvFuture(
-  _ source: String
-) -> Bool {
-  if source.size < 4 {
-    return false
-  }
-
-  if byteAt(source, 0) != 118 {
-    return false
-  }
-
-  let mut index = 1
-  let versionStart = index
-
-  while index < source.size and
-    isHexDigit(byteAt(source, index)) {
-    index = index + 1
-  }
-
-  if index == versionStart {
-    return false
-  }
-
-  if index >= source.size or
-    byteAt(source, index) != 46 {
-    return false
-  }
-
-  index = index + 1
-
-  if index >= source.size {
-    return false
-  }
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if not (
-      isUnreserved(byte) or
-      isSubDelimiter(byte) or
-      byte == 58
-    ) {
-      return false
-    }
-
-    index = index + 1
-  }
-
-  true
-}
-
-
-/// Validates the RFC IPv6 group/compression shape.
-///
-/// This intentionally does not attempt RFC 5952 re-rendering. The generic URL
-/// layer validates address syntax and lowercases hexadecimal letters; `IpAddr`
-/// may later own canonical address display semantics.
-const fn isValidIpv6(
-  _ source: String
-) -> Bool {
-  if source.size == 0 {
-    return false
-  }
-
-  let mut index = 0
-  let mut groups = 0
-  let mut compressed = false
-
-  if source.size >= 2 and
-    byteAt(source, 0) == 58 and
-    byteAt(source, 1) == 58 {
-    compressed = true
-    index = 2
-
-    if index == source.size {
-      return true
-    }
-  }
-
-  while index < source.size {
-    let start = index
-
-    // Find the end of this colon-delimited component.
-    while index < source.size and
-      byteAt(source, index) != 58 {
-      index = index + 1
-    }
-
-    let component =
-      source.byteSlice(start, index)
-
-    if component.size == 0 {
-      return false
-    }
-
-    if containsByte(component, 46) {
-      // Embedded IPv4 is legal only in the final component and represents
-      // two 16-bit groups.
-      if index != source.size {
-        return false
-      }
-
-      if not isValidIpv4(component) {
-        return false
-      }
-
-      groups = groups + 2
-    } else {
-      if component.size > 4 {
-        return false
-      }
-
-      let mut digit = 0
-
-      while digit < component.size {
-        if not isHexDigit(
-          byteAt(component, digit)
-        ) {
-          return false
-        }
-
-        digit = digit + 1
-      }
-
-      groups = groups + 1
-    }
-
-    if groups > 8 {
-      return false
-    }
-
-    if index == source.size {
-      break
-    }
-
-    // Consume one ':'.
-    index = index + 1
-
-    // A second ':' is the one legal compression marker.
-    if index < source.size and
-      byteAt(source, index) == 58 {
-      if compressed {
-        return false
-      }
-
-      compressed = true
-      index = index + 1
-
-      if index == source.size {
-        break
-      }
-    }
-  }
-
-  if compressed {
-    groups < 8
-  } else {
-    groups == 8
+impl Eq for URL {}
+impl Hash for URL {}
+
+/// Map the canonical syntax error domain onto the historical error cases.
+const fn legacyError(_ error: URIParseError) -> URLParseError {
+  match error {
+    URIParseError::MissingScheme(position) => URLParseError::MissingScheme(position)
+    URIParseError::InvalidScheme(position) => URLParseError::InvalidScheme(position)
+    URIParseError::NonAsciiInput(position) => URLParseError::NonAsciiInput(position)
+    URIParseError::InvalidCharacter(position) => URLParseError::InvalidCharacter(position)
+    URIParseError::InvalidPercentEncoding(position) => URLParseError::InvalidPercentEncoding(position)
+    URIParseError::InvalidAuthority(position) => URLParseError::InvalidAuthority(position)
+    URIParseError::InvalidUserInfo(position) => URLParseError::InvalidUserInfo(position)
+    URIParseError::InvalidHost(position) => URLParseError::InvalidHost(position)
+    URIParseError::InvalidIpv4(position) => URLParseError::InvalidIpv4(position)
+    URIParseError::InvalidIpv6(position) => URLParseError::InvalidIpv6(position)
+    URIParseError::InvalidIpvFuture(position) => URLParseError::InvalidIpvFuture(position)
+    URIParseError::InvalidPort(position) => URLParseError::InvalidPort(position)
+    URIParseError::AuthorityPathMustBeAbsolute(position) => URLParseError::AuthorityPathMustBeAbsolute(position)
+    URIParseError::UnexpectedScheme(position) => URLParseError::InvalidScheme(position)
+    URIParseError::InvalidPath(position) => URLParseError::InvalidCharacter(position)
   }
 }
-
-
-// -----------------------------------------------------------------------------
-// Canonical component spelling
-// -----------------------------------------------------------------------------
-
-/// Canonicalizes only percent-escape hex digits.
-///
-/// It deliberately does not decode percent escapes.
-const fn normalizePercentEscapes(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      result =
-        result +
-          "%" +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 1)
-              )
-            ) +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 2)
-              )
-            )
-
-      index = index + 3
-    } else {
-      result = result + asciiByte(byte)
-      index = index + 1
-    }
-  }
-
-  result
-}
-
-
-/// Lowercases ASCII letters.
-///
-/// Used for schemes and literal-address text, where all input has already been
-/// established as ASCII.
-const fn lowercaseAscii(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    let normalized =
-      if byte >= 65 and byte <= 90 {
-        byte + 32
-      } else {
-        byte
-      }
-
-    result =
-      result +
-        asciiByte(normalized)
-
-    index = index + 1
-  }
-
-  result
-}
-
-
-/// Registered-name normalization:
-///
-/// - ASCII alphabetic characters lowercase;
-/// - percent escapes remain encoded;
-/// - percent hex digits uppercase.
-const fn normalizeRegisteredName(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte == 37 {
-      result =
-        result +
-          "%" +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 1)
-              )
-            ) +
-          asciiByte(
-              uppercaseHexByte(
-                byteAt(source, index + 2)
-              )
-            )
-
-      index = index + 3
-    } else {
-      let normalized =
-        if byte >= 65 and byte <= 90 {
-          byte + 32
-        } else {
-          byte
-        }
-
-      result =
-        result +
-          asciiByte(normalized)
-
-      index = index + 1
-    }
-  }
-
-  result
-}
-
-
-// -----------------------------------------------------------------------------
-// Safe application-text path construction
-// -----------------------------------------------------------------------------
-
-/// Percent-encodes one application-level path segment.
-///
-/// Raw `%` is encoded as `%25`; the caller cannot smuggle an already-encoded
-/// delimiter through this API. Use `withEncodedPath` when operating explicitly
-/// on URL syntax.
-const fn encodePathSegment(
-  _ source: String
-) -> String {
-  let mut result = ""
-  let mut index = 0
-
-  while index < source.size {
-    let byte = byteAt(source, index)
-
-    if byte >= 0 and
-      byte < 128 and
-      byte != 37 and
-      isPchar(byte) {
-      result =
-        result +
-          asciiByte(byte)
-    } else {
-      result =
-        result +
-          "%" +
-          hexDigitUpper(byte ~/ 16) +
-          hexDigitUpper(byte % 16)
-    }
-
-    index = index + 1
-  }
-
-  result
-}
-
-
-// -----------------------------------------------------------------------------
-// Relative-reference resolution
-// -----------------------------------------------------------------------------
-
-const fn mergePaths(
-  _ base: String,
-  _ reference: String,
-  _ baseHasAuthority: Bool
-) -> String {
-  if baseHasAuthority and
-    base.size == 0 {
-    return "/" + reference
-  }
-
-  match findLastByte(base, 47, 0, base.size) {
-    Option::Some(position) =>
-      base.byteSlice(0, position + 1) +
-        reference
-
-    Option::None =>
-      reference
-  }
-}
-
-
-/// RFC-style dot-segment elimination.
-///
-/// Parsing itself deliberately does not perform this transformation.
-const fn removeDotSegments(
-  _ path: String
-) -> String {
-  let mut input = path
-  let mut output = ""
-
-  while input.size > 0 {
-    if input.startsWith("../") {
-      input =
-        input.byteSlice(3, input.size)
-
-    } else if input.startsWith("./") {
-      input =
-        input.byteSlice(2, input.size)
-
-    } else if input.startsWith("/./") {
-      input =
-        "/" +
-          input.byteSlice(3, input.size)
-
-    } else if input == "/." {
-      input = "/"
-
-    } else if input.startsWith("/../") {
-      input =
-        "/" +
-          input.byteSlice(4, input.size)
-
-      output =
-        removeLastOutputSegment(output)
-
-    } else if input == "/.." {
-      input = "/"
-
-      output =
-        removeLastOutputSegment(output)
-
-    } else if input == "." or
-      input == ".." {
-      input = ""
-
-    } else {
-      let segmentEnd =
-        nextPathSegmentEnd(input)
-
-      output =
-        output +
-          input.byteSlice(0, segmentEnd)
-
-      input =
-        input.byteSlice(
-          segmentEnd,
-          input.size
-        )
-    }
-  }
-
-  output
-}
-
-
-const fn nextPathSegmentEnd(
-  _ input: String
-) -> Int {
-  let searchStart =
-    if input.size > 0 and
-      byteAt(input, 0) == 47 {
-      1
-    } else {
-      0
-    }
-
-  match findByte(
-    input,
-    47,
-    searchStart,
-    input.size
-  ) {
-    Option::Some(position) => position
-    Option::None => input.size
-  }
-}
-
-
-const fn removeLastOutputSegment(
-  _ output: String
-) -> String {
-  match findLastByte(
-    output,
-    47,
-    0,
-    output.size
-  ) {
-    Option::Some(position) =>
-      output.byteSlice(0, position)
-
-    Option::None =>
-      ""
-  }
-}
-
-
-// -----------------------------------------------------------------------------
-// Scheme discovery
-// -----------------------------------------------------------------------------
-
-/// Finds a scheme colon if one appears before the first slash.
-///
-/// Query and fragment syntax have already been removed by the caller.
-const fn potentialSchemeColon(
-  _ source: String,
-  _ end: Int
-) -> Option<Int> {
-  let mut index = 0
-
-  while index < end {
-    let byte = byteAt(source, index)
-
-    if byte == 58 {
-      return Option::Some(index)
-    }
-
-    if byte == 47 {
-      return Option::None
-    }
-
-    index = index + 1
-  }
-
-  Option::None
-}
-
-
-// -----------------------------------------------------------------------------
-// Character classes
-// -----------------------------------------------------------------------------
-
-const fn isAlpha(
-  _ byte: Int
-) -> Bool {
-  (byte >= 65 and byte <= 90) or
-    (byte >= 97 and byte <= 122)
-}
-
-
-const fn isDigit(
-  _ byte: Int
-) -> Bool {
-  byte >= 48 and byte <= 57
-}
-
-
-const fn isHexDigit(
-  _ byte: Int
-) -> Bool {
-  isDigit(byte) or
-    (byte >= 65 and byte <= 70) or
-    (byte >= 97 and byte <= 102)
-}
-
-
-const fn isUnreserved(
-  _ byte: Int
-) -> Bool {
-  isAlpha(byte) or
-    isDigit(byte) or
-    byte == 45 or
-    byte == 46 or
-    byte == 95 or
-    byte == 126
-}
-
-
-const fn isSubDelimiter(
-  _ byte: Int
-) -> Bool {
-  byte == 33 or
-    byte == 36 or
-    byte == 38 or
-    byte == 39 or
-    byte == 40 or
-    byte == 41 or
-    byte == 42 or
-    byte == 43 or
-    byte == 44 or
-    byte == 59 or
-    byte == 61
-}
-
-
-const fn isPchar(
-  _ byte: Int
-) -> Bool {
-  isUnreserved(byte) or
-    isSubDelimiter(byte) or
-    byte == 58 or
-    byte == 64
-}
-
-
-const fn hasValidEscape(
-  _ source: String,
-  _ position: Int
-) -> Bool {
-  position + 2 < source.size and
-    isHexDigit(
-      byteAt(source, position + 1)
-    ) and
-    isHexDigit(
-      byteAt(source, position + 2)
-    )
-}
-
-
-// -----------------------------------------------------------------------------
-// Byte/string helpers
-// -----------------------------------------------------------------------------
-
-const fn byteAt(
-  _ source: String,
-  _ position: Int
-) -> Int {
-  match source.byte(at: position) {
+const fn byteAt(_ source: String, _ index: Int) -> Int {
+  match source.byte(at: index) {
     Option::Some(value) => value
     Option::None => -1
   }
 }
-
-
-const fn containsByte(
-  _ source: String,
-  _ expected: Int
-) -> Bool {
-  match findByte(
-    source,
-    expected,
-    0,
-    source.size
-  ) {
-    Option::Some(_) => true
-    Option::None => false
+const fn introducesAuthority(_ path: String) -> Bool = byteAt(path, 0) == 47 and byteAt(path, 1) == 47
+const fn isIpv4Candidate(_ source: String) -> Bool {
+  let mut dot = false
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
+    if byte == 46 { dot = true }
+    else if byte < 48 or byte > 57 { return false }
+    i = i + 1
   }
+  dot
 }
-
-
-const fn findByte(
-  _ source: String,
-  _ expected: Int,
-  _ start: Int,
-  _ end: Int
-) -> Option<Int> {
-  let mut index = start
-
-  while index < end {
-    if byteAt(source, index) == expected {
-      return Option::Some(index)
+const fn legacyLowercase(_ source: String) -> String {
+  let alphabet = "abcdefghijklmnopqrstuvwxyz"
+  let mut result = ""
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
+    if byte >= 65 and byte <= 90 {
+      result = result + alphabet.byteSlice(byte - 65, byte - 64)
+    } else { result = result + source.byteSlice(i, i + 1) }
+    i = i + 1
+  }
+  result
+}
+/// Project a validated canonical authority. The original offsets remain valid
+/// because generic normalization does not change component byte lengths.
+const fn legacyAuthority(_ authority: Authority, _ start: Int, _ end: Int) -> Result<URLAuthority, URLParseError> {
+  let hostStart = match authority.userInfo {
+    Option::Some(value) => start + value.encoded.byteCount + 1
+    Option::None => start
+  }
+  let host: URLHost = match authority.host {
+    Host::Empty => URLHost::Empty
+    Host::Registered(value) => {
+      if isIpv4Candidate(value.encoded) { return Result::Error(URLParseError::InvalidIpv4(hostStart)) }
+      URLHost::Registered(value.encoded)
     }
-
-    index = index + 1
+    Host::Ipv4(value) => URLHost::Ipv4(value.encoded)
+    Host::Ipv6(value) => URLHost::Ipv6(value.encoded)
+    Host::IpvFuture(value) => URLHost::IpvFuture(legacyLowercase(value.encoded))
   }
-
-  Option::None
-}
-
-
-const fn findLastByte(
-  _ source: String,
-  _ expected: Int,
-  _ start: Int,
-  _ end: Int
-) -> Option<Int> {
-  let mut index = end - 1
-
-  while index >= start {
-    if byteAt(source, index) == expected {
-      return Option::Some(index)
+  let port: Option<Int> = match authority.port {
+    Option::None => None
+    Option::Some(value) => {
+      let raw = value.encoded
+      let offset = end - raw.byteCount
+      if raw == "" { return Result::Error(URLParseError::InvalidPort(offset)) }
+      let mut number = 0
+      let mut i = 0
+      while i < raw.byteCount {
+        number = number * 10 + byteAt(raw, i) - 48
+        if number > 65535 { return Result::Error(URLParseError::PortOutOfRange(offset + i)) }
+        i = i + 1
+      }
+      Some(number)
     }
-
-    index = index - 1
   }
-
-  Option::None
+  Result::Ok(URLAuthority(authority.encodedUserInfo, host, port))
 }
-
-
-const fn uppercaseHexByte(
-  _ byte: Int
-) -> Int {
-  if byte >= 97 and byte <= 102 {
-    byte - 32
-  } else {
-    byte
+const fn parseReference(_ source: String) -> Result<URLReference, URLParseError> {
+  let reference = match URIReference.parse(source) {
+    Result::Ok(value) => value
+    Result::Error(error) => return Result::Error(legacyError(error))
+  }
+  let scheme: Option<String> = match reference.scheme {
+    Option::Some(value) => Some(value.name)
+    Option::None => None
+  }
+  let authority: Option<URLAuthority> = match reference.authority {
+    Option::None => None
+    Option::Some(value) => {
+      let start = match scheme {
+        Option::Some(name) => name.byteCount + 3
+        Option::None => 2
+      }
+      let mut end = start
+      while end < source.byteCount and byteAt(source, end) != 47 and byteAt(source, end) != 63 and byteAt(source, end) != 35 {
+        end = end + 1
+      }
+      match legacyAuthority(value, start, end) {
+        Result::Ok(parsed) => Some(parsed)
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+  }
+  let query: Option<String> = match reference.query {
+    Option::Some(value) => Some(value.encoded)
+    Option::None => None
+  }
+  let fragment: Option<String> = match reference.fragment {
+    Option::Some(value) => Some(value.encoded)
+    Option::None => None
+  }
+  Result::Ok(URLReference(scheme, authority, reference.encodedPath, query, fragment))
+}
+const fn removeDotSegments(_ encoded: String) -> String {
+  match Path.parse(encoded) {
+    Result::Ok(path) => path.removingDotSegments.encoded
+    Result::Error(error) => throw Error(error.toString)
   }
 }
-
-
-const fn hexDigitUpper(
-  _ value: Int
-) -> String {
-  if value < 10 {
-    asciiByte(48 + value)
-  } else {
-    asciiByte(65 + value - 10)
+const fn mergePaths(_ base: String, _ reference: String, _ hasAuthority: Bool) -> String {
+  if hasAuthority and base == "" { return "/" + reference }
+  let mut i = base.byteCount - 1
+  while i >= 0 {
+    if byteAt(base, i) == 47 { return base.byteSlice(0, i + 1) + reference }
+    i = i - 1
   }
-}
-
-
-const fn asciiByte(
-  _ byte: Int
-) -> String {
-  match Char.fromCodePoint(byte) {
-    Option::Some(value) => value.toString
-    Option::None => ""
-  }
+  reference
 }

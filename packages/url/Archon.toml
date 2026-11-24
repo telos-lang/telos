@@ -5,5 +5,8 @@ version = "0.1.0"
 
 [lib]
 
+[dependencies]
+uri = { path = "../uri" }
+
 [dev-dependencies]
 testkit = { path = "../testkit" }

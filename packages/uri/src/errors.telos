@@ -114,3 +114,13 @@ const fn decimalText(_ number: Int) -> String {
   result
 }
 export decimalText(_)
+
+impl PortError {
+  const toString -> String {
+    match self {
+      PortError::Negative => "port number cannot be negative"
+      PortError::Empty => "empty port has no numeric interpretation"
+      PortError::OutOfRange => "port number is out of range"
+    }
+  }
+}
