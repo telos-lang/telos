@@ -1054,17 +1054,19 @@ impl SemanticDb {
     /// observe the updated signature fingerprint.
     pub(crate) fn sync_body_self_signature_edge(&mut self, callable: &crate::identity::CallableId, fingerprint: ProductFingerprint) {
         let sig_key = QueryKey::CallableSignature(callable.clone());
-        // The declaration signature and body identity can differ, notably
-        // for constructor factories. Inspect actual incoming body edges
-        // rather than guessing the body identity from the signature.
-        let mut targets = self
-            .index
-            .dependents_of(&sig_key)
-            .into_iter()
-            .flatten()
-            .filter(|key| matches!(key, QueryKey::CallableBody(_)))
-            .cloned()
-            .collect::<Vec<_>>();
+        // The declaration signature and body identity can differ for
+        // constructors, but an arbitrary incoming body edge is not a
+        // declaration prerequisite. Admit only the exact source callable or
+        // its paired constructor body, preserving the local route-arm id.
+        let is_constructor = self.product(&sig_key)
+            .and_then(|product| product.as_callable_signature())
+            .is_some_and(|signature| signature.is_constructor());
+        let mut targets = vec![QueryKey::CallableBody(callable.clone())];
+        if is_constructor && callable.side == crate::identity::DispatchSide::Class {
+            let mut body = callable.clone();
+            body.side = crate::identity::DispatchSide::Instance;
+            targets.push(QueryKey::CallableBody(body));
+        }
         if let Some(owner) = callable.try_declaration_owner() {
             targets.push(QueryKey::DeclarationSurface(owner.clone()));
         }
