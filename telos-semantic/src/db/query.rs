@@ -3,8 +3,8 @@
 use crate::advisory::{AdvisoryCallableSummary, AdvisoryModuleProduct};
 use crate::checker::analysis::{CallableAnalysis, CallableAnalysisStatus};
 use crate::db::budget::{CancellationToken, QueryBudget};
-use crate::db::key::{InputFingerprint, ProductFingerprint, QueryKey};
-use crate::db::product::DeclarationSurfaceProduct;
+use crate::db::key::{EffectiveWitnessRouteKey, InputFingerprint, ProductFingerprint, QueryKey};
+use crate::db::product::{DeclarationSurfaceProduct, EffectiveWitnessRouteProduct};
 use crate::db::state::{QueryOutcome, QueryState};
 use crate::db::{DependencyEdge, SemanticDb, SemanticProduct};
 use crate::declarations::{DeclarationTypeTable, TypeDeclarationShell};
@@ -1398,6 +1398,123 @@ pub fn query_bootstrap_trait_surface(
         return query_failure(db, key, error);
     }
     QueryOutcome::Ready(surface)
+}
+
+/// Resolves and publishes one exact inherent witness route for an admitted
+/// conformance requirement.
+///
+/// The route product owns selection/applicability only. Candidate effective
+/// result semantics remain a separate `CallableSignature` dependency of the
+/// consuming conformance plan.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn query_effective_witness_route(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    dispatch: &SurfaceDispatchResolver,
+    callable_signatures: &crate::signature::CallableSignatureTable,
+    key: EffectiveWitnessRouteKey,
+    receiver_type: TypeId,
+    lookup_owner: &DeclarationId,
+    ambient_constraints: &[crate::types::parameter::GenericConstraint],
+) -> QueryOutcome<Arc<EffectiveWitnessRouteProduct>> {
+    let query_start = Instant::now();
+    let query_key = QueryKey::EffectiveWitnessRoute(key.clone());
+    let input_fingerprint = crate::db::fingerprint::effective_witness_route_input_fingerprint(&key);
+
+    if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) {
+        if let Some(product) = db
+            .product(&query_key)
+            .and_then(|product| product.as_effective_witness_route())
+        {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(product.clone());
+        }
+    }
+    if db.query_state(&query_key).is_some() {
+        db.discard_for_recompute(&query_key);
+    }
+    db.metrics().record_miss();
+
+    let mut recorder = crate::db::DependencyRecorder::new(query_key.clone());
+    let mut owners = dispatch.dispatch_owners(hierarchy, lookup_owner, key.requirement.side);
+    if owners.iter().all(|owner| &owner.declaration != lookup_owner) {
+        owners.insert(
+            0,
+            crate::dispatch::DispatchOwner {
+                declaration: lookup_owner.clone(),
+                side: key.requirement.side,
+            },
+        );
+    }
+
+    let mut observed_surfaces = BTreeSet::new();
+    let mut observed_modules = BTreeSet::new();
+    for owner in owners {
+        if observed_surfaces.insert(owner.declaration.clone()) {
+            let surface_key = QueryKey::DeclarationSurface(owner.declaration.clone());
+            if db.dependency_fingerprint(&surface_key).is_some()
+                && let Err(error) = db.record_dependency(&mut recorder, surface_key)
+            {
+                return query_failure(db, query_key, error);
+            }
+
+            let hierarchy_key = QueryKey::HierarchyEdge(owner.declaration.clone());
+            if db.dependency_fingerprint(&hierarchy_key).is_some()
+                && let Err(error) = db.record_dependency(&mut recorder, hierarchy_key)
+            {
+                return query_failure(db, query_key, error);
+            }
+        }
+
+        if observed_modules.insert(owner.declaration.module.clone()) {
+            let source_key = QueryKey::SourceStructure(owner.declaration.module.clone());
+            if db.dependency_fingerprint(&source_key).is_some()
+                && let Err(error) = db.record_dependency(&mut recorder, source_key)
+            {
+                return query_failure(db, query_key, error);
+            }
+        }
+    }
+
+    let resolution = crate::impls::resolve_effective_inherent_witness(
+        store,
+        hierarchy,
+        dispatch,
+        callable_signatures,
+        receiver_type,
+        lookup_owner,
+        &key.requirement.selector,
+        key.requirement.side,
+        ambient_constraints,
+    );
+    let fact = match crate::impls::EffectiveWitnessRouteFact::from_resolution(resolution) {
+        Ok(fact) => fact,
+        Err(crate::impls::EffectiveWitnessRouteTerminal::Cancelled) => {
+            return query_cancelled(db, query_key);
+        }
+        Err(crate::impls::EffectiveWitnessRouteTerminal::BudgetExceeded(report)) => {
+            return query_budget_exceeded(db, query_key, report);
+        }
+        Err(crate::impls::EffectiveWitnessRouteTerminal::InternalFailure(message)) => {
+            return query_failure(db, query_key, message.into_string());
+        }
+    };
+
+    let product_fingerprint =
+        crate::db::fingerprint::effective_witness_route_product_fingerprint(&key, &fact, store);
+    let product = Arc::new(EffectiveWitnessRouteProduct { key, fact });
+    if let Err(error) = publish_current_product(
+        db,
+        query_key.clone(),
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::EffectiveWitnessRoute(product.clone()),
+        recorder.finish(),
+    ) {
+        return query_failure(db, query_key, error);
+    }
+    QueryOutcome::Ready(product)
 }
 
 pub fn query_data_declaration(
