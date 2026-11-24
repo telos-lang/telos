@@ -8428,6 +8428,29 @@ impl SemanticWorkspaceSession {
             callable_signatures: None,
         };
 
+        // Previously observed guarded rules must be refreshed before cached
+        // bodies can consume them. Removed roots retain incoming observations.
+        let observed_dispatch_roots = self.db.query_keys().filter_map(|key| match key {
+            QueryKey::ConformanceDispatch(head) => Some(head.clone()),
+            _ => None,
+        }).collect::<Vec<_>>();
+        let mut changed_guarded_dispatch_roots = BTreeSet::new();
+        for head in observed_dispatch_roots {
+            let key = QueryKey::ConformanceDispatch(head.clone());
+            let previous = self.db.ready_product_fingerprint(&key);
+            if conformance_witness_plans.get(&head).is_some() {
+                continue;
+            }
+            if let Some(rule) = derived_conformance_rules.get_rule(&head) {
+                ready_or_error(crate::db::query::refresh_guarded_conformance_root(&mut self.db, &head, rule.fingerprint))?;
+            } else {
+                self.db.retire_aggregate_root(&key);
+            }
+            if previous != self.db.ready_product_fingerprint(&key) {
+                changed_guarded_dispatch_roots.insert(key);
+            }
+        }
+
         // Refresh changed dispatch fingerprint owners before any cached body
         // replays its previous semantic dependencies. Include removed buckets:
         // their current fingerprint is the canonical empty-bucket fingerprint.
@@ -9465,6 +9488,7 @@ impl SemanticWorkspaceSession {
             .cloned()
             .map(QueryKey::ConformanceDispatch)
             .chain(changed_bucket_keys)
+            .chain(changed_guarded_dispatch_roots)
             .chain(changed_generic_conformance_roots)
             .collect::<BTreeSet<_>>();
         let changed_plan_clients = self

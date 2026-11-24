@@ -1191,6 +1191,38 @@ impl SemanticDb {
         retired
     }
 
+    /// Retires an aggregate root while retaining incoming observations from
+    /// live consumers. The missing product is itself a semantic transition.
+    /// This differs from retiring a deleted source identity and its closure.
+    pub(crate) fn retire_aggregate_root(&mut self, key: &QueryKey) {
+        if self.canonical_entry(key).is_some() {
+            return;
+        }
+        self.remember_query_state(key);
+        self.remember_query_products(key);
+        self.remember_last_known_good(key);
+        self.record_product_transition(key, None);
+        self.dirty_current.remove(key);
+        let removed = self.query_states.remove(key).is_some();
+        self.products.remove(key);
+        self.last_known_good.remove(key);
+        if removed {
+            self.record_query_event(key, QueryLifecycleEvent::Invalidated, None);
+        }
+        if let Some(module) = query_key_module(key) {
+            self.remember_module_query_keys(module);
+            if let Some(keys) = self.query_keys_by_module.get_mut(module) {
+                keys.remove(key);
+                if keys.is_empty() {
+                    self.query_keys_by_module.remove(module);
+                }
+            }
+        }
+        // Remove outgoing edges only. Clients still need their observations
+        // to discover the disappearance (or a later reappearance) of this root.
+        self.index.remove_dependencies(key);
+    }
+
     /// Permanently removes every cached query product owned by one obsolete module.
     ///
     /// This is intentionally separate from invalidation: cancellation and ordinary

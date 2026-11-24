@@ -2370,6 +2370,13 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             if db.ready_product_fingerprint(&key) == Some(view.bucket_fingerprint(bucket_key)) {
                 return QueryOutcome::Ready(());
             }
+        } else if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(head) = dependency {
+            let Some(view) = inputs.conformance_semantics else {
+                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+            };
+            if view.fingerprint_for(head) == db.dependency_fingerprint(&key) {
+                return QueryOutcome::Ready(());
+            }
         } else {
             return QueryOutcome::Ready(());
         }
@@ -2512,17 +2519,16 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(fingerprint) = view.fingerprint_for(impl_id) else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            if db.query_state(&key).is_some() {
-                if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
+            if view.witness_plans.get(impl_id).is_some() {
+                if db.dependency_fingerprint(&key) == Some(fingerprint)
+                    || (db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key))
+                {
                     QueryOutcome::Ready(())
                 } else {
                     QueryOutcome::Blocked(BlockReason::SuppressedDependency)
                 }
             } else if view.derived_conformance_rules.get_rule(impl_id).is_some() {
-                // Guarded-rule views still use their existing non-query
-                // publication path. Source witness plans are DB-visible
-                // derived products and must have a current query row.
-                QueryOutcome::Ready(())
+                refresh_guarded_conformance_root(db, impl_id, fingerprint)
             } else {
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency)
             }
@@ -2720,16 +2726,8 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
         }
     };
 
-    // Guarded-rule ConformanceDispatch remains a borrowed semantic view; source
-    // witness-plan dispatch has a DB query-state row published by the session.
     if matches!(dependency, crate::checker::analysis::SemanticDependency::StaticConstant(_)) {
         if db.is_dependency_current(&key) {
-            return ensure_dependency_state_current(db, &key);
-        }
-        return outcome;
-    }
-    if matches!(dependency, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)) {
-        if db.query_state(&key).is_some() {
             return ensure_dependency_state_current(db, &key);
         }
         return outcome;
@@ -2776,6 +2774,44 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
         key.clone(),
         db.revision(),
         input_fingerprint,
+        fingerprint,
+        crate::db::state::QueryValue::from_bytes([]),
+        Vec::new(),
+    ) {
+        return query_failure(db, key, format!("{error:?}"));
+    }
+    QueryOutcome::Ready(())
+}
+
+/// Publishes the exact fingerprint of an already-formed guarded rule. Rule
+/// formation remains owned by the conformance phase; consumers own no copy of
+/// its proof and must not invent a different fingerprint.
+pub(crate) fn refresh_guarded_conformance_root(
+    db: &mut SemanticDb,
+    head: &crate::identity::ConformanceHeadId,
+    fingerprint: ProductFingerprint,
+) -> QueryOutcome<()> {
+    let key = QueryKey::ConformanceDispatch(head.clone());
+    if db.local_query_state(&key).is_none() {
+        if let Some(immutable) = db.dependency_fingerprint(&key) {
+            return if immutable == fingerprint {
+                QueryOutcome::Ready(())
+            } else {
+                query_failure(db, key, "guarded rule conflicts with immutable dependency evidence")
+            };
+        }
+    }
+    let mut hasher = StableHasher::new();
+    "guarded-conformance-dispatch".hash(&mut hasher);
+    head.hash(&mut hasher);
+    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
+    if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_reuse(&key, input) {
+        return QueryOutcome::Ready(());
+    }
+    if let Err(error) = db.publish_ready(
+        key.clone(),
+        db.revision(),
+        input,
         fingerprint,
         crate::db::state::QueryValue::from_bytes([]),
         Vec::new(),
