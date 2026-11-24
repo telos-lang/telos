@@ -5753,8 +5753,7 @@ impl SemanticWorkspaceSession {
                 } else {
                     let mut signature = member.signature.clone();
                     if let Some(previous) = previous_callable_formal_states.get(&member.callable) {
-                        if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                        if previous.declaration_contract() == signature.declaration_contract()
                         {
                             signature.return_validation = previous.return_validation;
                             signature.inferred_return = previous.inferred_return.clone();
@@ -6061,8 +6060,7 @@ impl SemanticWorkspaceSession {
                         let mut signature = (*signature).clone();
                         let mut restored_post_body = false;
                         if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                            if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                            if previous.declaration_contract() == signature.declaration_contract()
                             {
                                 if signature.return_validation != previous.return_validation {
                                     signature.return_validation = previous.return_validation;
@@ -7864,8 +7862,7 @@ impl SemanticWorkspaceSession {
                                 let mut signature = (*signature).clone();
                                 let mut restored_post_body = false;
                                 if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                                    if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                                        == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                                    if previous.declaration_contract() == signature.declaration_contract()
                                     {
                                         if signature.return_validation != previous.return_validation {
                                             signature.return_validation = previous.return_validation;
