@@ -1391,7 +1391,7 @@ mod transaction_tests {
         let mut db = SemanticDb::new();
         let published_revision = db.begin_revision();
 
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             key.clone(),
             published_revision,
             InputFingerprint::new(1),
@@ -1400,7 +1400,7 @@ mod transaction_tests {
             [],
         )
         .expect("initial product publishes");
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             dependent.clone(),
             published_revision,
             InputFingerprint::new(2),
@@ -1429,7 +1429,7 @@ mod transaction_tests {
         db.begin_transaction();
         db.begin_revision();
         db.retire_query(&key);
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             added.clone(),
             db.revision(),
             InputFingerprint::new(3),
@@ -1469,7 +1469,7 @@ mod transaction_tests {
         let mut db = SemanticDb::new();
         let revision = db.begin_revision();
         let publish = |db: &mut SemanticDb, fingerprint| {
-            db.publish_product_ready(key.clone(), db.revision(), InputFingerprint::new(1), fingerprint, empty_diagnostics(), []).unwrap();
+            db.publish_trusted_product_ready(key.clone(), db.revision(), InputFingerprint::new(1), fingerprint, empty_diagnostics(), []).unwrap();
         };
         let a = ProductFingerprint::new(11);
         let b = ProductFingerprint::new(22);
@@ -1513,19 +1513,19 @@ mod transaction_tests {
             dependency: dependency.clone(),
             observed_fingerprint,
         };
-        db.publish_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
-        db.publish_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, a)]).unwrap();
-        db.publish_product_ready(leaf.clone(), revision, input, l, empty_diagnostics(), [edge(&leaf, &middle, m)]).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
+        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, a)]).unwrap();
+        db.publish_trusted_product_ready(leaf.clone(), revision, input, l, empty_diagnostics(), [edge(&leaf, &middle, m)]).unwrap();
         let retained_leaf = db.product(&leaf).unwrap().clone();
 
         db.discard_for_recompute(&root);
-        db.publish_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
         assert!(db.is_current(&middle));
         assert!(db.is_current(&leaf));
 
         db.begin_transaction();
         let mut cursor = db.revision_product_changes().len();
-        db.publish_product_ready(root.clone(), revision, input, b, empty_diagnostics(), []).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, b, empty_diagnostics(), []).unwrap();
         assert_eq!(db.changed_direct_consumers_since(&mut cursor), BTreeSet::from([middle.clone()]));
         assert!(db.current_revalidation_candidates().any(|key| key == &leaf));
         assert!(db.changed_direct_consumers_since(&mut cursor).is_empty());
@@ -1540,7 +1540,7 @@ mod transaction_tests {
         assert!(!db.validate_ready(&middle));
         assert!(!db.validate_ready(&leaf));
 
-        db.publish_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)]).unwrap();
+        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)]).unwrap();
         assert!(db.is_current(&middle));
         assert!(db.changed_direct_consumers_since(&mut cursor).is_empty(), "stable intermediate must not schedule its consumers for execution");
         assert!(db.validate_ready(&leaf));
@@ -1562,7 +1562,7 @@ mod transaction_tests {
         let mut db = SemanticDb::new();
         db.begin_transaction();
         let revision = db.begin_revision();
-        db.publish_product_ready(
+        db.publish_trusted_product_ready(
             key.clone(),
             revision,
             InputFingerprint::new(1),
