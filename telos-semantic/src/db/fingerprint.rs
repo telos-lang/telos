@@ -2521,7 +2521,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         linked_component_product: _linked_component_product,
         lifecycle,
         owner_generic_signature,
-        declared_signature: _declared_signature,
+        declared_signature,
         instance_self_override,
         trait_surface,
         conformance_semantics,
@@ -2535,7 +2535,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         _ => None,
     };
     let has_body_relative_contract =
-        instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
+        declared_signature.is_some() || instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
     let has_lifecycle_inputs = lifecycle.is_some_and(|lifecycle| {
         lifecycle
             .fields
@@ -2549,6 +2549,12 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         1u8.hash(&mut hasher);
     }
     has_module_value_environment.hash(&mut hasher);
+    if let Some(signature) = declared_signature {
+        1u8.hash(&mut hasher);
+        callable_declaration_contract_fingerprint(signature, store).raw().hash(&mut hasher);
+    } else {
+        0u8.hash(&mut hasher);
+    }
     if let Some(ty) = instance_self_override {
         1u8.hash(&mut hasher);
         PortableIdentity::new(store).ty(ty).hash(&mut hasher);

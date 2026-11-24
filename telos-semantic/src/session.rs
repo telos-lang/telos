@@ -2437,6 +2437,8 @@ impl SemanticWorkspaceSession {
         let mut hierarchy_edge_work = BTreeSet::new();
         let mut declaration_surface_work = BTreeSet::new();
         let mut callable_signature_work = BTreeSet::new();
+        // Direct source mutations and dependency candidates both request the canonical
+        // body query. Neither is proof that its retained product must be discarded.
         let mut callable_body_work = contribution_delta.callable_bodies.clone();
         callable_body_work.extend(retired_body_dependents);
         // Trait header/surface changes invalidate every default owned by the
@@ -2560,7 +2562,7 @@ impl SemanticWorkspaceSession {
             // module-level summaries. Those roots widen the semantic worklist
             // but must not force their body clients: a client body revalidates
             // against its exact dependency fingerprints instead.
-            let forcing_roots = roots
+            let body_candidate_roots = roots
                 .iter()
                 .filter(|root| {
                     !matches!(
@@ -2570,8 +2572,8 @@ impl SemanticWorkspaceSession {
                 })
                 .cloned()
                 .collect::<BTreeSet<_>>();
-            let forced_closure = self.db.index().reverse_closure(forcing_roots.clone());
-            callable_body_work.extend(forcing_roots.iter().filter(|root| !matches!(root, QueryKey::CallableBody(_))).flat_map(|root| {
+            let body_candidate_closure = self.db.index().reverse_closure(body_candidate_roots.clone());
+            callable_body_work.extend(body_candidate_roots.iter().filter(|root| !matches!(root, QueryKey::CallableBody(_))).flat_map(|root| {
                 self.db
                     .index()
                     .dependents_of(root)
@@ -2598,7 +2600,7 @@ impl SemanticWorkspaceSession {
                     QueryKey::FieldSignature(field) => {
                         field_signature_work.insert(field.clone());
                     }
-                    QueryKey::CallableBody(callable) if forced_closure.contains(key) => {
+                    QueryKey::CallableBody(callable) if body_candidate_closure.contains(key) => {
                         callable_body_work.insert(callable.clone());
                     }
                     _ => {}
@@ -8485,10 +8487,6 @@ impl SemanticWorkspaceSession {
                         continue;
                     };
                     let query_key = QueryKey::CallableBody(callable.clone());
-                    let forced = callable_body_work.contains(&callable);
-                    if forced {
-                        self.db.discard_for_recompute(&query_key);
-                    }
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
                         module_behaviors: Some(module_behaviors.as_ref()),
@@ -8546,8 +8544,7 @@ impl SemanticWorkspaceSession {
                     };
                     match outcome {
                         QueryOutcome::Ready(analysis) => {
-                            if forced
-                                || previous_snapshot.is_none()
+                            if previous_snapshot.is_none()
                                 || self.db.query_state(&query_key).is_some_and(|state| {
                                     state.revision() == Some(self.db.revision()) && previous_computation_revision != Some(self.db.revision())
                                 })
@@ -8659,20 +8656,14 @@ impl SemanticWorkspaceSession {
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
 
-                                let forced = callable_body_work.contains(&callable_id);
-                                if forced {
-                                    self.db.discard_for_recompute(&query_key);
-                                } else {
-                                    if previous_snapshot.is_some()
-                                        && callable_analyses.contains_key(&callable_id)
-                                        && refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)).is_ok()
-                                        && self.db.validate_ready(&query_key)
-                                    {
+                                // Worklist membership requests canonical evaluation, not eviction.
+                                // Only bodies outside the candidate set may take the retained-input fast path.
+                                if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
+                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
+                                    if self.db.validate_ready(&query_key) {
                                         callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         continue;
                                     }
-
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {
@@ -8854,19 +8845,14 @@ impl SemanticWorkspaceSession {
                                     module_values: None,
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
-                                let forced = callable_body_work.contains(&callable);
-                                if forced {
-                                    self.db.discard_for_recompute(&query_key);
-                                } else {
-                                    if previous_snapshot.is_some()
-                                        && callable_analyses.contains_key(&callable)
-                                        && refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)).is_ok()
-                                        && self.db.validate_ready(&query_key)
-                                    {
+                                // Worklist membership requests canonical evaluation, not eviction.
+                                // Only bodies outside the candidate set may take the retained-input fast path.
+                                if !callable_body_work.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
+                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
+                                    if self.db.validate_ready(&query_key) {
                                         callable_dispositions.entry(callable).or_insert(CallableRevisionDisposition::Reused);
                                         continue;
                                     }
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {
@@ -9096,20 +9082,14 @@ impl SemanticWorkspaceSession {
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
 
-                                let forced = callable_body_work.contains(&callable_id);
-                                if forced {
-                                    self.db.discard_for_recompute(&query_key);
-                                } else {
-                                    if previous_snapshot.is_some()
-                                        && callable_analyses.contains_key(&callable_id)
-                                        && refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)).is_ok()
-                                        && self.db.validate_ready(&query_key)
-                                    {
+                                // Worklist membership requests canonical evaluation, not eviction.
+                                // Only bodies outside the candidate set may take the retained-input fast path.
+                                if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
+                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
+                                    if self.db.validate_ready(&query_key) {
                                         callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         continue;
                                     }
-
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                                 let query = CallableBodyQuery {

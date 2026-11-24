@@ -5192,7 +5192,7 @@ fn query_callable_body_with_requirement(
         },
     };
 
-    let declared_signature_for_fingerprint = explicit_declared_signature.map(|(_, signature)| signature);
+    let declared_signature_for_fingerprint = declared_signature.as_ref().map(|(_, signature)| signature.as_ref());
     let input_fingerprint = match formal_inputs {
         Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
             &callable,
@@ -5241,17 +5241,19 @@ fn query_callable_body_with_requirement(
             },
         )
     });
-    let input_fingerprint = match refined_input_fingerprint {
-        Some(refined) if db.is_reusable(&key, refined) => refined,
-        _ => input_fingerprint,
+    let complete_input = |base: InputFingerprint| {
+        if let Some(expression) = expression_body {
+            let mut hasher = StableHasher::new();
+            base.hash(&mut hasher);
+            telos_ast::StructuralHash::hash_structure(expression, &mut hasher);
+            InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+        } else {
+            base
+        }
     };
-    let input_fingerprint = if let Some(expression) = expression_body {
-        let mut hasher = StableHasher::new();
-        input_fingerprint.hash(&mut hasher);
-        format!("{expression:?}").hash(&mut hasher);
-        crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
-    } else {
-        input_fingerprint
+    let input_fingerprint = match refined_input_fingerprint.map(complete_input) {
+        Some(refined) if db.is_reusable(&key, refined) => refined,
+        _ => complete_input(input_fingerprint),
     };
 
     // 1. Check if already computed and ready for the same callable input and dependency products.
