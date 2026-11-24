@@ -17429,15 +17429,25 @@ fn publish_conformance_witness_plans(
         let mut plan_identity_hasher = StableHasher::new();
         impl_id.hash(&mut plan_identity_hasher);
         let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
-        db.publish_ready(
-            plan_key,
-            db.revision(),
-            input_fingerprint,
-            plan.fingerprint,
-            crate::db::state::QueryValue::from_bytes([]),
-            dependencies,
-        )
-        .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {impl_id:?}: {error:?}")))?;
+        // A plan can be reconsidered repeatedly while callable results
+        // settle. Reuse its current row only when both the published
+        // semantics and the dependency observations are identical.
+        dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
+        let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
+        if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
+            || !same_observations
+            || !db.validate_reuse(&plan_key, input_fingerprint)
+        {
+            db.publish_ready(
+                plan_key,
+                db.revision(),
+                input_fingerprint,
+                plan.fingerprint,
+                crate::db::state::QueryValue::from_bytes([]),
+                dependencies,
+            )
+            .map_err(|error| QueryOutcome::Failed(format!("failed to publish conformance plan {impl_id:?}: {error:?}")))?;
+        }
         if emit_incomplete_diagnostics
             && diagnostic_work_modules.contains(&contribution.source.module)
             && let crate::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness
