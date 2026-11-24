@@ -1646,6 +1646,9 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             crate::declarations::FrozenDeclarationTypeTableError::DuplicateDeclaration => {
                 referential("declaration shell owner is duplicated after stable-identity relocation")
             }
+            crate::declarations::FrozenDeclarationTypeTableError::FrozenAuthorityAlreadyInstalled => {
+                referential("frozen intrinsic authority is already installed on declaration table")
+            }
         })?;
     #[cfg(feature = "allocation-diagnostics")]
     record_callable_import_allocation_diagnostic_stage(54, allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);

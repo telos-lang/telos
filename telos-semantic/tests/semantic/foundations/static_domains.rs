@@ -19,12 +19,24 @@ struct TestEnv {
 }
 
 fn setup() -> TestEnv {
+    use telos_native_meta::universe::UniverseKey;
+    use telos_semantic::core_surface::universe_declaration;
+
     let mut store = TypeStore::new();
     let module = ModuleId::universe_root();
-    let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
     let mut resolver = SimpleTypeResolver::new();
-    for name in ["Int", "String", "Bool", "Symbol", "List", "Map", "Object", "Tuple"] {
-        resolver.insert(name, DeclarationId::new(module.clone(), name.into()));
+    for key in [
+        UniverseKey::Int,
+        UniverseKey::String,
+        UniverseKey::Bool,
+        UniverseKey::Symbol,
+        UniverseKey::List,
+        UniverseKey::Map,
+        UniverseKey::Object,
+        UniverseKey::Tuple,
+    ] {
+        resolver.insert(key.name(), universe_declaration(key));
     }
     TestEnv {
         store,

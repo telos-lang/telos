@@ -1209,7 +1209,6 @@ mod tests {
     use super::*;
     use crate::db::budget::{CancellationToken, QueryBudget};
     use crate::declarations::bootstrap_universe_declarations;
-    use crate::identity::{DeclarationId, ModuleId};
     use crate::types::id::TypeId;
     use crate::types::relation::MapTypeHierarchy;
     use crate::types::rigid::RigidArena;
@@ -1227,9 +1226,8 @@ mod tests {
 
         assert_eq!(engine.blocked_reason(), Some(&reason));
 
-        let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let hierarchy = MapTypeHierarchy::new();
         let mut rigids = RigidArena::new();
         assert_eq!(
@@ -1244,9 +1242,8 @@ mod tests {
 
     #[test]
     fn shared_control_budget_and_cancellation_fail_closed() {
-        let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let hierarchy = MapTypeHierarchy::new();
         let mut rigids = RigidArena::new();
         let token = CancellationToken::new();

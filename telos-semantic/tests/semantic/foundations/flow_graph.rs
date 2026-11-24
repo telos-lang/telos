@@ -17,23 +17,26 @@ use telos_semantic::types::relation::MapTypeHierarchy;
 use telos_semantic::types::store::TypeStore;
 
 fn setup_test_env() -> (TypeStore, MapTypeHierarchy, SimpleTypeResolver, DeclarationTypeTable, ModuleId) {
+    use telos_native_meta::universe::UniverseKey;
+    use telos_semantic::core_surface::universe_declaration;
+
     let mut store = TypeStore::new();
     let mut hierarchy = MapTypeHierarchy::new();
     let mut resolver = SimpleTypeResolver::new();
     let module = ModuleId::universe_root();
 
-    let declarations = bootstrap_universe_declarations(&mut store, &|k| DeclarationId::new(module.clone(), k.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
 
-    let int_decl = DeclarationId::new(module.clone(), "Int".into());
-    let float_decl = DeclarationId::new(module.clone(), "Float".into());
-    let string_decl = DeclarationId::new(module.clone(), "String".into());
-    let bool_decl = DeclarationId::new(module.clone(), "Bool".into());
-    let list_decl = DeclarationId::new(module.clone(), "List".into());
-    let map_decl = DeclarationId::new(module.clone(), "Map".into());
-    let set_decl = DeclarationId::new(module.clone(), "Set".into());
-    let symbol_decl = DeclarationId::new(module.clone(), "Symbol".into());
-    let obj_decl = DeclarationId::new(module.clone(), "Object".into());
-    let num_decl = DeclarationId::new(module.clone(), "Number".into());
+    let int_decl = universe_declaration(UniverseKey::Int);
+    let float_decl = universe_declaration(UniverseKey::Float);
+    let string_decl = universe_declaration(UniverseKey::String);
+    let bool_decl = universe_declaration(UniverseKey::Bool);
+    let list_decl = universe_declaration(UniverseKey::List);
+    let map_decl = universe_declaration(UniverseKey::Map);
+    let set_decl = universe_declaration(UniverseKey::Set);
+    let symbol_decl = universe_declaration(UniverseKey::Symbol);
+    let obj_decl = universe_declaration(UniverseKey::Object);
+    let num_decl = universe_declaration(UniverseKey::Number);
 
     hierarchy.insert(num_decl.clone(), obj_decl.clone());
     hierarchy.insert(int_decl.clone(), num_decl.clone());
@@ -206,7 +209,7 @@ fn test_predicate_extraction_from_ast() {
 #[test]
 fn type_test_refinements_require_supported_proper_targets_and_respect_exactness() {
     let (mut store, mut hierarchy, resolver, decls, module) = setup_test_env();
-    let string_decl = DeclarationId::new(module.clone(), "String".into());
+    let string_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::String);
     let subclass_decl = DeclarationId::new(module.clone(), "StringSubclassForNarrow".into());
     hierarchy.insert(subclass_decl.clone(), string_decl.clone());
     let mut ctx = telos_semantic::checker::context::CheckingContext::new(&mut store, &hierarchy, &resolver, &decls, module.clone());
@@ -286,14 +289,14 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
         "certification never transfers to an `is` send"
     );
 
-    let list_decl = DeclarationId::new(module, "List".into());
+    let list_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::List);
     let list_form = ctx.nominal_type_of(&list_decl).expect("List declaration form");
     assert_ne!(
         ctx.store.kind_of(list_form),
         KindId::TYPE,
         "bare generic List is a constructor, not a proper target"
     );
-    let int_decl = DeclarationId::new(string_decl.module.clone(), "Int".into());
+    let int_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
     let int_ty = ctx.nominal_type_of(&int_decl).expect("Int declaration type");
     let applied_list = ctx.store.apply_type_form(list_form, &[int_ty]).expect("List<Int> remains a valid applied type");
     assert_eq!(
@@ -687,9 +690,9 @@ fn test_protocol_derived_iteration_typing_no_name_matching() {
     let (mut store, hier, resolver, decls, module) = setup_test_env();
 
     // 1. Generic List<Int>
-    let list_decl = DeclarationId::new(module.clone(), "List".into());
+    let list_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::List);
     let list_form = decls.form(&list_decl).expect("generic list form");
-    let int_decl = DeclarationId::new(module.clone(), "Int".into());
+    let int_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
     let int_ty = store.nominal_type(int_decl);
     let list_int = store.apply_type_form(list_form, &[int_ty]).expect("valid application");
 

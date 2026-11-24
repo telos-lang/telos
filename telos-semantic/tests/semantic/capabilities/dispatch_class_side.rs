@@ -35,17 +35,20 @@ fn setup_class_dispatch_env() -> (
     telos_semantic::declarations::DeclarationTypeTable,
     ModuleId,
 ) {
+    use telos_native_meta::universe::UniverseKey;
+    use telos_semantic::core_surface::universe_declaration;
+
     let mut store = TypeStore::new();
     let mut hierarchy = MapTypeHierarchy::new();
     let mut resolver = SimpleTypeResolver::new();
     let module = ModuleId::universe_root();
 
-    let declarations = bootstrap_universe_declarations(&mut store, &|k| DeclarationId::new(module.clone(), k.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
 
-    let int_decl = DeclarationId::new(module.clone(), "Int".into());
-    let string_decl = DeclarationId::new(module.clone(), "String".into());
-    let bool_decl = DeclarationId::new(module.clone(), "Bool".into());
-    let obj_decl = DeclarationId::new(module.clone(), "Object".into());
+    let int_decl = universe_declaration(UniverseKey::Int);
+    let string_decl = universe_declaration(UniverseKey::String);
+    let bool_decl = universe_declaration(UniverseKey::Bool);
+    let obj_decl = universe_declaration(UniverseKey::Object);
 
     hierarchy.insert(int_decl.clone(), obj_decl.clone());
     hierarchy.insert(string_decl.clone(), obj_decl.clone());
@@ -129,7 +132,7 @@ fn super_send_in_instance_method_resolves_to_superclass_instance_method() {
 
     let base_decl = DeclarationId::new(module.clone(), "Base".into());
     let sub_decl = DeclarationId::new(module.clone(), "Sub".into());
-    let obj_decl = DeclarationId::new(module.clone(), "Object".into());
+    let obj_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Object);
 
     register_nominal_declaration(&mut store, &mut decls, base_decl.clone());
     register_nominal_declaration(&mut store, &mut decls, sub_decl.clone());
@@ -168,7 +171,7 @@ fn super_send_in_class_method_resolves_to_superclass_class_method() {
 
     let base_decl = DeclarationId::new(module.clone(), "BaseFactory".into());
     let sub_decl = DeclarationId::new(module.clone(), "SubFactory".into());
-    let obj_decl = DeclarationId::new(module.clone(), "Object".into());
+    let obj_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Object);
 
     register_nominal_declaration(&mut store, &mut decls, base_decl.clone());
     register_nominal_declaration(&mut store, &mut decls, sub_decl.clone());

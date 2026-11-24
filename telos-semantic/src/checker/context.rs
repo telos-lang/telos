@@ -6852,7 +6852,7 @@ mod tests {
     fn expression_owner_stack_unwinds_in_all_build_profiles() {
         let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let resolver = SimpleTypeResolver::new();
         let hierarchy = MapTypeHierarchy::new();
         let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module);
@@ -6870,7 +6870,7 @@ mod tests {
     fn published_annotation_diagnostics_join_all_error_causes() {
         let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let resolver = SimpleTypeResolver::new();
         let hierarchy = MapTypeHierarchy::new();
         let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
@@ -6891,7 +6891,7 @@ mod tests {
     fn flow_invariant_is_recorded_before_callable_containment() {
         let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let resolver = SimpleTypeResolver::new();
         let hierarchy = MapTypeHierarchy::new();
         let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module);
@@ -6931,7 +6931,7 @@ mod tests {
     fn dispatch_target_preserves_callable_identity() {
         let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
-        let mut declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+        let mut declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
         let owner = DeclarationId::new(module.clone(), "Owner".into());
         let owner_form = store.nominal_type(owner.clone());
         let owner_class_object = store.class_object_type(owner.clone());
@@ -6951,7 +6951,7 @@ mod tests {
 
         let selector = telos_common::selector::Selector::getter("value").unwrap();
         let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
-        let int_decl = DeclarationId::new(ctx.current_module.clone(), "Int".into());
+        let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
         let int = ctx.nominal_type_of(&int_decl).expect("bootstrap Int form");
         let signature = CallableSignature::new(
             selector,

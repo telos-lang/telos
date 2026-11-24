@@ -2,6 +2,8 @@ use telos_ast::ast::{ClassifierSyntax, PathSegment, StaticSymbolRef, TypeAnnotat
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
+use telos_native_meta::universe::UniverseKey;
+use telos_semantic::core_surface::universe_declaration;
 use telos_semantic::declarations::{DeclarationTypeTable, bootstrap_universe_declarations};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
@@ -107,10 +109,19 @@ fn unary_type_kind() -> ClassifierSyntax {
 fn setup() -> TestEnv {
     let mut store = TypeStore::new();
     let module = ModuleId::universe_root();
-    let declarations = bootstrap_universe_declarations(&mut store, &|key| DeclarationId::new(module.clone(), key.name().into()));
+    let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
     let mut resolver = SimpleTypeResolver::new();
-    for name in ["Int", "String", "Bool", "List", "Map", "Object", "Tuple", "Pack"] {
-        resolver.insert(name, DeclarationId::new(module.clone(), name.into()));
+    for key in [
+        UniverseKey::Int,
+        UniverseKey::String,
+        UniverseKey::Bool,
+        UniverseKey::List,
+        UniverseKey::Map,
+        UniverseKey::Object,
+        UniverseKey::Tuple,
+        UniverseKey::Pack,
+    ] {
+        resolver.insert(key.name(), universe_declaration(key));
     }
     let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
     resolver.insert("Any", builtins.any.clone());
@@ -167,11 +178,11 @@ fn lowers_list_and_map_applications() {
     let TypeData::Applied { origin, arguments } = env.store.get(list_int.ty()) else {
         panic!("expected applied List<Int>")
     };
-    assert_eq!(*origin, env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap());
+    assert_eq!(*origin, env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap());
     assert_eq!(
         arguments.as_ref(),
         &[telos_semantic::types::store::StaticArgument::Term(
-            env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap()
+            env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap()
         )]
     );
 
@@ -238,7 +249,7 @@ fn lowers_labeled_tuple_and_callable_forms() {
         matches!(env.store.get(callable.ty()), TypeData::Callable(CallableType { parameters, return_type })
         if parameters[1].label.as_deref() == Some("names")
             && parameters[1].is_rest()
-            && *return_type == env.declarations.form(&DeclarationId::new(env.module.clone(), "Bool".into())).unwrap())
+            && *return_type == env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap())
     );
 }
 
@@ -318,7 +329,7 @@ fn type_form_resolution_keeps_dynamic_separate_from_type_ids() {
     assert!(diagnostics.is_empty());
     assert_eq!(
         KindId::TYPE,
-        env.store.kind_of(env.declarations.form(&DeclarationId::new(env.module, "Int".into())).unwrap())
+        env.store.kind_of(env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap())
     );
 }
 
@@ -611,7 +622,7 @@ fn anonymous_record_tail_key_domains_default_and_substitute_correctly() {
         env.store.record_row(*row_id).tail,
         RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
             key_type: default_key_type,
-            value_type: env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap(),
+            value_type: env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap(),
         })
     );
 
@@ -636,8 +647,8 @@ fn anonymous_record_tail_key_domains_default_and_substitute_correctly() {
     let TypeFormResolution::Ready(lambda) = result else {
         panic!("expected scoped Record type lambda");
     };
-    let int_type = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string_type = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let int_type = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string_type = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let applied = env
         .store
         .apply_type_form(lambda, &[int_type, string_type])
@@ -658,8 +669,8 @@ fn anonymous_record_tail_key_domains_default_and_substitute_correctly() {
 fn record_tail_syntax_preserves_all_anonymous_key_domains() {
     let mut env = setup();
     let field_key_type = env.store.field_key_type(&env.declarations);
-    let string_type = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
-    let int_type = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let string_type = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
+    let int_type = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
 
     assert_eq!(
         resolve_record_tail(&mut env, telos_ast::ast::AnonymousRecordRemainderSyntax::Unconstrained(RANGE)),
@@ -773,7 +784,7 @@ fn open_record_tail_is_preserved_without_closed_record_recovery() {
 #[test]
 fn wrong_kind_record_row_tail_is_reported_at_checked_boundary() {
     let mut env = setup();
-    let int_form = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).expect("Int form");
+    let int_form = env.declarations.form(&universe_declaration(UniverseKey::Int)).expect("Int form");
     env.resolver.insert_type_form_binding("R", int_form);
     let annotation = TypeAnnotation {
         expr: TypeAnnotationExpr::Record {
@@ -872,14 +883,14 @@ fn scoped_complete_pack_expansion_projects_a_tuple_with_bound_elements() {
         panic!("expected a scoped Tuple application")
     };
 
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let reduced = env.store.apply_type_form(lambda, &[int_ty]).expect("bound tuple element should reduce");
     let TypeData::Tuple(elements) = env.store.get(reduced) else {
         panic!("expected the expanded Tuple to reduce to its exact structural shape")
     };
     assert!(elements.elements.iter().any(|element| element.label.is_none() && element.ty == int_ty));
     assert!(elements.elements.iter().any(|element| {
-        element.label.as_deref() == Some("enabled") && element.ty == env.declarations.form(&DeclarationId::new(env.module.clone(), "Bool".into())).unwrap()
+        element.label.as_deref() == Some("enabled") && element.ty == env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap()
     }));
 }
 
@@ -1127,7 +1138,7 @@ fn type_lambda_beta_reduction_substitutes_without_capture() {
         &mut diagnostics,
     );
     let TypeFormResolution::Ready(lambda_ty) = result else { panic!() };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     assert_eq!(env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap(), int_ty);
 }
 
@@ -1164,8 +1175,8 @@ fn nested_type_lambda_beta_reduction_avoids_capture() {
     let TypeFormResolution::Ready(lambda_ty) = result else {
         panic!("expected nested type lambda")
     };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let residual = env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap();
     let TypeData::Lambda(residual_id) = env.store.get(residual) else {
         panic!("expected residual inner lambda")
@@ -1216,7 +1227,7 @@ fn fresh_captured_nested_lambda_is_applied_during_outer_reduction() {
     else {
         panic!("expected outer type lambda")
     };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let result = env
         .store
         .apply_type_form(outer_ty, &[int_ty])
@@ -1224,7 +1235,7 @@ fn fresh_captured_nested_lambda_is_applied_during_outer_reduction() {
     let TypeData::Tuple(elements) = env.store.get(result) else {
         panic!("expected reduced tuple")
     };
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     assert_eq!(elements.elements[0].ty, int_ty);
     assert_eq!(elements.elements[1].ty, string_ty);
 }
@@ -1243,8 +1254,8 @@ fn type_lambda_applications_preserve_canonical_identity() {
     ) else {
         panic!("expected type lambda")
     };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
 
     let first_residual = env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap();
     let second_residual = env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap();
@@ -1272,8 +1283,8 @@ fn checked_lambda_application_failure_restores_the_active_arena() {
     let TypeData::Lambda(second_id) = env.store.get(second) else { panic!() };
     let first_id = *first_id;
     let second_id = *second_id;
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let list_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let list_ty = env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap();
 
     assert!(matches!(
         env.store.apply_type_form(first, &[list_ty]),
@@ -1290,8 +1301,8 @@ fn free_capture_specialization_threads_nested_lambda_applications() {
     let owner = TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "CapturedOwner".into()));
     let parameter = env.store.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
     let captured_parameter = env.store.parameter_form(parameter);
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let list_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let list_ty = env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap();
     let nested_identity = {
         let arena = env.store.arena_mut();
         let bound = arena.intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
@@ -1324,7 +1335,7 @@ fn free_capture_specialization_threads_nested_lambda_applications() {
     let specialized_ty = env.store.substitute_type_lambda(lambda_id, &substitution);
     let same_specialized_ty = env.store.substitute_type_lambda(lambda_id, &substitution);
     assert_eq!(specialized_ty, same_specialized_ty, "repeated free-capture specialization must canonicalize");
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let result = env.store.apply_type_form(specialized_ty, &[string_ty]).unwrap();
     let expected = env.store.apply_type_form(list_ty, &[captured_type]).unwrap();
     assert_eq!(
@@ -1345,8 +1356,8 @@ fn higher_kinded_type_lambda_applies_constructor_and_argument() {
     let TypeFormResolution::Ready(lambda_ty) = result else {
         panic!("expected higher-kinded lambda")
     };
-    let list_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap();
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let list_ty = env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let applied = env.store.apply_type_form(lambda_ty, &[list_ty, int_ty]).unwrap();
     let expected = env.store.apply_type_form(list_ty, &[int_ty]).unwrap();
     assert_eq!(applied, expected, "F<T> with F := List must beta-reduce to List<Int>");
@@ -1365,12 +1376,12 @@ fn nested_higher_kinded_lambda_shadowing_is_capture_safe() {
     let TypeFormResolution::Ready(lambda_ty) = result else {
         panic!("expected nested higher-kinded lambda")
     };
-    let list_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap();
+    let list_ty = env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap();
     let list_kind = env.store.kind_of(list_ty);
     let other_ty = env.store.nominal_form(DeclarationId::new(env.module.clone(), "Other".into()), list_kind);
     let residual = env.store.apply_type_form(lambda_ty, &[list_ty]).unwrap();
     let reduced = env.store.apply_type_form(residual, &[other_ty]).unwrap();
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let expected = env.store.apply_type_form(other_ty, &[int_ty]).unwrap();
     assert_eq!(reduced, expected, "inner F must shadow outer F");
 }
@@ -1388,7 +1399,7 @@ fn partial_type_lambda_application_returns_residual_lambda() {
         &mut diagnostics,
     );
     let TypeFormResolution::Ready(lambda_ty) = result else { panic!() };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let residual = env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap();
     let TypeData::Lambda(residual_id) = env.store.get(residual) else {
         panic!("expected residual lambda")
@@ -1413,14 +1424,14 @@ fn partial_type_lambda_application_can_be_applied_again() {
     let TypeFormResolution::Ready(lambda_ty) = result else {
         panic!("expected type lambda")
     };
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let residual = env.store.apply_type_form(lambda_ty, &[int_ty]).unwrap();
     let reduced = env.store.apply_type_form(residual, &[string_ty]).unwrap();
     let expected = env
         .store
         .apply_type_form(
-            env.declarations.form(&DeclarationId::new(env.module.clone(), "List".into())).unwrap(),
+            env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap(),
             &[int_ty],
         )
         .unwrap();
@@ -1957,7 +1968,7 @@ fn tuple_pack_expansion_preserves_an_abstract_positional_lane() {
 #[test]
 fn intrinsic_tuple_application_reuses_the_complete_pack_structural_family() {
     let mut env = setup();
-    let tuple = DeclarationId::new(env.module.clone(), "Tuple".into());
+    let tuple = universe_declaration(UniverseKey::Tuple);
     let mut tuple_binding = env.declarations.get(&tuple).expect("canonical Tuple binding").clone();
     tuple_binding.binding.runtime_owner = None;
     env.declarations.remove(&tuple);
@@ -2018,7 +2029,7 @@ fn intrinsic_tuple_application_reuses_the_complete_pack_structural_family() {
 #[test]
 fn scoped_zero_tuple_and_record_applications_select_their_declared_domains() {
     let mut env = setup();
-    env.resolver.insert("Record", DeclarationId::new(env.module.clone(), "Record".into()));
+    env.resolver.insert("Record", universe_declaration(UniverseKey::Record));
     let scoped_tuple = type_lambda(&["T"], application(reference("Tuple"), vec![]));
     let mut diagnostics = Vec::new();
     let TypeFormResolution::Ready(tuple_lambda) =
@@ -2034,7 +2045,7 @@ fn scoped_zero_tuple_and_record_applications_select_their_declared_domains() {
         env.store.arena().get_scoped(env.store.arena().get_lambda(*tuple_lambda_id).body),
         ScopedTypeData::TupleFromPacks { .. }
     ));
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     assert_eq!(env.store.apply_type_form(tuple_lambda, &[int_ty]).unwrap(), env.store.unit());
 
     let row_parameter = TypeParameterData::new(
@@ -2091,7 +2102,7 @@ fn scoped_zero_tuple_and_record_applications_select_their_declared_domains() {
 #[test]
 fn intrinsic_record_application_keeps_the_record_row_identity_outside_type_id() {
     let mut env = setup();
-    let record = DeclarationId::new(env.module.clone(), "Record".into());
+    let record = universe_declaration(UniverseKey::Record);
     let mut record_binding = env.declarations.get(&record).expect("canonical Record binding").clone();
     record_binding.binding.runtime_owner = None;
     env.declarations.remove(&record);
@@ -2183,7 +2194,7 @@ fn intrinsic_record_application_keeps_the_record_row_identity_outside_type_id() 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert!(matches!(env.store.get(explicit_shape), TypeData::Record(row) if {
         let row = env.store.record_row(*row);
-        row.fields.len() == 1 && row.fields[0].key.as_symbol().expect("symbol row field") == "name" && row.fields[0].ty == env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap()
+        row.fields.len() == 1 && row.fields[0].key.as_symbol().expect("symbol row field") == "name" && row.fields[0].ty == env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap()
     }));
 }
 
@@ -2301,7 +2312,7 @@ fn record_fields_applications_require_expansion_and_preserve_row_arguments() {
             if matches!(env.store.arena().get_scoped(arguments[0]), ScopedTypeData::RecordRow(row)
                 if row.fields.is_empty() && row.tail == ScopedRecordRowTail::Closed)
     ));
-    let int = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let canonical_zero = env.store.apply_type_form(scoped_empty_lambda, &[int]).unwrap();
     assert!(matches!(env.store.get(canonical_zero), TypeData::Applied { arguments, .. }
         if matches!(arguments[0], StaticArgument::RecordRow(row)
@@ -2394,7 +2405,7 @@ fn scoped_record_row_type_fields_substitute_and_alpha_normalize() {
     assert_eq!(first, second, "row-valued arguments must participate in alpha-normalized interning");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-    let int = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let applied = env.store.apply_type_form(first, &[int]).unwrap();
     let TypeData::Applied { arguments, .. } = env.store.get(applied) else {
         panic!("expected nominal family application")
@@ -2496,7 +2507,7 @@ fn generic_constraint_substitution_preserves_parameter_identity() {
     };
     let parameter = signature.parameter_at(0).expect("generic parameter");
     let parameter_form = env.store.parameter_form(parameter);
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let mut substitution = TypeSubstitution::new();
     substitution.bind(parameter, int_ty);
     let GenericConstraint::Subtype { lower, upper } = signature.constraint_at(0).expect("subtype constraint") else {
@@ -2519,7 +2530,7 @@ fn solver_inference_terms_never_publish_in_generic_signature() {
     let mut env = setup();
     let owner = TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "SolverLeak".into()));
     let parameter = env.store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let signature = GenericSignature::with_constraints(
         owner,
         vec![parameter].into_boxed_slice(),
@@ -2653,9 +2664,9 @@ fn callable_domain_pack_expansion_and_concrete_collapse() {
     let mut diagnostics = Vec::new();
 
     // 1. Concrete expansion collapses to standard CallableType
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
-    let bool_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Bool".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string_ty = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
+    let bool_ty = env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap();
     let pack = env.store.type_pack(vec![int_ty, string_ty].into_boxed_slice()).unwrap();
     let p_annot = reference("Pack");
 
@@ -2747,14 +2758,14 @@ fn callable_domain_symbolic_pack_expansion_produces_callable_from_packs() {
             assert_eq!(*positionals, param_ty);
             assert_eq!(env.store.kind_of(*positionals), KindId::TYPE_PACK);
             assert_eq!(env.store.kind_of(*labeled), KindId::LABELED_TYPE_PACK);
-            let bool_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Bool".into())).unwrap();
+            let bool_ty = env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap();
             assert_eq!(*return_type, bool_ty);
         }
         other => panic!("expected TypeData::CallableFromPacks, got {other:?}"),
     }
 
     // Now test try_apply substitution
-    let int_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int_ty = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let concrete_pack = env.store.type_pack(vec![int_ty].into_boxed_slice()).unwrap();
     let mut subst = TypeSubstitution::default();
     subst.bind(param_id, concrete_pack);
@@ -2799,7 +2810,7 @@ fn cv10_list_dynamic_formation_preserves_outer_applied_type_and_differs_from_any
 
     assert_ne!(list_dynamic_ty, list_obj_ty, "List<Dynamic> and List<Object> must be distinct TypeIds");
 
-    let list_decl = DeclarationId::new(env.module.clone(), "List".into());
+    let list_decl = universe_declaration(UniverseKey::List);
     let list_form = env.declarations.form(&list_decl).unwrap();
 
     let TypeData::Applied { origin, arguments } = env.store.get(list_dynamic_ty).clone() else {
@@ -2872,7 +2883,7 @@ fn cv12_to_cv14_knowledge_bearing_use_site_materialization() {
     ));
 
     // CV-13: Nested List<T> [T := Dynamic] -> TypeKnowledge::assumed(List<Dynamic>)
-    let list_decl = DeclarationId::new(env.module.clone(), "List".into());
+    let list_decl = universe_declaration(UniverseKey::List);
     let list_form = env.declarations.form(&list_decl).unwrap();
     let applied_t = env.store.apply_type_form(list_form, &[param_ty]).unwrap();
 
@@ -2888,7 +2899,7 @@ fn cv12_to_cv14_knowledge_bearing_use_site_materialization() {
     assert_eq!(arguments.as_ref(), &[StaticArgument::DynamicType]);
 
     // CV-14: Fixed Int [T := Dynamic] -> TypeKnowledge::assumed(Int)
-    let int_decl = DeclarationId::new(env.module.clone(), "Int".into());
+    let int_decl = universe_declaration(UniverseKey::Int);
     let int_form = env.declarations.form(&int_decl).unwrap();
 
     let fixed_view = telos_semantic::types::environment::TypeView::new(int_form, environment);
@@ -2905,9 +2916,9 @@ fn pack_type_remainders_form_canonical_pack_types() {
     use telos_semantic::types::store::AnonymousTupleRemainder as Remainder;
 
     let mut env = setup();
-    let int = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
-    let string = env.declarations.form(&DeclarationId::new(env.module.clone(), "String".into())).unwrap();
-    let bool_ty = env.declarations.form(&DeclarationId::new(env.module.clone(), "Bool".into())).unwrap();
+    let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
+    let bool_ty = env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap();
 
     let cases = [
         (ExpansionMode::Positional, Remainder::Typed(int), Remainder::None),
@@ -2981,7 +2992,7 @@ fn pack_type_remainder_constraints_substitute_through_type_lambdas() {
             if matches!(env.store.arena().get_scoped(constraint), ScopedTypeData::Bound { depth: 0, index: 0 })
     ));
 
-    let int = env.declarations.form(&DeclarationId::new(env.module.clone(), "Int".into())).unwrap();
+    let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let applied = env.store.apply_type_form(lambda_ty, &[int]).expect("substitute Pack remainder type");
     let expected = env.store.open_pack(Box::new([]), Remainder::Typed(int), Remainder::None).unwrap();
     assert_eq!(applied, expected);
