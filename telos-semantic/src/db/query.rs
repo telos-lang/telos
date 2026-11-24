@@ -304,8 +304,38 @@ fn canonical_query_reuse_failure<T>(db: &SemanticDb, key: &QueryKey, input_finge
     )))
 }
 
-fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<String>) -> QueryOutcome<T> {
-    let failure = failure.into();
+enum QueryFailureCause {
+    Failure(String),
+    Publication(crate::db::LivePublicationError),
+}
+
+impl From<String> for QueryFailureCause {
+    fn from(value: String) -> Self {
+        Self::Failure(value)
+    }
+}
+
+impl From<&str> for QueryFailureCause {
+    fn from(value: &str) -> Self {
+        Self::Failure(value.to_owned())
+    }
+}
+
+impl From<crate::db::LivePublicationError> for QueryFailureCause {
+    fn from(value: crate::db::LivePublicationError) -> Self {
+        Self::Publication(value)
+    }
+}
+
+fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<QueryFailureCause>) -> QueryOutcome<T> {
+    let failure = match failure.into() {
+        QueryFailureCause::Publication(
+            crate::db::LivePublicationError::StaleObservation { .. }
+            | crate::db::LivePublicationError::StaleRevision { .. },
+        ) => return query_blocked(db, key, BlockReason::SuppressedDependency),
+        QueryFailureCause::Publication(error) => error.to_string(),
+        QueryFailureCause::Failure(failure) => failure,
+    };
     if db.is_canonical_query(&key) {
         return QueryOutcome::Failed(format!(
             "{}; original failure: {failure}",
@@ -467,7 +497,7 @@ fn publish_current_product(
     product_fingerprint: ProductFingerprint,
     product: SemanticProduct,
     dependencies: Vec<DependencyEdge>,
-) -> Result<(), String> {
+) -> Result<(), crate::db::LivePublicationError> {
     let revision = db.revision();
     let observations = dependencies.into_iter().map(|edge| crate::db::SemanticObservation {
         dependency: edge.dependency,
@@ -481,7 +511,6 @@ fn publish_current_product(
         product,
         observations,
     )
-    .map_err(|error| error.to_string())
 }
 
 /// Publishes compiler-owned source structure as a typed incremental product.
@@ -3432,9 +3461,6 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
     // current effective signature. Refresh must never advance an observation
     // merely because the dependency has since published a newer fingerprint.
     let dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
-    if db.validate_publication_dependencies(&key, &dependencies).is_err() {
-        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
-    }
 
     let diagnostics = db
         .product(&key)
