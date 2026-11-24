@@ -736,6 +736,16 @@ enum SemanticPublicationFailpoint {
 }
 
 #[derive(Clone, Debug, Default)]
+struct ConformanceWork {
+    /// Source-owned admission products that must be reconstructed from the impl
+    /// declaration. This set is intentionally keyed by source implementation.
+    admission_rebuilds: BTreeSet<crate::identity::ImplId>,
+    /// Already-admitted exact heads whose witness plan must be reconsidered
+    /// because one of the semantic products consumed by plan selection changed.
+    plan_reconsiderations: BTreeSet<crate::identity::ConformanceHeadId>,
+}
+
+#[derive(Clone, Debug, Default)]
 struct SemanticContributionDelta {
     declarations: BTreeSet<DeclarationId>,
     declarations_removed: BTreeSet<DeclarationId>,
@@ -2796,23 +2806,23 @@ impl SemanticWorkspaceSession {
             })
             .cloned()
             .collect::<BTreeSet<_>>();
-        let mut conformance_witness_rebuild_impls = BTreeSet::new();
+        let mut conformance_work = ConformanceWork::default();
         if let Some(previous) = previous_snapshot.as_ref() {
-            conformance_witness_rebuild_impls.extend(
+            conformance_work.admission_rebuilds.extend(
                 previous
                     .conformance_index
                     .iter()
                     .filter(|(head_id, _)| structural_work_modules.contains(&head_id.source_impl.module))
                     .map(|(head_id, _)| head_id.source_impl.clone()),
             );
-            conformance_witness_rebuild_impls.extend(
+            conformance_work.admission_rebuilds.extend(
                 previous
                     .derived_conformance_rules
                     .iter()
                     .filter(|rule| structural_work_modules.contains(&rule.impl_id.module))
                     .map(|rule| rule.impl_id.clone()),
             );
-            conformance_witness_rebuild_impls.extend(previous.callable_definitions.values().filter_map(|definition| {
+            conformance_work.admission_rebuilds.extend(previous.callable_definitions.values().filter_map(|definition| {
                 let crate::impls::CallableDefinitionOrigin::ConformanceWitness(impl_id) = &definition.origin else {
                     return None;
                 };
@@ -2823,7 +2833,7 @@ impl SemanticWorkspaceSession {
             let Some(shard) = self.semantic_structure_shards.get(module) else {
                 continue;
             };
-            conformance_witness_rebuild_impls.extend(shard.source.program.statements.iter().enumerate().filter_map(|(index, statement)| {
+            conformance_work.admission_rebuilds.extend(shard.source.program.statements.iter().enumerate().filter_map(|(index, statement)| {
                 let Statement::Impl(implementation) = statement else { return None };
                 matches!(implementation.kind, telos_ast::ast::ImplKind::Conformance { .. })
                     .then(|| crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(index as u32)))
@@ -2908,10 +2918,11 @@ impl SemanticWorkspaceSession {
             }
             for dependent in self.db.index().reverse_closure(changed_contract_products) {
                 match dependent {
-                    QueryKey::ConformanceDispatch(impl_id) => {
-                        conformance_witness_rebuild_impls.insert(impl_id.source_impl.clone());
-                        diagnostic_work_modules.insert(impl_id.source_impl.module.clone());
-                        semantic_work_modules.insert(impl_id.source_impl.module.clone());
+                    QueryKey::ConformanceDispatch(head_id) => {
+                        // A changed witness-plan dependency invalidates only the
+                        // exact admitted head. Source admission remains valid.
+                        conformance_work.plan_reconsiderations.insert(head_id.clone());
+                        diagnostic_work_modules.insert(head_id.source_impl.module.clone());
                     }
                     QueryKey::CallableBody(callable) => {
                         diagnostic_work_modules.insert(callable.module().clone());
@@ -2930,7 +2941,7 @@ impl SemanticWorkspaceSession {
                 let crate::impls::CallableDefinitionOrigin::ConformanceWitness(impl_id) = &definition.origin else {
                     return None;
                 };
-                conformance_witness_rebuild_impls.contains(impl_id).then(|| definition.callable.clone())
+                conformance_work.admission_rebuilds.contains(impl_id).then(|| definition.callable.clone())
             })
             .collect::<BTreeSet<_>>();
         // An aggregate may need reconstruction without retiring an unchanged
@@ -6880,7 +6891,7 @@ impl SemanticWorkspaceSession {
             conformance_associated_type_plans.retain(|head_id, _| &head_id.source_impl.module != module);
             derived_conformance_rules.remove_source(module);
         }
-        for impl_id in conformance_witness_rebuild_impls
+        for impl_id in conformance_work.admission_rebuilds
             .iter()
             .filter(|impl_id| !structural_work_modules.contains(&impl_id.module))
         {
@@ -6894,7 +6905,7 @@ impl SemanticWorkspaceSession {
         let conformance_rebuild_modules = structural_work_modules
             .iter()
             .cloned()
-            .chain(conformance_witness_rebuild_impls.iter().map(|impl_id| impl_id.module.clone()))
+            .chain(conformance_work.admission_rebuilds.iter().map(|impl_id| impl_id.module.clone()))
             .collect::<BTreeSet<_>>();
         for module_id in &conformance_rebuild_modules {
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
@@ -6908,7 +6919,7 @@ impl SemanticWorkspaceSession {
                     if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
                         eprintln!("conformance candidate {:?} module={} is_conformance={is_conformance}", impl_id, module_id);
                     }
-                    if is_conformance && !conformance_witness_rebuild_impls.contains(&impl_id) {
+                    if is_conformance && !conformance_work.admission_rebuilds.contains(&impl_id) {
                         continue;
                     }
                     if !is_conformance && !structural_work_modules.contains(module_id) {
@@ -7208,6 +7219,9 @@ impl SemanticWorkspaceSession {
                                     if let Some(associated_plan) = source_associated_type_plan.take() {
                                         conformance_associated_type_plans.insert(contribution.head_id.clone(), associated_plan);
                                     }
+                                    conformance_work
+                                        .plan_reconsiderations
+                                        .insert(contribution.head_id.clone());
                                     conformance_index.insert(contribution);
                                 }
                                 crate::impls::ResolvedConformanceDeclaration::GuardedRule(rule_head) => {
