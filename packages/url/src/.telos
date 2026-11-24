@@ -1,0 +1,7 @@
+@!documentation("Strict RFC-style generic URL/URI syntax and relative-reference resolution.")
+
+expose .url
+
+from .url import URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError
+
+export URL, URLReference, URLAuthority, URLHost, URLParseError, URLResolveError

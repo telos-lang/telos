@@ -1,0 +1,21 @@
+export const data URIScheme private(
+  _ value: String
+) {
+  const Self.urn -> URIScheme = Self("urn")
+  const Self.file -> URIScheme = Self("file")
+  const Self.data -> URIScheme = Self("data")
+  const Self.telos -> URIScheme = Self("telos")
+
+  const Self.http -> URIScheme = Self("http")
+  const Self.https -> URIScheme = Self("https")
+  const Self.ftp -> URIScheme = Self("ftp")
+  const Self.ftps -> URIScheme = Self("ftps")
+  const Self.sftp -> URIScheme = Self("sftp")
+  const Self.ws -> URIScheme = Self("ws")
+  const Self.wss -> URIScheme = Self("wss")
+  const Self.ssh -> URIScheme = Self("ssh")
+  const Self.git -> URIScheme = Self("git")
+
+  const Self.mailto -> URIScheme = Self("mailto")
+  const Self.tel -> URIScheme = Self("tel")
+}

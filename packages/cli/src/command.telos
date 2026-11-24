@@ -31,11 +31,7 @@ fn validateCommandName<Target>(
   return ()
 }
 
-impl<R, A>
-  RegistrationDerive<UnaryMethodTarget<R, A, Unit>>
-  for command
-  where A |= CliArguments
-{
+impl<R, A> RegistrationDerive<UnaryMethodTarget<R, A, Unit>> for command where A |= CliArguments {
   register(
     _ target: UnaryMethodTarget<R, A, Unit>,
     _ context: RegistrationContext<UnaryMethodTarget<R, A, Unit>>,

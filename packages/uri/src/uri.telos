@@ -1,0 +1,4 @@
+export const data URIReference {
+  Absolute(_ uri: URI)
+  Relative(_ uri: RelativeReference)
+}

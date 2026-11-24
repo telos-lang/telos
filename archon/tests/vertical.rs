@@ -402,7 +402,12 @@ fn resolution_and_selection_failures_stop_before_the_compiler() {
     let toolchain = toolchain(scratch.path());
 
     // No toolchain selected: nothing is searched for.
-    assert_eq!(archon(&["build", "--manifest-path", path(&manifest)]), 1);
+    let no_toolchain = ProcessCommand::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["build", "--manifest-path", path(&manifest)])
+        .env_remove("ARCHON_TOOLCHAIN")
+        .status()
+        .expect("run archon without toolchain");
+    assert_eq!(no_toolchain.code(), Some(1));
 
     // A toolchain whose Universe is absent fails; it never rebuilds one.
     let empty = scratch.path().join("empty-toolchain");
@@ -1101,7 +1106,7 @@ from benchsel import step(_)
 fn alphaContext() -> Unit {
   let ctx = TestContext.current
   expect(ctx.test.path[0].size > 0)
-  expectEqual(ctx.run.key, "archon:suite")
+  expectEqual(ctx.run.key, "archon:benchsel::test:suite")
   expectEqual(ctx.instance.ordinal, 0)
   expect(ctx.seedRoot != 0)
 }
@@ -1137,11 +1142,20 @@ fn microBench() -> Int {
     assert!(bench_out.contains("stepBench"), "{bench_out}");
     assert!(bench_out.contains("ns/iter"), "{bench_out}");
 
-    // 2. `archon bench` executes `@bench` in `[[bench]]`
-    let bench_cmd = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+    // 2. `archon bench` runs standalone `@bench` registrations and `--bench micro` executes `@bench` in `[[bench]]`
+    let bare_bench_cmd = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
         .args(["bench", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
         .output()
-        .expect("run archon bench");
+        .expect("run bare archon bench");
+    let bare_bench_out = format!("{}{}", String::from_utf8_lossy(&bare_bench_cmd.stdout), String::from_utf8_lossy(&bare_bench_cmd.stderr));
+    assert_eq!(bare_bench_cmd.status.code(), Some(0), "{bare_bench_out}");
+    assert!(bare_bench_out.contains("stepBench"), "{bare_bench_out}");
+    assert!(bare_bench_out.contains("ns/iter"), "{bare_bench_out}");
+
+    let bench_cmd = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["bench", "--bench", "micro", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
+        .output()
+        .expect("run archon bench --bench micro");
     let bench_cmd_out = format!("{}{}", String::from_utf8_lossy(&bench_cmd.stdout), String::from_utf8_lossy(&bench_cmd.stderr));
     assert_eq!(bench_cmd.status.code(), Some(0), "{bench_cmd_out}");
     assert!(bench_cmd_out.contains("microBench"), "{bench_cmd_out}");
@@ -1170,7 +1184,7 @@ from benchsel import step(_)
 fn alphaContext() -> Unit {
   let ctx = TestContext.current
   expect(ctx.test.path[0].size > 0)
-  expectEqual(ctx.run.key, "archon:suite")
+  expectEqual(ctx.run.key, "archon:benchsel::test:suite")
   expectEqual(ctx.instance.ordinal, 0)
   expect(ctx.seedRoot != 0)
 }
@@ -1197,7 +1211,7 @@ fn stepBench() -> Int {
     // 6. Full passing run establishes `ArtifactIdentity` baseline, then `--changed` skips unchanged target
     let (code, full_pass) = archon_output(&manifest, &toolchain, &["--seed", "99"]);
     assert_eq!(code, Some(0), "{full_pass}");
-    assert!(full_pass.contains("3 passed, 0 failed"), "{full_pass}");
+    assert!(full_pass.contains("2 passed, 0 failed"), "{full_pass}");
 
     let (code, changed_skip) = archon_output(&manifest, &toolchain, &["--changed"]);
     assert_eq!(code, Some(0), "{changed_skip}");
@@ -1211,7 +1225,7 @@ fn stepBench() -> Int {
     );
     let (code, changed_rerun) = archon_output(&manifest, &toolchain, &["--changed", "--seed", "99"]);
     assert_eq!(code, Some(0), "{changed_rerun}");
-    assert!(changed_rerun.contains("3 passed, 0 failed"), "{changed_rerun}");
+    assert!(changed_rerun.contains("2 passed, 0 failed"), "{changed_rerun}");
 
     // 8. `--shard 1/2` and `--shard 2/2` cleanly partition the 2 `@test` entries
     let (code1, shard1) = archon_output(&manifest, &toolchain, &["--kind", "test", "--seed", "99", "--shard", "1/2"]);
@@ -1291,4 +1305,92 @@ fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
     );
     let after_state = std::fs::read(&state_path).expect("state-v2.json still present");
     assert_eq!(before_state, after_state, "TestStateStore must not be mutated when planning fails");
+}
+
+#[test]
+fn mixed_modern_and_legacy_explicit_id_reports_no_catalog_before_execution() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    write(
+        scratch.path(),
+        "ws/Archon.toml",
+        "[workspace]\nmembers = [\"packages/*\"]\n",
+    );
+    write(
+        scratch.path(),
+        "ws/packages/modern/Archon.toml",
+        &format!(
+            "[package]\nname = \"modern\"\nnamespace = \"modern\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "ws/packages/modern/src/.telos", "expose .checks\n");
+    write(
+        scratch.path(),
+        "ws/packages/modern/src/checks.telos",
+        "from testkit import test\n\n@test\nfn modernTest() -> Unit {\n  System.print(\"MODERN-EXECUTED\")\n}\n",
+    );
+    write(
+        scratch.path(),
+        "ws/packages/legacy/Archon.toml",
+        &format!(
+            "[package]\nname = \"legacy\"\nnamespace = \"legacy\"\nversion = \"0.1.0\"\n\n[lib]\n\n[tests]\nnamespace = \"legacy_tests\"\npath = \"tests/src\"\n\n[[test]]\nname = \"runtime\"\nentry = \"legacy_tests.main\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "ws/packages/legacy/src/.telos", "export fn ok() -> Int { 1 }\n");
+    write(scratch.path(), "ws/packages/legacy/tests/src/.telos", "expose .main\n");
+    write(
+        scratch.path(),
+        "ws/packages/legacy/tests/src/main.telos",
+        "from testkit.suite import Suite\nfrom testkit.harness import Harness\n\nlet suite = Suite(\"legacy\")\nsuite.case(\"smoke\", || { System.print(\"LEGACY-EXECUTED\") })\nlet harness = Harness()\nharness.register(suite)\nharness.run\n",
+    );
+
+    let ws_manifest = scratch.path().join("ws/Archon.toml");
+    let unknown_id = "e".repeat(32);
+    let (code, output) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--id", &unknown_id]);
+    assert_ne!(code, Some(0), "{output}");
+    assert!(
+        output.contains("has no test catalog"),
+        "expected uncataloged legacy target error instead of claiming global unknown id: {output}"
+    );
+    assert!(
+        !output.contains("MODERN-EXECUTED") && !output.contains("LEGACY-EXECUTED"),
+        "no target may execute before global explicit-id validation succeeds: {output}"
+    );
+}
+
+#[test]
+fn workspace_sharding_partitions_across_v2_and_source_lanes_deterministically() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    write(
+        scratch.path(),
+        "ws/Archon.toml",
+        "[workspace]\nmembers = [\"packages/*\"]\n",
+    );
+    write(
+        scratch.path(),
+        "ws/packages/unitpkg/Archon.toml",
+        &format!(
+            "[package]\nname = \"unitpkg\"\nnamespace = \"unitpkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(scratch.path(), "ws/packages/unitpkg/src/.telos", "expose .checks\n");
+    write(
+        scratch.path(),
+        "ws/packages/unitpkg/src/checks.telos",
+        "from testkit import test\n\n@test\nfn first() -> Unit { () }\n",
+    );
+    write(scratch.path(), "ws/packages/unitpkg/tests/source/pass/fixture.toml", "mode = \"pass\"\n");
+    write(scratch.path(), "ws/packages/unitpkg/tests/source/pass/src/.telos", "expose .main\n");
+    write(scratch.path(), "ws/packages/unitpkg/tests/source/pass/src/main.telos", "const x: Int = 1\n");
+
+    let ws_manifest = scratch.path().join("ws/Archon.toml");
+    let (code1, out1) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--shard", "1/2"]);
+    let (code2, out2) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--shard", "2/2"]);
+    assert_eq!(code1, Some(0), "{out1}");
+    assert_eq!(code2, Some(0), "{out2}");
+    assert!(out1.contains("lib: 1 passed") && out1.contains("source: 0 passed, 0 failed, 0 skipped, 1 filtered out"), "{out1}");
+    assert!(out2.contains("lib: 0 passed, 0 failed, 0 skipped, 1 filtered out") && out2.contains("source: 1 passed"), "{out2}");
 }

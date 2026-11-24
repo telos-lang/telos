@@ -97,30 +97,37 @@ pub fn run_discovered_fixtures(discovered: &[DiscoveredFixture], toolchain: &Too
     results
 }
 
-/// Runs the source lane under the same history/filter/shard ordering used by
-/// runtime V2 planning. Source fixtures currently have no tag/runtime-kind
-/// policy, but they do carry the same opaque StableTestId domain.
-#[allow(clippy::too_many_arguments)]
-pub fn run_source_lane(
+#[derive(Clone, Debug)]
+pub struct PlannedSourceSuite {
+    pub package_name: String,
+    pub total: usize,
+    pub selected: Vec<DiscoveredFixture>,
+    pub matched_ids: BTreeSet<String>,
+}
+
+/// Discovers source fixtures in canonical path order without filtering or executing.
+pub fn discover_source_tests(
     package_name: &str,
     package_version: &str,
     package_root: &Path,
-    toolchain: &Toolchain,
+) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
+    discover_fixtures(package_name, package_version, package_root)
+}
+
+/// Applies the shared global selector/history/shard pipeline to discovered
+/// source fixtures before any test begins executing.
+pub fn plan_source_tests(
+    package_name: &str,
+    discovered: &[DiscoveredFixture],
     filter: Option<&str>,
     ids: &[String],
     only_failed_ids: Option<&BTreeSet<String>>,
     shard: Option<crate::test_plan::TestShardSpec>,
     shard_cursor: &mut usize,
-    no_run: bool,
-) -> Result<SourceLaneReport, SourceDiscoveryError> {
-    let discovered = discover_fixtures(package_name, package_version, package_root)?;
-    if discovered.is_empty() || no_run {
-        return Ok(SourceLaneReport::default());
-    }
-
+) -> PlannedSourceSuite {
     let mut selected = Vec::new();
     let mut matched_ids = BTreeSet::new();
-    for fixture in &discovered {
+    for fixture in discovered {
         let id = fixture.test_id.stable_id.to_hex();
         if ids.iter().any(|requested| requested.eq_ignore_ascii_case(&id)) {
             matched_ids.insert(id.clone());
@@ -138,13 +145,25 @@ pub fn run_source_lane(
             selected.push(fixture.clone());
         }
     }
+    PlannedSourceSuite {
+        package_name: package_name.to_string(),
+        total: discovered.len(),
+        selected,
+        matched_ids,
+    }
+}
 
-    let results = run_discovered_fixtures(&selected, toolchain, None);
-    let filtered_out = discovered.len().saturating_sub(results.len());
-    println!("running source fixtures for `{package_name}`");
+/// Executes a pre-frozen source test plan with zero further selection or sharding.
+pub fn execute_source_plan(plan: &PlannedSourceSuite, toolchain: &Toolchain) -> SourceLaneReport {
+    if plan.total == 0 {
+        return SourceLaneReport::default();
+    }
+    let results = run_discovered_fixtures(&plan.selected, toolchain, None);
+    let filtered_out = plan.total.saturating_sub(results.len());
+    println!("running source fixtures for `{}`", plan.package_name);
 
     let mut report = SourceLaneReport {
-        matched_ids,
+        matched_ids: plan.matched_ids.clone(),
         ..SourceLaneReport::default()
     };
     for res in &results {
@@ -155,7 +174,7 @@ pub fn run_source_lane(
             }
             crate::harness::CaseStatus::Fail(msg) => {
                 report.failed += 1;
-                println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);
+                println!("  FAIL {}::{}::{}: {msg}", plan.package_name, record.suite, record.case);
             }
             crate::harness::CaseStatus::Skip(_) => {}
             crate::harness::CaseStatus::TimedOut(_) | crate::harness::CaseStatus::Crashed(_) | crate::harness::CaseStatus::Cancelled(_) => {
@@ -168,5 +187,37 @@ pub fn run_source_lane(
         "  source: {} passed, {} failed, 0 skipped, {filtered_out} filtered out",
         report.passed, report.failed
     );
-    Ok(report)
+    report
+}
+
+/// Runs the source lane under the same history/filter/shard ordering used by
+/// runtime V2 planning. Source fixtures currently have no tag/runtime-kind
+/// policy, but they do carry the same opaque StableTestId domain.
+#[allow(clippy::too_many_arguments)]
+pub fn run_source_lane(
+    package_name: &str,
+    package_version: &str,
+    package_root: &Path,
+    toolchain: &Toolchain,
+    filter: Option<&str>,
+    ids: &[String],
+    only_failed_ids: Option<&BTreeSet<String>>,
+    shard: Option<crate::test_plan::TestShardSpec>,
+    shard_cursor: &mut usize,
+    no_run: bool,
+) -> Result<SourceLaneReport, SourceDiscoveryError> {
+    let discovered = discover_source_tests(package_name, package_version, package_root)?;
+    if discovered.is_empty() || no_run {
+        return Ok(SourceLaneReport::default());
+    }
+    let plan = plan_source_tests(
+        package_name,
+        &discovered,
+        filter,
+        ids,
+        only_failed_ids,
+        shard,
+        shard_cursor,
+    );
+    Ok(execute_source_plan(&plan, toolchain))
 }

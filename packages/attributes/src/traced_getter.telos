@@ -13,20 +13,14 @@ impl Attribute for tracedGetter {}
 
 data getterTrace(_ label: String)
 
-impl<R, T>
-  GetterImplementationTransform<R, T>
-  for getterTrace
-{
+impl<R, T> GetterImplementationTransform<R, T> for getterTrace {
   invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {
     getterEvents.append(self.label)
     invocation.proceed()
   }
 }
 
-impl<R, T>
-  ImplementationDerive<R, GetterTarget<R, T>>
-  for tracedGetter
-{
+impl<R, T> ImplementationDerive<R, GetterTarget<R, T>> for tracedGetter {
   deriveImplementation(
     _ target: GetterTarget<R, T>,
     _ context: ImplementationContext<R, GetterTarget<R, T>>,
