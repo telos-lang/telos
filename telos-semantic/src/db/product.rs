@@ -127,10 +127,6 @@ impl DeclarationSurfaceProduct {
     }
 }
 
-/// Canonical callable-signature query result and diagnostics produced while
-/// forming its source annotations. The signature remains the semantic product;
-/// diagnostics are retained as owner-local publication data.
-#[derive(Clone, Debug)]
 /// Canonical declaration-contract query result and diagnostics produced while
 /// forming its declaration-owned types.
 #[derive(Clone, Debug)]
@@ -148,6 +144,9 @@ impl CallableDeclarationContractProduct {
     }
 }
 
+/// Canonical callable-signature query result and diagnostics produced while
+/// composing declaration authority with body-derived effective state.
+#[derive(Clone, Debug)]
 pub struct CallableSignatureProduct {
     /// Canonical source or effective signature owned by this query.
     pub signature: Arc<CallableSemanticSignature>,
