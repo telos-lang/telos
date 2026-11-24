@@ -862,6 +862,8 @@ pub struct StructuralConformanceContext<'a> {
 /// roots belong here.
 #[derive(Clone, Debug, Default)]
 pub struct ConformanceProofObservationSink {
+    /// Normalized identity of the outermost context-independent root.
+    pub root: Option<GenericConformanceKey>,
     pub propositions: BTreeSet<GenericConformanceKey>,
     /// Direct global proof calls made while evaluating each proposition.
     pub edges: BTreeMap<GenericConformanceKey, BTreeSet<GenericConformanceKey>>,
@@ -1836,16 +1838,18 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     // Only the context-independent proof session publishes DB roots. Nested
     // propositions are observed before memo lookup so a memo hit remains a
     // semantic read. Lexical/branch assumptions never escape into this graph.
-    if context.lexical_evidence.is_none()
-        && let Some(parent) = context.stack.last().cloned()
-    {
-        context.observations.propositions.insert(key.clone());
-        context
-            .observations
-            .edges
-            .entry(parent)
-            .or_default()
-            .insert(key.clone());
+    if context.lexical_evidence.is_none() {
+        if context.stack.is_empty() && context.observations.root.is_none() {
+            context.observations.root = Some(key.clone());
+        } else if let Some(parent) = context.stack.last().cloned() {
+            context.observations.propositions.insert(key.clone());
+            context
+                .observations
+                .edges
+                .entry(parent)
+                .or_default()
+                .insert(key.clone());
+        }
     }
 
     #[cfg(feature = "perf-observability")]
