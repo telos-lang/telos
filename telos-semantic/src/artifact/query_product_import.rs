@@ -10,13 +10,14 @@ use crate::artifact::identity::StableOwnerCatalog;
 use crate::checker::declaration_signature::project_semantic_signature_with_allocation_budget;
 use crate::db::fingerprint::{
     associated_surface_input_fingerprint, associated_surface_product_fingerprint, attribute_publication_product_fingerprint,
-    callable_definition_input_fingerprint, callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint,
+    callable_declaration_contract_input_fingerprint, callable_declaration_contract_product_fingerprint, callable_definition_input_fingerprint,
+    callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint,
     declaration_shell_input_fingerprint, declaration_shell_product_fingerprint, declaration_surface_query_input_fingerprint,
     declaration_surface_with_generated_product_fingerprint, enum_declaration_input_fingerprint, enum_declaration_product_fingerprint,
     hierarchy_edge_input_fingerprint, hierarchy_edge_product_fingerprint, type_member_declaration_input_fingerprint,
     type_member_declaration_product_fingerprint,
 };
-use crate::db::product::{DataDeclarationProduct, DeclarationSurfaceProduct, EnumDeclarationProduct};
+use crate::db::product::{CallableDeclarationContractProduct, DataDeclarationProduct, DeclarationSurfaceProduct, EnumDeclarationProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKey, SemanticDb, SemanticProduct};
 use crate::declarations::TypeDeclarationShell;
 use crate::diagnostic::SemanticDiagnostic;
@@ -219,6 +220,16 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::AssociatedSurface => reconstruct_associated_surface_root(root, associated, owners, world)?,
             Kind::TypeMemberDeclaration => reconstruct_type_member_root(root, associated, owners, world)?,
             Kind::CallableDefinition => reconstruct_callable_definition_root(root, callables, store, owners, world)?,
+            Kind::CallableDeclarationContract => reconstruct_callable_declaration_contract_root(
+                root,
+                image,
+                callables,
+                store,
+                owners,
+                world,
+                empty_diagnostics.clone(),
+                &mut referenced_evidence_indices,
+            )?,
             Kind::AttributePublication => reconstruct_attribute_publication_root(root, image, attributes, owners, world, &mut referenced_evidence_indices)?,
             _ => continue,
         };
@@ -247,6 +258,14 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::AssociatedSurface => Some(reconstruct_associated_surface_evidence(evidence, associated, owners, world)?),
             Kind::TypeMemberDeclaration => Some(reconstruct_type_member_evidence(evidence, associated, owners, world)?),
             Kind::CallableDefinition => Some(reconstruct_callable_definition_evidence(evidence, callables, store, owners, world)?),
+            Kind::CallableDeclarationContract => Some(reconstruct_callable_declaration_contract_evidence(
+                evidence,
+                callables,
+                store,
+                owners,
+                world,
+                empty_diagnostics.clone(),
+            )?),
             _ => None,
         };
         if let Some(imported) = imported {
@@ -272,6 +291,14 @@ pub(crate) fn reconstruct_structural_query_products(
                 Kind::DeclarationSurface => {
                     reconstruct_declaration_surface_evidence(evidence, dispatch, callables, store, owners, empty_diagnostics.clone(), allocations)?
                 }
+                Kind::CallableDeclarationContract => reconstruct_callable_declaration_contract_evidence(
+                    evidence,
+                    callables,
+                    store,
+                    owners,
+                    world,
+                    empty_diagnostics.clone(),
+                )?,
                 other => {
                     return Err(invalid(format!("reconstructed root depends on unsupported dependency evidence kind {other:?}")));
                 }
@@ -484,6 +511,82 @@ fn reconstruct_type_member_evidence(
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::TypeMemberDeclaration(product),
+    ))
+}
+
+fn reconstruct_callable_declaration_contract_root(
+    root: &QueryRootEntryV4,
+    image: &QueryImageV4,
+    callables: &super::callable_import::ImportedCallableAuthority,
+    store: &TypeStore,
+    owners: &StableOwnerCatalog<'_>,
+    world: &SemanticWorldV4,
+    diagnostics: Arc<[SemanticDiagnostic]>,
+    referenced_evidence_indices: &mut BTreeSet<usize>,
+) -> Result<ImportedReadyQueryProduct, ArtifactError> {
+    validate_portable_root_fingerprints(root, world)?;
+    let key = QueryKey::from_portable_owner(root.key.kind, &root.key.owner, owners)?;
+    let QueryKey::CallableDeclarationContract(callable) = &key else {
+        return Err(invalid("callable-declaration-contract root did not relocate to CallableDeclarationContract"));
+    };
+    let contract = callables
+        .contract(callable)
+        .cloned()
+        .ok_or_else(|| invalid("callable-declaration-contract root has no reconstructed declaration authority"))?;
+    let input_fingerprint = callable_declaration_contract_input_fingerprint(&contract, store);
+    let product_fingerprint = callable_declaration_contract_product_fingerprint(&contract, store);
+
+    let mut dependencies = Vec::with_capacity(root.dependency_indices.len());
+    for &dep_idx in &root.dependency_indices {
+        let dep_idx = usize::try_from(dep_idx).map_err(|_| invalid("query dependency index exceeds address space"))?;
+        let evidence = image
+            .dependency_evidence
+            .get(dep_idx)
+            .ok_or_else(|| invalid("callable-declaration-contract root references out-of-bounds dependency evidence"))?;
+        let dep_key = QueryKey::from_portable_owner(evidence.key.kind, &evidence.key.owner, owners)?;
+        if dep_key == key {
+            return Err(invalid("callable-declaration-contract root cannot depend on itself"));
+        }
+        referenced_evidence_indices.insert(dep_idx);
+        dependencies.push((dep_key, ProductFingerprint::new(evidence.product_fingerprint)));
+    }
+
+    let product = Arc::new(CallableDeclarationContractProduct::new(contract, diagnostics));
+    Ok(ready_with_dependencies(
+        key,
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::CallableDeclarationContract(product),
+        dependencies,
+    ))
+}
+
+fn reconstruct_callable_declaration_contract_evidence(
+    evidence: &DependencyEvidenceEntryV4,
+    callables: &super::callable_import::ImportedCallableAuthority,
+    store: &TypeStore,
+    owners: &StableOwnerCatalog<'_>,
+    world: &SemanticWorldV4,
+    diagnostics: Arc<[SemanticDiagnostic]>,
+) -> Result<ImportedReadyQueryProduct, ArtifactError> {
+    require_exact_structural_aggregate_owner(evidence)?;
+    validate_portable_evidence_fingerprint(evidence, world)?;
+    let key = QueryKey::from_portable_owner(evidence.key.kind, &evidence.key.owner, owners)?;
+    let QueryKey::CallableDeclarationContract(callable) = &key else {
+        return Err(invalid("callable-declaration-contract evidence did not relocate to CallableDeclarationContract"));
+    };
+    let contract = callables
+        .contract(callable)
+        .cloned()
+        .ok_or_else(|| invalid("callable-declaration-contract evidence has no reconstructed declaration authority"))?;
+    let input_fingerprint = callable_declaration_contract_input_fingerprint(&contract, store);
+    let product_fingerprint = callable_declaration_contract_product_fingerprint(&contract, store);
+    let product = Arc::new(CallableDeclarationContractProduct::new(contract, diagnostics));
+    Ok(ready(
+        key,
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::CallableDeclarationContract(product),
     ))
 }
 
@@ -815,7 +918,12 @@ fn ready_with_dependencies(
 fn is_structural_kind(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::DataDeclaration | Kind::EnumDeclaration | Kind::AssociatedSurface | Kind::TypeMemberDeclaration | Kind::CallableDefinition
+        Kind::DataDeclaration
+            | Kind::EnumDeclaration
+            | Kind::AssociatedSurface
+            | Kind::TypeMemberDeclaration
+            | Kind::CallableDefinition
+            | Kind::CallableDeclarationContract
     )
 }
 
