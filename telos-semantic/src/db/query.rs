@@ -4478,6 +4478,39 @@ fn ensure_linked_interface(db: &mut SemanticDb, module: &ModuleId, linked: &Link
     query_linked_interface(db, module.clone(), Arc::new(linked_module.interface.clone()))
 }
 
+fn ensure_callable_declaration_contract_with_inputs(
+    db: &mut SemanticDb,
+    callable: &CallableId,
+    formal_inputs: &FormalQueryInputs<'_>,
+    store: &mut TypeStore,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    let key = QueryKey::CallableDeclarationContract(callable.clone());
+    if db.validate_ready(&key) {
+        if let Some(contract) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+            return QueryOutcome::Ready(contract.clone());
+        }
+    }
+    let Some(unit) = formal_inputs.sources.get(callable.module()).cloned() else {
+        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+    };
+    query_callable_declaration_contract_with_inputs(
+        db,
+        callable.clone(),
+        unit,
+        SignatureQueryInputs {
+            store,
+            hierarchy: formal_inputs.hierarchy,
+            resolver: formal_inputs.base_resolver,
+            record_key_projections: None,
+            declarations: formal_inputs.declarations,
+            linked: Some(formal_inputs.linked),
+            type_aliases: Some(formal_inputs.type_aliases),
+            import_products: Some(formal_inputs.import_products),
+            trait_surfaces: formal_inputs.conformance_semantics.map(|view| view.trait_surfaces),
+        },
+    )
+}
+
 fn ensure_callable_signature_with_inputs(
     db: &mut SemanticDb,
     callable: &CallableId,
@@ -4894,7 +4927,7 @@ pub fn query_resolved_import(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CallableBodySignatureRequirement {
+enum CallableBodyDeclarationRequirement {
     Required,
     SignaturelessSynthetic,
 }
@@ -4904,9 +4937,10 @@ pub struct CallableBodyQuery<'a> {
     pub callable: CallableId,
     pub body: &'a [Statement],
     pub body_range: SourceRange,
-    /// Optional canonical signature supplied by a non-nominal owner such as
-    /// a trait surface. Nominal bodies resolve this from source products.
-    pub declared_signature: Option<(&'a CallableId, &'a CallableSemanticSignature)>,
+    /// Optional canonical declaration contract supplied by a non-nominal
+    /// owner such as a trait surface. Nominal bodies resolve this from the
+    /// first-class declaration-contract query product.
+    pub declared_contract: Option<(&'a CallableId, &'a crate::signature::CallableDeclarationContract)>,
     /// Optional explicit owner generic metadata for non-nominal callables.
     pub owner_generic_signature: Option<&'a crate::types::parameter::GenericSignature>,
     /// Optional concrete receiver used by conformance witness body checking.
@@ -4929,11 +4963,12 @@ pub struct CallableBodyQuery<'a> {
 
 /// Evaluates or retrieves the cached `CallableAnalysis` for a declared callable body.
 ///
-/// Declared bodies fail closed unless their canonical `CallableSignature` product is
-/// current. Tests that intentionally exercise a body without a declaration must use
+/// Declared bodies fail closed unless their canonical
+/// `CallableDeclarationContract` product is current. Tests that intentionally
+/// exercise a body without a declaration must use
 /// [`query_signatureless_callable_body`] explicitly.
 pub fn query_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None)
 }
 
 /// Evaluates a callable whose retained source body is one expression.
@@ -4942,19 +4977,19 @@ pub fn query_callable_expression_body(
     query: CallableBodyQuery<'_>,
     expression: &telos_ast::ast::Expr,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, Some(expression))
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, Some(expression))
 }
 
 /// Low-level query entry for synthetic DB fixtures that deliberately have no
 /// source declaration and therefore no canonical callable-signature product.
 pub fn query_signatureless_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::SignaturelessSynthetic, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::SignaturelessSynthetic, None)
 }
 
 /// Evaluates a declared callable body while allowing missing formal prerequisites
 /// to be evaluated from borrowed current workspace inputs.
 pub fn query_callable_body_with_formal_inputs(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None)
 }
 
 /// Evaluates or retrieves one context-aware executable attribute argument.
@@ -4971,7 +5006,7 @@ pub fn query_attribute_argument(
         callable,
         body,
         body_range,
-        declared_signature,
+        declared_contract,
         owner_generic_signature,
         receiver_value_override,
         instance_self_override,
@@ -5001,7 +5036,7 @@ pub fn query_attribute_argument(
             linked_component_product: inputs.linked_component_product,
             lifecycle: inputs.field_lifecycle,
             owner_generic_signature,
-            declared_signature: declared_signature.map(|(_, signature)| signature),
+            declared_contract: declared_contract.map(|(_, contract)| contract),
             instance_self_override,
             trait_surface,
             conformance_semantics: inputs.conformance_semantics,
@@ -5055,7 +5090,7 @@ pub fn query_attribute_argument(
             owner_generic_signature,
             receiver_value_override,
             instance_self_override,
-            declared_signature,
+            declared_contract,
             budget,
             cancel,
             field_signatures: inputs.field_signatures,
@@ -5248,7 +5283,7 @@ pub fn query_attribute_publication(
 fn query_callable_body_with_requirement(
     db: &mut SemanticDb,
     query: CallableBodyQuery<'_>,
-    signature_requirement: CallableBodySignatureRequirement,
+    signature_requirement: CallableBodyDeclarationRequirement,
     expression_body: Option<&telos_ast::ast::Expr>,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
     let query_start = Instant::now();
@@ -5256,7 +5291,7 @@ fn query_callable_body_with_requirement(
         callable,
         body,
         body_range,
-        declared_signature: explicit_declared_signature,
+        declared_contract: explicit_declared_contract,
         owner_generic_signature,
         receiver_value_override,
         instance_self_override,
@@ -5287,22 +5322,22 @@ fn query_callable_body_with_requirement(
         }
     }
 
-    // Every source callable declaration has a canonical signature product,
-    // including partially-known signatures. Constructor body identities remain
-    // instance-side while consuming their class-side constructor declaration.
-    let declared_signature = match explicit_declared_signature {
-        Some((signature_id, signature)) => Some((signature_id.clone(), Arc::new(signature.clone()))),
+    // Every source callable declaration has a canonical declaration-contract
+    // product, including partially-known declarations. Constructor body
+    // identities remain instance-side while consuming the class-side factory
+    // contract selected exclusively by ConstructorInitializationTable.
+    let declared_contract = match explicit_declared_contract {
+        Some((contract_id, contract)) => Some((contract_id.clone(), Arc::new(contract.clone()))),
         None => match formal_inputs {
             Some(inputs) => {
                 let Some(unit) = inputs.sources.get(callable.module()).cloned() else {
                     return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
                 };
-                let Some(signature_id) = declaration_signature_id_for_body(db, &callable, &unit, inputs.constructor_initializations) else {
-                    return query_failure(db, key.clone(), format!("missing declaration signature identity for body {callable:?}"));
+                let Some(contract_id) = declaration_signature_id_for_body(db, &callable, &unit, inputs.constructor_initializations) else {
+                    return query_failure(db, key.clone(), format!("missing declaration contract identity for body {callable:?}"));
                 };
-                let sig_res = ensure_callable_signature_with_inputs(db, &signature_id, inputs, store);
-                match sig_res {
-                    QueryOutcome::Ready(signature) => Some((signature_id, signature)),
+                match ensure_callable_declaration_contract_with_inputs(db, &contract_id, inputs, store) {
+                    QueryOutcome::Ready(contract) => Some((contract_id, contract)),
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
@@ -5310,31 +5345,24 @@ fn query_callable_body_with_requirement(
                 }
             }
             None => {
-                let current_signature = |db: &SemanticDb, signature_id: &CallableId| {
-                    let signature_key = QueryKey::CallableSignature(signature_id.clone());
-                    (db.is_dependency_current(&signature_key))
-                        .then(|| db.product(&signature_key).and_then(|product| product.as_callable_signature()).cloned())
-                        .flatten()
-                };
-                let direct = current_signature(db, &callable).map(|signature| (callable.clone(), signature));
-                let found = direct.or_else(|| {
-                    (callable.side == crate::identity::DispatchSide::Instance)
+                let current_contract = |db: &SemanticDb, contract_id: &CallableId| {
+                    let contract_key = QueryKey::CallableDeclarationContract(contract_id.clone());
+                    (db.is_dependency_current(&contract_key))
                         .then(|| {
-                            let signature_id = CallableId { side: crate::identity::DispatchSide::Class, ..callable.clone() };
-                            current_signature(db, &signature_id)
-                                .filter(|signature| signature.is_constructor())
-                                .map(|signature| (signature_id, signature))
+                            db.product(&contract_key)
+                                .and_then(|product| product.as_callable_declaration_contract())
+                                .cloned()
                         })
                         .flatten()
-                });
-                match (found, signature_requirement) {
-                    (Some(signature), _) => Some(signature),
-                    (None, CallableBodySignatureRequirement::SignaturelessSynthetic) => None,
-                    (None, CallableBodySignatureRequirement::Required) => {
+                };
+                match (current_contract(db, &callable), signature_requirement) {
+                    (Some(contract), _) => Some((callable.clone(), contract)),
+                    (None, CallableBodyDeclarationRequirement::SignaturelessSynthetic) => None,
+                    (None, CallableBodyDeclarationRequirement::Required) => {
                         return query_failure(
                             db,
                             key.clone(),
-                            format!("missing current canonical CallableSignature prerequisite for body {callable:?}"),
+                            format!("missing current canonical CallableDeclarationContract prerequisite for body {callable:?}"),
                         );
                     }
                 }
@@ -5342,7 +5370,7 @@ fn query_callable_body_with_requirement(
         },
     };
 
-    let declared_signature_for_fingerprint = declared_signature.as_ref().map(|(_, signature)| signature.as_ref());
+    let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
     let input_fingerprint = match formal_inputs {
         Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
             &callable,
@@ -5355,7 +5383,7 @@ fn query_callable_body_with_requirement(
                 linked_component_product: inputs.linked_component_product,
                 lifecycle: inputs.field_lifecycle,
                 owner_generic_signature,
-                declared_signature: declared_signature_for_fingerprint,
+                declared_contract: declared_contract_for_fingerprint,
                 instance_self_override,
                 trait_surface,
                 conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
@@ -5364,10 +5392,10 @@ fn query_callable_body_with_requirement(
         ),
         None => {
             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
-            if let Some(signature) = declared_signature_for_fingerprint {
+            if let Some(contract) = declared_contract_for_fingerprint {
                 let mut hasher = StableHasher::new();
                 base.hash(&mut hasher);
-                crate::db::fingerprint::callable_declaration_contract_fingerprint(signature, store).hash(&mut hasher);
+                crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, store).hash(&mut hasher);
                 InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
             } else {
                 base
@@ -5393,7 +5421,7 @@ fn query_callable_body_with_requirement(
                 linked_component_product: inputs.linked_component_product,
                 lifecycle: inputs.field_lifecycle,
                 owner_generic_signature,
-                declared_signature: declared_signature_for_fingerprint,
+                declared_contract: declared_contract_for_fingerprint,
                 instance_self_override,
                 trait_surface,
                 conformance_semantics: inputs.conformance_semantics,
@@ -5457,7 +5485,7 @@ fn query_callable_body_with_requirement(
         owner_generic_signature,
         receiver_value_override,
         instance_self_override,
-        declared_signature: declared_signature.as_ref().map(|(signature_id, signature)| (signature_id, signature.as_ref())),
+        declared_contract: declared_contract.as_ref().map(|(contract_id, contract)| (contract_id, contract.as_ref())),
         budget,
         cancel,
         field_signatures: formal_inputs.and_then(|inputs| inputs.field_signatures),
@@ -5537,10 +5565,10 @@ fn query_callable_body_with_requirement(
             // not in the checker's actual semantic consumption set. Its
             // body-independent contract also participates in direct input
             // identity, while recursive calls observe the full signature.
-            let declaration_dependency = declared_signature
+            let declaration_dependency = declared_contract
                 .as_ref()
                 .filter(|_| trait_surface.is_none())
-                .map(|(id, _)| crate::checker::analysis::SemanticDependency::CallableSignature(id.clone()));
+                .map(|(id, _)| crate::checker::analysis::SemanticDependency::CallableDeclarationContract(id.clone()));
             for sem_dep in arc_analysis.semantic_dependencies.iter().chain(declaration_dependency.iter()) {
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
