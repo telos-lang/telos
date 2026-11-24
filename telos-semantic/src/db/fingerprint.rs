@@ -2181,10 +2181,6 @@ pub fn callable_declaration_contract_product_fingerprint(
     finish_product(hasher)
 }
 
-/// Temporary compatibility helper while Tasks 7-8 migrate call sites.
-pub(crate) fn callable_declaration_contract_fingerprint(signature: &CallableSemanticSignature, store: &TypeStore) -> ProductFingerprint {
-    callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), store)
-}
 
 fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {
     let contract_fingerprint = callable_declaration_contract_product_fingerprint(&definition.contract, store);
