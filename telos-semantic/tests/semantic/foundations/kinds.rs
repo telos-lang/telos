@@ -19,7 +19,7 @@ fn kind_application_returns_residual_arrow_kind() {
     let map_kind = store.arrow_kind(vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(), KindId::TYPE);
 
     let residual = store.apply_kind(map_kind, &[KindId::TYPE]).unwrap();
-    assert_eq!(residual, store.arrow_kind(&[KindId::TYPE], KindId::TYPE));
+    assert_eq!(residual, store.arrow_kind([KindId::TYPE], KindId::TYPE));
 }
 
 #[test]

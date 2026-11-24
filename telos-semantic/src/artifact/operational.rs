@@ -990,8 +990,7 @@ pub(crate) fn static_callable_artifact_lanes(
                     .iter()
                     .any(|member| member.callable == *callable && member.visibility == Visibility::Public)
             });
-        let module_fn_public = callable.is_module_function()
-            && exported_module_functions.contains(&(callable.module().clone(), callable.selector.clone()));
+        let module_fn_public = callable.is_module_function() && exported_module_functions.contains(&(callable.module().clone(), callable.selector.clone()));
         let public = surface_public || conditional_public || module_fn_public;
         if !public {
             continue;

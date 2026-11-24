@@ -252,12 +252,7 @@ fn canonical_testing_framework_root(kind: TestingFrameworkPackage) -> Option<Pat
     packages_dir.join(kind.package_name()).canonicalize().ok()
 }
 
-fn canonical_testing_framework_for_source(
-    root_dir: &Path,
-    source_root: &Path,
-    name: &str,
-    namespace: &ModuleComponent,
-) -> Option<TestingFrameworkPackage> {
+fn canonical_testing_framework_for_source(root_dir: &Path, source_root: &Path, name: &str, namespace: &ModuleComponent) -> Option<TestingFrameworkPackage> {
     for kind in [TestingFrameworkPackage::Testkit, TestingFrameworkPackage::Hypothesis] {
         let expected = kind.package_name();
         if name != expected || namespace.as_str() != expected {

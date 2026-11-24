@@ -4484,6 +4484,170 @@ pub(crate) fn compile_module(
     }
 }
 
+/// Recovers receiver-owner class parameters for evidence-layout materialization.
+///
+/// Each slot conformance pattern is matched structurally against the checked
+/// binding keys with the same trait and subject. Only unbound type parameters
+/// owned by the callee's declaring owner are pattern variables; everything else
+/// must be identical. A parameter is bound only when every matching key agrees,
+/// and conflicting evidence is rejected rather than guessed.
+fn bind_receiver_owner_parameters_from_bindings<'k>(
+    store: &mut telos_semantic::types::store::TypeStore,
+    instantiation: &mut telos_semantic::types::instantiation::GenericInstantiation,
+    callee: &telos_semantic::identity::CallableId,
+    slot_keys: impl Iterator<Item = &'k telos_semantic::generic_evidence::GenericEvidenceSlotKey>,
+    bindings: impl Iterator<Item = &'k telos_semantic::checker::analysis::GenericCallConformanceBinding> + Clone,
+) -> Result<(), ProgramCompileError> {
+    use std::collections::HashMap;
+    use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
+    use telos_semantic::types::store::TypeData;
+    use telos_semantic::types::type_member::{ProjectionSubject, TypeMemberArgument};
+    fn matches(
+        store: &telos_semantic::types::store::TypeStore,
+        owner: &TypeParameterOwner,
+        instantiation: &telos_semantic::types::instantiation::GenericInstantiation,
+        pattern: telos_semantic::types::id::TypeId,
+        concrete: telos_semantic::types::id::TypeId,
+        found: &mut HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId>,
+    ) -> bool {
+        if pattern == concrete {
+            return true;
+        }
+        match (store.get(pattern), store.get(concrete)) {
+            (TypeData::Parameter(parameter), _) if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() => {
+                *found.entry(*parameter).or_insert(concrete) == concrete
+            }
+            (TypeData::TypeMemberProjection(left), TypeData::TypeMemberProjection(right)) => {
+                left.selector == right.selector
+                    && left.arguments.len() == right.arguments.len()
+                    && match (&left.subject, &right.subject) {
+                        (ProjectionSubject::Type(left), ProjectionSubject::Type(right)) => matches(store, owner, instantiation, *left, *right, found),
+                        (left, right) => left == right,
+                    }
+                    && left.arguments.iter().zip(right.arguments.iter()).all(|pair| match pair {
+                        (TypeMemberArgument::Type(left), TypeMemberArgument::Type(right)) => matches(store, owner, instantiation, *left, *right, found),
+                        (left, right) => left == right,
+                    })
+            }
+            (
+                TypeData::Applied {
+                    origin: left_origin,
+                    arguments: left,
+                },
+                TypeData::Applied {
+                    origin: right_origin,
+                    arguments: right,
+                },
+            ) => {
+                left_origin == right_origin
+                    && left.len() == right.len()
+                    && left
+                        .iter()
+                        .zip(right.iter())
+                        .all(|(left, right)| match (left.as_type_id(), right.as_type_id()) {
+                            (Some(left), Some(right)) => matches(store, owner, instantiation, left, right, found),
+                            _ => left == right,
+                        })
+            }
+            _ => false,
+        }
+    }
+    let owner = match &callee.owner {
+        telos_semantic::identity::CallableOwnerId::Declaration(decl) => TypeParameterOwner::Declaration(decl.clone()),
+        telos_semantic::identity::CallableOwnerId::Variant(var) => TypeParameterOwner::Declaration(var.owner.clone()),
+        telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => TypeParameterOwner::Impl(impl_id.clone()),
+    };
+    let mut recovered: HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId> = HashMap::new();
+    for slot_key in slot_keys {
+        let conformance = &slot_key.conformance;
+        for binding in bindings.clone() {
+            let key = &binding.callee_conformance;
+            if key.trait_ref.declaration != conformance.trait_ref.declaration || key.trait_ref.arguments.len() != conformance.trait_ref.arguments.len() {
+                continue;
+            }
+            let mut found = HashMap::new();
+            let subject_ok = match (&conformance.subject, &key.subject) {
+                (TypeTerm::Canonical(pattern), TypeTerm::Canonical(concrete)) => {
+                    let pattern = telos_semantic::types::instantiation::materialize_type(
+                        store,
+                        *pattern,
+                        instantiation,
+                        telos_semantic::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+                    )
+                    .unwrap_or(*pattern);
+                    matches(store, &owner, instantiation, pattern, *concrete, &mut found)
+                }
+                (left, right) => left == right,
+            };
+            if !subject_ok
+                || !conformance
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .zip(key.trait_ref.arguments.iter())
+                    .all(|(&pattern, &concrete)| matches(store, &owner, instantiation, pattern, concrete, &mut found))
+            {
+                continue;
+            }
+            for (parameter, ty) in found {
+                if let Some(existing) = recovered.insert(parameter, ty)
+                    && existing != ty
+                {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                        "conflicting receiver-owner bindings for {parameter:?} at call to {callee:?}"
+                    )));
+                }
+            }
+        }
+    }
+    for (parameter, ty) in recovered {
+        instantiation.bind_type(parameter, ty);
+    }
+    Ok(())
+}
+
+/// Finds the nested proof of an evidenced trait selection that discharges
+/// `wanted` and republishes it as a call conformance binding.
+fn evidenced_selection_binding(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    wanted: &telos_semantic::generic_evidence::GenericConformanceKey,
+) -> Option<telos_semantic::checker::analysis::GenericCallConformanceBinding> {
+    use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
+    use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
+    use telos_semantic::types::parameter::TypeTerm;
+    let evidence_to_source = |proof: &GenericConformanceEvidence| match proof {
+        GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
+        GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
+        GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
+        GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
+            caller_conformance: assumed.key.clone(),
+        },
+    };
+    if matches!(&wanted.subject, TypeTerm::SelfType(term) if term.owner == selection.exact_trait_ref.declaration)
+        && wanted.trait_ref == selection.exact_trait_ref
+    {
+        return Some(GenericCallConformanceBinding {
+            callee_conformance: wanted.clone(),
+            source: evidence_to_source(&selection.evidence),
+        });
+    }
+    let GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
+        return None;
+    };
+    derived.nested.iter().find_map(|nested| {
+        let NestedGenericEvidence::Conformance(proof) = nested else {
+            return None;
+        };
+        if &proof.key() != wanted {
+            return None;
+        }
+        Some(GenericCallConformanceBinding {
+            callee_conformance: wanted.clone(),
+            source: evidence_to_source(proof),
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -4759,168 +4923,4 @@ mod tests {
             "a local contextual receiver uses its own module global"
         );
     }
-}
-
-/// Recovers receiver-owner class parameters for evidence-layout materialization.
-///
-/// Each slot conformance pattern is matched structurally against the checked
-/// binding keys with the same trait and subject. Only unbound type parameters
-/// owned by the callee's declaring owner are pattern variables; everything else
-/// must be identical. A parameter is bound only when every matching key agrees,
-/// and conflicting evidence is rejected rather than guessed.
-fn bind_receiver_owner_parameters_from_bindings<'k>(
-    store: &mut telos_semantic::types::store::TypeStore,
-    instantiation: &mut telos_semantic::types::instantiation::GenericInstantiation,
-    callee: &telos_semantic::identity::CallableId,
-    slot_keys: impl Iterator<Item = &'k telos_semantic::generic_evidence::GenericEvidenceSlotKey>,
-    bindings: impl Iterator<Item = &'k telos_semantic::checker::analysis::GenericCallConformanceBinding> + Clone,
-) -> Result<(), ProgramCompileError> {
-    use std::collections::HashMap;
-    use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
-    use telos_semantic::types::store::TypeData;
-    use telos_semantic::types::type_member::{ProjectionSubject, TypeMemberArgument};
-    fn matches(
-        store: &telos_semantic::types::store::TypeStore,
-        owner: &TypeParameterOwner,
-        instantiation: &telos_semantic::types::instantiation::GenericInstantiation,
-        pattern: telos_semantic::types::id::TypeId,
-        concrete: telos_semantic::types::id::TypeId,
-        found: &mut HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId>,
-    ) -> bool {
-        if pattern == concrete {
-            return true;
-        }
-        match (store.get(pattern), store.get(concrete)) {
-            (TypeData::Parameter(parameter), _) if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() => {
-                *found.entry(*parameter).or_insert(concrete) == concrete
-            }
-            (TypeData::TypeMemberProjection(left), TypeData::TypeMemberProjection(right)) => {
-                left.selector == right.selector
-                    && left.arguments.len() == right.arguments.len()
-                    && match (&left.subject, &right.subject) {
-                        (ProjectionSubject::Type(left), ProjectionSubject::Type(right)) => matches(store, owner, instantiation, *left, *right, found),
-                        (left, right) => left == right,
-                    }
-                    && left.arguments.iter().zip(right.arguments.iter()).all(|pair| match pair {
-                        (TypeMemberArgument::Type(left), TypeMemberArgument::Type(right)) => matches(store, owner, instantiation, *left, *right, found),
-                        (left, right) => left == right,
-                    })
-            }
-            (
-                TypeData::Applied {
-                    origin: left_origin,
-                    arguments: left,
-                },
-                TypeData::Applied {
-                    origin: right_origin,
-                    arguments: right,
-                },
-            ) => {
-                left_origin == right_origin
-                    && left.len() == right.len()
-                    && left
-                        .iter()
-                        .zip(right.iter())
-                        .all(|(left, right)| match (left.as_type_id(), right.as_type_id()) {
-                            (Some(left), Some(right)) => matches(store, owner, instantiation, left, right, found),
-                            _ => left == right,
-                        })
-            }
-            _ => false,
-        }
-    }
-    let owner = match &callee.owner {
-        telos_semantic::identity::CallableOwnerId::Declaration(decl) => TypeParameterOwner::Declaration(decl.clone()),
-        telos_semantic::identity::CallableOwnerId::Variant(var) => TypeParameterOwner::Declaration(var.owner.clone()),
-        telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => TypeParameterOwner::Impl(impl_id.clone()),
-    };
-    let mut recovered: HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId> = HashMap::new();
-    for slot_key in slot_keys {
-        let conformance = &slot_key.conformance;
-        for binding in bindings.clone() {
-            let key = &binding.callee_conformance;
-            if key.trait_ref.declaration != conformance.trait_ref.declaration || key.trait_ref.arguments.len() != conformance.trait_ref.arguments.len() {
-                continue;
-            }
-            let mut found = HashMap::new();
-            let subject_ok = match (&conformance.subject, &key.subject) {
-                (TypeTerm::Canonical(pattern), TypeTerm::Canonical(concrete)) => {
-                    let pattern = telos_semantic::types::instantiation::materialize_type(
-                        store,
-                        *pattern,
-                        instantiation,
-                        telos_semantic::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
-                    )
-                    .unwrap_or(*pattern);
-                    matches(store, &owner, instantiation, pattern, *concrete, &mut found)
-                }
-                (left, right) => left == right,
-            };
-            if !subject_ok
-                || !conformance
-                    .trait_ref
-                    .arguments
-                    .iter()
-                    .zip(key.trait_ref.arguments.iter())
-                    .all(|(&pattern, &concrete)| matches(store, &owner, instantiation, pattern, concrete, &mut found))
-            {
-                continue;
-            }
-            for (parameter, ty) in found {
-                if let Some(existing) = recovered.insert(parameter, ty)
-                    && existing != ty
-                {
-                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                        "conflicting receiver-owner bindings for {parameter:?} at call to {callee:?}"
-                    )));
-                }
-            }
-        }
-    }
-    for (parameter, ty) in recovered {
-        instantiation.bind_type(parameter, ty);
-    }
-    Ok(())
-}
-
-/// Finds the nested proof of an evidenced trait selection that discharges
-/// `wanted` and republishes it as a call conformance binding.
-fn evidenced_selection_binding(
-    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
-    wanted: &telos_semantic::generic_evidence::GenericConformanceKey,
-) -> Option<telos_semantic::checker::analysis::GenericCallConformanceBinding> {
-    use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
-    use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
-    use telos_semantic::types::parameter::TypeTerm;
-    let evidence_to_source = |proof: &GenericConformanceEvidence| match proof {
-        GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
-        GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
-        GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
-        GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
-            caller_conformance: assumed.key.clone(),
-        },
-    };
-    if matches!(&wanted.subject, TypeTerm::SelfType(term) if term.owner == selection.exact_trait_ref.declaration)
-        && wanted.trait_ref == selection.exact_trait_ref
-    {
-        return Some(GenericCallConformanceBinding {
-            callee_conformance: wanted.clone(),
-            source: evidence_to_source(&selection.evidence),
-        });
-    }
-    let GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
-        return None;
-    };
-    derived.nested.iter().find_map(|nested| {
-        let NestedGenericEvidence::Conformance(proof) = nested else {
-            return None;
-        };
-        if &proof.key() != wanted {
-            return None;
-        }
-        Some(GenericCallConformanceBinding {
-            callee_conformance: wanted.clone(),
-            source: evidence_to_source(proof),
-        })
-    })
 }

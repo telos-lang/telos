@@ -3062,7 +3062,7 @@ impl<'a> CheckingContext<'a> {
         };
 
         let static_args: Vec<crate::static_eval::StaticArgument> = arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
-        let mut values = self.resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
+        let mut values = self.resolver.static_values_store().unwrap_or_default();
         let mut budget = crate::types::outcome::QueryBudget::default();
         let cancellation = crate::types::outcome::CancellationToken::new();
 
@@ -3152,7 +3152,7 @@ impl<'a> CheckingContext<'a> {
                             }
                             crate::types::store::StaticArgument::Term(norm)
                         }
-                        other => other.clone(),
+                        other => *other,
                     })
                     .collect();
                 if changed {
@@ -6659,6 +6659,107 @@ fn rewrite_local_rigids(local: &LocalType, bindings: &BTreeMap<crate::types::id:
     }
 }
 
+/// Proof-aware outcome of one conditional lookup. `Missing` means no candidate
+/// can affect the selector. `Terminal` must block ordinary and trait fallback.
+enum ConditionalLookup {
+    Selected(Box<ResolvedDispatch>),
+    Missing,
+    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
+}
+
+/// Precedence decision for one conditional candidate. Only `NotApplicable`
+/// lets lower-precedence candidates or ordinary fallback continue.
+enum ConditionalCandidateDecision {
+    Selected(crate::impls::InherentImplSpecialization),
+    NotApplicable,
+    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
+}
+
+fn decide_conditional_candidate(outcome: crate::impls::ImplApplicabilityResult) -> ConditionalCandidateDecision {
+    match outcome {
+        crate::impls::ImplApplicabilityResult::Applicable(spec) => ConditionalCandidateDecision::Selected(spec),
+        crate::impls::ImplApplicabilityResult::NotApplicable => ConditionalCandidateDecision::NotApplicable,
+        terminal => ConditionalCandidateDecision::Terminal(crate::trait_dispatch::TraitDispatchTerminal::from_inherent_applicability(terminal)),
+    }
+}
+
+/// An applicable conditional candidate without complete conformance provenance
+/// has no executable authority. That is an internal inconsistency, not absence.
+fn incomplete_provenance_terminal() -> crate::trait_dispatch::TraitDispatchTerminal {
+    crate::trait_dispatch::TraitDispatchTerminal::InternalFailure("applicable conditional candidate lacks complete conformance provenance".into())
+}
+
+/// Maps a failed receiver specialization to its terminal state. A candidate
+/// whose owner cannot be specialized is unresolved, never absent.
+fn receiver_specialization_terminal(failure: ReceiverSpecializationFailure) -> crate::trait_dispatch::TraitDispatchTerminal {
+    use crate::trait_dispatch::TraitDispatchTerminal;
+    match failure {
+        ReceiverSpecializationFailure::Blocked(reason) => TraitDispatchTerminal::Blocked(reason),
+        ReceiverSpecializationFailure::Cancelled => TraitDispatchTerminal::Cancelled,
+        ReceiverSpecializationFailure::BudgetExceeded(report) => TraitDispatchTerminal::BudgetExceeded(report),
+        other => TraitDispatchTerminal::InternalFailure(format!("conditional candidate owner specialization failed: {other:?}").into_boxed_str()),
+    }
+}
+
+/// Collects the assumed-dispatch candidates one generic conformance bound
+/// offers for `selector`.
+///
+/// Every requirement with the selector is a candidate, and a requirement
+/// inherited through several distinct applications of one generic parent
+/// contributes one candidate per application contract. More than one
+/// candidate makes the unqualified send ambiguous; no candidate is preferred
+/// by declaration or closure order.
+fn push_assumed_trait_candidates(
+    candidates: &mut Vec<(
+        crate::generic_evidence::GenericConformanceKey,
+        crate::traits::TraitSurfaceMember,
+        std::sync::Arc<crate::traits::TraitSurface>,
+    )>,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    surface: &std::sync::Arc<crate::traits::TraitSurface>,
+    selector: &Selector,
+    side: DispatchSide,
+) {
+    for member in surface.members_for_selector(selector, side) {
+        match member.origin.inherited().filter(|origin| !origin.additional.is_empty()) {
+            Some(origin) => {
+                let applications = std::iter::once((&origin.application, &member.signature))
+                    .chain(origin.additional.iter().map(|contract| (&contract.application, &contract.signature)));
+                for (application, signature) in applications {
+                    let mut candidate = member.with_contract(signature.clone());
+                    candidate.origin = crate::traits::TraitRequirementOrigin::Inherited(Box::new(crate::traits::InheritedRequirementOrigin {
+                        application: application.clone(),
+                        additional: Box::new([]),
+                    }));
+                    candidates.push((key.clone(), candidate, surface.clone()));
+                }
+            }
+            None => candidates.push((key.clone(), member.clone(), surface.clone())),
+        }
+    }
+}
+
+/// Returns the exact trait application whose requirement an assumed candidate
+/// invokes: the bound itself for a declared requirement, or the inherited
+/// application with the bound's arguments substituted.
+fn assumed_requirement_application(
+    store: &mut crate::types::store::TypeStore,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    member: &crate::traits::TraitSurfaceMember,
+    surface: &crate::traits::TraitSurface,
+) -> crate::traits::TraitRef {
+    let Some(origin) = member.origin.inherited() else {
+        return key.trait_ref.clone();
+    };
+    let mut substitution = crate::types::substitution::TypeSubstitution::new();
+    if let Some(signature) = &surface.generic_signature {
+        for (&parameter, &argument) in signature.parameters.iter().zip(key.trait_ref.arguments.iter()) {
+            substitution.bind(parameter, argument);
+        }
+    }
+    crate::generic_evidence::substitute_trait_ref(&origin.application, &substitution, store)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CheckingContext, TrackingTypeResolver};
@@ -7133,11 +7234,7 @@ mod tests {
     fn missing_module_method_records_exact_method_and_getter_routes() {
         let current_module = ModuleId::universe_root();
         let mut resolver = MockRouteTypeResolver::default();
-        let empty_surface = crate::module_functions::ModuleBehaviorSurface::collect(
-            current_module.clone(),
-            &telos_ast::parse("", 0).program,
-        )
-        .table;
+        let empty_surface = crate::module_functions::ModuleBehaviorSurface::collect(current_module.clone(), &telos_ast::parse("", 0).program).table;
         resolver.internal_surfaces.insert(current_module.clone(), std::sync::Arc::new(empty_surface));
         let mut store = TypeStore::new();
         let declarations = crate::declarations::DeclarationTypeTable::new();
@@ -7568,105 +7665,4 @@ mod tests {
             crate::TypeKnowledge::Unknown(crate::UnknownReason::UnresolvedName(_))
         ));
     }
-}
-
-/// Proof-aware outcome of one conditional lookup. `Missing` means no candidate
-/// can affect the selector. `Terminal` must block ordinary and trait fallback.
-enum ConditionalLookup {
-    Selected(Box<ResolvedDispatch>),
-    Missing,
-    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
-}
-
-/// Precedence decision for one conditional candidate. Only `NotApplicable`
-/// lets lower-precedence candidates or ordinary fallback continue.
-enum ConditionalCandidateDecision {
-    Selected(crate::impls::InherentImplSpecialization),
-    NotApplicable,
-    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
-}
-
-fn decide_conditional_candidate(outcome: crate::impls::ImplApplicabilityResult) -> ConditionalCandidateDecision {
-    match outcome {
-        crate::impls::ImplApplicabilityResult::Applicable(spec) => ConditionalCandidateDecision::Selected(spec),
-        crate::impls::ImplApplicabilityResult::NotApplicable => ConditionalCandidateDecision::NotApplicable,
-        terminal => ConditionalCandidateDecision::Terminal(crate::trait_dispatch::TraitDispatchTerminal::from_inherent_applicability(terminal)),
-    }
-}
-
-/// An applicable conditional candidate without complete conformance provenance
-/// has no executable authority. That is an internal inconsistency, not absence.
-fn incomplete_provenance_terminal() -> crate::trait_dispatch::TraitDispatchTerminal {
-    crate::trait_dispatch::TraitDispatchTerminal::InternalFailure("applicable conditional candidate lacks complete conformance provenance".into())
-}
-
-/// Maps a failed receiver specialization to its terminal state. A candidate
-/// whose owner cannot be specialized is unresolved, never absent.
-fn receiver_specialization_terminal(failure: ReceiverSpecializationFailure) -> crate::trait_dispatch::TraitDispatchTerminal {
-    use crate::trait_dispatch::TraitDispatchTerminal;
-    match failure {
-        ReceiverSpecializationFailure::Blocked(reason) => TraitDispatchTerminal::Blocked(reason),
-        ReceiverSpecializationFailure::Cancelled => TraitDispatchTerminal::Cancelled,
-        ReceiverSpecializationFailure::BudgetExceeded(report) => TraitDispatchTerminal::BudgetExceeded(report),
-        other => TraitDispatchTerminal::InternalFailure(format!("conditional candidate owner specialization failed: {other:?}").into_boxed_str()),
-    }
-}
-
-/// Collects the assumed-dispatch candidates one generic conformance bound
-/// offers for `selector`.
-///
-/// Every requirement with the selector is a candidate, and a requirement
-/// inherited through several distinct applications of one generic parent
-/// contributes one candidate per application contract. More than one
-/// candidate makes the unqualified send ambiguous; no candidate is preferred
-/// by declaration or closure order.
-fn push_assumed_trait_candidates(
-    candidates: &mut Vec<(
-        crate::generic_evidence::GenericConformanceKey,
-        crate::traits::TraitSurfaceMember,
-        std::sync::Arc<crate::traits::TraitSurface>,
-    )>,
-    key: &crate::generic_evidence::GenericConformanceKey,
-    surface: &std::sync::Arc<crate::traits::TraitSurface>,
-    selector: &Selector,
-    side: DispatchSide,
-) {
-    for member in surface.members_for_selector(selector, side) {
-        match member.origin.inherited().filter(|origin| !origin.additional.is_empty()) {
-            Some(origin) => {
-                let applications = std::iter::once((&origin.application, &member.signature))
-                    .chain(origin.additional.iter().map(|contract| (&contract.application, &contract.signature)));
-                for (application, signature) in applications {
-                    let mut candidate = member.with_contract(signature.clone());
-                    candidate.origin = crate::traits::TraitRequirementOrigin::Inherited(Box::new(crate::traits::InheritedRequirementOrigin {
-                        application: application.clone(),
-                        additional: Box::new([]),
-                    }));
-                    candidates.push((key.clone(), candidate, surface.clone()));
-                }
-            }
-            None => candidates.push((key.clone(), member.clone(), surface.clone())),
-        }
-    }
-}
-
-/// Returns the exact trait application whose requirement an assumed candidate
-/// invokes: the bound itself for a declared requirement, or the inherited
-/// application with the bound's arguments substituted.
-fn assumed_requirement_application(
-    store: &mut crate::types::store::TypeStore,
-    key: &crate::generic_evidence::GenericConformanceKey,
-    member: &crate::traits::TraitSurfaceMember,
-    surface: &crate::traits::TraitSurface,
-) -> crate::traits::TraitRef {
-    let Some(origin) = member.origin.inherited() else {
-        return key.trait_ref.clone();
-    };
-    let mut substitution = crate::types::substitution::TypeSubstitution::new();
-    if let Some(signature) = &surface.generic_signature {
-        for (&parameter, &argument) in signature.parameters.iter().zip(key.trait_ref.arguments.iter()) {
-            substitution.bind(parameter, argument);
-        }
-    }
-    crate::generic_evidence::substitute_trait_ref(&origin.application, &substitution, store)
 }

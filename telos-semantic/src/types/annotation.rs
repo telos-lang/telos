@@ -3378,7 +3378,7 @@ fn resolve_existential_type(
                 if let Some(sink) = &site.surface_reads {
                     sink.record(&trait_ref.declaration);
                 }
-                let rejections = crate::traits::existential_dispatchability(&surface, store, &[]);
+                let rejections = crate::traits::existential_dispatchability(surface, store, &[]);
                 if !rejections.is_empty() {
                     for rejection in &rejections {
                         diagnostics.push(SemanticDiagnostic::error_in(
@@ -3676,7 +3676,7 @@ pub fn resolve_type_form(
                 {
                     let static_args: Vec<crate::static_eval::StaticArgument> =
                         canonical_arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
-                    let mut values = resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
+                    let mut values = resolver.static_values_store().unwrap_or_default();
                     let mut budget = crate::types::outcome::QueryBudget::default();
                     let cancellation = crate::types::outcome::CancellationToken::new();
                     let mut evaluator = crate::static_eval::StaticEvaluator::new(checked_body, &mut values, &mut budget, &cancellation, &static_args)

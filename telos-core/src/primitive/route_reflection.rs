@@ -131,7 +131,7 @@ fn data_component(vm: &VM, value: Value, owner: &DeclarationId, name: &str) -> O
         return None;
     }
     let ordinal = declaration.components.iter().find(|candidate| candidate.local_name.as_ref() == name)?.id.index;
-    vm.get_data_component(value, ordinal as u32).ok()
+    vm.get_data_component(value, ordinal).ok()
 }
 
 // ---------------------------------------------------------------------------
@@ -474,7 +474,7 @@ fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typ
 fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     let handle = method_callable_signature_ref(vm, method)?;
     let result_override = vm.typing_registry.method_semantics.result_override(method);
-    let is_proxy_stub = matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub { .. });
+    let is_proxy_stub = matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub);
     crate::typing::descriptor_materialize::reify_callable_signature_with_result_override(vm, handle, result_override, is_proxy_stub)
         .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
 }
@@ -1368,7 +1368,7 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                 && let Some(loaded) = vm.typing_registry.get_pool(pool_id)
             {
                 let decl_ref = declaration.declaration.clone();
-                let mut declared = declaration.instance_callables.iter().cloned().collect::<Vec<_>>();
+                let mut declared = declaration.instance_callables.to_vec();
                 declared.sort_by(|left, right| left.selector.cmp(&right.selector));
                 for callable_ref in declared {
                     let selector_text = callable_ref.selector.to_string();
@@ -2605,9 +2605,7 @@ pub(crate) fn fixed_route_generics_in_environment(
     environment: crate::typing::RuntimeTypeEnvironmentId,
 ) -> Option<Vec<crate::typing::RuntimeTypeRef>> {
     let binder = candidate_binder(vm, candidates).ok()?;
-    if binder.signature.is_none() {
-        return None;
-    }
+    binder.signature?;
     let environment = vm.runtime_type_environments.get(environment)?;
     binder.arm_binders.iter().find_map(|parameters| {
         if parameters.is_empty() {
@@ -2984,7 +2982,7 @@ fn resolve_method_descriptor_reflection_apps(
         return None;
     };
     let selector_text = vm.resolve_symbol(selector_sym);
-    let selector_name = Selector::try_decode_exact(&selector_text)
+    let selector_name = Selector::try_decode_exact(selector_text)
         .ok()
         .and_then(|selector| selector.name().map(String::from));
     let holder_variant = variant_name(vm, holder)?;
@@ -3032,7 +3030,7 @@ fn resolve_method_descriptor_reflection_apps(
         return Some(apps.clone());
     }
     for member in spec.storage_members.iter() {
-        if member.is_property && selector_name.as_deref().or(Some(&selector_text)) == Some(member.name.as_ref()) {
+        if member.is_property && selector_name.as_deref().or(Some(selector_text)) == Some(member.name.as_ref()) {
             return Some(member.applications.clone());
         }
     }

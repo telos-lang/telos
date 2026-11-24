@@ -510,7 +510,7 @@ impl<'a> ExecutableMaterializer<'a> {
         class: crate::heap::ClassId,
     ) -> PhResult<()> {
         if recipe.sealed && !recipe.is_base {
-            return Err(internal(format!("primordial class {} is sealed but not a base class", declaration_id.name)).into());
+            return Err(internal(format!("primordial class {} is sealed but not a base class", declaration_id.name)));
         }
         let metaclass = self.vm.heap.class(class).class;
         {
@@ -1250,6 +1250,74 @@ impl<'a> ExecutableMaterializer<'a> {
     }
 }
 
+fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
+    let selector = vm.interner.intern(&signature.selector);
+    let kind = match signature.kind {
+        MethodSignatureKindV1::Method { slots } => SignatureKind::Method(slots),
+        MethodSignatureKindV1::Getter => SignatureKind::Getter,
+        MethodSignatureKindV1::Setter => SignatureKind::Setter,
+        MethodSignatureKindV1::SubscriptGet { slots } => SignatureKind::SubscriptGet(slots),
+        MethodSignatureKindV1::SubscriptSet { slots } => SignatureKind::SubscriptSet(slots),
+    };
+    let rest = signature.rest.map(|rest| {
+        let labels = rest
+            .fixed_labels
+            .iter()
+            .map(|label| vm.interner.intern(label))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let mode = match rest.mode {
+            RestModeV1::Positional { param_index } => RestMode::Positional { param_index },
+            RestModeV1::Labeled { param_index } => RestMode::Labeled { param_index },
+            RestModeV1::Split {
+                positional_param_index,
+                labeled_param_index,
+            } => RestMode::Split {
+                positional_param_index,
+                labeled_param_index,
+            },
+            RestModeV1::Complete { param_index } => RestMode::Complete { param_index },
+        };
+        RestLayout::new(rest.fixed_positionals, labels, mode)
+    });
+    Signature::new_with_arity(selector, kind, signature.positional_arity, rest)
+}
+
+pub(super) fn portable_selector_pattern(
+    pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1,
+) -> PhResult<telos_common::selector::SelectorPattern> {
+    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
+    let slot = |slot| match slot {
+        SelectorSlotV1::Positional => SelectorSlot::Positional,
+        SelectorSlotV1::Label { label } => SelectorSlot::Label(label),
+    };
+    let base = match pattern.base {
+        SelectorBaseV1::Named { name } => SelectorBase::Named(name),
+        SelectorBaseV1::Subscript => SelectorBase::Subscript,
+    };
+    let kind = match pattern.kind {
+        SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
+        SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
+        SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,
+        SelectorKindPatternV1::Exact { kind } => SelectorKindPattern::Exact(match kind {
+            SelectorKindV1::Getter => SelectorKind::Getter,
+            SelectorKindV1::Setter => SelectorKind::Setter,
+            SelectorKindV1::Method => SelectorKind::Method,
+            SelectorKindV1::SubscriptGet => SelectorKind::SubscriptGet,
+            SelectorKindV1::SubscriptSet => SelectorKind::SubscriptSet,
+        }),
+    };
+    SelectorPattern::new(
+        base,
+        kind,
+        pattern.prefix.into_iter().map(slot).collect::<Vec<_>>(),
+        pattern.suffix.into_iter().map(slot).collect::<Vec<_>>(),
+        pattern.has_gap,
+    )
+    .map_err(|error| internal(error.to_string()))
+}
+
 #[cfg(test)]
 mod detached_method_reference_tests {
     use super::resolve_detached_method;
@@ -1353,72 +1421,4 @@ mod detached_method_reference_tests {
         assert_eq!(consumer_b, method);
         assert_eq!(consumer_a, consumer_b, "both consumers reuse one canonical dependency object");
     }
-}
-
-fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
-    let selector = vm.interner.intern(&signature.selector);
-    let kind = match signature.kind {
-        MethodSignatureKindV1::Method { slots } => SignatureKind::Method(slots),
-        MethodSignatureKindV1::Getter => SignatureKind::Getter,
-        MethodSignatureKindV1::Setter => SignatureKind::Setter,
-        MethodSignatureKindV1::SubscriptGet { slots } => SignatureKind::SubscriptGet(slots),
-        MethodSignatureKindV1::SubscriptSet { slots } => SignatureKind::SubscriptSet(slots),
-    };
-    let rest = signature.rest.map(|rest| {
-        let labels = rest
-            .fixed_labels
-            .iter()
-            .map(|label| vm.interner.intern(label))
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        let mode = match rest.mode {
-            RestModeV1::Positional { param_index } => RestMode::Positional { param_index },
-            RestModeV1::Labeled { param_index } => RestMode::Labeled { param_index },
-            RestModeV1::Split {
-                positional_param_index,
-                labeled_param_index,
-            } => RestMode::Split {
-                positional_param_index,
-                labeled_param_index,
-            },
-            RestModeV1::Complete { param_index } => RestMode::Complete { param_index },
-        };
-        RestLayout::new(rest.fixed_positionals, labels, mode)
-    });
-    Signature::new_with_arity(selector, kind, signature.positional_arity, rest)
-}
-
-pub(super) fn portable_selector_pattern(
-    pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1,
-) -> PhResult<telos_common::selector::SelectorPattern> {
-    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
-    use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
-    let slot = |slot| match slot {
-        SelectorSlotV1::Positional => SelectorSlot::Positional,
-        SelectorSlotV1::Label { label } => SelectorSlot::Label(label),
-    };
-    let base = match pattern.base {
-        SelectorBaseV1::Named { name } => SelectorBase::Named(name),
-        SelectorBaseV1::Subscript => SelectorBase::Subscript,
-    };
-    let kind = match pattern.kind {
-        SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
-        SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
-        SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,
-        SelectorKindPatternV1::Exact { kind } => SelectorKindPattern::Exact(match kind {
-            SelectorKindV1::Getter => SelectorKind::Getter,
-            SelectorKindV1::Setter => SelectorKind::Setter,
-            SelectorKindV1::Method => SelectorKind::Method,
-            SelectorKindV1::SubscriptGet => SelectorKind::SubscriptGet,
-            SelectorKindV1::SubscriptSet => SelectorKind::SubscriptSet,
-        }),
-    };
-    SelectorPattern::new(
-        base,
-        kind,
-        pattern.prefix.into_iter().map(slot).collect::<Vec<_>>(),
-        pattern.suffix.into_iter().map(slot).collect::<Vec<_>>(),
-        pattern.has_gap,
-    )
-    .map_err(|error| internal(error.to_string()))
 }

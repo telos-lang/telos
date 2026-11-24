@@ -54,6 +54,10 @@ default-members = [
     "archon",
 ]
 
+[workspace.lints.rust]
+non_snake_case = "allow"
+unused = "allow"
+
 [profile.dev]
 debug = 0
 strip = "none"

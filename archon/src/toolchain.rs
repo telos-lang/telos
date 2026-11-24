@@ -69,7 +69,9 @@ struct RawTestingFrameworkArtifacts {
 
 fn parse_framework_digest(text: &str) -> Result<telos_compiler_artifact::digest::ArtifactDigest, ToolchainError> {
     if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(ToolchainError::Invalid("testing-framework-artifacts entries must be 64 hexadecimal digits".into()));
+        return Err(ToolchainError::Invalid(
+            "testing-framework-artifacts entries must be 64 hexadecimal digits".into(),
+        ));
     }
     let mut bytes = [0u8; 32];
     for (index, byte) in bytes.iter_mut().enumerate() {
@@ -162,10 +164,13 @@ impl Toolchain {
         // toolchain, not a dependency-controlled project or build directory.
         // Loading a toolchain is read-only; a canonical framework build may
         // create a receipt, and subprocesses can subsequently read it.
-        let receipt_root = directory.canonicalize()
+        let receipt_root = directory
+            .canonicalize()
             .map_err(|error| ToolchainError::Invalid(error.to_string()))?
-            .join(".telos").join("testing-framework-receipts-v1");
-        universe.configure_testing_framework_receipts(&receipt_root)
+            .join(".telos")
+            .join("testing-framework-receipts-v1");
+        universe
+            .configure_testing_framework_receipts(&receipt_root)
             .map_err(|error| ToolchainError::Invalid(error.into()))?;
         let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
         Ok(Self {

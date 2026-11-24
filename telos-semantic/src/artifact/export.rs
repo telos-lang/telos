@@ -176,13 +176,7 @@ pub fn export_constraint(constraint: &GenericConstraint, types: &TypeExportConte
             upper: export_type_term(upper, types)?,
         },
         GenericConstraint::Equivalent { left, right } => {
-            let (left, right) = if crate::types::annotation::portable_term_cmp(
-                types.store(),
-                left,
-                right,
-            )
-            .is_gt()
-            {
+            let (left, right) = if crate::types::annotation::portable_term_cmp(types.store(), left, right).is_gt() {
                 (right, left)
             } else {
                 (left, right)
@@ -8646,7 +8640,7 @@ mod package_owned_identity_tests {
         };
         let identity = StableIdentityContext::publishing(&project_universe, project, &package_identity);
         let scope = ArtifactProjectionScope::new([module.clone()]);
-        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let projection = ArtifactSemanticProjection::new(snapshot, &scope, identity);
         let limits = ValidationLimits::default();
         let mut types = TypeExportContext::new(&snapshot.store, identity);
         let mut statics = StaticExportContext::new(&snapshot.static_values);
@@ -8709,15 +8703,9 @@ mod package_owned_identity_tests {
 
         let query_world =
             CanonicalSemanticWorldId::for_source_world(snapshot.generation, Arc::new(BTreeMap::from([(module.clone(), Arc::<str>::from(source))])));
-        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped_with_db_fallback(
-            session.db(),
-            query_world,
-            snapshot,
-            &package_modules,
-            &scope,
-            &external_queries,
-        )
-        .expect("source-backed package query roots are closed");
+        let canonical_queries =
+            CanonicalSemanticQueryImage::freeze_scoped_with_db_fallback(session.db(), query_world, snapshot, &package_modules, &scope, &external_queries)
+                .expect("source-backed package query roots are closed");
         assert!(
             canonical_queries.census().rejections.contains_key(&route_key),
             "internal route products remain process-local artifact evidence"

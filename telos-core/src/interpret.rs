@@ -212,6 +212,28 @@ impl VM {
 }
 
 #[cfg(test)]
+impl VM {
+    /// Compiles `source` through the resolved-world pipeline on a fresh full
+    /// VM and runs it, returning the VM and the entry module (or the failure).
+    ///
+    /// Unlike [`VM::interpret_source`], this path carries semantic lowering, so
+    /// default `call()` construction products exist for source classes.
+    pub(crate) fn run_inline_for_test(source: &str) -> (VM, VmDriveResult<ObjRef>) {
+        let mut vm = VM::new();
+        let program = match ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))) {
+            Ok(program) => program,
+            Err(error) => return (vm, Err(PhError::from(error).into())),
+        };
+        if let Err(error) = vm.run_compiled(&program) {
+            return (vm, Err(error));
+        }
+        let entry = program.initialization_order.last().expect("entry module");
+        let module = vm.module_registry.get(entry).expect("entry module registered").object;
+        (vm, Ok(module))
+    }
+}
+
+#[cfg(test)]
 mod finalized_link_tests {
     use super::{UnitKind, VM};
     use crate::modules::{BindingRef, CompileBindings};
@@ -276,27 +298,5 @@ mod finalized_link_tests {
             before,
             "compiler failure must not append a late read"
         );
-    }
-}
-
-#[cfg(test)]
-impl VM {
-    /// Compiles `source` through the resolved-world pipeline on a fresh full
-    /// VM and runs it, returning the VM and the entry module (or the failure).
-    ///
-    /// Unlike [`VM::interpret_source`], this path carries semantic lowering, so
-    /// default `call()` construction products exist for source classes.
-    pub(crate) fn run_inline_for_test(source: &str) -> (VM, VmDriveResult<ObjRef>) {
-        let mut vm = VM::new();
-        let program = match ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))) {
-            Ok(program) => program,
-            Err(error) => return (vm, Err(PhError::from(error).into())),
-        };
-        if let Err(error) = vm.run_compiled(&program) {
-            return (vm, Err(error));
-        }
-        let entry = program.initialization_order.last().expect("entry module");
-        let module = vm.module_registry.get(entry).expect("entry module registered").object;
-        (vm, Ok(module))
     }
 }

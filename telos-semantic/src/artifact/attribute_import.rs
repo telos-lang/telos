@@ -96,7 +96,7 @@ pub(crate) fn import_semantic_attributes(
                 if !seen_arg_ids.insert(argument_id.clone()) {
                     return Err(referential("duplicate attribute argument id in publication"));
                 }
-                let expected_owner_decl = argument_id.owner.declaration().map(|d| d.clone()).or_else(|| match &argument_id.owner {
+                let expected_owner_decl = argument_id.owner.declaration().cloned().or_else(|| match &argument_id.owner {
                     AttributeOwnerId::Module(m) => Some(DeclarationId::new(m.clone(), "<main>".into())),
                     _ => None,
                 });

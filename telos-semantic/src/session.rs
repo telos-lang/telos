@@ -535,9 +535,7 @@ fn resolve_missing_nominal_binder_headers(
                         };
                         (declaration, data_def.generic_parameters.as_slice(), data_def.where_clause.as_ref(), result_kind)
                     }
-                    Statement::TypeDefinition(type_def)
-                        if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
-                    {
+                    Statement::TypeDefinition(type_def) if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) => {
                         let declaration = DeclarationId::new(module_id.clone(), type_def.name.clone().into());
                         owned_parameters = type_def.generic_parameters();
                         let result_kind = type_def.result_domain.as_ref().map_or(KindId::TYPE, |classifier| {
@@ -3238,8 +3236,8 @@ impl SemanticWorkspaceSession {
                     };
                     let sub_assoc = trait_associated_types.entry(sub_decl.clone()).or_default();
                     for (name, req) in super_assoc {
-                        if !sub_assoc.contains_key(&name) {
-                            sub_assoc.insert(name, req);
+                        if let std::collections::btree_map::Entry::Vacant(e) = sub_assoc.entry(name) {
+                            e.insert(req);
                             changed = true;
                         }
                     }
@@ -5680,7 +5678,7 @@ impl SemanticWorkspaceSession {
             let routes = crate::checker::route_formation::report_module_function_routes(&mut context, &published_module_functions);
             self.module_routes.insert(module_id.clone(), routes);
             if diagnostic_work_modules.contains(module_id) {
-                diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics.drain(..));
+                diags_by_module.entry(module_id.clone()).or_default().append(&mut context.diagnostics);
             }
         }
 
@@ -5721,7 +5719,8 @@ impl SemanticWorkspaceSession {
                     let mut signature = member.signature.clone();
                     if let Some(previous) = previous_callable_formal_states.get(&member.callable) {
                         if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
+                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                        {
                             signature.return_validation = previous.return_validation;
                             signature.inferred_return = previous.inferred_return.clone();
                         }
@@ -6028,7 +6027,8 @@ impl SemanticWorkspaceSession {
                         let mut restored_post_body = false;
                         if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
                             if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
+                                == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                            {
                                 if signature.return_validation != previous.return_validation {
                                     signature.return_validation = previous.return_validation;
                                     restored_post_body = true;
@@ -7348,7 +7348,7 @@ impl SemanticWorkspaceSession {
                                 }
                             }
                         }
-                        diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics.drain(..));
+                        diags_by_module.entry(module_id.clone()).or_default().append(&mut context.diagnostics);
                         continue;
                     }
                     if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Inherent) {
@@ -7799,7 +7799,8 @@ impl SemanticWorkspaceSession {
                                 let mut restored_post_body = false;
                                 if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
                                     if crate::db::fingerprint::callable_declaration_contract_fingerprint(previous, &self.store)
-                            == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store) {
+                                        == crate::db::fingerprint::callable_declaration_contract_fingerprint(&signature, &self.store)
+                                    {
                                         if signature.return_validation != previous.return_validation {
                                             signature.return_validation = previous.return_validation;
                                             restored_post_body = true;
@@ -8912,11 +8913,7 @@ impl SemanticWorkspaceSession {
                                         {
                                             sig.return_validation = analysis.return_validation;
                                             let updated_signature = Arc::new(sig.clone());
-                                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(
-                                                &mut self.db,
-                                                &self.store,
-                                                updated_signature,
-                                            ))?;
+                                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(&mut self.db, &self.store, updated_signature))?;
                                         }
                                         callable_analyses.insert(callable, analysis);
                                     }
@@ -9211,11 +9208,10 @@ impl SemanticWorkspaceSession {
                 .filter_map(|key| match key {
                     QueryKey::CallableBody(callable)
                         if current_modules.contains(callable.module())
-                            && retained_sources.get(callable.module()).is_some_and(|unit| {
-                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
-                            })
-                            && ((first_downstream_pass
-                                && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed))
+                            && retained_sources
+                                .get(callable.module())
+                                .is_some_and(|unit| source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some())
+                            && ((first_downstream_pass && callable_dispositions.get(&callable) != Some(&CallableRevisionDisposition::Recomputed))
                                 || self.db.has_stale_dependency_edge(&QueryKey::CallableBody(callable.clone()))) =>
                     {
                         Some(callable)
@@ -11433,8 +11429,7 @@ impl SemanticWorkspaceSession {
             }),
             semantic_linked: input.semantic_linked.as_deref(),
         };
-        let testing_authority =
-            crate::testing_attribute::TestingPackageAuthority::from_projects(self.module_session.universe());
+        let testing_authority = crate::testing_attribute::TestingPackageAuthority::from_projects(self.module_session.universe());
         let mut attribute_analyses = BTreeMap::new();
         if input.semantic_linked.is_some() {
             for (module_id, parsed) in &retained_sources {
@@ -11546,9 +11541,10 @@ impl SemanticWorkspaceSession {
                 let Some(declaration) = self.store.nominal_origin_declaration(ty) else {
                     continue;
                 };
-                let entry = primary_kinds
-                    .entry(callable.clone())
-                    .or_insert((false, false, false, false, callable.owner.module().clone(), product.analysis.body_range));
+                let entry =
+                    primary_kinds
+                        .entry(callable.clone())
+                        .or_insert((false, false, false, false, callable.owner.module().clone(), product.analysis.body_range));
                 if is_test_marker_authorized(&testing_authority, declaration) {
                     entry.0 = true;
                 }
@@ -11686,9 +11682,7 @@ impl SemanticWorkspaceSession {
                     callable_signatures.get(callable).and_then(|signature| {
                         let param = signature.parameters.get(*index as usize)?;
                         match &param.contract {
-                            crate::signature::ParameterContract::Fixed(fact) => {
-                                known_declared_type(fact).map(|logical| TargetShape::Parameter { logical })
-                            }
+                            crate::signature::ParameterContract::Fixed(fact) => known_declared_type(fact).map(|logical| TargetShape::Parameter { logical }),
                             crate::signature::ParameterContract::Rest { .. } => None,
                         }
                     }),
@@ -11697,8 +11691,8 @@ impl SemanticWorkspaceSession {
                 Owner::Module(_) => unreachable!("module sites have no nominal host"),
             };
             let store = Arc::make_mut(&mut self.store);
-            let host = if let Some(signature) = declarations.generic_signature(&host_declaration) {
-                if let Some(origin) = declarations.form(&host_declaration) {
+            let host = if let Some(signature) = declarations.generic_signature(host_declaration) {
+                if let Some(origin) = declarations.form(host_declaration) {
                     let args: Vec<_> = signature.parameters.iter().map(|&param| store.parameter_form(param)).collect();
                     store
                         .apply_type_form(origin, &args)
@@ -12279,8 +12273,7 @@ impl SemanticWorkspaceSession {
                 {
                     module_diagnostics.push(diagnostic.clone());
                     module_diagnostics.sort_by(|left, right| {
-                        (left.primary_range, left.code.as_str(), &left.message)
-                            .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                        (left.primary_range, left.code.as_str(), &left.message).cmp(&(right.primary_range, right.code.as_str(), &right.message))
                     });
                     diagnostics.insert(issue.module.clone(), Arc::from(module_diagnostics.into_boxed_slice()));
                 }
@@ -12295,8 +12288,7 @@ impl SemanticWorkspaceSession {
                 {
                     contribution.push(diagnostic);
                     contribution.sort_by(|left, right| {
-                        (left.primary_range, left.code.as_str(), &left.message)
-                            .cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                        (left.primary_range, left.code.as_str(), &left.message).cmp(&(right.primary_range, right.code.as_str(), &right.message))
                     });
                     semantic_diagnostic_contributions.insert(issue.module.clone(), Arc::from(contribution.into_boxed_slice()));
                 }

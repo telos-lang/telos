@@ -13,9 +13,7 @@
 
 use std::collections::BTreeMap;
 use telos_compiler_artifact::test_catalog::{TestCatalogEntryV1, TestCatalogSectionV1};
-use telos_compiler_artifact::test_catalog_v2::{
-    ArtifactIdentity, StableTestId, TestCatalogEntryV2, TestCatalogSectionV2, TestEntryId, TestTargetIdentityV2,
-};
+use telos_compiler_artifact::test_catalog_v2::{ArtifactIdentity, StableTestId, TestCatalogEntryV2, TestCatalogSectionV2, TestEntryId, TestTargetIdentityV2};
 
 /// Host variable listing catalog entries the plan deselected (`\n`-delimited
 /// `Class::method`, leading and trailing newline); the runtime never starts them.
@@ -134,13 +132,7 @@ impl TestPlanV2 {
     ///
     /// Explicit ids establish the initial candidate set; tags still narrow that
     /// set, matching the common compositional selector model.
-    pub fn build_with_tags(
-        catalog: &TestCatalogSectionV2,
-        target: &str,
-        filter: Option<&str>,
-        ids: &[String],
-        tags: &[String],
-    ) -> Result<Self, PlanError> {
+    pub fn build_with_tags(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String], tags: &[String]) -> Result<Self, PlanError> {
         Self::build_with_selectors(catalog, target, filter, ids, tags, &[])
     }
 
@@ -177,11 +169,7 @@ impl TestPlanV2 {
         options: &TestPlanOptions<'_>,
         shard_cursor: &mut usize,
     ) -> Result<Self, PlanError> {
-        let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
-            .registrations
-            .iter()
-            .map(|entry| (entry.test_id.to_hex(), entry))
-            .collect();
+        let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog.registrations.iter().map(|entry| (entry.test_id.to_hex(), entry)).collect();
         if !options.ids.is_empty() {
             for id in options.ids {
                 if !by_id.contains_key(&id.to_ascii_lowercase()) {
@@ -195,9 +183,7 @@ impl TestPlanV2 {
             let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
             let tags_selected = options.tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
             let kind_selected = options.kinds.is_empty() || options.kinds.contains(&entry.kind);
-            let filter_selected = options
-                .filter
-                .is_none_or(|filter| target.contains(filter) || identity.contains(filter));
+            let filter_selected = options.filter.is_none_or(|filter| target.contains(filter) || identity.contains(filter));
             let selected_by_common = common_case_selected(
                 &entry.test_id.to_hex(),
                 options.ids,
@@ -226,11 +212,8 @@ impl TestPlanV2 {
         if self.artifact_identity != catalog.artifact_identity || self.target != catalog.target {
             return Err(PlanError::Stale(self.target.role.display_role()));
         }
-        let entries: BTreeMap<(StableTestId, TestEntryId), &TestCatalogEntryV2> = catalog
-            .registrations
-            .iter()
-            .map(|entry| ((entry.test_id, entry.entry_id), entry))
-            .collect();
+        let entries: BTreeMap<(StableTestId, TestEntryId), &TestCatalogEntryV2> =
+            catalog.registrations.iter().map(|entry| ((entry.test_id, entry.entry_id), entry)).collect();
         for entry in self.selected.iter().chain(&self.deselected) {
             if entries.get(&(entry.test_id, entry.entry_id)) != Some(&entry) {
                 return Err(PlanError::Stale(format!("{}::{}::{}", entry.module, entry.owner, entry.selector)));
@@ -263,8 +246,7 @@ impl TestPlan {
                 Some(wanted) => wanted.iter().any(|entry| entry.entry == test.entry),
                 None => true,
             };
-            let filter_selected =
-                filter.is_none_or(|filter| target.contains(filter) || format!("{target}::{}", test.display_name).contains(filter));
+            let filter_selected = filter.is_none_or(|filter| target.contains(filter) || format!("{target}::{}", test.display_name).contains(filter));
             if id_selected && filter_selected {
                 selected.push(test.clone());
             } else {

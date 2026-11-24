@@ -1,7 +1,7 @@
 //! Retained source-local semantic structure for incremental workspace updates.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId};
-use crate::module_functions::{ModuleFunctionTable};
+use crate::module_functions::ModuleFunctionTable;
 use crate::source::ParsedModuleUnit;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};

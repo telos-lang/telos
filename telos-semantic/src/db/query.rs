@@ -2108,7 +2108,7 @@ fn unavailable_computed_signature_owner(
         let owner = match member {
             telos_ast::ast::ClassMember::Field(_) | telos_ast::ast::ClassMember::StoredProperty(_)
                 if crate::checker::declaration_signature::field_id_for_member(declaration, member)
-                    .and_then(|_| match member {
+                    .and(match member {
                         telos_ast::ast::ClassMember::Field(field) => field.annotation.as_ref(),
                         telos_ast::ast::ClassMember::StoredProperty(property) => property.annotation.as_ref(),
                         _ => None,
@@ -3348,11 +3348,7 @@ pub fn query_bootstrap_callable_signature(
 /// Refreshes a published `QueryKey::CallableSignature` product and fingerprint after
 /// post-body `return_validation` or `inferred_return` updates, preserving existing
 /// dependencies and diagnostics.
-pub(crate) fn refresh_callable_signature_in_db(
-    db: &mut SemanticDb,
-    store: &TypeStore,
-    signature: Arc<CallableSemanticSignature>,
-) -> QueryOutcome<()> {
+pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &TypeStore, signature: Arc<CallableSemanticSignature>) -> QueryOutcome<()> {
     let key = QueryKey::CallableSignature(signature.callable.clone());
     if db.canonical_query_product_fingerprint(&key).is_some() {
         return QueryOutcome::Ready(());

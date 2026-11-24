@@ -826,7 +826,9 @@ impl CanonicalSemanticQueryImage {
                     let dependency = &entry.dependencies[next_edge].dependency;
                     let Some(target) = entries.index_of(dependency) else {
                         if evidence_fingerprints.and_then(|fps| fps.get(dependency)).is_none() {
-                            return Err(CanonicalImageError::IncompletePublication(format!("unclosed query dependency from node {node}")));
+                            return Err(CanonicalImageError::IncompletePublication(format!(
+                                "unclosed query dependency from node {node}"
+                            )));
                         }
                         continue;
                     };
@@ -895,11 +897,9 @@ impl CanonicalSemanticQueryImage {
         external: &ExternalSemanticQueryCatalogue,
     ) -> Result<Self, CanonicalImageError> {
         let external_fingerprint = |key: &QueryKey| {
-            external.dependency_fingerprint(key).or_else(|| {
-                match db.query_state(key) {
-                    Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
-                    _ => None,
-                }
+            external.dependency_fingerprint(key).or_else(|| match db.query_state(key) {
+                Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
+                _ => None,
             })
         };
         Self::freeze_with_scope(db, world, snapshot, modules, scope, Some(&external_fingerprint))
@@ -1382,8 +1382,7 @@ impl ExternalSemanticQueryCatalogue {
             if let Some((previous_key, previous_fingerprint)) = merged.last_mut() {
                 if previous_key == &key {
                     if previous_fingerprint != &fingerprint {
-                        let one_is_widened_u64 =
-                            previous_fingerprint.0.0[..8] == [0u8; 8] || fingerprint.0.0[..8] == [0u8; 8];
+                        let one_is_widened_u64 = previous_fingerprint.0.0[..8] == [0u8; 8] || fingerprint.0.0[..8] == [0u8; 8];
                         if one_is_widened_u64 && previous_fingerprint.raw() == fingerprint.raw() {
                             if previous_fingerprint.0.0[..8] == [0u8; 8] {
                                 *previous_fingerprint = fingerprint;
@@ -2062,11 +2061,9 @@ pub(crate) fn aggregate_dependency_fingerprints_scoped_with_db_fallback(
     external: &ExternalSemanticQueryCatalogue,
 ) -> Result<CanonicalDependencyFingerprints, CanonicalImageError> {
     let external_fingerprint = |key: &QueryKey| {
-        external.dependency_fingerprint(key).or_else(|| {
-            match db.query_state(key) {
-                Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
-                _ => None,
-            }
+        external.dependency_fingerprint(key).or_else(|| match db.query_state(key) {
+            Some(QueryState::Ready { product_fingerprint, .. }) => Some(*product_fingerprint),
+            _ => None,
         })
     };
     aggregate_dependency_fingerprints_with_scope(db, snapshot, queries, scope, Some(&external_fingerprint))

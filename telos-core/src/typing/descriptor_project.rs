@@ -124,7 +124,7 @@ fn component(vm: &VM, value: Value, owner: &DeclarationId, name: &str) -> Projec
         .ok_or_else(missing)?
         .id
         .index;
-    vm.get_data_component(value, ordinal as u32).map_err(|_| missing())
+    vm.get_data_component(value, ordinal).map_err(|_| missing())
 }
 
 /// Reads the positional elements of a `PositionalPack`.

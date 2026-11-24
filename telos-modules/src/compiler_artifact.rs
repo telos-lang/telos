@@ -225,7 +225,7 @@ fn parse_import_path(raw: &str, range: SourceRange) -> Result<ImportPath, Artifa
             Vec::new()
         } else {
             let rest = rest.strip_prefix('/').unwrap_or(rest);
-            rest.split(|c| c == '.' || c == '/')
+            rest.split(['.', '/'])
                 .filter(|s| !s.is_empty())
                 .map(|name| PathSegment { name: name.to_string(), range })
                 .collect()
@@ -239,7 +239,7 @@ fn parse_import_path(raw: &str, range: SourceRange) -> Result<ImportPath, Artifa
             range,
         })
     } else {
-        let mut parts = raw.split(|c| c == '.' || c == '/').filter(|s| !s.is_empty());
+        let mut parts = raw.split(['.', '/']).filter(|s| !s.is_empty());
         let first = parts.next().ok_or_else(|| invalid("empty absolute import path"))?;
         let root = ImportRoot::Absolute(PathSegment {
             name: first.to_string(),
@@ -2134,6 +2134,7 @@ enum UnlinkedTargetRead<'a> {
 #[derive(Clone, Copy)]
 struct ExportRead<'a> {
     exported_name: &'a str,
+    #[allow(unused)]
     internal_name: &'a str,
     target: UnlinkedTargetRead<'a>,
     span: &'a SpanV1,

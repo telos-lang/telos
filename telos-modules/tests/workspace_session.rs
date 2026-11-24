@@ -63,7 +63,9 @@ fn project_edits_reuse_resolved_project_and_module_identity() {
     let project = module.project.as_resolved().unwrap();
     assert_eq!(session.universe().projects().len(), 1);
 
-    session.set_overlay(source, Arc::from("class Main { run() -> Unit {} }\n"), SourceRevision(2)).unwrap();
+    session
+        .set_overlay(source, Arc::from("class Main { run() -> Unit {} }\n"), SourceRevision(2))
+        .unwrap();
     assert_eq!(session.module_for_source(&SourceId(file.to_string_lossy().into())), Some(&module));
     assert_eq!(
         session

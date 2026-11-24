@@ -1935,7 +1935,7 @@ mod tests {
             imported.store.arena().get_scoped(lambda.body),
             ScopedTypeData::StaticApplication { definition: imported_definition, arguments, result_kind }
                 if imported_definition == &definition
-                    && arguments.as_ref() == &[first_scoped_argument, second_scoped_argument]
+                    && arguments.as_ref() == [first_scoped_argument, second_scoped_argument]
                     && *result_kind == crate::types::id::KindId::TYPE
         ));
     }

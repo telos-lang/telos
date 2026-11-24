@@ -492,8 +492,8 @@ pub fn context_type(
 
 #[cfg(test)]
 mod tests {
-    use crate::DataComponentId;
     use super::*;
+    use crate::DataComponentId;
 
     #[test]
     fn every_row_is_registered_once() {

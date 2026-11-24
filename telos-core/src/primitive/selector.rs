@@ -124,5 +124,5 @@ pub fn selector_labels(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
         })
         .map(|label| Value::symbol(vm.get_or_intern(&label)))
         .collect::<Vec<_>>();
-    Ok(crate::product::finish_pack_value(vm, labels, Vec::new())?)
+    crate::product::finish_pack_value(vm, labels, Vec::new())
 }

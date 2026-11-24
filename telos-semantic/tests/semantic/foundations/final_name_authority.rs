@@ -13,7 +13,7 @@ fn is_ready_unresolved_name(analysis: &telos_semantic::checker::analysis::Expres
         && analysis.causal_invalidity == CausalInvalidity::Clean
 }
 
-fn name_unresolved_diagnostics<'a>(fixture: &'a Fixture) -> Vec<&'a telos_semantic::diagnostic::SemanticDiagnostic> {
+fn name_unresolved_diagnostics(fixture: &Fixture) -> Vec<&telos_semantic::diagnostic::SemanticDiagnostic> {
     fixture
         .analysis
         .snapshot

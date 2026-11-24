@@ -619,11 +619,7 @@ impl ExternalSemanticSessionSeed {
     }
 
     /// Resolves exact conformance evidence across the composed artifact generations.
-    pub fn resolve_conformance_evidence(
-        &self,
-        target: crate::types::id::TypeId,
-        trait_ref: &crate::traits::TraitRef,
-    ) -> crate::impls::ConformanceResolution {
+    pub fn resolve_conformance_evidence(&self, target: crate::types::id::TypeId, trait_ref: &crate::traits::TraitRef) -> crate::impls::ConformanceResolution {
         if !self.trait_surfaces.contains(&trait_ref.declaration) {
             return crate::impls::ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
         }
@@ -652,23 +648,12 @@ impl ExternalSemanticSessionSeed {
         &self.static_values
     }
 
-    fn trait_declaration_matching(
-        &self,
-        module_path: &str,
-        trait_name: &str,
-    ) -> Option<(&crate::identity::DeclarationId, &Arc<crate::traits::TraitSurface>)> {
+    fn trait_declaration_matching(&self, module_path: &str, trait_name: &str) -> Option<(&crate::identity::DeclarationId, &Arc<crate::traits::TraitSurface>)> {
         self.trait_surfaces.iter().find(|(decl, _)| {
             if decl.name.as_ref() != trait_name {
                 return false;
             }
-            let path = decl
-                .module
-                .path
-                .components()
-                .iter()
-                .map(|c| c.as_str())
-                .collect::<Vec<_>>()
-                .join("/");
+            let path = decl.module.path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
             path == module_path
         })
     }
@@ -727,9 +712,7 @@ impl ExternalSemanticSessionSeed {
             .iter()
             .map(|(_, contribution)| contribution)
             .find(|contribution| contribution.target_head == target_ty && contribution.trait_ref.declaration == *trait_decl)?;
-        let crate::impls::ConformanceResolution::Proven(evidence) =
-            self.resolve_conformance_evidence(target_ty, &contribution.trait_ref)
-        else {
+        let crate::impls::ConformanceResolution::Proven(evidence) = self.resolve_conformance_evidence(target_ty, &contribution.trait_ref) else {
             return None;
         };
         let mut callables = Vec::new();
@@ -751,8 +734,6 @@ impl ExternalSemanticSessionSeed {
         trait_module_path: &str,
         trait_name: &str,
     ) -> Option<crate::identity::CallableId> {
-        self.resolve_declaration_trait_slots(decl, trait_module_path, trait_name)?
-            .into_iter()
-            .next()
+        self.resolve_declaration_trait_slots(decl, trait_module_path, trait_name)?.into_iter().next()
     }
 }

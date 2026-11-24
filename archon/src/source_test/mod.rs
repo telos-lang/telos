@@ -106,11 +106,7 @@ pub struct PlannedSourceSuite {
 }
 
 /// Discovers source fixtures in canonical path order without filtering or executing.
-pub fn discover_source_tests(
-    package_name: &str,
-    package_version: &str,
-    package_root: &Path,
-) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
+pub fn discover_source_tests(package_name: &str, package_version: &str, package_root: &Path) -> Result<Vec<DiscoveredFixture>, SourceDiscoveryError> {
     discover_fixtures(package_name, package_version, package_root)
 }
 
@@ -133,15 +129,7 @@ pub fn plan_source_tests(
             matched_ids.insert(id.clone());
         }
         let filter_selected = fixture.test_id.identity().selected_by(filter);
-        if crate::test_plan::common_case_selected(
-            &id,
-            ids,
-            only_failed_ids,
-            filter_selected,
-            true,
-            shard,
-            shard_cursor,
-        ) {
+        if crate::test_plan::common_case_selected(&id, ids, only_failed_ids, filter_selected, true, shard, shard_cursor) {
             selected.push(fixture.clone());
         }
     }
@@ -210,14 +198,6 @@ pub fn run_source_lane(
     if discovered.is_empty() || no_run {
         return Ok(SourceLaneReport::default());
     }
-    let plan = plan_source_tests(
-        package_name,
-        &discovered,
-        filter,
-        ids,
-        only_failed_ids,
-        shard,
-        shard_cursor,
-    );
+    let plan = plan_source_tests(package_name, &discovered, filter, ids, only_failed_ids, shard, shard_cursor);
     Ok(execute_source_plan(&plan, toolchain))
 }

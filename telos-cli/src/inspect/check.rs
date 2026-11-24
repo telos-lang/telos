@@ -199,7 +199,7 @@ pub fn inspect_explain(loader: &ArtifactLoader<'_>, artifact_path: &std::path::P
     }
 
     // Search semantic world.
-    let mut signature = format!("{identity}");
+    let mut signature = identity.to_string();
     let mut semantic_definition = "not found".to_string();
     let mut semantic_analysis = "not found".to_string();
     let mut constraints = Vec::new();

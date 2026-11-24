@@ -974,9 +974,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                     source_nominals.insert((module.clone(), data_def.name.clone()));
                     insert_source_nominal(&mut table, store, declaration, &data_def.generic_parameters);
                 }
-                Statement::TypeDefinition(type_def)
-                    if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
-                {
+                Statement::TypeDefinition(type_def) if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) => {
                     let declaration = source_declaration_identity(&module, &type_def.name, universe_resolver);
                     let result_kind = type_def
                         .result_domain

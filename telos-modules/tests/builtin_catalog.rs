@@ -174,18 +174,18 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 
     let root = &interfaces[&root_id];
     for (name, owner) in &aliases {
-        assert!(root.getter_route(*name).is_some(), "root convenience alias {name} must remain exported");
+        assert!(root.getter_route(name).is_some(), "root convenience alias {name} must remain exported");
         assert!(
             !root.declarations.contains_key(*name),
             "root convenience alias {name} must not fabricate universe::<root>::{name}"
         );
         assert!(
             matches!(
-                root.getter_route(*name).unwrap().target,
+                root.getter_route(name).unwrap().target,
                 telos_modules::UnlinkedModuleRouteTarget::CanonicalBinding { ref module, name: ref target_name, .. }
                     if module == owner && target_name.as_ref() == *name
             ) || matches!(
-                root.getter_route(*name).unwrap().target,
+                root.getter_route(name).unwrap().target,
                 telos_modules::UnlinkedModuleRouteTarget::ReExport { .. }
             ),
             "root {name} export must target its canonical source declaration rather than a local root binding"

@@ -25,9 +25,7 @@ impl AttributeOwnerId {
         match self {
             Self::Module(_) => None,
             Self::Declaration(declaration) => Some(declaration),
-            Self::Callable(callable) | Self::StoredProperty(callable) | Self::Parameter { callable, .. } => {
-                callable.try_declaration_owner()
-            }
+            Self::Callable(callable) | Self::StoredProperty(callable) | Self::Parameter { callable, .. } => callable.try_declaration_owner(),
             Self::Field(field) => Some(&field.owner),
             Self::DataComponent(component) => Some(&component.owner),
         }

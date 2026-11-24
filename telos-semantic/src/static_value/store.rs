@@ -887,7 +887,7 @@ impl StaticValueStore {
             if arguments.len() != 2 {
                 return Err(StaticValueStoreError::InvalidSequenceType(result_type));
             }
-            let Some(extent) = types.int_argument_value(arguments[1].clone()) else {
+            let Some(extent) = types.int_argument_value(arguments[1]) else {
                 return Err(StaticValueStoreError::InvalidSequenceExtent(result_type));
             };
             if extent.to_bigint().sign() == num_bigint::Sign::Minus {

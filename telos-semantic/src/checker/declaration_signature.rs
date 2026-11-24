@@ -942,7 +942,7 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
             field,
             owner: owner.clone(),
             side,
-            name: field_id_for_member(owner, member)?.name.clone().into(),
+            name: field_id_for_member(owner, member)?.name.clone(),
             mutable,
             declared_type,
             source: None,

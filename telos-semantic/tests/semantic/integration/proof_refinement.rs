@@ -912,8 +912,8 @@ type Second: Int {
     let target_product = std::sync::Arc::new(target_with_program);
 
     let mut definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
-    definitions.insert(std::sync::Arc::clone(&source_first));
-    definitions.insert(std::sync::Arc::clone(&source_second));
+    definitions.insert(std::sync::Arc::clone(source_first));
+    definitions.insert(std::sync::Arc::clone(source_second));
     definitions.insert(std::sync::Arc::clone(&bridge_product));
     definitions.insert(std::sync::Arc::clone(&target_product));
 

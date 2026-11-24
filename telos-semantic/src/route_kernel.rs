@@ -762,7 +762,7 @@ impl GenericAlgebra for StoreAlgebra<'_, '_, '_> {
         let Some(form) = self.env.store.find_parameter_form(parameter) else {
             return Ok(Vec::new());
         };
-        Ok(generics
+        generics
             .constraints
             .iter()
             .filter_map(|constraint| match constraint {
@@ -779,7 +779,7 @@ impl GenericAlgebra for StoreAlgebra<'_, '_, '_> {
                 } if *subject == form => Some(Ok(GenericParameterBound::Trait(trait_ref.clone()))),
                 _ => None,
             })
-            .collect::<Result<Vec<_>, ()>>()?)
+            .collect::<Result<Vec<_>, ()>>()
     }
 
     fn contains_parameters(&mut self, ty: TypeId) -> bool {

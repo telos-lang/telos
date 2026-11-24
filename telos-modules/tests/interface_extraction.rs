@@ -271,7 +271,10 @@ fn mutable_binding_setter_collision_is_rejected_by_exact_selector() {
 #[test]
 fn function_parameter_types_do_not_create_distinct_selectors() {
     let id = make_test_id("typed_overload_collision");
-    let parsed = parse("export fn parse(_ value: Int) -> Int { value }\nexport fn parse(_ value: Bool) -> Bool { value }\n", 0);
+    let parsed = parse(
+        "export fn parse(_ value: Int) -> Int { value }\nexport fn parse(_ value: Bool) -> Bool { value }\n",
+        0,
+    );
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);

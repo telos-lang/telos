@@ -691,16 +691,9 @@ fn reconstruct_declaration_shell_evidence(
         return Err(invalid("declaration-shell evidence did not relocate to DeclarationShell"));
     };
     let shell = if let Some(info) = contracts.declaration_table.get(decl) {
-        TypeDeclarationShell::Nominal(
-            info.clone_with_allocation_budget(allocations)
-                .map_err(|error| ArtifactError::Allocation(error))?,
-        )
+        TypeDeclarationShell::Nominal(info.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?)
     } else if let Some(alias) = contracts.type_aliases.get(decl) {
-        TypeDeclarationShell::Alias(
-            alias
-                .clone_with_allocation_budget(allocations)
-                .map_err(|error| ArtifactError::Allocation(error))?,
-        )
+        TypeDeclarationShell::Alias(alias.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?)
     } else {
         return Err(invalid("missing DeclarationShell product for dependency evidence"));
     };

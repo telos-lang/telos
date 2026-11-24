@@ -186,7 +186,7 @@ version = "0.1.0"
 root = "member_a"
 "#;
         fs::write(member_dir.join("Archon.toml"), manifest_content).unwrap();
-        let manifest = Manifest::load_file(&member_dir.join("Archon.toml")).unwrap();
+        let manifest = Manifest::load_file(member_dir.join("Archon.toml")).unwrap();
 
         let node = ResolvedNode {
             id: NodeId(0),
@@ -236,7 +236,7 @@ version = "0.1.0"
 root = "member_a"
 "#;
         fs::write(member_dir.join("Archon.toml"), manifest_content).unwrap();
-        let manifest = Manifest::load_file(&member_dir.join("Archon.toml")).unwrap();
+        let manifest = Manifest::load_file(member_dir.join("Archon.toml")).unwrap();
 
         let node0 = ResolvedNode {
             id: NodeId(0),

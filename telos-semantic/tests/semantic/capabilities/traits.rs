@@ -8,7 +8,7 @@ use telos_semantic::db::{CancellationToken, QueryBudget};
 use telos_semantic::identity::{CallableId, CallableOwnerId, DispatchSide, ImplId, ImplLocalId};
 use telos_semantic::types::annotation::SimpleTypeResolver;
 use telos_semantic::types::parameter::TypeParameterOwner;
-use telos_semantic::{TraitRef, TraitRefFormationError, TraitRequirementId, TypeData};
+use telos_semantic::{TraitRef, TraitRefFormationError, TraitRequirementId};
 
 #[test]
 fn source_universe_integer_constants_and_trait_defaults_publish_to_clients() {

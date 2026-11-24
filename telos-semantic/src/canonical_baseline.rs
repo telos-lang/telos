@@ -425,8 +425,8 @@ impl CanonicalUniverseSemanticBaseline {
                     };
                     let sub_assoc = trait_associated_types.entry(sub_decl.clone()).or_default();
                     for (name, req) in super_assoc {
-                        if !sub_assoc.contains_key(&name) {
-                            sub_assoc.insert(name, req);
+                        if let std::collections::btree_map::Entry::Vacant(e) = sub_assoc.entry(name) {
+                            e.insert(req);
                             changed = true;
                         }
                     }

@@ -2704,6 +2704,7 @@ impl VM {
         )
     }
 
+    #[allow(too_many_arguments)]
     fn invoke_captured_method_with_selector_as(
         &mut self,
         method_id: ObjRef,
@@ -2767,12 +2768,7 @@ impl VM {
     /// declaration-owned callables require an explicit receiver. This is the
     /// execution primitive used by artifact-backed direct test entries.
     pub fn invoke_callable(&mut self, callable: &telos_semantic::identity::CallableId, receiver: Option<Value>, args: &[Value]) -> VmDriveResult<Value> {
-        self.invoke_callable_with_conformance(
-            callable,
-            receiver,
-            args,
-            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-        )
+        self.invoke_callable_with_conformance(callable, receiver, args, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
     }
 
     fn resolve_callable_method_id(&mut self, callable: &telos_semantic::identity::CallableId) -> PhResult<crate::heap::ObjRef> {

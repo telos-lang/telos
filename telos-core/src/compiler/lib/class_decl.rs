@@ -42,31 +42,6 @@ pub(crate) fn skips_bodyless_member(implementation: ImplementationKind, privileg
     implementation == ImplementationKind::Telos || (privileged_universe && implementation == ImplementationKind::Intrinsic)
 }
 
-#[cfg(test)]
-mod bodyless_member_tests {
-    use super::{ImplementationKind, skips_bodyless_member};
-
-    #[test]
-    fn telos_bodyless_members_are_always_skipped() {
-        assert!(skips_bodyless_member(ImplementationKind::Telos, false));
-        assert!(skips_bodyless_member(ImplementationKind::Telos, true));
-    }
-
-    #[test]
-    fn intrinsic_bodyless_members_are_skipped_only_in_privileged_universe_modules() {
-        assert!(skips_bodyless_member(ImplementationKind::Intrinsic, true));
-        assert!(!skips_bodyless_member(ImplementationKind::Intrinsic, false));
-    }
-
-    #[test]
-    fn native_and_foreign_bodyless_members_still_require_a_binding() {
-        for privileged in [false, true] {
-            assert!(!skips_bodyless_member(ImplementationKind::Native, privileged));
-            assert!(!skips_bodyless_member(ImplementationKind::Foreign, privileged));
-        }
-    }
-}
-
 /// Compiler-only attributes carry no matching `Attribute`-subclass runtime
 /// instance, so they emit no `Name(args)`/`__attach` codegen. Examples are the
 /// guard weave (`@requires`/`@ensures`/`@invariant`) and the field derive
@@ -1090,7 +1065,7 @@ impl<'vm> Compiler<'vm> {
             let is_abstract = self
                 .lowering()
                 .and_then(|lowering| lowering.abstract_classes.get(&target_decl).copied())
-                .unwrap_or_else(|| class_def.is_abstract || !abstract_members.is_empty());
+                .unwrap_or(class_def.is_abstract || !abstract_members.is_empty());
 
             crate::vm::ClassLayout {
                 name: name_sym,
@@ -1986,5 +1961,30 @@ impl<'vm> Compiler<'vm> {
             }
         }
         Ok(contracts)
+    }
+}
+
+#[cfg(test)]
+mod bodyless_member_tests {
+    use super::{ImplementationKind, skips_bodyless_member};
+
+    #[test]
+    fn telos_bodyless_members_are_always_skipped() {
+        assert!(skips_bodyless_member(ImplementationKind::Telos, false));
+        assert!(skips_bodyless_member(ImplementationKind::Telos, true));
+    }
+
+    #[test]
+    fn intrinsic_bodyless_members_are_skipped_only_in_privileged_universe_modules() {
+        assert!(skips_bodyless_member(ImplementationKind::Intrinsic, true));
+        assert!(!skips_bodyless_member(ImplementationKind::Intrinsic, false));
+    }
+
+    #[test]
+    fn native_and_foreign_bodyless_members_still_require_a_binding() {
+        for privileged in [false, true] {
+            assert!(!skips_bodyless_member(ImplementationKind::Native, privileged));
+            assert!(!skips_bodyless_member(ImplementationKind::Foreign, privileged));
+        }
     }
 }

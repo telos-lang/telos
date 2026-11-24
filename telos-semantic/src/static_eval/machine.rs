@@ -5512,7 +5512,7 @@ impl<'a> StaticEvaluator<'a> {
             Expression(&'e Expr),
             Binding(ExpressionId),
         }
-        fn pack<'e>(items: &'e [telos_ast::ast::PackItem]) -> Option<Vec<&'e Expr>> {
+        fn pack(items: &[telos_ast::ast::PackItem]) -> Option<Vec<&Expr>> {
             items
                 .iter()
                 .map(|item| match item {

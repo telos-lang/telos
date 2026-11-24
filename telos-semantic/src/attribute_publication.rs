@@ -253,9 +253,10 @@ pub fn build_single_attribute_publication(
         let privileged = privileged_attributes.get(id).cloned();
         let (application_id, attribute_type, host, effects, stage, has_runtime_retained_value, range) = if let Some(priv_app) = &privileged {
             let effects = effects_of_privileged_application(priv_app);
-            let is_runtime_retained =
-                matches!(id.owner, AttributeOwnerId::Declaration(_) | AttributeOwnerId::Callable(_) | AttributeOwnerId::Parameter { .. })
-                    || priv_app.configuration.is_some();
+            let is_runtime_retained = matches!(
+                id.owner,
+                AttributeOwnerId::Declaration(_) | AttributeOwnerId::Callable(_) | AttributeOwnerId::Parameter { .. }
+            ) || priv_app.configuration.is_some();
             (
                 priv_app.application_id.clone(),
                 Some(priv_app.attribute_type),

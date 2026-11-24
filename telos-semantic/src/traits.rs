@@ -855,7 +855,7 @@ pub(crate) fn check_member_existential_formation(
             for trait_declaration in named {
                 let Some(target) = trait_surfaces.get(&trait_declaration) else { continue };
                 let trait_ref = TraitRef::new(trait_declaration.clone(), Vec::new());
-                for rejection in existential_dispatchability(&target, store, &[]) {
+                for rejection in existential_dispatchability(target, store, &[]) {
                     diagnostics_by_module
                         .entry(member.source.module.clone())
                         .or_default()
@@ -1046,7 +1046,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
     let site = crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), header.declaration.clone(), DispatchSide::Instance);
     let mut direct_supertraits = Vec::new();
     for supertrait_syntax in &trait_def.supertraits {
-        match crate::types::annotation::resolve_trait_ref_for_conformance(
+        if let crate::types::annotation::TypeFormationOutcome::Ready(trait_ref) = crate::types::annotation::resolve_trait_ref_for_conformance(
             ctx.store,
             ctx.declarations,
             &declaration_resolver,
@@ -1054,28 +1054,25 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
             &supertrait_syntax.trait_type,
             &mut diagnostics,
         ) {
-            crate::types::annotation::TypeFormationOutcome::Ready(trait_ref) => {
-                if trait_ref.declaration == header.declaration {
-                    diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::SupertraitCycle,
-                        format!("trait `{}` cannot have itself as a supertrait", header.declaration.name),
-                        supertrait_syntax.range,
-                    ));
-                    continue;
-                }
-                if direct_supertraits.iter().any(|t: &TraitRef| t == &trait_ref) {
-                    diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::SupertraitCycle,
-                        format!("duplicate supertrait `{}` on trait `{}`", trait_ref.declaration.name, header.declaration.name),
-                        supertrait_syntax.range,
-                    ));
-                    continue;
-                }
-                direct_supertraits.push(trait_ref);
+            if trait_ref.declaration == header.declaration {
+                diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                    format!("trait `{}` cannot have itself as a supertrait", header.declaration.name),
+                    supertrait_syntax.range,
+                ));
+                continue;
             }
-            _ => {}
+            if direct_supertraits.iter().any(|t: &TraitRef| t == &trait_ref) {
+                diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                    format!("duplicate supertrait `{}` on trait `{}`", trait_ref.declaration.name, header.declaration.name),
+                    supertrait_syntax.range,
+                ));
+                continue;
+            }
+            direct_supertraits.push(trait_ref);
         }
     }
     surface.direct_supertraits = direct_supertraits.into_boxed_slice();

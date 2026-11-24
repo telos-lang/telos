@@ -719,7 +719,8 @@ impl NativeSourceIndex {
             if !has_native_modifier || variant.is_singleton() {
                 continue;
             }
-            for selector in ["call(_)".to_owned()] {
+            {
+                let selector = "call(_)".to_owned();
                 let key = NativeMemberKey {
                     owner: variant_key,
                     side: NativeDispatch::Class,

@@ -251,14 +251,7 @@ impl TestEntryId {
 
 /// Legacy V1/V2 registration digest helper retained for backward-compatible
 /// decoding of older catalog payloads.
-fn derive_legacy_registration_id(
-    package: &[u8; 32],
-    kind: TestRegistrationKindV2,
-    module: &str,
-    owner: &str,
-    selector: &str,
-    occurrence: u32,
-) -> [u8; 16] {
+fn derive_legacy_registration_id(package: &[u8; 32], kind: TestRegistrationKindV2, module: &str, owner: &str, selector: &str, occurrence: u32) -> [u8; 16] {
     let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ID);
     h.write(package);
     h.write_u8(kind as u8);
@@ -362,8 +355,14 @@ impl TestCatalogSectionV2 {
     ) -> Self {
         let mut rows: Vec<_> = entries.into_iter().collect();
         rows.sort_by(|a, b| {
-            (&a.module, &a.owner, &a.selector, a.occurrence, a.kind, a.parameter_count)
-                .cmp(&(&b.module, &b.owner, &b.selector, b.occurrence, b.kind, b.parameter_count))
+            (&a.module, &a.owner, &a.selector, a.occurrence, a.kind, a.parameter_count).cmp(&(
+                &b.module,
+                &b.owner,
+                &b.selector,
+                b.occurrence,
+                b.kind,
+                b.parameter_count,
+            ))
         });
         rows.dedup();
         let registrations = rows
@@ -431,29 +430,17 @@ impl TestCatalogSectionV2 {
             && (!matches!(&self.target.role, TestTargetRoleV2::Integration(name) if name == "default")
                 || self.artifact_identity != ArtifactIdentity(self.target.package_digest))
         {
-            return Err(
-                ValidationError::ReferentialIntegrity(
-                    "test catalog v2 legacy schemas require the implicit default integration target and package-bound artifact identity".into(),
-                )
-                .into(),
-            );
+            return Err(ValidationError::ReferentialIntegrity(
+                "test catalog v2 legacy schemas require the implicit default integration target and package-bound artifact identity".into(),
+            )
+            .into());
         }
-        if self.schema_version < TEST_CATALOG_V2_SCHEMA_V4
-            && matches!(&self.target.role, TestTargetRoleV2::Example(_) | TestTargetRoleV2::Bench(_))
-        {
-            return Err(
-                ValidationError::ReferentialIntegrity(
-                    "test catalog v2 example/bench target roles require schema v4 or newer".into(),
-                )
-                .into(),
-            );
+        if self.schema_version < TEST_CATALOG_V2_SCHEMA_V4 && matches!(&self.target.role, TestTargetRoleV2::Example(_) | TestTargetRoleV2::Bench(_)) {
+            return Err(ValidationError::ReferentialIntegrity("test catalog v2 example/bench target roles require schema v4 or newer".into()).into());
         }
         match &self.target.role {
             TestTargetRoleV2::LibraryUnit => {}
-            TestTargetRoleV2::BinaryUnit(name)
-            | TestTargetRoleV2::Integration(name)
-            | TestTargetRoleV2::Example(name)
-            | TestTargetRoleV2::Bench(name) => {
+            TestTargetRoleV2::BinaryUnit(name) | TestTargetRoleV2::Integration(name) | TestTargetRoleV2::Example(name) | TestTargetRoleV2::Bench(name) => {
                 if name.is_empty() || name.len() > MAX_FIELD_BYTES {
                     return Err(ValidationError::ReferentialIntegrity("test catalog v2 target name is empty or too long".into()).into());
                 }
@@ -468,31 +455,17 @@ impl TestCatalogSectionV2 {
         let mut entry_ids = std::collections::BTreeSet::new();
         for row in &self.registrations {
             if row.kind == TestRegistrationKindV2::Example && self.schema_version < TEST_CATALOG_V2_SCHEMA_V4 {
-                return Err(
-                    ValidationError::ReferentialIntegrity(
-                        "test catalog v2 Example registrations require schema v4 or newer".into(),
-                    )
-                    .into(),
-                );
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 Example registrations require schema v4 or newer".into()).into());
             }
             match row.kind {
-                TestRegistrationKindV2::Test | TestRegistrationKindV2::Example | TestRegistrationKindV2::Bench
-                    if row.parameter_count != 0 =>
-                {
-                    return Err(
-                        ValidationError::ReferentialIntegrity(
-                            "test catalog v2 test/example/bench registrations must be nullary".into(),
-                        )
-                        .into(),
-                    );
+                TestRegistrationKindV2::Test | TestRegistrationKindV2::Example | TestRegistrationKindV2::Bench if row.parameter_count != 0 => {
+                    return Err(ValidationError::ReferentialIntegrity("test catalog v2 test/example/bench registrations must be nullary".into()).into());
                 }
                 TestRegistrationKindV2::Property if row.parameter_count == 0 => {
-                    return Err(
-                        ValidationError::ReferentialIntegrity(
-                            "test catalog v2 property registrations must declare at least one generated parameter".into(),
-                        )
-                        .into(),
-                    );
+                    return Err(ValidationError::ReferentialIntegrity(
+                        "test catalog v2 property registrations must declare at least one generated parameter".into(),
+                    )
+                    .into());
                 }
                 _ => {}
             }
@@ -519,37 +492,16 @@ impl TestCatalogSectionV2 {
                     return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged test entry id".into()).into());
                 }
             } else {
-                let legacy = derive_legacy_registration_id(
-                    &self.target.package_digest,
-                    row.kind,
-                    &row.module,
-                    &row.owner,
-                    &row.selector,
-                    row.occurrence,
-                );
+                let legacy = derive_legacy_registration_id(&self.target.package_digest, row.kind, &row.module, &row.owner, &row.selector, row.occurrence);
                 if row.test_id.0 != legacy || row.entry_id.0 != legacy {
                     return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged legacy registration id".into()).into());
                 }
             }
-            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V2
-                && (!row.tags.is_empty() || row.timeout_nanoseconds.is_some())
-            {
-                return Err(
-                    ValidationError::ReferentialIntegrity(
-                        "test catalog v2 schema v1 cannot carry tags or timeout policy".into(),
-                    )
-                    .into(),
-                );
+            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V2 && (!row.tags.is_empty() || row.timeout_nanoseconds.is_some()) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 schema v1 cannot carry tags or timeout policy".into()).into());
             }
-            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3
-                && (row.isolation.is_some() || row.skip_reason.is_some())
-            {
-                return Err(
-                    ValidationError::ReferentialIntegrity(
-                        "test catalog v2 schemas before v3 cannot carry isolation or skip policy".into(),
-                    )
-                    .into(),
-                );
+            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3 && (row.isolation.is_some() || row.skip_reason.is_some()) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 schemas before v3 cannot carry isolation or skip policy".into()).into());
             }
             if row.tags.len() > MAX_TAGS_PER_TEST {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the tag limit for one registration".into()).into());
@@ -686,8 +638,7 @@ impl TestCatalogSectionV2 {
                         return Err(crate::CodecError::InvalidTag {
                             type_name: "TestRegistrationKindV2",
                             tag: u32::from(other),
-                        }
-                        .into());
+                        });
                     }
                 },
                 module: input.read_str(MAX_FIELD_BYTES)?.to_owned(),
@@ -715,8 +666,7 @@ impl TestCatalogSectionV2 {
                         other => Err(crate::CodecError::InvalidTag {
                             type_name: "TestIsolationV2",
                             tag: u32::from(other),
-                        }
-                        .into()),
+                        }),
                     })?
                 } else {
                     None
@@ -788,14 +738,7 @@ mod tests {
     fn legacy_schemas_roundtrip_without_silent_upgrade() {
         for schema in [TEST_CATALOG_V2_SCHEMA_V1, TEST_CATALOG_V2_SCHEMA_V2] {
             let package = [7; 32];
-            let legacy = derive_legacy_registration_id(
-                &package,
-                TestRegistrationKindV2::Test,
-                "m",
-                "M",
-                "t()",
-                0,
-            );
+            let legacy = derive_legacy_registration_id(&package, TestRegistrationKindV2::Test, "m", "M", "t()", 0);
             let section = TestCatalogSectionV2 {
                 schema_version: schema,
                 target: TestTargetIdentityV2 {
@@ -868,10 +811,7 @@ mod tests {
         let first = StableTestId::derive_source("parse", "0.1.0", &path);
         assert_eq!(first, StableTestId::derive_source("parse", "0.1.0", &path));
         assert_ne!(first, StableTestId::derive_source("parse", "0.1.1", &path));
-        assert_ne!(
-            first,
-            StableTestId::derive_source("parse", "0.1.0", &["types".into(), "other".into()])
-        );
+        assert_ne!(first, StableTestId::derive_source("parse", "0.1.0", &["types".into(), "other".into()]));
 
         let runtime_target = TestTargetIdentityV2 {
             package_digest: *crate::identity::TeloscPackageIdentity::Package {

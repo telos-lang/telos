@@ -330,8 +330,6 @@ impl Value {
     ///   by their payload, while different wrapper depths are unequal.
     /// - Every mismatched or otherwise unhandled pair is unequal.
     pub fn value_eq(&self, other: &Value, heap: &crate::heap::Heap) -> bool {
-        
-
         debug_assert!(
             !self.is_uninitialized_binding() && !other.is_uninitialized_binding(),
             "uninitialized binding reached value_eq"

@@ -290,7 +290,7 @@ impl Ready + NeedsRun for Task {}
         "a missing NeedsRun witness invalidates the combined block"
     );
     assert!(
-        first.diagnostics(DiagnosticCode::ImplConformanceIncomplete).len() > 0,
+        !first.diagnostics(DiagnosticCode::ImplConformanceIncomplete).is_empty(),
         "the invalid side must report an incomplete conformance: {:#?}",
         first.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
     );

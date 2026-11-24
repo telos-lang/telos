@@ -532,7 +532,7 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
         Err(other) => panic!("expected TeloscArtifactError::BudgetExceeded, got {other:?}"),
         Ok(_) => panic!("load with N - 1 budget must fail closed with budget exhaustion"),
     }
-    assert!(failed_cumulative_requested <= n - 1, "failed load must not exceed limit");
+    assert!(failed_cumulative_requested < n, "failed load must not exceed limit");
 
     // Clean retry after cumulative allocation failure
     let retry_cumulative =

@@ -33,11 +33,7 @@ fn framework_name(kind: TestingFrameworkPackage) -> &'static str {
 }
 
 /// Classify actual source input, never an identity claimed by portable bytes.
-pub(crate) fn framework_for_source(
-    package: &str,
-    namespace: &str,
-    source_root: &Path,
-) -> Option<TestingFrameworkPackage> {
+pub(crate) fn framework_for_source(package: &str, namespace: &str, source_root: &Path) -> Option<TestingFrameworkPackage> {
     let kind = framework_for_package(package, namespace)?;
     let expected = telos_modules::canonical_testing_framework_source_root(kind)?.canonicalize().ok()?;
     (source_root.canonicalize().ok()? == expected).then_some(kind)
@@ -69,9 +65,8 @@ impl TestingFrameworkArtifactAuthority {
         }
         // The digest-named file is itself the receipt. Its creation is atomic;
         // it has no artifact-supplied contents to parse or trust.
-        self.receipt_path(kind, digest).is_some_and(|path| {
-            std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_file())
-        })
+        self.receipt_path(kind, digest)
+            .is_some_and(|path| std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_file()))
     }
 
     /// Issue a receipt only after the compiler has successfully produced and
@@ -82,8 +77,9 @@ impl TestingFrameworkArtifactAuthority {
             std::fs::create_dir_all(parent)?;
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(_) => {}
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists
-                    && std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_file()) => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::AlreadyExists
+                        && std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_file()) => {}
                 Err(error) => return Err(error),
             }
         }

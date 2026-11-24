@@ -646,7 +646,7 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
                 return ReflectedMembership::NotMember;
             }
             let lab_res = all_membership(labeled.iter(), |(expected_name, id)| {
-                let Some((_, val)) = actual_lab.iter().find(|(actual_name, _)| &**actual_name == &**expected_name) else {
+                let Some((_, val)) = actual_lab.iter().find(|(actual_name, _)| **actual_name == **expected_name) else {
                     return ReflectedMembership::NotMember;
                 };
                 value_matches_static_value_node(vm, *val, pool, *id)
@@ -666,7 +666,7 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             }
             let mut pairs = Vec::with_capacity(components.len());
             for (comp_ref, val_id) in components.iter() {
-                let Ok(actual_comp) = vm.get_data_component(value, comp_ref.index as u32) else {
+                let Ok(actual_comp) = vm.get_data_component(value, comp_ref.index) else {
                     return ReflectedMembership::NotMember;
                 };
                 pairs.push((actual_comp, *val_id));

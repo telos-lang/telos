@@ -634,7 +634,7 @@ impl ExecutableImageV1 {
             self.validate_constant(index as u32, constant)?;
         }
         reject_constant_cycles(&self.constants, allocations.as_deref_mut())?;
-        validate_data_construction_shapes(&self.semantic_pools, allocations.as_deref_mut())?;
+        validate_data_construction_shapes(&self.semantic_pools, allocations)?;
         for pool in &self.semantic_pools {
             pool.validate_references(self.constants.len())?;
         }

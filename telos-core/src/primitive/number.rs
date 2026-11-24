@@ -1,5 +1,7 @@
 //! Native primitives on `Number`.
 
+#![allow(non_snake_case)]
+
 use crate::error::{PhResult, RuntimeError};
 use crate::primitive::float::float_to_rational;
 use crate::value::{Value, normalize_bigint};
@@ -709,6 +711,7 @@ pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     types = "(Float) -> Float",
     effects = pure
 )]
+#[allow(non_snake_case)]
 pub fn float_pow_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     number_pow(vm, receiver, args)
 }

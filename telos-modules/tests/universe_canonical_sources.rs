@@ -299,9 +299,7 @@ fn validate_canonical_relationships(modules: &BTreeMap<ModulePath, CanonicalModu
 }
 
 fn iteration_package_path() -> ModulePath {
-    ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("iteration").expect("static module component"),
-    ])
+    ModulePath::from_components(vec![ModuleComponent::from_identifier("iteration").expect("static module component")])
 }
 
 fn validate_import_visibility(target: &ModulePath, modules: &BTreeMap<ModulePath, CanonicalModule>) -> Result<(), String> {

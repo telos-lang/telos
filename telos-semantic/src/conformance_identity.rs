@@ -1656,7 +1656,7 @@ impl<'store> PortableIdentity<'store> {
             }
             ConformanceCompleteness::CoherenceConflict(impls) => {
                 8u8.hash(&mut hasher);
-                sequence(impls.iter().map(|impl_id| hashed(impl_id))).hash(&mut hasher);
+                sequence(impls.iter().map(hashed)).hash(&mut hasher);
             }
         }
         hasher.finish()
@@ -1996,7 +1996,7 @@ fn witness_plan_identity_with(plan: &ConformanceWitnessPlan, identity: &Portable
         entry.finish()
     }))
     .hash(&mut hasher);
-    associated_plan_identity(associated_type_plan, &identity).hash(&mut hasher);
+    associated_plan_identity(associated_type_plan, identity).hash(&mut hasher);
     invalid_explicit_members.hash(&mut hasher);
     identity.completeness(completeness).hash(&mut hasher);
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))

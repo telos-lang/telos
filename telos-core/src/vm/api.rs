@@ -138,7 +138,7 @@ impl VM {
         let origin = crate::method::RuntimeAccessOrigin {
             module: Some(module_ref),
             package: self.heap.module(module_ref).package,
-            project: Some(self.heap.module(module_ref).id.project.clone()),
+            project: Some(self.heap.module(module_ref).id.project),
         };
         let mut method_obj = crate::method::MethodObject::new(signature, crate::method::MethodKind::ModuleProjection(projection), Some(holder));
         method_obj.visibility = crate::method::MemberVisibility::Public;

@@ -2413,7 +2413,7 @@ impl<'a> LinkContext<'a> {
                 }
             }
         } else {
-            for ((m, sel), _) in &self.linked_routes {
+            for (m, sel) in self.linked_routes.keys() {
                 if m == provider && pattern.matches(sel) {
                     matches.push(sel.clone());
                 }

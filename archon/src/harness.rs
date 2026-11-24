@@ -159,13 +159,20 @@ pub fn encode_event(event: &EventRecord) -> String {
     match &event.test_id {
         Some(test_id) => format!(
             "v2\t{kind}\t{}\t{}\t{}\t{}\t{}\t{}",
-            escape_field(&event.run), escape_field(test_id), escape_field(&event.suite),
-            escape_field(&event.case), event.ordinal, escape_field(&event.detail),
+            escape_field(&event.run),
+            escape_field(test_id),
+            escape_field(&event.suite),
+            escape_field(&event.case),
+            event.ordinal,
+            escape_field(&event.detail),
         ),
         None => format!(
             "v1\t{kind}\t{}\t{}\t{}\t{}\t{}",
-            escape_field(&event.run), escape_field(&event.suite),
-            escape_field(&event.case), event.ordinal, escape_field(&event.detail),
+            escape_field(&event.run),
+            escape_field(&event.suite),
+            escape_field(&event.case),
+            event.ordinal,
+            escape_field(&event.detail),
         ),
     }
 }
@@ -209,10 +216,25 @@ pub fn parse_event(payload: &str) -> Option<EventRecord> {
     let case = unescape_field(fields.next()?);
     let ordinal = fields.next()?.parse().ok()?;
     let detail = unescape_field(fields.next().unwrap_or(""));
-    if fields.next().is_some() { return None; }
-    if matches!(kind, EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled)
-        && test_id.as_deref() == Some("") { return None; }
-    Some(EventRecord { kind, run, test_id, suite, case, ordinal, detail })
+    if fields.next().is_some() {
+        return None;
+    }
+    if matches!(
+        kind,
+        EventKind::TestStarted | EventKind::Passed | EventKind::Failed | EventKind::Skipped | EventKind::TimedOut | EventKind::Crashed | EventKind::Cancelled
+    ) && test_id.as_deref() == Some("")
+    {
+        return None;
+    }
+    Some(EventRecord {
+        kind,
+        run,
+        test_id,
+        suite,
+        case,
+        ordinal,
+        detail,
+    })
 }
 
 /// Validates the lifecycle prefix produced for one direct-entry TestInstance.
@@ -315,7 +337,12 @@ pub fn parse_record(line: &str) -> Option<CaseRecord> {
         "skip" => CaseStatus::Skip(message),
         _ => return None,
     };
-    Some(CaseRecord { test_id: None, suite, case, status })
+    Some(CaseRecord {
+        test_id: None,
+        suite,
+        case,
+        status,
+    })
 }
 
 #[derive(Default)]
@@ -641,39 +668,15 @@ mod tests {
         };
         let mut terminal = started.clone();
         terminal.kind = EventKind::Passed;
-        assert!(validate_direct_event_prefix(
-            &[started.clone(), terminal.clone()],
-            "r",
-            &test_id,
-            2,
-            "m",
-            "Checks::case",
-        )
-        .is_ok());
+        assert!(validate_direct_event_prefix(&[started.clone(), terminal.clone()], "r", &test_id, 2, "m", "Checks::case",).is_ok());
 
         let mut wrong_id = terminal.clone();
         wrong_id.test_id = Some("cd".repeat(16));
-        assert!(validate_direct_event_prefix(
-            &[started.clone(), wrong_id],
-            "r",
-            &test_id,
-            2,
-            "m",
-            "Checks::case",
-        )
-        .is_err());
+        assert!(validate_direct_event_prefix(&[started.clone(), wrong_id], "r", &test_id, 2, "m", "Checks::case",).is_err());
 
         let mut duplicate = terminal.clone();
         duplicate.kind = EventKind::Failed;
-        assert!(validate_direct_event_prefix(
-            &[started.clone(), terminal, duplicate],
-            "r",
-            &test_id,
-            2,
-            "m",
-            "Checks::case",
-        )
-        .is_err());
+        assert!(validate_direct_event_prefix(&[started.clone(), terminal, duplicate], "r", &test_id, 2, "m", "Checks::case",).is_err());
     }
 
     #[test]

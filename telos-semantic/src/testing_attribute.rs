@@ -37,17 +37,13 @@ pub fn import_catalog_product(
 ) -> Result<TestRegistrationProduct, telos_compiler_artifact::error::ArtifactError> {
     catalog.validate(limits)?;
     let invalid = |message: String| {
-        telos_compiler_artifact::error::ArtifactError::Validation(
-            telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(message),
-        )
+        telos_compiler_artifact::error::ArtifactError::Validation(telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(message))
     };
     // Exact private entries prove callable identity, not that the compiler
     // actually admitted a typed registration. Reconstruct the registration
     // product from persisted hook publications, without replaying a hook.
     let canonical = if let Some(bindings) = entry_bindings {
-        if bindings.len() != catalog.registrations.len()
-            || bindings.values().collect::<BTreeSet<_>>().len() != bindings.len()
-        {
+        if bindings.len() != catalog.registrations.len() || bindings.values().collect::<BTreeSet<_>>().len() != bindings.len() {
             return Err(invalid("private test entries must bind each registration to a distinct callable".into()));
         }
         let product = fold_registration_applications(
@@ -67,9 +63,9 @@ pub fn import_catalog_product(
     } else {
         None
     };
-    let canonical_by_callable = canonical.as_ref().map(|product| {
-        product.entries.iter().map(|entry| (entry.callable.clone(), entry)).collect::<BTreeMap<_, _>>()
-    });
+    let canonical_by_callable = canonical
+        .as_ref()
+        .map(|product| product.entries.iter().map(|entry| (entry.callable.clone(), entry)).collect::<BTreeMap<_, _>>());
     let mut entries = Vec::with_capacity(catalog.registrations.len());
     for row in &catalog.registrations {
         let (selector_text, local) = crate::identity::split_source_callable_selector(&row.selector).ok_or_else(|| {
@@ -79,18 +75,14 @@ pub fn import_catalog_product(
         })?;
         let (callable, signature) = if let Some(bindings) = entry_bindings {
             let callable = bindings.get(&row.entry_id).ok_or_else(|| {
-                telos_compiler_artifact::error::ArtifactError::Validation(
-                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                        "test catalog v2 entry is missing its private callable authority binding".into(),
-                    ),
-                )
+                telos_compiler_artifact::error::ArtifactError::Validation(telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                    "test catalog v2 entry is missing its private callable authority binding".into(),
+                ))
             })?;
             let signature = signatures.get(callable).ok_or_else(|| {
-                telos_compiler_artifact::error::ArtifactError::Validation(
-                    telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                        "test entry authority callable does not exist in imported signature table".into(),
-                    ),
-                )
+                telos_compiler_artifact::error::ArtifactError::Validation(telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                    "test entry authority callable does not exist in imported signature table".into(),
+                ))
             })?;
             let rendered_module = callable.module().path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
             if callable.local != local
@@ -150,32 +142,29 @@ pub fn import_catalog_product(
             skip_reason: row.skip_reason.as_deref().map(Into::into),
         };
         let property_policy = if let Some(canonical) = &canonical_by_callable {
-            let entry = canonical.get(callable).ok_or_else(|| {
-                invalid("private test entry has no authorized typed registration publication".into())
-            })?;
-            if entry.kind != kind
-                || entry.occurrence != row.occurrence
-                || entry.parameter_count != row.parameter_count as usize
-                || entry.policy != policy
-            {
+            let entry = canonical
+                .get(callable)
+                .ok_or_else(|| invalid("private test entry has no authorized typed registration publication".into()))?;
+            if entry.kind != kind || entry.occurrence != row.occurrence || entry.parameter_count != row.parameter_count as usize || entry.policy != policy {
                 return Err(invalid("public test catalog disagrees with canonical typed registration or policy".into()));
             }
             entry.property_policy.clone()
         } else if kind == TestRegistrationKind::Property {
             // Explicit catalog-only compatibility. Modern private entries
             // always use the complete registration fold above.
-            let policy = extract_property_policy_for_callable_strict(authority, privileged, values, callable)
-                .map_err(&invalid)?;
+            let policy = extract_property_policy_for_callable_strict(authority, privileged, values, callable).map_err(&invalid)?;
             if policy.parameter_strategies.keys().any(|&index| index >= row.parameter_count) {
                 return Err(invalid("imported property strategy index exceeds callable parameter count".into()));
             }
-            if row.parameter_count > 1 && policy.explicit_examples.iter().any(|&example| {
-                !matches!(
-                    values.get(example),
-                    Ok(crate::static_value::StaticValueData::Tuple(tuple_id))
-                        if values.get_tuple(*tuple_id).is_ok_and(|items| items.len() == row.parameter_count as usize)
-                )
-            }) {
+            if row.parameter_count > 1
+                && policy.explicit_examples.iter().any(|&example| {
+                    !matches!(
+                        values.get(example),
+                        Ok(crate::static_value::StaticValueData::Tuple(tuple_id))
+                            if values.get_tuple(*tuple_id).is_ok_and(|items| items.len() == row.parameter_count as usize)
+                    )
+                })
+            {
                 return Err(invalid("imported property example has incorrect tuple arity".into()));
             }
             policy
@@ -196,7 +185,10 @@ pub fn import_catalog_product(
             property_policy,
         });
     }
-    Ok(TestRegistrationProduct { entries: entries.into(), issues: Arc::from([]) })
+    Ok(TestRegistrationProduct {
+        entries: entries.into(),
+        issues: Arc::from([]),
+    })
 }
 
 #[cfg(test)]
@@ -240,7 +232,11 @@ mod import_tests {
         let module = ModuleId::universe_root();
         let owner = DeclarationId::new(module.clone(), "Suite".into());
         let selector = telos_common::selector::Selector::method("badReturn", []).unwrap();
-        let callable = CallableId::new(crate::identity::CallableOwnerId::Declaration(owner.clone()), selector.clone(), crate::identity::DispatchSide::Instance);
+        let callable = CallableId::new(
+            crate::identity::CallableOwnerId::Declaration(owner.clone()),
+            selector.clone(),
+            crate::identity::DispatchSide::Instance,
+        );
         let signature = crate::signature::CallableSemanticSignature {
             callable: callable.clone(),
             owner,
@@ -319,14 +315,10 @@ impl TestingPackageAuthority {
     pub fn from_projects(projects: &telos_modules::ProjectUniverse) -> Self {
         let mut authority = Self::default();
         for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Testkit) {
-            authority
-                .testkit_projects
-                .insert(telos_modules::ProjectIdentity::Resolved(project_id));
+            authority.testkit_projects.insert(telos_modules::ProjectIdentity::Resolved(project_id));
         }
         for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Hypothesis) {
-            authority
-                .hypothesis_projects
-                .insert(telos_modules::ProjectIdentity::Resolved(project_id));
+            authority.hypothesis_projects.insert(telos_modules::ProjectIdentity::Resolved(project_id));
         }
         authority
     }
@@ -340,15 +332,11 @@ impl TestingPackageAuthority {
     }
 
     fn testkit_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
-        self.owns_testkit(declaration)
-            && declaration_path(declaration) == module
-            && declaration.name.as_ref() == name
+        self.owns_testkit(declaration) && declaration_path(declaration) == module && declaration.name.as_ref() == name
     }
 
     fn hypothesis_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
-        self.owns_hypothesis(declaration)
-            && declaration_path(declaration) == module
-            && declaration.name.as_ref() == name
+        self.owns_hypothesis(declaration) && declaration_path(declaration) == module && declaration.name.as_ref() == name
     }
 }
 
@@ -423,7 +411,10 @@ mod testing_authority_tests {
         let canonical = declaration(trusted, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
         let spoof = declaration(shadow, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
 
-        assert!(is_test_marker(&spoof), "compatibility spelling recognizer demonstrates why project authority is required");
+        assert!(
+            is_test_marker(&spoof),
+            "compatibility spelling recognizer demonstrates why project authority is required"
+        );
         assert!(is_test_marker_authorized(&authority, &canonical));
         assert!(!is_test_marker_authorized(&authority, &spoof));
     }
@@ -440,7 +431,10 @@ mod testing_authority_tests {
         let canonical = declaration(trusted, PROPERTY_MARKER_MODULE, PROPERTY_ATTRIBUTE_NAME);
         let spoof = declaration(shadow, PROPERTY_MARKER_MODULE, PROPERTY_ATTRIBUTE_NAME);
 
-        assert!(is_property_marker(&spoof), "compatibility spelling recognizer demonstrates why project authority is required");
+        assert!(
+            is_property_marker(&spoof),
+            "compatibility spelling recognizer demonstrates why project authority is required"
+        );
         assert!(is_property_marker_authorized(&authority, &canonical));
         assert!(!is_property_marker_authorized(&authority, &spoof));
     }
@@ -546,10 +540,7 @@ fn registration_key_kind_authorized(
     None
 }
 
-fn static_data<'a>(
-    values: &'a crate::static_value::StaticValueStore,
-    value: StaticValueRef,
-) -> Option<&'a crate::static_value::StaticDataValue> {
+fn static_data(values: &crate::static_value::StaticValueStore, value: StaticValueRef) -> Option<&crate::static_value::StaticDataValue> {
     let crate::static_value::StaticValueData::Data(id) = values.get(value).ok()? else {
         return None;
     };
@@ -708,10 +699,7 @@ fn timeout_from_metadata_authorized(
     }
     let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME)?;
     let duration = static_data(values, data_component(policy, 0)?)?;
-    if !duration.owner.module.project.is_universe()
-        || declaration_path(&duration.owner) != DURATION_MODULE
-        || duration.owner.name.as_ref() != DURATION_NAME
-    {
+    if !duration.owner.module.project.is_universe() || declaration_path(&duration.owner) != DURATION_MODULE || duration.owner.name.as_ref() != DURATION_NAME {
         return None;
     }
     timeout_from_metadata(values, metadata)
@@ -1007,11 +995,13 @@ pub fn build_registration_product(
 /// identities and ordered hook publications are the semantic input.
 fn fold_registration_applications<'a>(
     authority: &TestingPackageAuthority,
-    applications: impl IntoIterator<Item = (
-        &'a crate::attribute_analysis::AttributeArgumentId,
-        telos_common::range::SourceRange,
-        &'a crate::attribute_staging::PrivilegedAttributeApplication,
-    )>,
+    applications: impl IntoIterator<
+        Item = (
+            &'a crate::attribute_analysis::AttributeArgumentId,
+            telos_common::range::SourceRange,
+            &'a crate::attribute_staging::PrivilegedAttributeApplication,
+        ),
+    >,
     signatures: &crate::signature::CallableSignatureTable,
     values: &crate::static_value::StaticValueStore,
     store: &crate::types::store::TypeStore,
@@ -1028,16 +1018,20 @@ fn fold_registration_applications<'a>(
         if !id.is_construction() || id.context != AttributeAnalysisContext::ModuleInitialization {
             continue;
         }
-        let publications = app.hooks.iter().flat_map(|hook| {
-            let effects: &[StagedHookEffect] = match &hook.outcome {
-                HookOutcome::Completed(effects) => effects,
-                _ => &[],
-            };
-            effects.iter()
-        }).filter_map(|effect| match effect {
-            StagedHookEffect::Publish { key, metadata, .. } => Some((*key, *metadata)),
-            _ => None,
-        });
+        let publications = app
+            .hooks
+            .iter()
+            .flat_map(|hook| {
+                let effects: &[StagedHookEffect] = match &hook.outcome {
+                    HookOutcome::Completed(effects) => effects,
+                    _ => &[],
+                };
+                effects.iter()
+            })
+            .filter_map(|effect| match effect {
+                StagedHookEffect::Publish { key, metadata, .. } => Some((*key, *metadata)),
+                _ => None,
+            });
         for (key, metadata) in publications {
             let Some(key_kind) = registration_key_kind_authorized(authority, values, key) else {
                 continue;
@@ -1054,10 +1048,7 @@ fn fold_registration_applications<'a>(
                                 callable: callable.clone(),
                                 module: owner.module,
                                 source,
-                                kind: PolicyContributionKind::PropertyStrategy {
-                                    index: *index,
-                                    strategy,
-                                },
+                                kind: PolicyContributionKind::PropertyStrategy { index: *index, strategy },
                             }),
                             None => push_invalid_policy(
                                 &mut invalid_policy_callables,
@@ -1254,7 +1245,7 @@ fn fold_registration_applications<'a>(
         }
     }
 
-    entries.sort_by(|left, right| (left.callable.clone(), left.kind, left.occurrence).cmp(&(right.callable.clone(), right.kind, right.occurrence)));
+    entries.sort_by_key(|left| (left.callable.clone(), left.kind, left.occurrence));
     let primary_callables = entries.iter().map(|entry| entry.callable.clone()).collect::<BTreeSet<_>>();
     let mut accepted = Vec::new();
     let mut index = 0;
@@ -1464,8 +1455,7 @@ fn fold_registration_applications<'a>(
     accepted.retain(|entry| !invalid_policy_callables.contains(&entry.callable));
     accepted.sort_by(|left, right| (left.kind, &left.module, &left.callable).cmp(&(right.kind, &right.module, &right.callable)));
     issues.sort_by(|left, right| {
-        (&left.module, left.primary_range, left.code.as_str(), &left.message)
-            .cmp(&(&right.module, right.primary_range, right.code.as_str(), &right.message))
+        (&left.module, left.primary_range, left.code.as_str(), &left.message).cmp(&(&right.module, right.primary_range, right.code.as_str(), &right.message))
     });
     TestRegistrationProduct {
         entries: accepted.into(),
@@ -1591,9 +1581,13 @@ pub fn extract_property_policy_for_callable(
                     policy.explicit_examples.push(example);
                 }
             }
-            (AttributeOwnerId::Parameter { callable: owner_callable, index }, TestingRegistrationKeyKind::PropertyStrategy)
-                if owner_callable == callable =>
-            {
+            (
+                AttributeOwnerId::Parameter {
+                    callable: owner_callable,
+                    index,
+                },
+                TestingRegistrationKeyKind::PropertyStrategy,
+            ) if owner_callable == callable => {
                 if let Some(strategy) = property_strategy_from_metadata_authorized(authority, values, metadata) {
                     policy.parameter_strategies.insert(*index, strategy);
                 }
@@ -1641,17 +1635,10 @@ pub fn validate_property_registrations(
             continue;
         };
         for (idx, param) in signature.parameters.iter().enumerate() {
-            let crate::declaration_type::DeclaredTypeState::Known(crate::types::parameter::TypeTerm::Canonical(param_ty)) =
-                &param.declared_type.state
-            else {
+            let crate::declaration_type::DeclaredTypeState::Known(crate::types::parameter::TypeTerm::Canonical(param_ty)) = &param.declared_type.state else {
                 continue;
             };
-            let range = param
-                .source
-                .as_ref()
-                .map(|span| span.range)
-                .or(entry.source)
-                .unwrap_or_default();
+            let range = param.source.as_ref().map(|span| span.range).or(entry.source).unwrap_or_default();
             if let Some(&strategy_ref) = entry.property_policy.parameter_strategies.get(&(idx as u32)) {
                 if let Some(strategy_decl) = &strategy_trait {
                     let strategy_ty = match values.get(strategy_ref) {
@@ -1734,8 +1721,7 @@ pub fn validate_property_registrations(
         .cloned()
         .collect::<Vec<_>>();
     new_issues.sort_by(|left, right| {
-        (&left.module, left.primary_range, left.code.as_str(), &left.message)
-            .cmp(&(&right.module, right.primary_range, right.code.as_str(), &right.message))
+        (&left.module, left.primary_range, left.code.as_str(), &left.message).cmp(&(&right.module, right.primary_range, right.code.as_str(), &right.message))
     });
     product.entries = retained.into();
     product.issues = new_issues.into();
@@ -1808,10 +1794,7 @@ fn validate_primary_registration_shape(
     };
     let name = callable.selector.to_string();
     if signature.side == crate::identity::DispatchSide::Class {
-        return Err((
-            illegal_code,
-            format!("testing registration `{name}` is class-side; declare it without `Self.`"),
-        ));
+        return Err((illegal_code, format!("testing registration `{name}` is class-side; declare it without `Self.`")));
     }
     if !matches!(callable.selector.kind, telos_common::selector::SelectorKind::Method) {
         return Err((
@@ -1861,12 +1844,7 @@ fn validate_primary_registration_shape(
 ///
 /// `site.id.occurrence` counts earlier `@test` attributes on the same owner, so a
 /// non-zero occurrence is a duplicate registration of the same declaration.
-fn check_nullary_registration_site(
-    site: &AttributeArgumentSite,
-    attr_label: &str,
-    noun: &str,
-    require_unit: bool,
-) -> Vec<SemanticDiagnostic> {
+fn check_nullary_registration_site(site: &AttributeArgumentSite, attr_label: &str, noun: &str, require_unit: bool) -> Vec<SemanticDiagnostic> {
     let range = site.expression.range();
     let error = |code, message: String| SemanticDiagnostic::error_in(site.module.clone(), code, message, range);
     let Some(member) = site.member.as_ref() else {
@@ -1878,10 +1856,7 @@ fn check_nullary_registration_site(
             if member.is_class_side {
                 diagnostics.push(error(
                     DiagnosticCode::TestingIllegalTestTarget,
-                    format!(
-                        "`{attr_label}` method `{}` is class-side; declare it without `Self.`",
-                        member.name
-                    ),
+                    format!("`{attr_label}` method `{}` is class-side; declare it without `Self.`", member.name),
                 ));
             }
             if member.parameter_count != 0 {
@@ -2044,7 +2019,12 @@ mod tests {
     use telos_common::selector::Selector;
     use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
 
-    fn sample_callable_signature(store: &TypeStore, side: DispatchSide, param_count: usize, return_type: crate::types::id::TypeId) -> (CallableId, CallableSemanticSignature) {
+    fn sample_callable_signature(
+        store: &TypeStore,
+        side: DispatchSide,
+        param_count: usize,
+        return_type: crate::types::id::TypeId,
+    ) -> (CallableId, CallableSemanticSignature) {
         let module = ModuleId::universe_root();
         let owner = DeclarationId::new(module, "Suite".into());
         let selector = Selector::method("customTestMarkerTarget", []).unwrap();

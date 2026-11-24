@@ -178,7 +178,7 @@ pub fn inspect_disassemble(
         .enumerate()
         .map(|(i, inst)| {
             let debug = format!("{inst:?}");
-            let opcode = debug.split(|c: char| c == '{' || c == ' ').next().unwrap_or("unknown").to_string();
+            let opcode = debug.split(['{', ' ']).next().unwrap_or("unknown").to_string();
             let operands = if let Some(start) = debug.find('{') {
                 debug[start..].to_string()
             } else {

@@ -3886,7 +3886,10 @@ impl SemanticWorldValidationView<'_> {
         let impl_project = &selection.impl_id.module.project;
         let is_local_project = !self.structural.is_upstream(&selection.declaring_owner)
             || self.module_static_bindings.iter().any(|index| &index.module.project == impl_project)
-            || self.conformance_heads.iter().any(|head| &head.head_id.source_impl.module.project == impl_project)
+            || self
+                .conformance_heads
+                .iter()
+                .any(|head| &head.head_id.source_impl.module.project == impl_project)
             || self.dispatch_surfaces.iter().any(|surface| &surface.declaration.module.project == impl_project)
             || self.callable_signatures.iter().any(|sig| &sig.owner.module.project == impl_project);
         if !is_local_project {

@@ -1726,17 +1726,13 @@ fn production_module_delta_body_edit_reuses_structural_world() {
     }
 }
 
-
 #[test]
 fn long_return_evidence_chain_matches_cold_after_retraction_and_recovery() {
     let owner = module("return_evidence_chain");
     let source = |terminal: &str| -> String {
         let mut text = String::from("class Chain {\n");
         for index in 0..16 {
-            text.push_str(&format!(
-                "  Self.f{index:02}() -> Int {{ Chain.f{:02}() }}\n",
-                index + 1,
-            ));
+            text.push_str(&format!("  Self.f{index:02}() -> Int {{ Chain.f{:02}() }}\n", index + 1,));
         }
         text.push_str(&format!("  Self.f16() -> Int {{ {terminal} }}\n}}\n"));
         text

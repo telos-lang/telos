@@ -1,7 +1,7 @@
 //! Native primitives for reflection and modularity classes.
 
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::{RuntimeExportRef};
+use crate::heap::RuntimeExportRef;
 use crate::modules::reflection_cache::ReflectionCache;
 use crate::value::Value;
 use crate::vm::VM;

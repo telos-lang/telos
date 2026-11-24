@@ -2141,9 +2141,12 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
         };
         world.callable_analyses[0].expressions = vec![expression];
 
-        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in current schema: {error}"));
+        let encoded = world
+            .encode()
+            .unwrap_or_else(|error| panic!("{label} report encodes in current schema: {error}"));
         assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V19);
-        let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in current schema: {error}"));
+        let decoded =
+            SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in current schema: {error}"));
         assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
 
         let mut misdeclared_v8 = encoded;

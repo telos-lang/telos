@@ -726,11 +726,7 @@ fn v2_module_tests_support_skip_isolation_modes_and_stable_ids() {
     let (code, first_catalog) = archon_output(&manifest, &toolchain, &["--test", "runtime", "--catalog"]);
     assert_eq!(code, Some(0), "{first_catalog}");
     let extract_ids = |text: &str| {
-        let mut lines: Vec<_> = text
-            .lines()
-            .filter(|line| line.contains("runtime::main::"))
-            .map(str::to_owned)
-            .collect();
+        let mut lines: Vec<_> = text.lines().filter(|line| line.contains("runtime::main::")).map(str::to_owned).collect();
         lines.sort();
         lines
     };
@@ -892,7 +888,10 @@ fn v2_synthesized_unit_test_variants_preserve_internal_visibility_and_cli_select
     assert_eq!(code, Some(0), "{autotests_off}");
     assert!(autotests_off.contains("LIB-UNIT-RAN"), "{autotests_off}");
     assert!(autotests_off.contains("BIN-UNIT-RAN"), "{autotests_off}");
-    assert!(!autotests_off.contains("INTEGRATION-RAN"), "autotests = false must suppress inferred integration targets: {autotests_off}");
+    assert!(
+        !autotests_off.contains("INTEGRATION-RAN"),
+        "autotests = false must suppress inferred integration targets: {autotests_off}"
+    );
 }
 
 #[test]
@@ -909,16 +908,8 @@ fn v2_hypothesis_properties_run_shrink_replay_and_filter_by_kind() {
             "[package]\nname = \"props\"\nnamespace = \"props\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\nhypothesis = {{ path = \"{hypothesis}\" }}\n"
         ),
     );
-    write(
-        scratch.path(),
-        "props/src/.telos",
-        "export fn add(_ a: Int, _ b: Int) -> Int = a + b\n",
-    );
-    write(
-        scratch.path(),
-        "props/tests/.telos",
-        "expose .prop_suite\n",
-    );
+    write(scratch.path(), "props/src/.telos", "export fn add(_ a: Int, _ b: Int) -> Int = a + b\n");
+    write(scratch.path(), "props/tests/.telos", "expose .prop_suite\n");
     write(
         scratch.path(),
         "props/tests/prop_suite.telos",
@@ -989,11 +980,7 @@ fn falsifiedThreshold(n: Int) -> Unit {
     // Failing `@example` or falsified property reports failure + `hyp-v1-` replay token
     // (`falsifiedThreshold` has `@example(10)` which fails first without shrinking, or without `@example` shrinks to `5`).
     // Remove `@example` case in a separate property check: here check both failing diagnostics and `--replay` on a generated counterexample!
-    write(
-        scratch.path(),
-        "props/tests/.telos",
-        "expose .prop_suite\nexpose .shrink_only\n",
-    );
+    write(scratch.path(), "props/tests/.telos", "expose .prop_suite\nexpose .shrink_only\n");
     write(
         scratch.path(),
         "props/tests/shrink_only.telos",
@@ -1010,7 +997,10 @@ fn shrinkToFive(@strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) n: In
     );
     let (code, falsified_out) = archon_output(&manifest, &toolchain, &["--kind", "property", "--filter", "shrinkToFive", "--seed", "42"]);
     assert_ne!(code, Some(0), "expected shrinkToFive to falsify:\n{falsified_out}");
-    assert!(falsified_out.contains("falsified with counterexample (5)"), "expected minimal counterexample (5):\n{falsified_out}");
+    assert!(
+        falsified_out.contains("falsified with counterexample (5)"),
+        "expected minimal counterexample (5):\n{falsified_out}"
+    );
     let replay_token = falsified_out
         .split_whitespace()
         .find(|word| word.starts_with("hyp-v1-"))
@@ -1020,8 +1010,14 @@ fn shrinkToFive(@strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) n: In
 
     let (code, replay_out) = archon_output(&manifest, &toolchain, &["--replay", &replay_token]);
     assert_ne!(code, Some(0), "expected --replay to reproduce failure:\n{replay_out}");
-    assert!(replay_out.contains("replay reproduced failure with (5)"), "expected replay of (5):\n{replay_out}");
-    assert!(!replay_out.contains("UNIT-BASELINE-RAN"), "replay must select only the token's test id:\n{replay_out}");
+    assert!(
+        replay_out.contains("replay reproduced failure with (5)"),
+        "expected replay of (5):\n{replay_out}"
+    );
+    assert!(
+        !replay_out.contains("UNIT-BASELINE-RAN"),
+        "replay must select only the token's test id:\n{replay_out}"
+    );
 }
 
 #[test]
@@ -1088,11 +1084,7 @@ fn v2_bench_test_context_and_failed_changed_shard_selection() {
             "[package]\nname = \"benchsel\"\nnamespace = \"benchsel\"\nversion = \"0.1.0\"\n\n[dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n\n[lib]\n\n[tests]\nnamespace = \"benchsel_tests\"\n\n[benches]\nnamespace = \"benchsel_benches\"\n\n[[bench]]\nname = \"micro\"\nentry = \"benchsel_benches.micro\"\n",
         ),
     );
-    write(
-        scratch.path(),
-        "benchsel/src/.telos",
-        "export fn step(_ n: Int) -> Int {\n  n * 2 + 1\n}\n",
-    );
+    write(scratch.path(), "benchsel/src/.telos", "export fn step(_ n: Int) -> Int {\n  n * 2 + 1\n}\n");
     write(scratch.path(), "benchsel/tests/.telos", "expose .suite\n");
     write(scratch.path(), "benchsel/benches/.telos", "expose .micro\n");
     write(
@@ -1147,7 +1139,11 @@ fn microBench() -> Int {
         .args(["bench", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
         .output()
         .expect("run bare archon bench");
-    let bare_bench_out = format!("{}{}", String::from_utf8_lossy(&bare_bench_cmd.stdout), String::from_utf8_lossy(&bare_bench_cmd.stderr));
+    let bare_bench_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&bare_bench_cmd.stdout),
+        String::from_utf8_lossy(&bare_bench_cmd.stderr)
+    );
     assert_eq!(bare_bench_cmd.status.code(), Some(0), "{bare_bench_out}");
     assert!(bare_bench_out.contains("stepBench"), "{bare_bench_out}");
     assert!(bare_bench_out.contains("ns/iter"), "{bare_bench_out}");
@@ -1241,11 +1237,7 @@ fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
     let scratch = tempfile::tempdir().expect("scratch");
     let toolchain = toolchain(scratch.path());
     let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
-    write(
-        scratch.path(),
-        "ws/Archon.toml",
-        "[workspace]\nmembers = [\"packages/*\"]\n",
-    );
+    write(scratch.path(), "ws/Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
     write(
         scratch.path(),
         "ws/packages/alpha/Archon.toml",
@@ -1292,11 +1284,7 @@ fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
     // Combining a valid ID in an earlier workspace member with an unknown ID must fail
     // during global planning before any test body runs or TestStateStore is mutated.
     let unknown_id = "f".repeat(32);
-    let (err_code, err_out) = archon_output(
-        &ws_manifest,
-        &toolchain,
-        &["--workspace", "--id", &alpha_pass_id, "--id", &unknown_id],
-    );
+    let (err_code, err_out) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--id", &alpha_pass_id, "--id", &unknown_id]);
     assert_ne!(err_code, Some(0), "{err_out}");
     assert!(err_out.contains(&unknown_id), "expected unknown id error: {err_out}");
     assert!(
@@ -1312,11 +1300,7 @@ fn mixed_modern_and_legacy_explicit_id_reports_no_catalog_before_execution() {
     let scratch = tempfile::tempdir().expect("scratch");
     let toolchain = toolchain(scratch.path());
     let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
-    write(
-        scratch.path(),
-        "ws/Archon.toml",
-        "[workspace]\nmembers = [\"packages/*\"]\n",
-    );
+    write(scratch.path(), "ws/Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
     write(
         scratch.path(),
         "ws/packages/modern/Archon.toml",
@@ -1364,11 +1348,7 @@ fn workspace_sharding_partitions_across_v2_and_source_lanes_deterministically() 
     let scratch = tempfile::tempdir().expect("scratch");
     let toolchain = toolchain(scratch.path());
     let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
-    write(
-        scratch.path(),
-        "ws/Archon.toml",
-        "[workspace]\nmembers = [\"packages/*\"]\n",
-    );
+    write(scratch.path(), "ws/Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
     write(
         scratch.path(),
         "ws/packages/unitpkg/Archon.toml",
@@ -1391,8 +1371,14 @@ fn workspace_sharding_partitions_across_v2_and_source_lanes_deterministically() 
     let (code2, out2) = archon_output(&ws_manifest, &toolchain, &["--workspace", "--shard", "2/2"]);
     assert_eq!(code1, Some(0), "{out1}");
     assert_eq!(code2, Some(0), "{out2}");
-    assert!(out1.contains("lib: 1 passed") && out1.contains("source: 0 passed, 0 failed, 0 skipped, 1 filtered out"), "{out1}");
-    assert!(out2.contains("lib: 0 passed, 0 failed, 0 skipped, 1 filtered out") && out2.contains("source: 1 passed"), "{out2}");
+    assert!(
+        out1.contains("lib: 1 passed") && out1.contains("source: 0 passed, 0 failed, 0 skipped, 1 filtered out"),
+        "{out1}"
+    );
+    assert!(
+        out2.contains("lib: 0 passed, 0 failed, 0 skipped, 1 filtered out") && out2.contains("source: 1 passed"),
+        "{out2}"
+    );
 }
 
 #[test]
@@ -1438,7 +1424,11 @@ fn skippedProp(_ x: Int) -> Unit { () }
     assert_eq!(code_list_2, Some(0), "{out_list_2}");
     let lines_1: Vec<&str> = out_list_1.lines().filter(|line| line.contains("pkg::")).collect();
     let lines_2: Vec<&str> = out_list_2.lines().filter(|line| line.contains("pkg::")).collect();
-    assert_eq!(lines_1.len() + lines_2.len(), 3, "shards must partition all 3 test/property entries: 1={lines_1:?} 2={lines_2:?}");
+    assert_eq!(
+        lines_1.len() + lines_2.len(),
+        3,
+        "shards must partition all 3 test/property entries: 1={lines_1:?} 2={lines_2:?}"
+    );
     for line in &lines_1 {
         assert!(!lines_2.contains(line), "shards must not overlap: {line}");
     }
@@ -1477,12 +1467,10 @@ fn skippedProp(_ x: Int) -> Unit { () }
     assert_ne!(code_skipped, Some(0), "replaying a skipped @property must fail: {out_skipped}");
     assert!(out_skipped.contains("skipped"), "{out_skipped}");
 
-    let (code_shard_conflict, out_shard_conflict) =
-        archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--shard", "1/2"]);
+    let (code_shard_conflict, out_shard_conflict) = archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--shard", "1/2"]);
     assert_ne!(code_shard_conflict, Some(0), "--replay with --shard must fail: {out_shard_conflict}");
 
-    let (code_id_conflict, out_id_conflict) =
-        archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--id", &alpha_id]);
+    let (code_id_conflict, out_id_conflict) = archon_output(&manifest, &toolchain, &["--replay", &skipped_token, "--id", &alpha_id]);
     assert_ne!(code_id_conflict, Some(0), "--replay with conflicting --id must fail: {out_id_conflict}");
 
     // ARC-03: passing `archon bench` must NOT satisfy `archon test --changed`.
@@ -1490,11 +1478,7 @@ fn skippedProp(_ x: Int) -> Unit { () }
         .args(["bench", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
         .output()
         .expect("run archon bench");
-    let bench_text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&bench_out.stdout),
-        String::from_utf8_lossy(&bench_out.stderr)
-    );
+    let bench_text = format!("{}{}", String::from_utf8_lossy(&bench_out.stdout), String::from_utf8_lossy(&bench_out.stderr));
     assert_eq!(bench_out.status.code(), Some(0), "archon bench should pass: {bench_text}");
     assert!(bench_text.contains("1 passed"), "{bench_text}");
 
@@ -1509,7 +1493,9 @@ fn skippedProp(_ x: Int) -> Unit { () }
         let (code, output) = archon_output(&manifest, &toolchain, &[mode, "--changed"]);
         assert_eq!(code, Some(0), "{output}");
         assert!(
-            !output.lines().any(|line| line.contains("alpha()") || line.contains("beta()") || line.contains("skippedProp")),
+            !output
+                .lines()
+                .any(|line| line.contains("alpha()") || line.contains("beta()") || line.contains("skippedProp")),
             "{mode} --changed must not select an unchanged passing target: {output}"
         );
     }

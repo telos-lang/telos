@@ -90,11 +90,8 @@ pub fn build_package_artifact_incremental(
     let ProjectInputAuthority::Source(source) = &root.input else {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
     };
-    let canonical_framework = crate::modules::testing_framework_authority::framework_for_source(
-        &root.package.name,
-        root.package.namespace.as_str(),
-        &source.source_root,
-    );
+    let canonical_framework =
+        crate::modules::testing_framework_authority::framework_for_source(&root.package.name, root.package.namespace.as_str(), &source.source_root);
     let destination = match &resolved.outputs {
         OutputRequest::FreezePackageArtifact { artifact } => artifact,
         OutputRequest::EmitExecutable { executable } => executable,
@@ -434,15 +431,9 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
         super::plan::RequestedTarget::Binary(name) | super::plan::RequestedTarget::BinaryUnit(name) => {
             telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::BinaryUnit(name.0.clone())
         }
-        super::plan::RequestedTarget::Test(name) => {
-            telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Integration(name.0.clone())
-        }
-        super::plan::RequestedTarget::Example(name) => {
-            telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Example(name.0.clone())
-        }
-        super::plan::RequestedTarget::Bench(name) => {
-            telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Bench(name.0.clone())
-        }
+        super::plan::RequestedTarget::Test(name) => telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Integration(name.0.clone()),
+        super::plan::RequestedTarget::Example(name) => telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Example(name.0.clone()),
+        super::plan::RequestedTarget::Bench(name) => telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2::Bench(name.0.clone()),
     });
     Ok(ResolvedPackageGraph {
         specs,

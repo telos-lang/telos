@@ -2113,6 +2113,280 @@ impl SemanticPoolProjector<'_> {
     }
 }
 
+// Structural-surface type-test projection (`SurfaceTestSpec`).
+impl SemanticPoolProjector<'_> {
+    fn surface_test(&mut self, spec: &crate::typing::membership::SurfaceTestSpec) -> ProjectionResult<PortableSurfaceTestSpecV1> {
+        Ok(PortableSurfaceTestSpecV1 {
+            classes: spec.classes.to_vec(),
+            reified: spec
+                .reified
+                .iter()
+                .map(|recipe| self.runtime_type_recipe(*recipe))
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            surfaces: spec.surfaces.iter().map(|row| self.surface_row(row)).collect::<ProjectionResult<Vec<_>>>()?,
+            terms: spec.terms.iter().map(|term| self.surface_term(term)).collect::<ProjectionResult<Vec<_>>>()?,
+            viewer: to_stable_module(&spec.viewer),
+        })
+    }
+
+    fn surface_row(&mut self, row: &crate::typing::membership::SurfaceRowSpec) -> ProjectionResult<PortableSurfaceRowV1> {
+        Ok(PortableSurfaceRowV1 {
+            is_recursive: row.is_recursive,
+            entries: row
+                .entries
+                .iter()
+                .map(|entry| {
+                    Ok(PortableSurfaceEntryV1 {
+                        selector: entry.selector.to_string(),
+                        optional: entry.optional,
+                        arms: self.surface_arms(&entry.arms)?,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            rest_entries: row
+                .rest_entries
+                .iter()
+                .map(|entry| {
+                    Ok(PortableSurfaceRestEntryV1 {
+                        pattern: crate::artifact::project::project_selector_pattern(&entry.pattern),
+                        optional: entry.optional,
+                        arms: self.surface_arms(&entry.arms)?,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            closed: row.closed,
+        })
+    }
+
+    fn surface_arms(&mut self, arms: &[crate::typing::membership::SurfaceArmSpec]) -> ProjectionResult<Vec<PortableSurfaceArmV1>> {
+        arms.iter()
+            .map(|arm| {
+                Ok(PortableSurfaceArmV1 {
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                    parameters: self.surface_params(&arm.parameters)?,
+                    return_type: self.surface_term(&arm.return_type)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_params(&mut self, parameters: &[crate::typing::membership::SurfaceParamSpec]) -> ProjectionResult<Vec<PortableSurfaceParamV1>> {
+        use crate::typing::membership::SurfaceRestMode;
+        parameters
+            .iter()
+            .map(|parameter| {
+                Ok(PortableSurfaceParamV1 {
+                    label: parameter.label.as_ref().map(|label| label.to_string()),
+                    rest: match parameter.rest {
+                        SurfaceRestMode::None => PortableSurfaceRestModeV1::None,
+                        SurfaceRestMode::Positional => PortableSurfaceRestModeV1::Positional,
+                        SurfaceRestMode::Labeled => PortableSurfaceRestModeV1::Labeled,
+                        SurfaceRestMode::Complete => PortableSurfaceRestModeV1::Complete,
+                    },
+                    ty: self.surface_term(&parameter.ty)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_elements(&mut self, elements: &[crate::typing::membership::SurfaceTupleElementSpec]) -> ProjectionResult<Vec<PortableSurfaceTupleElementV1>> {
+        elements
+            .iter()
+            .map(|element| {
+                Ok(PortableSurfaceTupleElementV1 {
+                    label: element.label.as_ref().map(|label| label.to_string()),
+                    ty: self.surface_term(&element.ty)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_remainder(&mut self, remainder: &crate::typing::membership::SurfaceTupleRemainderSpec) -> ProjectionResult<PortableSurfaceTupleRemainderV1> {
+        use crate::typing::membership::SurfaceTupleRemainderSpec;
+        Ok(match remainder {
+            SurfaceTupleRemainderSpec::None => PortableSurfaceTupleRemainderV1::None,
+            SurfaceTupleRemainderSpec::Unconstrained => PortableSurfaceTupleRemainderV1::Unconstrained,
+            SurfaceTupleRemainderSpec::Typed(ty) => PortableSurfaceTupleRemainderV1::Typed {
+                ty: Box::new(self.surface_term(ty)?),
+            },
+        })
+    }
+
+    fn surface_record(&mut self, record: &crate::typing::membership::SurfaceRecordSpec) -> ProjectionResult<PortableSurfaceRecordV1> {
+        use crate::typing::membership::SurfaceRecordTailSpec;
+        Ok(PortableSurfaceRecordV1 {
+            fields: record
+                .fields
+                .iter()
+                .map(|field| {
+                    Ok(PortableSurfaceRecordFieldV1 {
+                        key: portable_field_key(&field.key),
+                        ty: self.surface_term(&field.ty)?,
+                        optional: field.optional,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            tail: match &record.tail {
+                SurfaceRecordTailSpec::Closed => PortableSurfaceRecordTailV1::Closed,
+                SurfaceRecordTailSpec::AnonymousUnconstrained { key_type } => PortableSurfaceRecordTailV1::AnonymousUnconstrained {
+                    key_type: Box::new(self.surface_term(key_type)?),
+                },
+                SurfaceRecordTailSpec::AnonymousTyped { key_type, value_type } => PortableSurfaceRecordTailV1::AnonymousTyped {
+                    key_type: Box::new(self.surface_term(key_type)?),
+                    value_type: Box::new(self.surface_term(value_type)?),
+                },
+            },
+        })
+    }
+
+    fn surface_values(&mut self, values: &[crate::typing::membership::SurfaceStaticValueSpec]) -> ProjectionResult<Vec<PortableSurfaceStaticValueV1>> {
+        values.iter().map(|value| self.surface_value(value)).collect()
+    }
+
+    fn surface_indexed_values(
+        &mut self,
+        values: &[(u32, crate::typing::membership::SurfaceStaticValueSpec)],
+    ) -> ProjectionResult<Vec<PortableSurfaceIndexedValueV1>> {
+        values
+            .iter()
+            .map(|(index, value)| {
+                Ok(PortableSurfaceIndexedValueV1 {
+                    index: *index,
+                    value: self.surface_value(value)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_value(&mut self, value: &crate::typing::membership::SurfaceStaticValueSpec) -> ProjectionResult<PortableSurfaceStaticValueV1> {
+        use crate::typing::membership::SurfaceStaticValueSpec as V;
+        Ok(match value {
+            V::Unit => PortableSurfaceStaticValueV1::Unit,
+            V::Bool(value) => PortableSurfaceStaticValueV1::Bool { value: *value },
+            V::Char(value) => PortableSurfaceStaticValueV1::Char { scalar: u32::from(*value) },
+            V::Int(value) => PortableSurfaceStaticValueV1::Int {
+                decimal: value.to_bigint().to_string(),
+            },
+            V::FloatBits(bits) => PortableSurfaceStaticValueV1::FloatBits { bits: *bits },
+            V::String(text) => PortableSurfaceStaticValueV1::String { text: text.to_string() },
+            V::Symbol(text) => PortableSurfaceStaticValueV1::Symbol { text: text.to_string() },
+            V::Type(ty) => PortableSurfaceStaticValueV1::Type {
+                ty: Box::new(self.surface_term(ty)?),
+            },
+            V::Tuple(elements) => PortableSurfaceStaticValueV1::Tuple {
+                elements: self.surface_values(elements)?,
+            },
+            V::Sequence { result_type, elements } => PortableSurfaceStaticValueV1::Sequence {
+                result_type: Box::new(self.surface_term(result_type)?),
+                elements: self.surface_values(elements)?,
+            },
+            V::Record(fields) => PortableSurfaceStaticValueV1::Record {
+                fields: fields
+                    .iter()
+                    .map(|(key, value)| {
+                        Ok(PortableSurfaceKeyedValueV1 {
+                            key: portable_field_key(key),
+                            value: self.surface_value(value)?,
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            V::Data {
+                declaration,
+                result_type,
+                components,
+            } => PortableSurfaceStaticValueV1::Data {
+                declaration: declaration.clone(),
+                result_type: Box::new(self.surface_term(result_type)?),
+                components: self.surface_indexed_values(components)?,
+            },
+            V::Variant { variant, result_type, fields } => PortableSurfaceStaticValueV1::Variant {
+                variant: variant.clone(),
+                result_type: Box::new(self.surface_term(result_type)?),
+                fields: self.surface_indexed_values(fields)?,
+            },
+            V::Pack { positionals, labeled } => PortableSurfaceStaticValueV1::Pack {
+                positionals: self.surface_values(positionals)?,
+                labeled: labeled
+                    .iter()
+                    .map(|(label, value)| {
+                        Ok(PortableSurfaceLabeledValueV1 {
+                            label: label.to_string(),
+                            value: self.surface_value(value)?,
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+        })
+    }
+
+    fn surface_term(&mut self, term: &crate::typing::membership::SurfaceTypeTerm) -> ProjectionResult<PortableSurfaceTermV1> {
+        use crate::typing::membership::{SurfaceStaticArgument, SurfaceTypeTerm as T};
+        Ok(match term {
+            T::Reified(recipe) => PortableSurfaceTermV1::Reified {
+                recipe: self.runtime_type_recipe(*recipe)?,
+            },
+            T::Surface(row) => PortableSurfaceTermV1::Surface { row: self.surface_row(row)? },
+            T::RecursiveSelf(depth) => PortableSurfaceTermV1::RecursiveSelf { depth: *depth },
+            T::Applied { origin, arguments } => PortableSurfaceTermV1::Applied {
+                origin: Box::new(self.surface_term(origin)?),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| {
+                        Ok(match argument {
+                            SurfaceStaticArgument::Term(ty) => PortableSurfaceStaticArgumentV1::Term { ty: self.surface_term(ty)? },
+                            SurfaceStaticArgument::RecordRow(record) => PortableSurfaceStaticArgumentV1::RecordRow {
+                                record: self.surface_record(record)?,
+                            },
+                            SurfaceStaticArgument::Value(value) => PortableSurfaceStaticArgumentV1::Value {
+                                value: self.surface_value(value)?,
+                            },
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            T::ExactCase {
+                declaration,
+                selector,
+                enum_type,
+            } => PortableSurfaceTermV1::ExactCase {
+                declaration: declaration.clone(),
+                selector: selector.to_string(),
+                enum_type: Box::new(self.surface_term(enum_type)?),
+            },
+            T::Union(members) => PortableSurfaceTermV1::Union {
+                members: members.iter().map(|member| self.surface_term(member)).collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            T::Tuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => PortableSurfaceTermV1::Tuple {
+                elements: self.surface_elements(elements)?,
+                positional_remainder: self.surface_remainder(positional_remainder)?,
+                labeled_remainder: self.surface_remainder(labeled_remainder)?,
+            },
+            T::Pack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => PortableSurfaceTermV1::Pack {
+                elements: self.surface_elements(elements)?,
+                positional_remainder: self.surface_remainder(positional_remainder)?,
+                labeled_remainder: self.surface_remainder(labeled_remainder)?,
+            },
+            T::Record(record) => PortableSurfaceTermV1::Record {
+                record: self.surface_record(record)?,
+            },
+            T::Callable { parameters, return_type } => PortableSurfaceTermV1::Callable {
+                parameters: self.surface_params(parameters)?,
+                return_type: Box::new(self.surface_term(return_type)?),
+            },
+        })
+    }
+}
+
 #[cfg(test)]
 mod type_recipe_canonicalization_tests {
     use super::*;
@@ -2389,279 +2663,5 @@ mod type_recipe_canonicalization_tests {
         assert_eq!(first.kind_recipes, second.kind_recipes);
         assert_eq!(first.kind_recipes.len(), 3, "equivalent kind recipes are interned once");
         assert_eq!(first.type_recipes, second.type_recipes);
-    }
-}
-
-// Structural-surface type-test projection (`SurfaceTestSpec`).
-impl SemanticPoolProjector<'_> {
-    fn surface_test(&mut self, spec: &crate::typing::membership::SurfaceTestSpec) -> ProjectionResult<PortableSurfaceTestSpecV1> {
-        Ok(PortableSurfaceTestSpecV1 {
-            classes: spec.classes.to_vec(),
-            reified: spec
-                .reified
-                .iter()
-                .map(|recipe| self.runtime_type_recipe(*recipe))
-                .collect::<ProjectionResult<Vec<_>>>()?,
-            surfaces: spec.surfaces.iter().map(|row| self.surface_row(row)).collect::<ProjectionResult<Vec<_>>>()?,
-            terms: spec.terms.iter().map(|term| self.surface_term(term)).collect::<ProjectionResult<Vec<_>>>()?,
-            viewer: to_stable_module(&spec.viewer),
-        })
-    }
-
-    fn surface_row(&mut self, row: &crate::typing::membership::SurfaceRowSpec) -> ProjectionResult<PortableSurfaceRowV1> {
-        Ok(PortableSurfaceRowV1 {
-            is_recursive: row.is_recursive,
-            entries: row
-                .entries
-                .iter()
-                .map(|entry| {
-                    Ok(PortableSurfaceEntryV1 {
-                        selector: entry.selector.to_string(),
-                        optional: entry.optional,
-                        arms: self.surface_arms(&entry.arms)?,
-                    })
-                })
-                .collect::<ProjectionResult<Vec<_>>>()?,
-            rest_entries: row
-                .rest_entries
-                .iter()
-                .map(|entry| {
-                    Ok(PortableSurfaceRestEntryV1 {
-                        pattern: crate::artifact::project::project_selector_pattern(&entry.pattern),
-                        optional: entry.optional,
-                        arms: self.surface_arms(&entry.arms)?,
-                    })
-                })
-                .collect::<ProjectionResult<Vec<_>>>()?,
-            closed: row.closed,
-        })
-    }
-
-    fn surface_arms(&mut self, arms: &[crate::typing::membership::SurfaceArmSpec]) -> ProjectionResult<Vec<PortableSurfaceArmV1>> {
-        arms.iter()
-            .map(|arm| {
-                Ok(PortableSurfaceArmV1 {
-                    is_final: arm.is_final,
-                    routable: arm.routable,
-                    parameters: self.surface_params(&arm.parameters)?,
-                    return_type: self.surface_term(&arm.return_type)?,
-                })
-            })
-            .collect()
-    }
-
-    fn surface_params(&mut self, parameters: &[crate::typing::membership::SurfaceParamSpec]) -> ProjectionResult<Vec<PortableSurfaceParamV1>> {
-        use crate::typing::membership::SurfaceRestMode;
-        parameters
-            .iter()
-            .map(|parameter| {
-                Ok(PortableSurfaceParamV1 {
-                    label: parameter.label.as_ref().map(|label| label.to_string()),
-                    rest: match parameter.rest {
-                        SurfaceRestMode::None => PortableSurfaceRestModeV1::None,
-                        SurfaceRestMode::Positional => PortableSurfaceRestModeV1::Positional,
-                        SurfaceRestMode::Labeled => PortableSurfaceRestModeV1::Labeled,
-                        SurfaceRestMode::Complete => PortableSurfaceRestModeV1::Complete,
-                    },
-                    ty: self.surface_term(&parameter.ty)?,
-                })
-            })
-            .collect()
-    }
-
-    fn surface_elements(&mut self, elements: &[crate::typing::membership::SurfaceTupleElementSpec]) -> ProjectionResult<Vec<PortableSurfaceTupleElementV1>> {
-        elements
-            .iter()
-            .map(|element| {
-                Ok(PortableSurfaceTupleElementV1 {
-                    label: element.label.as_ref().map(|label| label.to_string()),
-                    ty: self.surface_term(&element.ty)?,
-                })
-            })
-            .collect()
-    }
-
-    fn surface_remainder(&mut self, remainder: &crate::typing::membership::SurfaceTupleRemainderSpec) -> ProjectionResult<PortableSurfaceTupleRemainderV1> {
-        use crate::typing::membership::SurfaceTupleRemainderSpec;
-        Ok(match remainder {
-            SurfaceTupleRemainderSpec::None => PortableSurfaceTupleRemainderV1::None,
-            SurfaceTupleRemainderSpec::Unconstrained => PortableSurfaceTupleRemainderV1::Unconstrained,
-            SurfaceTupleRemainderSpec::Typed(ty) => PortableSurfaceTupleRemainderV1::Typed {
-                ty: Box::new(self.surface_term(ty)?),
-            },
-        })
-    }
-
-    fn surface_record(&mut self, record: &crate::typing::membership::SurfaceRecordSpec) -> ProjectionResult<PortableSurfaceRecordV1> {
-        use crate::typing::membership::SurfaceRecordTailSpec;
-        Ok(PortableSurfaceRecordV1 {
-            fields: record
-                .fields
-                .iter()
-                .map(|field| {
-                    Ok(PortableSurfaceRecordFieldV1 {
-                        key: portable_field_key(&field.key),
-                        ty: self.surface_term(&field.ty)?,
-                        optional: field.optional,
-                    })
-                })
-                .collect::<ProjectionResult<Vec<_>>>()?,
-            tail: match &record.tail {
-                SurfaceRecordTailSpec::Closed => PortableSurfaceRecordTailV1::Closed,
-                SurfaceRecordTailSpec::AnonymousUnconstrained { key_type } => PortableSurfaceRecordTailV1::AnonymousUnconstrained {
-                    key_type: Box::new(self.surface_term(key_type)?),
-                },
-                SurfaceRecordTailSpec::AnonymousTyped { key_type, value_type } => PortableSurfaceRecordTailV1::AnonymousTyped {
-                    key_type: Box::new(self.surface_term(key_type)?),
-                    value_type: Box::new(self.surface_term(value_type)?),
-                },
-            },
-        })
-    }
-
-    fn surface_values(&mut self, values: &[crate::typing::membership::SurfaceStaticValueSpec]) -> ProjectionResult<Vec<PortableSurfaceStaticValueV1>> {
-        values.iter().map(|value| self.surface_value(value)).collect()
-    }
-
-    fn surface_indexed_values(
-        &mut self,
-        values: &[(u32, crate::typing::membership::SurfaceStaticValueSpec)],
-    ) -> ProjectionResult<Vec<PortableSurfaceIndexedValueV1>> {
-        values
-            .iter()
-            .map(|(index, value)| {
-                Ok(PortableSurfaceIndexedValueV1 {
-                    index: *index,
-                    value: self.surface_value(value)?,
-                })
-            })
-            .collect()
-    }
-
-    fn surface_value(&mut self, value: &crate::typing::membership::SurfaceStaticValueSpec) -> ProjectionResult<PortableSurfaceStaticValueV1> {
-        use crate::typing::membership::SurfaceStaticValueSpec as V;
-        Ok(match value {
-            V::Unit => PortableSurfaceStaticValueV1::Unit,
-            V::Bool(value) => PortableSurfaceStaticValueV1::Bool { value: *value },
-            V::Char(value) => PortableSurfaceStaticValueV1::Char { scalar: u32::from(*value) },
-            V::Int(value) => PortableSurfaceStaticValueV1::Int {
-                decimal: value.to_bigint().to_string(),
-            },
-            V::FloatBits(bits) => PortableSurfaceStaticValueV1::FloatBits { bits: *bits },
-            V::String(text) => PortableSurfaceStaticValueV1::String { text: text.to_string() },
-            V::Symbol(text) => PortableSurfaceStaticValueV1::Symbol { text: text.to_string() },
-            V::Type(ty) => PortableSurfaceStaticValueV1::Type {
-                ty: Box::new(self.surface_term(ty)?),
-            },
-            V::Tuple(elements) => PortableSurfaceStaticValueV1::Tuple {
-                elements: self.surface_values(elements)?,
-            },
-            V::Sequence { result_type, elements } => PortableSurfaceStaticValueV1::Sequence {
-                result_type: Box::new(self.surface_term(result_type)?),
-                elements: self.surface_values(elements)?,
-            },
-            V::Record(fields) => PortableSurfaceStaticValueV1::Record {
-                fields: fields
-                    .iter()
-                    .map(|(key, value)| {
-                        Ok(PortableSurfaceKeyedValueV1 {
-                            key: portable_field_key(key),
-                            value: self.surface_value(value)?,
-                        })
-                    })
-                    .collect::<ProjectionResult<Vec<_>>>()?,
-            },
-            V::Data {
-                declaration,
-                result_type,
-                components,
-            } => PortableSurfaceStaticValueV1::Data {
-                declaration: declaration.clone(),
-                result_type: Box::new(self.surface_term(result_type)?),
-                components: self.surface_indexed_values(components)?,
-            },
-            V::Variant { variant, result_type, fields } => PortableSurfaceStaticValueV1::Variant {
-                variant: variant.clone(),
-                result_type: Box::new(self.surface_term(result_type)?),
-                fields: self.surface_indexed_values(fields)?,
-            },
-            V::Pack { positionals, labeled } => PortableSurfaceStaticValueV1::Pack {
-                positionals: self.surface_values(positionals)?,
-                labeled: labeled
-                    .iter()
-                    .map(|(label, value)| {
-                        Ok(PortableSurfaceLabeledValueV1 {
-                            label: label.to_string(),
-                            value: self.surface_value(value)?,
-                        })
-                    })
-                    .collect::<ProjectionResult<Vec<_>>>()?,
-            },
-        })
-    }
-
-    fn surface_term(&mut self, term: &crate::typing::membership::SurfaceTypeTerm) -> ProjectionResult<PortableSurfaceTermV1> {
-        use crate::typing::membership::{SurfaceStaticArgument, SurfaceTypeTerm as T};
-        Ok(match term {
-            T::Reified(recipe) => PortableSurfaceTermV1::Reified {
-                recipe: self.runtime_type_recipe(*recipe)?,
-            },
-            T::Surface(row) => PortableSurfaceTermV1::Surface { row: self.surface_row(row)? },
-            T::RecursiveSelf(depth) => PortableSurfaceTermV1::RecursiveSelf { depth: *depth },
-            T::Applied { origin, arguments } => PortableSurfaceTermV1::Applied {
-                origin: Box::new(self.surface_term(origin)?),
-                arguments: arguments
-                    .iter()
-                    .map(|argument| {
-                        Ok(match argument {
-                            SurfaceStaticArgument::Term(ty) => PortableSurfaceStaticArgumentV1::Term { ty: self.surface_term(ty)? },
-                            SurfaceStaticArgument::RecordRow(record) => PortableSurfaceStaticArgumentV1::RecordRow {
-                                record: self.surface_record(record)?,
-                            },
-                            SurfaceStaticArgument::Value(value) => PortableSurfaceStaticArgumentV1::Value {
-                                value: self.surface_value(value)?,
-                            },
-                        })
-                    })
-                    .collect::<ProjectionResult<Vec<_>>>()?,
-            },
-            T::ExactCase {
-                declaration,
-                selector,
-                enum_type,
-            } => PortableSurfaceTermV1::ExactCase {
-                declaration: declaration.clone(),
-                selector: selector.to_string(),
-                enum_type: Box::new(self.surface_term(enum_type)?),
-            },
-            T::Union(members) => PortableSurfaceTermV1::Union {
-                members: members.iter().map(|member| self.surface_term(member)).collect::<ProjectionResult<Vec<_>>>()?,
-            },
-            T::Tuple {
-                elements,
-                positional_remainder,
-                labeled_remainder,
-            } => PortableSurfaceTermV1::Tuple {
-                elements: self.surface_elements(elements)?,
-                positional_remainder: self.surface_remainder(positional_remainder)?,
-                labeled_remainder: self.surface_remainder(labeled_remainder)?,
-            },
-            T::Pack {
-                elements,
-                positional_remainder,
-                labeled_remainder,
-            } => PortableSurfaceTermV1::Pack {
-                elements: self.surface_elements(elements)?,
-                positional_remainder: self.surface_remainder(positional_remainder)?,
-                labeled_remainder: self.surface_remainder(labeled_remainder)?,
-            },
-            T::Record(record) => PortableSurfaceTermV1::Record {
-                record: self.surface_record(record)?,
-            },
-            T::Callable { parameters, return_type } => PortableSurfaceTermV1::Callable {
-                parameters: self.surface_params(parameters)?,
-                return_type: Box::new(self.surface_term(return_type)?),
-            },
-        })
     }
 }

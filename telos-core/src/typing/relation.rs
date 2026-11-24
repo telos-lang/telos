@@ -449,7 +449,7 @@ pub(crate) fn viewer_access_origin(viewer: Option<&ModuleId>, module_registry: &
             RuntimeAccessOrigin {
                 module: Some(module_obj),
                 package,
-                project: Some(id.project.clone()),
+                project: Some(id.project),
             }
         })
         .unwrap_or_else(RuntimeAccessOrigin::none)
@@ -1717,7 +1717,7 @@ impl<'a> RuntimeTypes<'a> {
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Any" => Some(self.store.any()),
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => Some(self.store.never()),
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(self.store.unit()),
-                RuntimeOverlayTypeNode::SelfType(_) => return self.self_replacement,
+                RuntimeOverlayTypeNode::SelfType(_) => self.self_replacement,
                 RuntimeOverlayTypeNode::Surface(row) => {
                     let mut entries = Vec::with_capacity(row.entries.len());
                     for entry in row.entries.iter() {

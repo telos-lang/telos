@@ -1,6 +1,6 @@
 //! Cross-layer conformance validation for native surfaces.
 
-use crate::declarations::{DeclarationTypeTable};
+use crate::declarations::DeclarationTypeTable;
 use crate::identity::{DeclarationId, ModuleId};
 use crate::types::native::resolve_native_type_form;
 use crate::types::store::TypeStore;

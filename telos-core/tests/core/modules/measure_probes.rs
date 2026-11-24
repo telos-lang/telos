@@ -363,7 +363,7 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
     let quantity = values.get_data(*quantity_id).expect("weight Quantity data node exists");
     assert_eq!(quantity.owner.name.as_ref(), "Quantity");
     assert_eq!(analyzed.semantic.store.format_type(quantity.result_type), "Quantity<Force, Rational>");
-    assert_rational_value(&values, data_component(&values, value, 1), 15_000, 1);
+    assert_rational_value(values, data_component(values, value, 1), 15_000, 1);
 
     let checked = product.checked.as_ref().expect("source weight retains checked initializer authority");
     let multiplication = checked
@@ -585,12 +585,12 @@ fn static_proof_project_reduces_statically_with_exact_values() {
             .unwrap_or_else(|| panic!("missing value for `{name}`"))
     };
 
-    assert_rational_value(&values, get_val("distanceKm"), 180, 1);
-    assert_rational_value(&values, get_val("weightN"), 15000, 1);
-    assert_rational_value(&values, get_val("loadN"), 6000, 1);
-    assert_rational_value(&values, get_val("speedKmph"), 15, 1);
-    assert_rational_value(&values, get_val("workJ"), 30, 1);
-    assert_rational_value(&values, get_val("thermalDeltaC"), 10, 1);
+    assert_rational_value(values, get_val("distanceKm"), 180, 1);
+    assert_rational_value(values, get_val("weightN"), 15000, 1);
+    assert_rational_value(values, get_val("loadN"), 6000, 1);
+    assert_rational_value(values, get_val("speedKmph"), 15, 1);
+    assert_rational_value(values, get_val("workJ"), 30, 1);
+    assert_rational_value(values, get_val("thermalDeltaC"), 10, 1);
 
     let verified_val = values.get(get_val("staticallyVerified")).expect("staticallyVerified valid");
     assert_eq!(verified_val, &StaticValueData::Bool(true), "staticallyVerified must be true");

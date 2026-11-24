@@ -4211,7 +4211,7 @@ mod tests {
     fn stable_constraint_keys(signature: &GenericSignature, store: &TypeStore, identity: &StableIdentityContext<'_>) -> Vec<StablePresentationConstraintKey> {
         canonical_presentation_constraints(signature, store, identity, None)
             .iter()
-            .map(|constraint| canonicalize_presentation_constraint(&constraint, store, identity, None).key)
+            .map(|constraint| canonicalize_presentation_constraint(constraint, store, identity, None).key)
             .collect()
     }
 

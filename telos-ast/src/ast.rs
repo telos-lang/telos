@@ -2448,7 +2448,10 @@ pub struct ParameterDef {
 
 impl PartialEq for ParameterDef {
     fn eq(&self, other: &Self) -> bool {
-        self.attributes.iter().map(|a| (&a.name, a.range)).eq(other.attributes.iter().map(|a| (&a.name, a.range)))
+        self.attributes
+            .iter()
+            .map(|a| (&a.name, a.range))
+            .eq(other.attributes.iter().map(|a| (&a.name, a.range)))
             && self.name == other.name
             && self.name_range == other.name_range
             && self.label == other.label

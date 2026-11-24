@@ -19,7 +19,11 @@ fn parsed_module_caching_and_interface_projection() {
     )
     .unwrap();
     fs::write(proj_dir.join("src/.telos"), "expose .math\n").unwrap();
-    fs::write(proj_dir.join("src/math.telos"), "class Math { add(a: Int, b: Int) -> Int { a + b } }\nexport Math\n").unwrap();
+    fs::write(
+        proj_dir.join("src/math.telos"),
+        "class Math { add(a: Int, b: Int) -> Int { a + b } }\nexport Math\n",
+    )
+    .unwrap();
 
     let mut universe = ProjectUniverse::new();
     let root_id = universe.load_root(proj_dir.join("Archon.toml")).expect("universe load succeeds");

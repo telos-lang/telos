@@ -30,7 +30,6 @@ use telos_semantic::attribute_staging::{PrivilegedAttributeApplication, Privileg
 use telos_semantic::identity::DeclarationId;
 
 /// Executes every phase in [`PrivilegedProtocol::PHASE_ORDER`].
-
 /// A hook rejected its declaration (`AttributeContext.reject`) or could not
 /// be executed statically.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

@@ -679,7 +679,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     // classes because only the VM may create their payloads/type indices.
     let call0 = vm.get_or_intern("call()");
     for capability in [invocation, proceed] {
-        let class = capability.class(&vm);
+        let class = capability.class(vm);
         assert!(vm.heap.class(class).native_repr, "interception capability class must reject generic allocation");
         assert!(
             vm.send_dynamic(Value::obj(class), call0, &[]).is_err(),

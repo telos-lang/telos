@@ -566,11 +566,7 @@ impl<'a> Builder<'a> {
         )
         .map_err(compile)?;
         let node = &self.graph.nodes[root];
-        let direct_deps = node
-            .dependencies
-            .iter()
-            .chain(&node.dev_dependencies)
-            .map(|(_, position)| *position);
+        let direct_deps = node.dependencies.iter().chain(&node.dev_dependencies).map(|(_, position)| *position);
         let dependency_artifacts = self
             .closure_of(direct_deps)
             .iter()

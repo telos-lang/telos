@@ -658,21 +658,19 @@ fn normalize_projection(
     if matches!(
         &context.mode,
         ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }
-    ) {
-        if let Some(current) = context.current_exact_evidence.as_ref()
-            && current.target == subject
-            && current.trait_ref == &trait_ref
-        {
-            let Some(binding) = current.associated_types.get(&projection.requirement) else {
-                return ProjectionNormalizationResult::Incomplete;
-            };
-            if !context.active.insert(projection.clone()) {
-                return ProjectionNormalizationResult::Recursive;
-            }
-            let result = normalize_associated_binding(store, &binding.value, context);
-            context.active.remove(&projection);
-            return result;
+    ) && let Some(current) = context.current_exact_evidence.as_ref()
+        && current.target == subject
+        && current.trait_ref == &trait_ref
+    {
+        let Some(binding) = current.associated_types.get(&projection.requirement) else {
+            return ProjectionNormalizationResult::Incomplete;
+        };
+        if !context.active.insert(projection.clone()) {
+            return ProjectionNormalizationResult::Recursive;
         }
+        let result = normalize_associated_binding(store, &binding.value, context);
+        context.active.remove(&projection);
+        return result;
     }
 
     match &context.mode {

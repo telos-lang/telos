@@ -260,8 +260,8 @@ impl ReflectionCache {
             expected: "Export",
             found: receiver.type_name(),
         };
-        let data_ref = receiver.as_obj().ok_or_else(|| type_error())?;
-        let data = vm.heap.as_data(data_ref).ok_or_else(|| type_error())?;
+        let data_ref = receiver.as_obj().ok_or_else(&type_error)?;
+        let data = vm.heap.as_data(data_ref).ok_or_else(&type_error)?;
         if data.descriptor != descriptor_id {
             return Err(type_error());
         }

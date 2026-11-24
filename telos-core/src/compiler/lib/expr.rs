@@ -2022,7 +2022,7 @@ impl<'vm> Compiler<'vm> {
 
                 let list_expr = *list_expr;
                 let range = list_expr.range;
-                let exact_type = checked_spec.as_ref().and_then(|spec| spec.exact_type.clone());
+                let exact_type = checked_spec.as_ref().and_then(|spec| spec.exact_type);
                 match family {
                     telos_semantic::checker::SequenceLiteralFamily::List => {
                         let dynamic = list_expr

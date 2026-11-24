@@ -264,7 +264,7 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
         tuple.clone(),
         TypeMemberSelector::named("At"),
         IntrinsicTypeOperation::TupleAt,
-        vec![("index", int_value.clone())],
+        vec![("index", int_value)],
         TypeMemberDomain::Kind(KindId::TYPE),
     );
     add_domain(

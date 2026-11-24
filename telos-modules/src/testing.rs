@@ -81,13 +81,8 @@ impl Manifest {
             .development_world(DevelopmentKind::Tests)
             .map(|world| package_root.join(&world.path))
             .unwrap_or_else(|| package_root.join("tests"));
-        let needs_integration_world =
-            !self.tests.is_empty() || (self.package.autotests && has_integration_root_candidate(&discovery_root)?);
-        let world = if needs_integration_world {
-            self.effective_tests_world()?
-        } else {
-            None
-        };
+        let needs_integration_world = !self.tests.is_empty() || (self.package.autotests && has_integration_root_candidate(&discovery_root)?);
+        let world = if needs_integration_world { self.effective_tests_world()? } else { None };
         let mut targets = self
             .tests
             .iter()
@@ -154,8 +149,7 @@ impl Manifest {
             || self.dev_dependencies.contains_key(&namespace)
             || self.development_worlds.values().any(|world| world.namespace == namespace)
             || self.development_worlds.iter().any(|(kind, world)| {
-                *kind != DevelopmentKind::Tests
-                    && (world.path.starts_with(Path::new("tests")) || Path::new("tests").starts_with(&world.path))
+                *kind != DevelopmentKind::Tests && (world.path.starts_with(Path::new("tests")) || Path::new("tests").starts_with(&world.path))
             })
         {
             return Err(ManifestError::Invalid {
@@ -271,7 +265,9 @@ mod tests {
             "[package]\nname = \"alpha\"\nnamespace = \"alpha\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\nalpha_tests = { path = \"../unused\" }\n",
         )
         .expect("manifest");
-        let topology = manifest.test_topology(scratch.path()).expect("unit-only topology must not validate unused derived test namespace");
+        let topology = manifest
+            .test_topology(scratch.path())
+            .expect("unit-only topology must not validate unused derived test namespace");
         assert!(topology.tests_world.is_none());
         assert!(topology.integration_targets.is_empty());
         assert_eq!(topology.unit_variants.len(), 1);
@@ -288,7 +284,10 @@ mod tests {
         )
         .expect("manifest");
         let topology = manifest.test_topology(scratch.path()).expect("topology");
-        assert!(topology.integration_targets.is_empty(), "autotests = false suppresses inferred integration targets");
+        assert!(
+            topology.integration_targets.is_empty(),
+            "autotests = false suppresses inferred integration targets"
+        );
         assert_eq!(topology.unit_variants.len(), 2);
         assert_eq!(topology.unit_variants[0].kind, UnitTestTargetKind::Library);
         assert_eq!(topology.unit_variants[0].target.name, "alpha");

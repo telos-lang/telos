@@ -8,9 +8,7 @@
 use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 use crate::module_world::{Decode, Wire};
-use crate::test_catalog_v2::{
-    ArtifactIdentity, StableTestId, TestCatalogSectionV2, TestEntryId, TestRegistrationKindV2,
-};
+use crate::test_catalog_v2::{ArtifactIdentity, StableTestId, TestCatalogSectionV2, TestEntryId, TestRegistrationKindV2};
 use crate::{BinaryReader, BinaryWriter};
 use std::collections::{BTreeMap, BTreeSet};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
@@ -49,9 +47,7 @@ impl TestEntryAuthoritySectionV1 {
                 return Err(referential("test entry authority carries a duplicate TestEntryId"));
             }
             match entry.kind {
-                TestRegistrationKindV2::Test | TestRegistrationKindV2::Example | TestRegistrationKindV2::Bench
-                    if entry.parameter_count != 0 =>
-                {
+                TestRegistrationKindV2::Test | TestRegistrationKindV2::Example | TestRegistrationKindV2::Bench if entry.parameter_count != 0 => {
                     return Err(referential("test/example/bench private entries must be nullary"));
                 }
                 TestRegistrationKindV2::Property if entry.parameter_count == 0 => {
@@ -63,11 +59,7 @@ impl TestEntryAuthoritySectionV1 {
         Ok(())
     }
 
-    pub fn validate_against_catalog(
-        &self,
-        catalog: &TestCatalogSectionV2,
-        limits: &ValidationLimits,
-    ) -> Result<(), ArtifactError> {
+    pub fn validate_against_catalog(&self, catalog: &TestCatalogSectionV2, limits: &ValidationLimits) -> Result<(), ArtifactError> {
         self.validate(limits)?;
         catalog.validate(limits)?;
         if self.artifact_identity != catalog.artifact_identity {
@@ -76,11 +68,7 @@ impl TestEntryAuthoritySectionV1 {
         if self.entries.len() != catalog.registrations.len() {
             return Err(referential("test entry authority and TEST_CATALOG_V2 have different entry counts"));
         }
-        let rows = catalog
-            .registrations
-            .iter()
-            .map(|row| (row.test_id, row))
-            .collect::<BTreeMap<_, _>>();
+        let rows = catalog.registrations.iter().map(|row| (row.test_id, row)).collect::<BTreeMap<_, _>>();
         for entry in &self.entries {
             let row = rows
                 .get(&entry.test_id)
@@ -96,21 +84,13 @@ impl TestEntryAuthoritySectionV1 {
     ///
     /// Logical TestId, kind, arity and stable callable authority must remain
     /// identical; only the artifact-local TestEntryId changes.
-    pub fn rebind_to_catalog(
-        &self,
-        catalog: &TestCatalogSectionV2,
-        limits: &ValidationLimits,
-    ) -> Result<Self, ArtifactError> {
+    pub fn rebind_to_catalog(&self, catalog: &TestCatalogSectionV2, limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         self.validate(limits)?;
         catalog.validate(limits)?;
         if self.entries.len() != catalog.registrations.len() {
             return Err(referential("cannot rebind incomplete private test entry authority"));
         }
-        let rows = catalog
-            .registrations
-            .iter()
-            .map(|row| (row.test_id, row))
-            .collect::<BTreeMap<_, _>>();
+        let rows = catalog.registrations.iter().map(|row| (row.test_id, row)).collect::<BTreeMap<_, _>>();
         let mut entries = Vec::with_capacity(self.entries.len());
         for entry in &self.entries {
             let row = rows
@@ -140,10 +120,7 @@ impl TestEntryAuthoritySectionV1 {
         let mut out = BinaryWriter::new();
         out.write_u32(TEST_ENTRIES_SCHEMA_V1);
         out.write_fixed(&self.artifact_identity.0);
-        out.write_u32(
-            u32::try_from(self.entries.len())
-                .map_err(|_| referential("test entry authority count does not fit wire u32"))?,
-        );
+        out.write_u32(u32::try_from(self.entries.len()).map_err(|_| referential("test entry authority count does not fit wire u32"))?);
         for entry in &self.entries {
             out.write_fixed(&entry.test_id.0);
             out.write_fixed(&entry.entry_id.0);
@@ -154,13 +131,8 @@ impl TestEntryAuthoritySectionV1 {
         Ok(out.into_vec())
     }
 
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
-        let section_limit = usize::try_from(limits.max_decoded_section_bytes)
-            .map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
+        let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut section = transaction.child(section_limit);
         let decoded = {
             let mut input = Decode {
@@ -205,10 +177,7 @@ impl TestEntryAuthoritySectionV1 {
             if input.reader.has_remaining() {
                 return Err(referential("trailing private test entry authority bytes"));
             }
-            Self {
-                artifact_identity,
-                entries,
-            }
+            Self { artifact_identity, entries }
         };
         decoded.validate(limits)?;
         transaction.commit_child(section)?;
@@ -223,9 +192,7 @@ fn referential(message: impl Into<String>) -> ArtifactError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telos_type_meta::identity::{
-        StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef,
-    };
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
 
     fn callable() -> StableCallableRef {
         StableCallableRef {
@@ -302,8 +269,7 @@ mod tests {
         };
         let bytes = section.encode().unwrap();
         let mut budget = AllocationBudget::new(1 << 20);
-        let decoded =
-            TestEntryAuthoritySectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).unwrap();
+        let decoded = TestEntryAuthoritySectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).unwrap();
         assert_eq!(decoded, section);
     }
 }

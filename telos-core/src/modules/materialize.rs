@@ -1483,14 +1483,12 @@ impl VM {
                 let Some(crate::method::MethodRoute::Arm(runtime_arm)) = self.heap.method(arm).route.as_deref() else {
                     continue;
                 };
-                if runtime_arm.rank == spec.rank && runtime_arm.arm_count == spec.arm_count {
-                    if exact_arm.replace(arm).is_some() {
-                        return Err(RuntimeError::Internal(format!(
-                            "typed route callable {callable:?} has multiple runtime arms at canonical rank {}",
-                            spec.rank
-                        ))
-                        .into());
-                    }
+                if runtime_arm.rank == spec.rank && runtime_arm.arm_count == spec.arm_count && exact_arm.replace(arm).is_some() {
+                    return Err(RuntimeError::Internal(format!(
+                        "typed route callable {callable:?} has multiple runtime arms at canonical rank {}",
+                        spec.rank
+                    ))
+                    .into());
                 }
             }
             let method = exact_arm

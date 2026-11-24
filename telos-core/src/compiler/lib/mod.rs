@@ -1315,6 +1315,15 @@ fn is_non_error_literal(expr: &Expr) -> bool {
     )
 }
 
+/// Name of the runtime class a top-level statement defines, if any.
+fn runtime_class_statement_name(statement: &Statement) -> Option<&str> {
+    match statement {
+        Statement::Class(class) => Some(class.name.as_str()),
+        Statement::Data(data) => Some(data.name.as_str()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -1500,13 +1509,4 @@ mod tests {
     //     let result = run_test("return 123.class + true.class;").unwrap();
     //     println!("{:?}", result);
     // }
-}
-
-/// Name of the runtime class a top-level statement defines, if any.
-fn runtime_class_statement_name(statement: &Statement) -> Option<&str> {
-    match statement {
-        Statement::Class(class) => Some(class.name.as_str()),
-        Statement::Data(data) => Some(data.name.as_str()),
-        _ => None,
-    }
 }

@@ -112,7 +112,10 @@ fn format_knowledge(snapshot: &SemanticSnapshot, knowledge: &telos_semantic::typ
     format!("{:?}:{ty:?}", knowledge.status())
 }
 
-fn project_signature(snapshot: &SemanticSnapshot, signature: &telos_semantic::signature::CallableSemanticSignature) -> (
+fn project_signature(
+    snapshot: &SemanticSnapshot,
+    signature: &telos_semantic::signature::CallableSemanticSignature,
+) -> (
     CallableId,
     telos_semantic::identity::DeclarationId,
     telos_semantic::identity::DispatchSide,
@@ -137,7 +140,7 @@ fn project_signature(snapshot: &SemanticSnapshot, signature: &telos_semantic::si
         signature.selector.clone(),
         params,
         format_knowledge(snapshot, &signature.published_return_knowledge()),
-        signature.return_validation.clone(),
+        signature.return_validation,
         signature.inferred_return.as_ref().map(|k| format_knowledge(snapshot, k)),
         signature.source.clone(),
         signature.is_final,
@@ -149,7 +152,10 @@ fn relative_span(range: telos_common::range::SourceRange, base: usize) -> (usize
     (range.start.saturating_sub(base), range.end.saturating_sub(base))
 }
 
-fn project_analysis(snapshot: &SemanticSnapshot, analysis: &telos_semantic::checker::CallableAnalysis) -> (
+fn project_analysis(
+    snapshot: &SemanticSnapshot,
+    analysis: &telos_semantic::checker::CallableAnalysis,
+) -> (
     CallableId,
     usize,
     Option<telos_semantic::identity::SourceOwner>,
@@ -184,11 +190,7 @@ fn project_analysis(snapshot: &SemanticSnapshot, analysis: &telos_semantic::chec
         })
         .collect();
     bindings.sort_by_key(|(span, name, _)| (*span, name.clone()));
-    let unreachable: Vec<_> = analysis
-        .unreachable_statements
-        .iter()
-        .map(|&range| relative_span(range, base))
-        .collect();
+    let unreachable: Vec<_> = analysis.unreachable_statements.iter().map(|&range| relative_span(range, base)).collect();
     (
         analysis.callable.clone(),
         body_len,
@@ -1044,10 +1046,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
     );
     let rev6 = session.update(v6).expect("revision 6 semantic update");
     assert!(rev6.snapshot.has_errors(), "conflicting duplicate-domain route arms must be diagnosed");
-    assert!(
-        rev6.recomputed.contains(&body_key(&read)),
-        "route conflict rechecks its caller"
-    );
+    assert!(rev6.recomputed.contains(&body_key(&read)), "route conflict rechecks its caller");
     assert!(!Arc::ptr_eq(
         &read_v5,
         rev6.snapshot.callable_analyses.get(&read).expect("read body after route conflict")
@@ -1086,8 +1085,8 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
 fn f5_alias_retarget_changes_only_the_public_route_consumers() {
     let facade = module_id("alias_facade");
     let client = module_id("alias_client");
-    let provider_a = module_id("alias_provider_a");
-    let provider_b = module_id("alias_provider_b");
+    let _provider_a = module_id("alias_provider_a");
+    let _provider_b = module_id("alias_provider_b");
     let read = function_callable(&client, "read");
     let api_selector = method_selector("decode");
     let api_route = QueryKey::PublicExport(facade.clone(), api_selector.encode());
@@ -1258,9 +1257,9 @@ fn f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers(
     );
     assert!(Arc::ptr_eq(
         &internal_v1,
-        &rev2.snapshot.callable_analyses.get(&internal).expect("internal body v2")
+        rev2.snapshot.callable_analyses.get(&internal).expect("internal body v2")
     ));
-    assert!(Arc::ptr_eq(&read_v1, &rev2.snapshot.callable_analyses.get(&read).expect("external body v2")));
+    assert!(Arc::ptr_eq(&read_v1, rev2.snapshot.callable_analyses.get(&read).expect("external body v2")));
 
     let internal_route_ranges_v2 = session
         .db()

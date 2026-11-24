@@ -942,7 +942,8 @@ impl SemanticDb {
             // Let the convergence pass recheck that body instead of advancing
             // its observed fingerprint without checking the recursive call.
             if matches!(&target_key, QueryKey::CallableBody(_))
-                && self.product(&target_key)
+                && self
+                    .product(&target_key)
                     .and_then(|product| match product.as_ref() {
                         SemanticProduct::CallableBody(analysis) => Some(analysis.dependencies.contains(callable)),
                         _ => None,
@@ -954,7 +955,10 @@ impl SemanticDb {
             let Some(existing) = self.index.dependencies_of(&target_key) else {
                 continue;
             };
-            if !existing.iter().any(|edge| edge.dependency == sig_key && edge.observed_fingerprint != fingerprint) {
+            if !existing
+                .iter()
+                .any(|edge| edge.dependency == sig_key && edge.observed_fingerprint != fingerprint)
+            {
                 continue;
             }
             let updated = existing

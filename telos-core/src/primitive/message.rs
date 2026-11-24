@@ -74,7 +74,7 @@ fn message_parts(vm: &mut VM, receiver: &Value) -> PhResult<MessageParts> {
     let symbol = vm.get_or_intern(&selector.encode());
     Ok(MessageParts {
         symbol,
-        kind: selector.kind.clone(),
+        kind: selector.kind,
         selector,
         arguments,
         ordered_arguments,

@@ -19,20 +19,16 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19;
 use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
 use telos_compiler_artifact::test_catalog_v2::{
-    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V4, StableTestId, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2,
-    TestRegistrationKindV2, TestTargetIdentityV2, TestTargetRoleV2,
+    ArtifactIdentity, StableTestId, TEST_CATALOG_V2_SCHEMA_V4, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
+    TestTargetIdentityV2, TestTargetRoleV2,
 };
-use telos_compiler_artifact::test_entries_v1::{
-    TEST_ENTRIES_SCHEMA_V1, TestEntryAuthoritySectionV1, TestEntryAuthorityV1,
-};
+use telos_compiler_artifact::test_entries_v1::{TEST_ENTRIES_SCHEMA_V1, TestEntryAuthoritySectionV1, TestEntryAuthorityV1};
 use telos_modules::compiler_artifact::project_package_module_world_v8;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use telos_semantic::artifact::projection::ArtifactSemanticProjection;
 use telos_semantic::documentation::DocumentationOwnerId;
-use telos_semantic::metadata::stable_identity::{
-    StableIdentityContext, to_stable_callable_with_context, to_stable_module_with_context,
-};
+use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_callable_with_context, to_stable_module_with_context};
 use telos_semantic::static_value::StaticExportContext;
 use telos_semantic::types::store::artifact::TypeExportContext;
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -399,11 +395,7 @@ fn project_test_catalog_v2_section(
             }
         });
     let section = TestCatalogSectionV2::from_target_entries(target_identity.clone(), artifact_identity, entries);
-    if section.registrations.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(section))
-    }
+    if section.registrations.is_empty() { Ok(None) } else { Ok(Some(section)) }
 }
 
 fn project_test_entry_authority_section(
@@ -416,11 +408,7 @@ fn project_test_entry_authority_section(
         .scope
         .owned_modules()
         .ok_or_else(|| incomplete("package image has no explicit module scope"))?;
-    let rows = catalog
-        .registrations
-        .iter()
-        .map(|row| (row.test_id, row))
-        .collect::<BTreeMap<_, _>>();
+    let rows = catalog.registrations.iter().map(|row| (row.test_id, row)).collect::<BTreeMap<_, _>>();
     let mut entries = Vec::with_capacity(catalog.registrations.len());
 
     for registration in image
@@ -445,10 +433,7 @@ fn project_test_entry_authority_section(
             .collect::<Vec<_>>()
             .join("/");
         let owner = registration.owner.name.to_string();
-        let selector = telos_semantic::identity::encode_source_callable_selector(
-            &registration.callable.selector,
-            registration.callable.local,
-        );
+        let selector = telos_semantic::identity::encode_source_callable_selector(&registration.callable.selector, registration.callable.local);
         let test_id = StableTestId::derive(&catalog.target, kind, &module, &owner, &selector);
         let row = rows
             .get(&test_id)
@@ -599,7 +584,9 @@ fn build_container(
         // Compiler-only artifacts are statically plannable. Direct execution
         // becomes authoritative only after executable attachment rebinds this
         // catalog together with TEST_ENTRIES_V1.
-        header.capabilities.remove(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2);
+        header
+            .capabilities
+            .remove(telos_compiler_artifact::header::TeloscCapabilities::DIRECT_ENTRIES_V2);
         header.section_count += 1;
     }
     if projection.test_entry_authority_bytes.is_some() {
@@ -795,15 +782,10 @@ mod tests {
         let private_payload = view
             .get_section(SectionKind::TestEntries)
             .expect("direct-entry artifact carries TEST_ENTRIES_V1");
-        let mut private_budget = telos_type_meta::allocation::AllocationBudget::new(
-            usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX),
-        );
-        let private = telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(
-            private_payload,
-            &limits,
-            &mut private_budget,
-        )
-        .unwrap();
+        let mut private_budget = telos_type_meta::allocation::AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+        let private =
+            telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(private_payload, &limits, &mut private_budget)
+                .unwrap();
         private.validate_against_catalog(&catalog, &limits).unwrap();
         assert_eq!(private.entries.len(), 2);
         assert_eq!(catalog.registrations.len(), 2, "{catalog:#?}");
@@ -814,8 +796,12 @@ mod tests {
         // An otherwise structurally valid catalog must not override the
         // typed policy that the compiler persisted in attribute publications.
         let mut tampered_catalog = catalog.clone();
-        tampered_catalog.registrations.iter_mut().find(|row| row.selector.starts_with("beta"))
-            .unwrap().skip_reason = Some("substituted policy".into());
+        tampered_catalog
+            .registrations
+            .iter_mut()
+            .find(|row| row.selector.starts_with("beta"))
+            .unwrap()
+            .skip_reason = Some("substituted policy".into());
         let mut header = view.header().clone();
         header.artifact_digest = telos_compiler_artifact::digest::ArtifactDigest::ZERO;
         let mut builder = TeloscContainerBuilder::new(header);
@@ -829,9 +815,7 @@ mod tests {
         }
         let tampered = builder.build().unwrap();
         assert!(
-            crate::modules::load_package_telosc_from_bytes(
-                &tampered, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,
-            ).is_err(),
+            crate::modules::load_package_telosc_from_bytes(&tampered, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
             "catalog metadata cannot replace typed registration policy",
         );
 
@@ -841,17 +825,19 @@ mod tests {
         let mut builder = TeloscContainerBuilder::new(header);
         for entry in view.directory() {
             if entry.kind != SectionKind::TestEntries {
-                builder.add_section(entry.kind, entry.schema_version, entry.flags,
-                    view.require_section(entry.kind).unwrap().to_vec());
+                builder.add_section(
+                    entry.kind,
+                    entry.schema_version,
+                    entry.flags,
+                    view.require_section(entry.kind).unwrap().to_vec(),
+                );
             }
         }
         // Either the container writer or the loader must reject this capability
         // claim; it must never fall back to legacy/descriptive authority.
         if let Ok(missing_private) = builder.build() {
             assert!(
-                crate::modules::load_package_telosc_from_bytes(
-                    &missing_private, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,
-                ).is_err(),
+                crate::modules::load_package_telosc_from_bytes(&missing_private, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
                 "direct capability requires private entries",
             );
         }
@@ -859,16 +845,18 @@ mod tests {
         // A source-free receiver must obtain explicit framework provenance:
         // no authority is reconstructed from the bytes' claimed source digest.
         let receiver = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
-        assert!(crate::modules::load_package_telosc_from_bytes(
-            &built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,
-        ).is_err(), "untrusted framework dependency cannot authenticate typed registrations");
+        assert!(
+            crate::modules::load_package_telosc_from_bytes(&built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
+            "untrusted framework dependency cannot authenticate typed registrations"
+        );
         receiver.pin_testing_framework_artifact(
             telos_modules::TestingFrameworkPackage::Testkit,
             telos_compiler_artifact::digest::ArtifactDigest::from_bytes(testkit_built.summary.artifact_digest),
         );
-        assert!(crate::modules::load_package_telosc_from_bytes(
-            &built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,
-        ).is_ok(), "exact toolchain pin permits source-free admission");
+        assert!(
+            crate::modules::load_package_telosc_from_bytes(&built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,).is_ok(),
+            "exact toolchain pin permits source-free admission"
+        );
 
         // T15 protocol validation and private adapter execution
         let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes], &limits).unwrap();
@@ -1132,20 +1120,8 @@ fn propCheck(_ value: Int) -> Unit {
 "#,
         )
         .unwrap();
-        let built = build_full_package_telosc(
-            &pkg,
-            &universe,
-            &[testkit_built.bytes.clone(), hypothesis_built.bytes.clone()],
-            &limits,
-        )
-        .unwrap();
-        let loaded = crate::modules::load_package_telosc_from_bytes(
-            &built.bytes,
-            &universe,
-            &[testkit_built.bytes, hypothesis_built.bytes],
-            &limits,
-        )
-        .unwrap();
+        let built = build_full_package_telosc(&pkg, &universe, &[testkit_built.bytes.clone(), hypothesis_built.bytes.clone()], &limits).unwrap();
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes, hypothesis_built.bytes], &limits).unwrap();
         let entry = loaded
             .testing_registrations()
             .entries
@@ -1204,8 +1180,7 @@ fn fakeTest() -> Unit { () }
 "#,
         )
         .unwrap();
-        let built = build_full_package_telosc(&spoof_testkit, &universe, &[], &limits)
-            .expect("spoof package compiles as an ordinary package");
+        let built = build_full_package_telosc(&spoof_testkit, &universe, &[], &limits).expect("spoof package compiles as an ordinary package");
         let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits).unwrap();
         assert!(
             catalog.is_none(),
@@ -1304,10 +1279,10 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
 
         // Inferred Unit is accepted under exactly the same published-result
         // contract; inferred Int does not become a test registration.
-        let inferred = build_with("@customTest\nfn inferredUnit() { () }\n")
-            .expect("inferred Unit custom test should compile");
+        let inferred = build_with("@customTest\nfn inferredUnit() { () }\n").expect("inferred Unit custom test should compile");
         let inferred_catalog = TestCatalogSectionV2::read_from_artifact(&inferred.bytes, &limits)
-            .unwrap().expect("inferred Unit must emit TEST_CATALOG_V2");
+            .unwrap()
+            .expect("inferred Unit must emit TEST_CATALOG_V2");
         assert_eq!(inferred_catalog.registrations.len(), 1);
         assert_eq!(inferred_catalog.registrations[0].selector, "inferredUnit()");
         assert!(build_with("@customTest\nfn inferredInt() { 42 }\n").is_err());

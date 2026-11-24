@@ -1170,7 +1170,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         ctx.finish_inference_context(owner.0);
     }
 
-    validate_declaration_pattern(ctx, &binding.pattern);
+    validate_declaration_pattern(ctx, binding.pattern);
     let bound_knowledge = if let Some(contract) = contract.as_ref() {
         if matches!(ctx.store.get(contract.ty), crate::types::store::TypeData::Existential { .. }) {
             TypeKnowledge::assumed(contract.ty, EvidenceOrigin::DeveloperAnnotation)
@@ -1182,7 +1182,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     };
     bind_declaration_pattern(
         ctx,
-        &binding.pattern,
+        binding.pattern,
         ValueSemanticFact {
             knowledge: bound_knowledge,
             denotation: val_typed.denotation,

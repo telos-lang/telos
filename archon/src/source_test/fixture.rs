@@ -1,9 +1,9 @@
 use super::marker::{MarkerPosition, parse_marked_source};
 use crate::test_identity::TestIdentity;
-use telos_compiler_artifact::test_catalog_v2::StableTestId;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use telos_compiler_artifact::test_catalog_v2::StableTestId;
 
 /// Expected compilation mode of a source fixture.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
@@ -208,10 +208,9 @@ fn collect_fixture_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Source
             source,
         })?;
         let path = entry.path();
-        let kind = entry.file_type().map_err(|source| SourceDiscoveryError::InspectEntry {
-            path: path.clone(),
-            source,
-        })?;
+        let kind = entry
+            .file_type()
+            .map_err(|source| SourceDiscoveryError::InspectEntry { path: path.clone(), source })?;
         if kind.is_dir() {
             child_dirs.push(path);
         }

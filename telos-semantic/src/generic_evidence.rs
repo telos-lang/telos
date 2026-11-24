@@ -1620,12 +1620,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             && !signature.constraints.is_empty()
                         {
                             let contract_constraints = if let Some(store) = context.store.as_deref_mut() {
-                                let raw = crate::traits::instantiate_trait_generic_contract_for_term(
-                                    store,
-                                    signature,
-                                    &key.subject,
-                                    &key.trait_ref,
-                                );
+                                let raw = crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &key.subject, &key.trait_ref);
                                 let staged_associated_types: crate::checker::analysis_map::AnalysisMap<_, _> = rule
                                     .associated_type_plan
                                     .bindings
@@ -1674,12 +1669,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     };
                                     if let Some(mode) = mode {
                                         let mut normalized = Vec::with_capacity(raw.len());
-                                        let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(
-                                            mode,
-                                            &mut context.budget,
-                                            &context.cancellation,
-                                        )
-                                        .with_current_exact_evidence(target_type, &key.trait_ref, &staged_associated_types);
+                                        let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(mode, &mut context.budget, &context.cancellation)
+                                            .with_current_exact_evidence(target_type, &key.trait_ref, &staged_associated_types);
                                         for constraint in raw {
                                             match crate::impls::normalize_exact_trait_contract_constraint(store, constraint, &mut norm_ctx) {
                                                 Ok(c) => normalized.push(c),

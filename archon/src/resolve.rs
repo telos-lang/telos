@@ -406,7 +406,7 @@ pub fn resolve_project_graph(request: &ResolveRequest<'_>) -> Result<ResolutionR
                     requirement: requirement.clone(),
                     kind: DependencyKind::Normal,
                 };
-                active_origins.entry(package.clone()).or_insert_with(Vec::new).push(origin);
+                active_origins.entry(package.clone()).or_default().push(origin);
             }
         }
 
@@ -439,7 +439,7 @@ pub fn resolve_project_graph(request: &ResolveRequest<'_>) -> Result<ResolutionR
                         requirement: requirement.clone(),
                         kind: DependencyKind::Dev,
                     };
-                    active_origins.entry(package.clone()).or_insert_with(Vec::new).push(origin);
+                    active_origins.entry(package.clone()).or_default().push(origin);
                 }
             }
         }
@@ -872,7 +872,7 @@ fn solve_backtracking(
                     requirement: dep.requirement.clone(),
                     kind: DependencyKind::Normal,
                 };
-                active_origins.entry(dep.package.clone()).or_insert_with(Vec::new).push(origin);
+                active_origins.entry(dep.package.clone()).or_default().push(origin);
                 pushed.push(dep.package.clone());
             }
         }

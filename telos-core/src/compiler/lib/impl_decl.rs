@@ -198,23 +198,22 @@ impl<'vm> Compiler<'vm> {
             if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
                 && !member.body().is_executable()
                 && member.implementation() == telos_common::modifier::ImplementationKind::Native
+                && native_module_key.is_some()
             {
-                if native_module_key.is_some() {
-                    let holder = self.vm.heap.module(self.module).behavior_class();
-                    let method_obj = crate::native::install_module_function_primitive(self.vm, holder, &spec.callable)
-                        .map_err(|error| CompilerError::Message(error.to_string()))?;
-                    {
-                        let method = self.vm.heap.method_mut(method_obj);
-                        method.visibility = if force_public {
-                            crate::method::MemberVisibility::Public
-                        } else {
-                            crate::method::MemberVisibility::Module
-                        };
-                        method.origin.module = Some(self.module);
-                    }
-                    self.register_detached_method_metadata(&spec.callable, method_obj)?;
-                    continue;
+                let holder = self.vm.heap.module(self.module).behavior_class();
+                let method_obj = crate::native::install_module_function_primitive(self.vm, holder, &spec.callable)
+                    .map_err(|error| CompilerError::Message(error.to_string()))?;
+                {
+                    let method = self.vm.heap.method_mut(method_obj);
+                    method.visibility = if force_public {
+                        crate::method::MemberVisibility::Public
+                    } else {
+                        crate::method::MemberVisibility::Module
+                    };
+                    method.origin.module = Some(self.module);
                 }
+                self.register_detached_method_metadata(&spec.callable, method_obj)?;
+                continue;
             }
             let compiled = self.compile_behavior_member_with_receiver_mode(&member, &spec.callable, receiver_mode)?;
             if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule) {

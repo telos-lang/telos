@@ -3570,7 +3570,7 @@ pub(crate) fn project_module_lowering_with_source(
                         .signature
                         .declared_return
                         .canonical_type()
-                        .map_or(false, |ret_ty| matches!(snapshot.store.get(ret_ty), TypeData::Existential { .. }));
+                        .is_some_and(|ret_ty| matches!(snapshot.store.get(ret_ty), TypeData::Existential { .. }));
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ExistentialRequirementInvoke);
                     existential_requirement_invocations.insert(
                         site,
@@ -5588,7 +5588,7 @@ fn project_static_constant_runtime_descriptor(
                 .map(AsRef::as_ref)
                 .or_else(|| upstream_contracts.data_info(&data.owner))
                 .ok_or_else(|| ProjectionError::MissingDataMetadata(data.owner.clone()))?;
-            if &info.constructor.constructor != &data.constructor {
+            if info.constructor.constructor != data.constructor {
                 return Err(ProjectionError::StaticDataProjection(format!(
                     "static Data value does not match its canonical declaration {:?}",
                     data.owner
@@ -5709,7 +5709,7 @@ pub(super) fn static_data_argument_mapping(
         if &component.owner != owner || canonical_components.get(ordinal) != Some(component) || !seen_components.insert(component.index) {
             return Err(invalid());
         }
-        let logical_slot = *component_to_logical.get(ordinal).ok_or_else(|| invalid())?;
+        let logical_slot = *component_to_logical.get(ordinal).ok_or_else(&invalid)?;
         if logical_slot as usize >= runtime_component_count || !seen_logical_slots.insert(logical_slot) {
             return Err(invalid());
         }
@@ -8221,7 +8221,7 @@ fn project_derived_antecedent_slots(
                             ));
                         }
                     }
-                    GenericConformanceEvidence::Derived(derived) => {
+                    GenericConformanceEvidence::Derived(derived)
                         // A derived prerequisite whose impl carries its own
                         // runtime environment (type bindings or nested proofs)
                         // can only fill an antecedent slot when no slot it fills
@@ -8229,12 +8229,11 @@ fn project_derived_antecedent_slots(
                         // `derived_prerequisite_slots_are_receiver_dispatched`).
                         if derived_prerequisite_has_runtime_environment(derived)
                             && !derived_prerequisite_slots_are_receiver_dispatched(derived, &source_conformance_key, layout)
-                        {
+                        => {
                             return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                                 "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported",
                             ));
                         }
-                    }
                     _ => {}
                 }
 
@@ -9560,7 +9559,7 @@ mod tests {
             "duplicate component IDs cannot hide a missing component"
         );
         assert!(
-            static_data_argument_mapping(&owner, &constructor, &[first.clone()], &canonical, &canonical, &[0, 1], 2).is_err(),
+            static_data_argument_mapping(&owner, &constructor, std::slice::from_ref(&first), &canonical, &canonical, &[0, 1], 2).is_err(),
             "component arity must match the declaration"
         );
         assert!(

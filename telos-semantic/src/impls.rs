@@ -5795,10 +5795,9 @@ pub fn check_impl_domain_applicability_with_proofs(
             if !specialization.bindings.contains_key(&parameter)
                 && mentioned.contains(&parameter)
                 && let Some(form) = store.find_parameter_form(parameter)
+                && (specialization.bindings.insert_source(parameter, form).is_err() || specialization.environment.bind_param(parameter, form).is_err())
             {
-                if specialization.bindings.insert_source(parameter, form).is_err() || specialization.environment.bind_param(parameter, form).is_err() {
-                    return ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable);
-                }
+                return ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable);
             }
         }
         if signature.parameters.iter().any(|parameter| !specialization.bindings.contains_key(parameter)) {
@@ -6944,9 +6943,9 @@ fn untyped_exact_catalog_record(
             return false;
         }
         let spec = record.callable();
-        let params_erased = spec.params.positional.iter().all(|ty| erased(ty))
+        let params_erased = spec.params.positional.iter().all(&erased)
             && spec.params.labeled.iter().all(|parameter| erased(parameter.ty))
-            && spec.params.rest.is_none_or(|rest| rest.ty.is_none_or(|ty| erased(ty)));
+            && spec.params.rest.is_none_or(|rest| rest.ty.is_none_or(&erased));
         let any_unknown = spec.params.positional.iter().any(|ty| matches!(ty, TypeExprSpec::Unknown))
             || spec.params.labeled.iter().any(|parameter| matches!(parameter.ty, TypeExprSpec::Unknown))
             || spec
@@ -7445,28 +7444,26 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 }
             }
         } else if !is_exact_case {
-            if !syntax.has_body() {
-                if catalog_typed_record.is_none() {
-                    if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-                        && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
-                        && native_anchor_record.is_none()
-                    {
-                        // The canonical native surface catalog owns the checked
-                        // signature and dispatch descriptor. This impl declaration
-                        // is its source anchor unless the catalog explicitly marks
-                        // the host signature as ABI-erased.
-                        continue;
-                    }
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::ImplBodylessMemberUnsupported,
-                        "bodyless member declarations in inherent impl blocks are not supported",
-                        syntax.range(),
-                    ));
+            if !syntax.has_body() && catalog_typed_record.is_none() {
+                if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
+                    && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
+                    && native_anchor_record.is_none()
+                {
+                    // The canonical native surface catalog owns the checked
+                    // signature and dispatch descriptor. This impl declaration
+                    // is its source anchor unless the catalog explicitly marks
+                    // the host signature as ABI-erased.
                     continue;
                 }
-                // Otherwise: a typed source member published over an untyped catalog row.
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::ImplBodylessMemberUnsupported,
+                    "bodyless member declarations in inherent impl blocks are not supported",
+                    syntax.range(),
+                ));
+                continue;
             }
+            // Otherwise: a typed source member published over an untyped catalog row.
             false
         } else {
             false

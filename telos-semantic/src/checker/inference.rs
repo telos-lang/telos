@@ -2671,7 +2671,7 @@ impl InferenceSession {
                 tail: row.tail.clone(),
             }),
             InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
-            InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
+            InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
         }
     }
 
@@ -3024,7 +3024,7 @@ impl InferenceSession {
                         }
                         InferenceStaticArgument::RecordRow(r) => InferenceStaticArgument::RecordRow(r.clone()),
                         InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
-                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
+                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -3055,7 +3055,7 @@ impl InferenceSession {
                         InferenceStaticArgument::Term(t) => InferenceStaticArgument::Term(self.term_substitute_variables(t)),
                         InferenceStaticArgument::RecordRow(r) => InferenceStaticArgument::RecordRow(r.clone()),
                         InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
-                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
+                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),

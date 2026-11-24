@@ -26,7 +26,7 @@ pub fn invocation_type_arguments(vm: &mut VM, receiver: &Value, _args: &[Value])
     vm.stack.push(*receiver);
     let result = vm.interception_type_argument_pack(&call);
     vm.truncate_native_roots(roots);
-    result.map_err(Into::into)
+    result
 }
 
 /// Caller-site message projection, materialized only when requested.

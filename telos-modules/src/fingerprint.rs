@@ -3,9 +3,7 @@
 //! Provides deterministic input and product fingerprint hashing for unlinked and
 //! linked module interfaces.
 
-use crate::interface::{
-    ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, UnlinkedModuleInterface, UnlinkedModuleRouteTarget,
-};
+use crate::interface::{ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, UnlinkedModuleInterface, UnlinkedModuleRouteTarget};
 use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;
 use std::hash::{Hash, Hasher};

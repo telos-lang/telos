@@ -13099,6 +13099,24 @@ fn compound_op(token: &Token) -> Option<BinaryOp> {
     })
 }
 
+/// Whether two derivation paths are spelled identically (root and members).
+///
+/// This is the syntactic half of ATTR-DERIVATION-SET; resolved-target
+/// duplicates through aliases are rejected after resolution.
+fn same_derivation_path(left: &crate::ast::StaticSymbolRef, right: &crate::ast::StaticSymbolRef) -> bool {
+    left.root == right.root && left.members.len() == right.members.len() && left.members.iter().zip(&right.members).all(|(l, r)| l.name == r.name)
+}
+
+/// Renders a derivation path as written (`Eq`, `traits.Hash`).
+fn derivation_path_text(path: &crate::ast::StaticSymbolRef) -> String {
+    let mut text = path.root.clone();
+    for member in &path.members {
+        text.push('.');
+        text.push_str(&member.name);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -14489,22 +14507,4 @@ native data NativeEnum {
             res.errors
         );
     }
-}
-
-/// Whether two derivation paths are spelled identically (root and members).
-///
-/// This is the syntactic half of ATTR-DERIVATION-SET; resolved-target
-/// duplicates through aliases are rejected after resolution.
-fn same_derivation_path(left: &crate::ast::StaticSymbolRef, right: &crate::ast::StaticSymbolRef) -> bool {
-    left.root == right.root && left.members.len() == right.members.len() && left.members.iter().zip(&right.members).all(|(l, r)| l.name == r.name)
-}
-
-/// Renders a derivation path as written (`Eq`, `traits.Hash`).
-fn derivation_path_text(path: &crate::ast::StaticSymbolRef) -> String {
-    let mut text = path.root.clone();
-    for member in &path.members {
-        text.push('.');
-        text.push_str(&member.name);
-    }
-    text
 }

@@ -1099,10 +1099,9 @@ impl Manifest {
                 let effective_tests = (kind == DevelopmentKind::Tests).then(|| self.effective_tests_world().ok()?).flatten();
                 let (development_namespace, _development_path) = if let Some(development) = self.development_world(kind) {
                     (development.namespace.clone(), development.path.clone())
-                } else if let Some(effective) = effective_tests {
-                    (effective.namespace, effective.path)
                 } else {
-                    return None;
+                    let effective = effective_tests?;
+                    (effective.namespace, effective.path)
                 };
                 let mut dependencies = declared(&self.dependencies);
                 dependencies.extend(declared(&self.dev_dependencies));

@@ -2209,12 +2209,12 @@ fn declaration_shell_and_inherent_body_context_survive_allocation_shifts() {
 
     let mut store_plain = TypeStore::new();
     let int_plain = store_plain.nominal_type(declaration("Int"));
-    let arrow_plain = store_plain.arrow_kind(&[KindId::TYPE], KindId::TYPE);
+    let arrow_plain = store_plain.arrow_kind([KindId::TYPE], KindId::TYPE);
 
     let mut store_shifted = TypeStore::new();
     // Shift kinds: allocate an unrelated arrow first
-    let _unrelated_kind = store_shifted.arrow_kind(&[KindId::TYPE_PACK], KindId::TYPE_PACK);
-    let arrow_shifted = store_shifted.arrow_kind(&[KindId::TYPE], KindId::TYPE);
+    let _unrelated_kind = store_shifted.arrow_kind([KindId::TYPE_PACK], KindId::TYPE_PACK);
+    let arrow_shifted = store_shifted.arrow_kind([KindId::TYPE], KindId::TYPE);
 
     // Shift types: allocate an unrelated nominal first
     let _unrelated_type = store_shifted.nominal_type(declaration("Unrelated"));
