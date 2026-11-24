@@ -31,7 +31,11 @@ impl DependencyRecorder {
         });
     }
 
-    pub fn finish(self) -> Vec<DependencyEdge> {
+    pub fn finish(mut self) -> Vec<DependencyEdge> {
+        // Preserve conflicting observations for publication validation; only
+        // identical observations may be collapsed.
+        self.edges.sort_unstable();
+        self.edges.dedup();
         self.edges
     }
 }
@@ -135,7 +139,9 @@ impl DependencyIndex {
         dependencies: impl IntoIterator<Item = DependencyEdge>,
         is_immutable: impl Fn(&QueryKey) -> bool,
     ) {
-        let edges: Vec<DependencyEdge> = dependencies.into_iter().collect();
+        let mut edges: Vec<DependencyEdge> = dependencies.into_iter().collect();
+        edges.sort_unstable();
+        edges.dedup();
         let mut reverse_keys = self
             .forward
             .get(&key)
