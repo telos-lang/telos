@@ -2,8 +2,8 @@
 from .uri import URI, URIReference
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, RootlessPath, Path, Query, Fragment
-from .errors import URIParseError, decimalText
-from .lexical import byteAt, findByte, isAlpha, isDigit, isPchar, hasValidEscape, normalizePercentEscapes, lowercaseAscii
+from .errors import URIParseError, decimalText(_)
+from .lexical import byteAt(_, _), findByte(_, _, _, _), isAlpha(_), isDigit(_), isPchar(_), hasValidEscape(_, _), normalizePercentEscapes(_), lowercaseAscii(_)
 from testkit import example, bench
 
 export data URNParseError {
@@ -38,8 +38,8 @@ impl Namespace {
   const Self.oid -> Namespace = Namespace("oid")
   const Self.ietf -> Namespace = Namespace("ietf")
   const Self.example -> Namespace = Namespace("example")
-  const Self.parse(_ source: String) -> Result<Namespace, URNParseError> = Namespace.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Namespace, URNParseError> {
+  Self.parse(_ source: String) -> Result<Namespace, URNParseError> = Namespace.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<Namespace, URNParseError> {
     if source.byteCount < 2 or source.byteCount > 32 { return Result::Error(URNParseError::InvalidNamespace(offset)) }
     let mut i = 0
     while i < source.byteCount {
@@ -52,7 +52,7 @@ impl Namespace {
     Result::Ok(Namespace(lowercaseAscii(source)))
   }
 }
-const fn invalidPayload(_ source: String, _ questions: Bool, _ resolution: Bool) -> Option<Int> {
+fn invalidPayload(_ source: String, _ questions: Bool, _ resolution: Bool) -> Option<Int> {
   if source.byteCount == 0 { return Some(0) }
   let mut i = 0
   while i < source.byteCount {
@@ -74,14 +74,14 @@ impl Name {
   const encoded -> String = self.encodedValue
   const toString -> String = self.namespaceValue.name + ":" + self.encodedValue
   const assignedName -> String = "urn:" + self.toString
-  const Self.of(_ namespace: Namespace, _ encoded: String) -> Result<Name, URNParseError> = Name.parseAt(namespace, encoded, 0)
-  internal const Self.parseAt(_ namespace: Namespace, _ encoded: String, _ offset: Int) -> Result<Name, URNParseError> {
+  Self.of(_ namespace: Namespace, _ encoded: String) -> Result<Name, URNParseError> = Name.parseAt(namespace, encoded, 0)
+  internal Self.parseAt(_ namespace: Namespace, _ encoded: String, _ offset: Int) -> Result<Name, URNParseError> {
     match invalidPayload(encoded, false, false) {
       Option::Some(position) => Result::Error(URNParseError::InvalidName(offset + position))
       Option::None => Result::Ok(Name(namespace, normalizePercentEscapes(encoded)))
     }
   }
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not Name { return false }
     self.toString == other.toString
   }
@@ -91,8 +91,8 @@ export data ResolutionComponent private(_ encodedValue: String)
 impl ResolutionComponent {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<ResolutionComponent, URNParseError> = ResolutionComponent.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<ResolutionComponent, URNParseError> {
+  Self.parse(_ source: String) -> Result<ResolutionComponent, URNParseError> = ResolutionComponent.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<ResolutionComponent, URNParseError> {
     match invalidPayload(source, true, true) {
       Option::Some(position) => Result::Error(URNParseError::InvalidResolution(offset + position))
       Option::None => Result::Ok(ResolutionComponent(normalizePercentEscapes(source)))
@@ -103,8 +103,8 @@ export data QueryComponent private(_ encodedValue: String)
 impl QueryComponent {
   const encoded -> String = self.encodedValue
   const toString -> String = self.encodedValue
-  const Self.parse(_ source: String) -> Result<QueryComponent, URNParseError> = QueryComponent.parseAt(source, 0)
-  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<QueryComponent, URNParseError> {
+  Self.parse(_ source: String) -> Result<QueryComponent, URNParseError> = QueryComponent.parseAt(source, 0)
+  internal Self.parseAt(_ source: String, _ offset: Int) -> Result<QueryComponent, URNParseError> {
     match invalidPayload(source, true, false) {
       Option::Some(position) => Result::Error(URNParseError::InvalidQuery(offset + position))
       Option::None => Result::Ok(QueryComponent(normalizePercentEscapes(source)))
@@ -139,7 +139,7 @@ impl URN {
     if query == "" { return self.assignedName + fragment }
     self.assignedName + "?" + query + fragment
   }
-  const toURI -> URI {
+  toURI -> URI {
     let path = match Path.parse(self.nameValue.toString) {
       Result::Ok(value) => value
       Result::Error(error) => throw Error(error.toString)
@@ -157,21 +157,21 @@ impl URN {
     }
     URI.of(Scheme.urn, Body::RootlessPath(rootless), query: query, fragment: self.fragmentValue)
   }
-  const toReference -> URIReference = self.toURI.toReference
+  toReference -> URIReference = self.toURI.toReference
   const withName(_ name: Name) -> URN = URN(name, self.resolutionValue, self.queryValue, self.fragmentValue)
-  const ==(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if other is not URN { return false }
     self.toString == other.toString
   }
   hash -> Int = self.toString.hash
   const isEquivalentTo(_ other: URN) -> Bool = self.assignedName == other.assignedName
-  const Self.parse(_ source: String) -> Result<URN, URNParseError> {
+  Self.parse(_ source: String) -> Result<URN, URNParseError> {
     match URI.parse(source) {
       Result::Ok(value) => URN.fromURI(value)
       Result::Error(error) => Result::Error(URNParseError::Syntax(error))
     }
   }
-  const Self.fromURI(_ value: URI) -> Result<URN, URNParseError> {
+  Self.fromURI(_ value: URI) -> Result<URN, URNParseError> {
     if value.scheme.name != "urn" { return Result::Error(URNParseError::InvalidScheme) }
     let raw = match value.body {
       Body::RootlessPath(path) => path.encoded
@@ -232,14 +232,14 @@ const fn renderQuery(_ resolution: Option<ResolutionComponent>, _ query: Option<
     Option::None => r
   }
 }
-const fn parseURN(_ source: String) -> Result<URN, URNParseError> = URN.parse(source)
-const fn urn(_ source: String) -> URN {
+fn parseURN(_ source: String) -> Result<URN, URNParseError> = URN.parse(source)
+fn urn(_ source: String) -> URN {
   match URN.parse(source) {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
 }
-const fn asURN(_ identifier: URI) -> Result<URN, URNParseError> = URN.fromURI(identifier)
+fn asURN(_ identifier: URI) -> Result<URN, URNParseError> = URN.fromURI(identifier)
 export parseURN(_), urn(_), asURN(_)
 
 @example

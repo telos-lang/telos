@@ -1552,8 +1552,9 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
 #[test]
 fn legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains() {
     use num_bigint::BigInt;
-    use telos_semantic::field_key::{FieldKey, FieldKeyKind};
+    use telos_semantic::field_key::FieldKey;
     use telos_semantic::metadata::MetadataExportError;
+    use telos_semantic::metadata::stable_identity::to_field_key_ref;
     use telos_semantic::scalar::StaticInt;
     use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
     use telos_semantic::types::store::TypeData;
@@ -1564,14 +1565,18 @@ fn legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains() {
 
     for key in non_symbol_keys {
         let row = store
-            .record_row_checked(vec![RecordRowField::required(key, value_type)], RecordRowTail::Closed)
+            .record_row_checked(vec![RecordRowField::required(key.clone(), value_type)], RecordRowTail::Closed)
             .expect("unique FieldKey row");
         let record = store.intern_with_kind(TypeData::Record(row), KindId::TYPE);
         let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
-        assert!(matches!(
-            exporter.export_type_form(record),
-            Err(MetadataExportError::NonExportableRecordKey(kind)) if kind != FieldKeyKind::Symbol
-        ));
+        let record_id = exporter.export_type_form(record).expect("schema v13+ supports FieldKeyRef keys");
+        let bundle = exporter.build_bundle(&[]).expect("metadata bundle");
+        validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap();
+        let TypeNode::Record(fields) = &bundle.types[record_id.0 as usize].form else {
+            panic!("expected closed Record metadata");
+        };
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].key, to_field_key_ref(&key));
     }
 
     let field_key_type = store.field_key_type_from_core();
@@ -1613,6 +1618,110 @@ fn legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains() {
         telos_type_meta::type_node::AnonymousRecordRemainderRef::Typed(value_id),
         "legacy export must preserve the typed remainder value type"
     );
+}
+
+#[test]
+fn generalized_record_metadata_capability_is_independent_of_query_fingerprint_mode() {
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+    use telos_semantic::types::store::TypeData;
+
+    let mut store = TypeStore::new();
+    let int_ty = store.nominal(dummy_decl("Int"));
+    let str_ty = store.nominal(dummy_decl("String"));
+    let symbol_key_ty = store.nominal(telos_semantic::core_surface::CoreDeclarationIds::default().symbol);
+    let int_key_ty = store.nominal(telos_semantic::core_surface::CoreDeclarationIds::default().int);
+    let field_key_ty = store.field_key_type_from_core();
+
+    let row_symbol = store
+        .record_row_checked(
+            vec![RecordRowField::symbol_required("a", int_ty)],
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: symbol_key_ty,
+                value_type: str_ty,
+            }),
+        )
+        .unwrap();
+    let row_int_domain = store
+        .record_row_checked(
+            vec![RecordRowField::symbol_required("a", int_ty)],
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: int_key_ty,
+                value_type: str_ty,
+            }),
+        )
+        .unwrap();
+    let row_field_key_domain = store
+        .record_row_checked(
+            Vec::new(),
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type: field_key_ty }),
+        )
+        .unwrap();
+
+    let rec_symbol = store.intern_with_kind(TypeData::Record(row_symbol), KindId::TYPE);
+    let rec_int_domain = store.intern_with_kind(TypeData::Record(row_int_domain), KindId::TYPE);
+    let rec_field_key_domain = store.intern_with_kind(TypeData::Record(row_field_key_domain), KindId::TYPE);
+
+    let row_box_kind = store.arrow_kind(Box::new([KindId::RECORD_ROW]), KindId::TYPE);
+    let row_box = store.nominal_form(dummy_decl("RowBox"), row_box_kind);
+    let applied_int_domain = store.apply_static_form(row_box, &[StaticArgument::RecordRow(row_int_domain)]).unwrap();
+
+    // 1. Generalized record capability enabled: disabling query_fingerprints must NOT make
+    //    record representation lossy or reject non-Symbol remainder domains.
+    let mut gen_fp_off = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+        .with_general_record_rows(true)
+        .with_query_fingerprints(false);
+    let fp_sym_off = gen_fp_off.type_fingerprint(rec_symbol).expect("generalized symbol remainder");
+    let fp_int_off = gen_fp_off.type_fingerprint(rec_int_domain).expect("generalized Int remainder");
+    let fp_fk_off = gen_fp_off.type_fingerprint(rec_field_key_domain).expect("generalized FieldKey remainder");
+    let fp_app_off = gen_fp_off.type_fingerprint(applied_int_domain).expect("generalized RecordRow arg");
+    assert_ne!(fp_sym_off, fp_int_off, "remainder key domain must remain distinguishable");
+    assert_eq!(gen_fp_off.build_bundle(&[]), Err(MetadataExportError::QueryOnlyTypeProjection));
+
+    let mut gen_fp_on = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+        .with_general_record_rows(true)
+        .with_query_fingerprints(true);
+    assert_eq!(fp_sym_off, gen_fp_on.type_fingerprint(rec_symbol).unwrap());
+    assert_eq!(fp_int_off, gen_fp_on.type_fingerprint(rec_int_domain).unwrap());
+    assert_eq!(fp_fk_off, gen_fp_on.type_fingerprint(rec_field_key_domain).unwrap());
+    assert_eq!(fp_app_off, gen_fp_on.type_fingerprint(applied_int_domain).unwrap());
+
+    // 2. Generalized record capability disabled: enabling query_fingerprints alone must NOT
+    //    silently unlock generalized record representation.
+    let mut non_gen_fp_on = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(true);
+    assert_eq!(
+        non_gen_fp_on.export_type_form(rec_int_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    assert_eq!(
+        non_gen_fp_on.export_type_form(rec_field_key_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    assert_eq!(
+        non_gen_fp_on.export_type_form(applied_int_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    let sym_node = non_gen_fp_on.export_type_form(rec_symbol).unwrap();
+    let fp_non_gen_on = non_gen_fp_on.type_fingerprint(rec_symbol).unwrap();
+    assert_eq!(non_gen_fp_on.build_bundle(&[]), Err(MetadataExportError::QueryOnlyTypeProjection));
+
+    let mut non_gen_fp_off = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(false);
+    assert_eq!(
+        non_gen_fp_off.export_type_form(rec_int_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    assert_eq!(
+        non_gen_fp_off.export_type_form(rec_field_key_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    assert_eq!(
+        non_gen_fp_off.export_type_form(applied_int_domain),
+        Err(MetadataExportError::NonExportableRecordKeyDomain)
+    );
+    let sym_node_off = non_gen_fp_off.export_type_form(rec_symbol).unwrap();
+    assert_eq!(sym_node, sym_node_off);
+    let bundle = non_gen_fp_off.build_bundle(&[]).unwrap();
+    assert!(matches!(bundle.types[sym_node_off.0 as usize].form, TypeNode::AnonymousRecord(_)));
+    assert_eq!(bundle.types[sym_node_off.0 as usize].structural_fingerprint, fp_non_gen_on);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:b060ef15fbaf795f4f57fc4af48018c51f385265e3cc132608b3d811ebe8d365"
+resolution-digest = "blake3:5e31ab613c8fa5021ba72f87ec9817441bb7b0828667804c75b34c3aa81b9652"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -151,6 +151,13 @@ namespace = "universe"
 version = "0.1.0"
 path = "packages/universe"
 resolution-digest = "blake3:39168b3a0b04d37d1baca735697c8aa6a25f73058b75b4ad99ff452664a4842c"
+
+[[member]]
+name = "uri"
+namespace = "uri"
+version = "0.1.0"
+path = "packages/uri"
+resolution-digest = "blake3:cb30ab41d55db10cf3392fec3f24da52863639917ad20c921e16d7d5c6bd93d3"
 
 [[member]]
 name = "uuid"

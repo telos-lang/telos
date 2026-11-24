@@ -1,6 +1,6 @@
 //! Explicit percent codecs. The generic codec does not treat '+' as space.
 from universe.collection.bytes import Bytes
-from .lexical import byteAt, hasValidEscape, encodeText, encodePathSegment, encodeFormText
+from .lexical import byteAt(_, _), hasValidEscape(_, _), encodeText(_), encodePathSegment(_), encodeFormText(_)
 from testkit import example, bench
 
 export data PercentDecodeError {
@@ -8,6 +8,7 @@ export data PercentDecodeError {
   InvalidUtf8
   NonAsciiInput(_ position: Int)
 }
+
 impl PercentDecodeError {
   toString -> String {
     match self {
@@ -17,15 +18,26 @@ impl PercentDecodeError {
     }
   }
 }
-const fn percentEncode(_ text: String) -> String = encodeText(text)
-const fn percentEncodePathSegment(_ text: String) -> String = encodePathSegment(text)
-const fn formEncode(_ text: String) -> String = encodeFormText(text)
-const fn hexValue(_ byte: Int) -> Int {
-  if byte >= 48 and byte <= 57 { return byte - 48 }
-  if byte >= 65 and byte <= 70 { return byte - 55 }
-  byte - 87
+
+export const fn percentEncode(_ text: String) -> String
+  = encodeText(text)
+
+export const fn percentEncodePathSegment(_ text: String) -> String
+  = encodePathSegment(text)
+
+export const fn formEncode(_ text: String) -> String
+  = encodeFormText(text)
+
+export fn hexValue(_ byte: Int) -> Int {
+  if 48 <= byte <= 57
+    then byte - 48
+  else if 65 <= byte <= 70
+    then byte - 55
+  else
+    byte - 87
 }
-fn decodeBytes(_ encoded: String, _ form: Bool) -> Result<Bytes, PercentDecodeError> {
+
+export fn decodeBytes(_ encoded: String, _ form: Bool) -> Result<Bytes, PercentDecodeError> {
   let values = List<Int>()
   let mut i = 0
   while i < encoded.byteCount {
@@ -42,8 +54,11 @@ fn decodeBytes(_ encoded: String, _ form: Bool) -> Result<Bytes, PercentDecodeEr
   }
   Result::Ok(Bytes.fromList(values))
 }
-fn percentDecodeBytes(_ encoded: String) -> Result<Bytes, PercentDecodeError> = decodeBytes(encoded, false)
-fn decodeText(_ encoded: String, _ form: Bool) -> Result<String, PercentDecodeError> {
+
+export fn percentDecodeBytes(_ encoded: String) -> Result<Bytes, PercentDecodeError>
+  = decodeBytes(encoded, false)
+
+export fn decodeText(_ encoded: String, _ form: Bool) -> Result<String, PercentDecodeError> {
   match decodeBytes(encoded, form) {
     Result::Error(error) => Result::Error(error)
     Result::Ok(bytes) => match bytes.utf8 {
@@ -52,10 +67,12 @@ fn decodeText(_ encoded: String, _ form: Bool) -> Result<String, PercentDecodeEr
     }
   }
 }
-fn percentDecode(_ encoded: String) -> Result<String, PercentDecodeError> = decodeText(encoded, false)
-fn formDecode(_ encoded: String) -> Result<String, PercentDecodeError> = decodeText(encoded, true)
 
-export percentEncode(_), percentEncodePathSegment(_), percentDecodeBytes(_), percentDecode(_), formEncode(_), formDecode(_)
+export fn percentDecode(_ encoded: String) -> Result<String, PercentDecodeError>
+  = decodeText(encoded, false)
+
+export fn formDecode(_ encoded: String) -> Result<String, PercentDecodeError>
+  = decodeText(encoded, true)
 
 @example
 fn encodingResourceName() -> Unit {
@@ -67,11 +84,14 @@ fn encodingResourceName() -> Unit {
     Result::Error(error) => throw Error(error.toString)
   }
 }
+
 @bench
 fn encodeInternationalPathSegment() -> Unit {
   let encoded = percentEncodePathSegment("İstanbul/café?discount=50%#results")
-  if encoded == "" { throw Error("empty encoded value") }
+  if encoded == ""
+    then throw Error("empty encoded value")
 }
+
 @bench
 fn decodePercentHeavyText() -> Unit {
   match percentDecode("%C4%B0stanbul%2Fcaf%C3%A9%3Fdiscount%3D50%25%23results") {
@@ -83,5 +103,6 @@ fn decodePercentHeavyText() -> Unit {
 @bench
 fn encodeDenseUTF8Text() -> Unit {
   let source = "café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%café/İstanbul?50%"
-  if percentEncode(source).byteCount <= source.byteCount { throw Error("encoding did not expand text") }
+  if percentEncode(source).byteCount <= source.byteCount
+    then throw Error("encoding did not expand text")
 }

@@ -189,6 +189,7 @@ pub struct MetadataExporter<'a> {
     profile: MetadataProfile,
     identity_context: Option<StableIdentityContext<'a>>,
     query_fingerprints: bool,
+    general_record_rows: bool,
     package_projection: Option<(ArtifactProjectionScope, Fingerprint128)>,
 
     // Deduplication index maps
@@ -215,7 +216,61 @@ pub struct MetadataExporter<'a> {
     referenced_static_definitions: HashSet<crate::identity::DeclarationId>,
 }
 
+fn is_legacy_symbol_key_domain(store: &TypeStore, key_type: TypeId) -> bool {
+    let symbol = crate::core_surface::CoreDeclarationIds::default().symbol;
+    matches!(store.get(key_type), TypeData::Nominal { declaration } if declaration == &symbol)
+}
+
+fn is_scoped_legacy_symbol_key_domain(store: &TypeStore, key_type: ScopedTypeId) -> bool {
+    match store.arena().get_scoped(key_type) {
+        ScopedTypeData::Free(ty) => is_legacy_symbol_key_domain(store, *ty),
+        _ => false,
+    }
+}
+
 impl<'a> MetadataExporter<'a> {
+    fn export_anonymous_record_remainder(
+        &mut self,
+        remainder: crate::types::row::AnonymousRecordRemainder,
+    ) -> Result<AnonymousRecordRemainderRef, MetadataExportError> {
+        match remainder {
+            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
+                if !is_legacy_symbol_key_domain(self.store, key_type) {
+                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                }
+                Ok(AnonymousRecordRemainderRef::Unconstrained)
+            }
+            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
+                if !is_legacy_symbol_key_domain(self.store, key_type) {
+                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                }
+                Ok(AnonymousRecordRemainderRef::Typed(self.export_type_form(value_type)?))
+            }
+        }
+    }
+
+    fn export_scoped_anonymous_record_remainder(
+        &mut self,
+        remainder: crate::types::type_lambda::ScopedAnonymousRecordRemainder,
+        binder_kinds: &[Box<[KindId]>],
+    ) -> Result<ScopedAnonymousRecordRemainderRef, MetadataExportError> {
+        match remainder {
+            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
+                if !self.supports_general_record_rows() && !is_scoped_legacy_symbol_key_domain(self.store, key_type) {
+                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                }
+                Ok(ScopedAnonymousRecordRemainderRef::Unconstrained)
+            }
+            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
+                if !self.supports_general_record_rows() && !is_scoped_legacy_symbol_key_domain(self.store, key_type) {
+                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                }
+                let node_id = self.export_scoped_type_with_binders(value_type, binder_kinds)?;
+                Ok(ScopedAnonymousRecordRemainderRef::Typed(node_id))
+            }
+        }
+    }
+
     fn stable_module(&self, module: &telos_modules::ModuleId) -> telos_type_meta::identity::StableModuleRef {
         self.identity_context
             .as_ref()
@@ -289,6 +344,7 @@ impl<'a> MetadataExporter<'a> {
             profile,
             identity_context: None,
             query_fingerprints: false,
+            general_record_rows: false,
             package_projection: None,
             kind_map: HashMap::new(),
             kind_node_map: HashMap::new(),
@@ -362,17 +418,36 @@ impl<'a> MetadataExporter<'a> {
     pub fn with_project_universe_query(mut self, projects: &'a telos_modules::ProjectUniverse) -> Self {
         self.identity_context = Some(StableIdentityContext::for_query(projects));
         self.query_fingerprints = true;
+        self.general_record_rows = true;
         self
     }
 
-    /// Uses the canonical type projection for in-process semantic product
-    /// fingerprints, without changing the versioned artifact wire format.
-    pub fn for_query_fingerprints(mut self) -> Self {
-        self.query_fingerprints = true;
-        if let Some(context) = self.identity_context.as_ref() {
+    /// Toggles query-fingerprint identity mode without altering record-row
+    /// representability.
+    pub fn with_query_fingerprints(mut self, enabled: bool) -> Self {
+        self.query_fingerprints = enabled;
+        if enabled && let Some(context) = self.identity_context.as_ref() {
             self.identity_context = Some(context.for_query_fingerprints());
         }
         self
+    }
+
+    /// Explicitly enables or disables query-only generalized record-row export
+    /// independently of `query_fingerprints`.
+    pub fn with_general_record_rows(mut self, enabled: bool) -> Self {
+        self.general_record_rows = enabled;
+        self
+    }
+
+    /// Uses the canonical type projection and generalized record rows for
+    /// in-process semantic product fingerprints, without changing the versioned
+    /// artifact wire format.
+    pub fn for_query_fingerprints(self) -> Self {
+        self.with_query_fingerprints(true).with_general_record_rows(true)
+    }
+
+    fn supports_general_record_rows(&self) -> bool {
+        self.general_record_rows
     }
 
     /// Attaches the canonical transparent-alias table for durable export.
@@ -687,7 +762,7 @@ impl<'a> MetadataExporter<'a> {
         match argument {
             StaticArgument::Term(term) => Ok(StaticArgumentRef::Term(self.export_type_form(term)?)),
             StaticArgument::RecordRow(row_id) => {
-                if self.query_fingerprints {
+                if self.supports_general_record_rows() {
                     return Ok(StaticArgumentRef::GeneralRecordRow(self.export_general_record(row_id)?));
                 }
                 let row = self.store.record_row(row_id);
@@ -706,16 +781,7 @@ impl<'a> MetadataExporter<'a> {
                 let (tail, remainder) = match row.tail {
                     crate::types::row::RecordRowTail::Closed => (None, None),
                     crate::types::row::RecordRowTail::Parameter(parameter) => (Some(self.export_type_parameter(parameter)?), None),
-                    crate::types::row::RecordRowTail::Anonymous(rem) => {
-                        let rem_ref = match rem {
-                            crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => AnonymousRecordRemainderRef::Unconstrained,
-                            crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => {
-                                let id = self.export_type_form(value_type)?;
-                                AnonymousRecordRemainderRef::Typed(id)
-                            }
-                        };
-                        (None, Some(rem_ref))
-                    }
+                    crate::types::row::RecordRowTail::Anonymous(rem) => (None, Some(self.export_anonymous_record_remainder(rem)?)),
                     crate::types::row::RecordRowTail::Projection(_) => return Err(MetadataExportError::NonExportableForm(failure_context)),
                 };
                 Ok(StaticArgumentRef::RecordRow(RecordRowRef {
@@ -1281,14 +1347,7 @@ impl<'a> MetadataExporter<'a> {
                         ScopedRecordTailRef::FreeParameter(self.export_type_parameter(parameter)?)
                     }
                     crate::types::type_lambda::ScopedRecordTail::Anonymous(remainder) => {
-                        let rem = match remainder {
-                            crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => ScopedAnonymousRecordRemainderRef::Unconstrained,
-                            crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => {
-                                let node_id = self.export_scoped_type_with_binders(value_type, binder_kinds)?;
-                                ScopedAnonymousRecordRemainderRef::Typed(node_id)
-                            }
-                        };
-                        ScopedRecordTailRef::Anonymous(rem)
+                        ScopedRecordTailRef::Anonymous(self.export_scoped_anonymous_record_remainder(remainder, binder_kinds)?)
                     }
                 };
                 ScopedTypeNode::OpenRecord(ScopedOpenRecordTypeRef {
@@ -1323,14 +1382,7 @@ impl<'a> MetadataExporter<'a> {
                         ScopedRecordRowTailRef::Projection(self.export_type_form(projection)?)
                     }
                     crate::types::type_lambda::ScopedRecordRowTail::Anonymous(remainder) => {
-                        let rem = match remainder {
-                            crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => ScopedAnonymousRecordRemainderRef::Unconstrained,
-                            crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => {
-                                let node_id = self.export_scoped_type_with_binders(value_type, binder_kinds)?;
-                                ScopedAnonymousRecordRemainderRef::Typed(node_id)
-                            }
-                        };
-                        ScopedRecordRowTailRef::Anonymous(rem)
+                        ScopedRecordRowTailRef::Anonymous(self.export_scoped_anonymous_record_remainder(remainder, binder_kinds)?)
                     }
                 };
                 computed_kind = Some(self.export_kind(KindId::RECORD_ROW)?);
@@ -1981,7 +2033,7 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeData::Record(row_id) => {
                 let row = self.store.record_row(row_id).clone();
-                if self.query_fingerprints {
+                if self.supports_general_record_rows() {
                     TypeNode::GeneralRecord(self.export_general_record(row_id)?)
                 } else {
                     let mut field_refs = Vec::new();
@@ -2004,12 +2056,7 @@ impl<'a> MetadataExporter<'a> {
                             tail: self.export_type_parameter(parameter)?,
                         }),
                         crate::types::row::RecordRowTail::Anonymous(remainder) => {
-                            let rem_ref = match remainder {
-                                crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => AnonymousRecordRemainderRef::Unconstrained,
-                                crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => {
-                                    AnonymousRecordRemainderRef::Typed(self.export_type_form(value_type)?)
-                                }
-                            };
+                            let rem_ref = self.export_anonymous_record_remainder(remainder)?;
                             TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
                                 fields: field_refs.into_boxed_slice(),
                                 remainder: rem_ref,
@@ -2727,7 +2774,7 @@ impl<'a> MetadataExporter<'a> {
     }
 
     pub(crate) fn record_row_fingerprint(&mut self, row: RecordRowId) -> Result<Fingerprint128, MetadataExportError> {
-        if !self.query_fingerprints {
+        if !self.supports_general_record_rows() {
             return Err(MetadataExportError::QueryOnlyTypeProjection);
         }
         let record = self.export_general_record(row)?;
@@ -2916,7 +2963,7 @@ impl<'a> MetadataExporter<'a> {
     }
 
     pub fn build_bundle(mut self, runtime_roots: &[(&telos_modules::ModuleId, &str, TypeId)]) -> Result<SemanticMetadataBundle, MetadataExportError> {
-        if self.query_fingerprints {
+        if self.query_fingerprints || self.supports_general_record_rows() {
             return Err(MetadataExportError::QueryOnlyTypeProjection);
         }
         let mut out_declarations = Vec::new();
@@ -3557,8 +3604,10 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::row::RecordRowTail::Closed => true,
                     crate::types::row::RecordRowTail::Parameter(param) => self.check_kind(self.store.type_parameter(param).kind),
                     crate::types::row::RecordRowTail::Anonymous(rem) => match rem {
-                        crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
-                        crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_type(value_type),
+                        crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => is_legacy_symbol_key_domain(self.store, key_type),
+                        crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
+                            is_legacy_symbol_key_domain(self.store, key_type) && self.check_type(value_type)
+                        }
                     },
                     crate::types::row::RecordRowTail::Projection(_) => false,
                 };
@@ -3642,10 +3691,7 @@ impl<'a> MetadataExporter<'a> {
                         let tail_ok = match record.tail {
                             crate::types::type_lambda::ScopedRecordTail::Bound { .. } => true,
                             crate::types::type_lambda::ScopedRecordTail::FreeParameter(p) => self.check_kind(self.store.type_parameter(p).kind),
-                            crate::types::type_lambda::ScopedRecordTail::Anonymous(rem) => match rem {
-                                crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
-                                crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_scoped(value_type),
-                            },
+                            crate::types::type_lambda::ScopedRecordTail::Anonymous(rem) => self.check_scoped_anonymous_remainder(rem),
                         };
                         tail_ok && record.fields.iter().all(|f| self.check_scoped(f.ty))
                     }
@@ -3654,10 +3700,7 @@ impl<'a> MetadataExporter<'a> {
                             crate::types::type_lambda::ScopedRecordRowTail::Closed | crate::types::type_lambda::ScopedRecordRowTail::Bound { .. } => true,
                             crate::types::type_lambda::ScopedRecordRowTail::FreeParameter(p) => self.check_kind(self.store.type_parameter(p).kind),
                             crate::types::type_lambda::ScopedRecordRowTail::Projection(p) => self.check_type(p),
-                            crate::types::type_lambda::ScopedRecordRowTail::Anonymous(rem) => match rem {
-                                crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
-                                crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_scoped(value_type),
-                            },
+                            crate::types::type_lambda::ScopedRecordRowTail::Anonymous(rem) => self.check_scoped_anonymous_remainder(rem),
                         };
                         tail_ok && row.fields.iter().all(|f| self.check_scoped(f.ty))
                     }
@@ -3685,6 +3728,15 @@ impl<'a> MetadataExporter<'a> {
                     | ScopedTypeData::SurfaceRow(_)
                     | ScopedTypeData::RecursiveSurface(_)
                     | ScopedTypeData::SurfaceSelf(_) => false,
+                }
+            }
+
+            fn check_scoped_anonymous_remainder(&mut self, rem: crate::types::type_lambda::ScopedAnonymousRecordRemainder) -> bool {
+                match rem {
+                    crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => is_scoped_legacy_symbol_key_domain(self.store, key_type),
+                    crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
+                        is_scoped_legacy_symbol_key_domain(self.store, key_type) && self.check_scoped(value_type)
+                    }
                 }
             }
         }

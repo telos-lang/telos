@@ -1,9 +1,11 @@
 //! Shared behavior contract for absolute resource identifiers.
+
 from .uri import URI, URIReference, uri(_)
 from .url import URL, url(_)
 from .urn import URN, urn(_)
 from .syntax import Scheme, Fragment
 from testkit import example
+
 export trait ResourceIdentifier {
   scheme -> Scheme
   fragment -> Option<Fragment>
@@ -11,13 +13,17 @@ export trait ResourceIdentifier {
   toReference -> URIReference
   toString -> String
 }
+
 impl ResourceIdentifier for URI {}
+
 impl ResourceIdentifier for URL {}
+
 impl ResourceIdentifier for URN {}
 
-fn describeIdentifier<T>(_ identifier: T) -> String where T |= ResourceIdentifier {
+export fn describeIdentifier<T>(_ identifier: T) -> String where T |= ResourceIdentifier {
   identifier.scheme.name + " => " + identifier.toURI.toString
 }
+
 /// The same generic operation can consume any of the three absolute types.
 @example
 fn consumingResourceIdentifiers() -> Unit {

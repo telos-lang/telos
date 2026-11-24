@@ -1,29 +1,38 @@
-@!documentation("Strict resource identifiers, locators, names and references.")
 expose .syntax
 expose .errors
 expose .uri
 expose .url
 expose .urn
 expose .classification
-
-export (Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath) from .syntax
-export (URIParseError, URIConstructionError, URIResolveError, PortError) from .errors
-export (URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), resolveGenericReference(_, _), parseRelativeReference(_), relativeReference(_)) from .uri
-export (URL, URLParseError, URLResolveError, parseURL(_), url(_), url(_:host:path:), asURL(_)) from .url
-export (URN, URNParseError, Namespace, Name, ResolutionComponent, QueryComponent, parseURN(_), urn(_), asURN(_)) from .urn
-export (URIKind, classify(_)) from .classification
-
 expose .encoding
 expose .query
 expose .http
 expose .interfaces
+expose .components
+
+export (
+  Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
+) from .syntax
+export (
+  URIParseError, URIConstructionError, URIResolveError, PortError
+) from .errors
+export (
+  URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _), resolve(_, _), resolveGenericReference(_, _), parseRelativeReference(_), relativeReference(_)
+) from .uri
+export (
+  URL, URLParseError, URLResolveError, parseURL(_), url(_), url(_,host,path), asURL(_)
+) from .url
+export (
+  URN, URNParseError, Namespace, Name, ResolutionComponent, QueryComponent, parseURN(_), urn(_), asURN(_)
+) from .urn
+export (
+  URIKind, classify(_)
+) from .classification
 export (PercentDecodeError, percentEncode(_), percentEncodePathSegment(_), percentDecodeBytes(_), percentDecode(_), formEncode(_), formDecode(_)) from .encoding
 export (Parameter, Parameters, parameters(_), parseParameters(_), parseForm(_)) from .query
 export (Origin, HTTPURIError, origin(_), effectivePort(_), sameOrigin(_, _), requestTarget(_)) from .http
 export ResourceIdentifier from .interfaces
-
-expose .components
 export (scheme(_), host(_), port(_), authority(_), path(_), segment(_), query(_), fragment(_), userInfo(_), namespace(_), name(_, _)) from .components
 
 // Exact call selector for a callable-module interface.
-export uri(_) as call from .uri
+// export uri(_) as call from .uri
