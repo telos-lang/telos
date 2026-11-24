@@ -1,0 +1,44 @@
+from ..errors import URIParseError
+from ..lexical import validatePath, normalizePercentEscapes, validateAsciiInput, hasPrefix, byteAt
+from .segment import PathSegment
+
+export data Path private(_ encodedValue: String)
+impl Path {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const isEmpty -> Bool = self.encodedValue == ""
+  const Self.empty -> Path = Path("")
+  const Self.parse(_ source: String) -> Result<Path, URIParseError> = Path.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Path, URIParseError> {
+    match validatePath(source, offset) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(_) => Result::Ok(Path(normalizePercentEscapes(source)))
+    }
+  }
+
+  const Self.root -> Path = Path("/")
+  const isAbsolute -> Bool = hasPrefix(self.encodedValue, "/")
+  const hasTrailingSlash -> Bool = self.encodedValue.byteCount > 0 and byteAt(self.encodedValue, self.encodedValue.byteCount - 1) == 47
+  const appending(_ segment: PathSegment) -> Path {
+    if self.isEmpty { return Path(segment.encoded) }
+    if self.hasTrailingSlash { return Path(self.encodedValue + segment.encoded) }
+    Path(self.encodedValue + "/" + segment.encoded)
+  }
+  segments -> List<PathSegment> {
+    let values = List<PathSegment>()
+    if self.isEmpty { return values }
+    let mut start = 0
+    let mut i = 0
+    while i <= self.encodedValue.byteCount {
+      if i == self.encodedValue.byteCount or byteAt(self.encodedValue, i) == 47 {
+        match PathSegment.parse(self.encodedValue.byteSlice(start, i)) {
+          Result::Ok(value) => values.append(value)
+          Result::Error(error) => throw Error(error.toString)
+        }
+        start = i + 1
+      }
+      i = i + 1
+    }
+    values
+  }
+}

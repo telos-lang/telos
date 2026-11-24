@@ -1,0 +1,35 @@
+from ..errors import URIParseError, PortError
+from ..lexical import byteAt, isDigit
+
+/// Generic URI ports preserve digits, including the explicitly empty port.
+export data Port private(_ digits: String)
+impl Port {
+  const encoded -> String = self.digits
+  const toString -> String = self.digits
+  const isEmpty -> Bool = self.digits == ""
+  const Self.empty -> Port = Port("")
+  const Self.parse(_ source: String) -> Result<Port, URIParseError> = Port.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Port, URIParseError> {
+    let mut i = 0
+    while i < source.byteCount {
+      if not isDigit(byteAt(source, i)) { return Result::Error(URIParseError::InvalidPort(offset + i)) }
+      i = i + 1
+    }
+    Result::Ok(Port(source))
+  }
+  const Self.fromNumber(_ value: Int) -> Result<Port, PortError> {
+    if value < 0 { return Result::Error(PortError::Negative) }
+    Result::Ok(Port(value.toString))
+  }
+  const asTransportPort() -> Result<Int, PortError> {
+    if self.isEmpty { return Result::Error(PortError::Empty) }
+    let mut i = 0
+    let mut value = 0
+    while i < self.digits.byteCount {
+      value = value * 10 + byteAt(self.digits, i) - 48
+      if value > 65535 { return Result::Error(PortError::OutOfRange) }
+      i = i + 1
+    }
+    Result::Ok(value)
+  }
+}

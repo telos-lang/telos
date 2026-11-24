@@ -1,0 +1,134 @@
+from .lexical import byteAt, findByte, findLastByte, hasPrefix
+export const fn mergePaths(
+  _ base: String,
+  _ reference: String,
+  _ baseHasAuthority: Bool
+) -> String {
+  if baseHasAuthority and
+    base.size == 0 {
+    return "/" + reference
+  }
+
+  match findLastByte(base, 47, 0, base.size) {
+    Option::Some(position) =>
+      base.byteSlice(0, position + 1) +
+        reference
+
+    Option::None =>
+      reference
+  }
+}
+
+
+/// RFC-style dot-segment elimination.
+///
+/// Parsing itself deliberately does not perform this transformation.
+export const fn removeDotSegments(
+  _ path: String
+) -> String {
+  let mut input = path
+  let mut output = ""
+
+  while input.size > 0 {
+    if hasPrefix(input, "../") {
+      input =
+        input.byteSlice(3, input.size)
+
+    } else if hasPrefix(input, "./") {
+      input =
+        input.byteSlice(2, input.size)
+
+    } else if hasPrefix(input, "/./") {
+      input =
+        "/" +
+          input.byteSlice(3, input.size)
+
+    } else if input == "/." {
+      input = "/"
+
+    } else if hasPrefix(input, "/../") {
+      input =
+        "/" +
+          input.byteSlice(4, input.size)
+
+      output =
+        removeLastOutputSegment(output)
+
+    } else if input == "/.." {
+      input = "/"
+
+      output =
+        removeLastOutputSegment(output)
+
+    } else if input == "." or
+      input == ".." {
+      input = ""
+
+    } else {
+      let segmentEnd =
+        nextPathSegmentEnd(input)
+
+      output =
+        output +
+          input.byteSlice(0, segmentEnd)
+
+      input =
+        input.byteSlice(
+          segmentEnd,
+          input.size
+        )
+    }
+  }
+
+  output
+}
+
+
+const fn nextPathSegmentEnd(
+  _ input: String
+) -> Int {
+  let searchStart =
+    if input.size > 0 and
+      byteAt(input, 0) == 47 {
+      1
+    } else {
+      0
+    }
+
+  match findByte(
+    input,
+    47,
+    searchStart,
+    input.size
+  ) {
+    Option::Some(position) => position
+    Option::None => input.size
+  }
+}
+
+
+const fn removeLastOutputSegment(
+  _ output: String
+) -> String {
+  match findLastByte(
+    output,
+    47,
+    0,
+    output.size
+  ) {
+    Option::Some(position) =>
+      output.byteSlice(0, position)
+
+    Option::None =>
+      ""
+  }
+}
+
+
+// -----------------------------------------------------------------------------
+// Scheme discovery
+// -----------------------------------------------------------------------------
+
+/// Finds a scheme colon if one appears before the first slash.
+///
+/// Query and fragment syntax have already been removed by the caller.

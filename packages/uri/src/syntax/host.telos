@@ -1,43 +1,121 @@
-export const data URLHost {
-  /// Explicit empty authority host, for example the host in `file:///tmp/a`.
-  Empty
+from ..errors import URIParseError
+from ..lexical import byteAt, isValidIpv4, isValidIpv6, isValidIpvFuture, validateRegisteredName, normalizeRegisteredName, lowercaseAscii
 
-  /// RFC registered-name host.
-  ///
-  /// ASCII alphabetic characters are normalized to lowercase and percent
-  /// escapes use uppercase hexadecimal digits.
-  Registered(_ value: String)
+export data RegisteredName private(_ encodedValue: String)
+export data IPv4Literal private(_ encodedValue: String)
+export data IPv6Literal private(_ encodedValue: String)
+export data IPvFutureLiteral private(_ encodedValue: String)
 
-  /// Strict four-component dotted-decimal IPv4 literal.
-  Ipv4(_ value: String)
-
-  /// Valid bracketed IPv6 literal.
-  ///
-  /// The payload excludes the surrounding `[` and `]`.
-  Ipv6(_ value: String)
-
-  /// RFC IPvFuture literal.
-  ///
-  /// The payload excludes the surrounding `[` and `]`.
-  IpvFuture(_ value: String)
+impl RegisteredName {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<RegisteredName, URIParseError> {
+    if source == "" or isValidIpv4(source) { return Result::Error(URIParseError::InvalidHost(0)) }
+    match validateRegisteredName(source, 0) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(_) => Result::Ok(RegisteredName(normalizeRegisteredName(source)))
+    }
+  }
 }
-
-impl URLHost {
-  const Self.empty -> URLHost = Self::Empty
-
-  const value -> String = match self {
-      Self::Empty => "",
-      Self::Registered(value) => value,
-      Self::Ipv4(value) => value,
-      Self::Ipv6(value) => value,
-      Self::IpvFuture(value) => value,
+impl IPv4Literal {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<IPv4Literal, URIParseError> {
+    if not isValidIpv4(source) { return Result::Error(URIParseError::InvalidIpv4(0)) }
+    Result::Ok(IPv4Literal(source))
+  }
+}
+impl IPv6Literal {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<IPv6Literal, URIParseError> {
+    if not isValidIpv6(source) { return Result::Error(URIParseError::InvalidIpv6(0)) }
+    Result::Ok(IPv6Literal(lowercaseAscii(source)))
+  }
+}
+impl IPvFutureLiteral {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<IPvFutureLiteral, URIParseError> {
+    if not isValidIpvFuture(source) { return Result::Error(URIParseError::InvalidIpvFuture(0)) }
+    Result::Ok(IPvFutureLiteral(lowercaseAscii(source.byteSlice(0, 1)) + source.byteSlice(1, source.byteCount)))
+  }
+}
+export data Host {
+  Empty
+  Registered(_ name: RegisteredName)
+  Ipv4(_ address: IPv4Literal)
+  Ipv6(_ address: IPv6Literal)
+  IpvFuture(_ address: IPvFutureLiteral)
+}
+impl Host {
+  const Self.empty -> Host = Host::Empty
+  const isEmpty -> Bool {
+    match self {
+      Host::Empty => true
+      _ => false
     }
-
-  const toString -> String = match self {
-      Self::Empty => "",
-      Self::Registered(value) => value,
-      Self::Ipv4(value) => value,
-      Self::Ipv6(value) => "[" + value + "]",
-      Self::IpvFuture(value) => "[" + value + "]",
+  }
+  const isLiteral -> Bool {
+    match self {
+      Host::Empty => false
+      Host::Registered(_) => false
+      _ => true
     }
+  }
+  const isRegisteredName -> Bool {
+    match self {
+      Host::Registered(_) => true
+      _ => false
+    }
+  }
+  const value -> String {
+    match self {
+      Host::Empty => ""
+      Host::Registered(name) => name.encoded
+      Host::Ipv4(address) => address.encoded
+      Host::Ipv6(address) => address.encoded
+      Host::IpvFuture(address) => address.encoded
+    }
+  }
+  const toString -> String {
+    match self {
+      Host::Ipv6(address) => "[" + address.encoded + "]"
+      Host::IpvFuture(address) => "[" + address.encoded + "]"
+      _ => self.value
+    }
+  }
+  const Self.parse(_ source: String) -> Result<Host, URIParseError> = Host.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Host, URIParseError> {
+    if source == "" { return Result::Ok(Host::Empty) }
+    if byteAt(source, 0) == 91 {
+      if source.byteCount < 3 or byteAt(source, source.byteCount - 1) != 93 {
+        return Result::Error(URIParseError::InvalidHost(offset))
+      }
+      let raw = source.byteSlice(1, source.byteCount - 1)
+      if byteAt(raw, 0) == 118 or byteAt(raw, 0) == 86 {
+        return match IPvFutureLiteral.parse(raw) {
+          Result::Ok(value) => Result::Ok(Host::IpvFuture(value))
+          Result::Error(_) => Result::Error(URIParseError::InvalidIpvFuture(offset + 1))
+        }
+      }
+      return match IPv6Literal.parse(raw) {
+        Result::Ok(value) => Result::Ok(Host::Ipv6(value))
+        Result::Error(_) => Result::Error(URIParseError::InvalidIpv6(offset + 1))
+      }
+    }
+    if isValidIpv4(source) {
+      return match IPv4Literal.parse(source) {
+        Result::Ok(value) => Result::Ok(Host::Ipv4(value))
+        Result::Error(_) => Result::Error(URIParseError::InvalidIpv4(offset))
+      }
+    }
+    match validateRegisteredName(source, offset) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(_) => match RegisteredName.parse(source) {
+        Result::Ok(value) => Result::Ok(Host::Registered(value))
+        Result::Error(_) => Result::Error(URIParseError::InvalidHost(offset))
+      }
+    }
+  }
 }

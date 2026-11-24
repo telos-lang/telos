@@ -1,5 +1,74 @@
-export data URLAuthority private(
-  _ userInfo: Option<String>,
-  _ host: URLHost,
-  _ port: Option<Int>
-)
+from ..errors import URIParseError
+from ..lexical import byteAt, findByte
+from .host import Host
+from .port import Port
+from .userinfo import UserInfo
+
+export data Authority private(_ userInfoValue: Option<UserInfo>, _ hostValue: Host, _ portValue: Option<Port>)
+impl Authority {
+  const host -> Host = self.hostValue
+  const port -> Option<Port> = self.portValue
+  const userInfo -> Option<UserInfo> = self.userInfoValue
+  const Self.of(_ host: Host) -> Authority = Authority(None, host, None)
+  const Self.of(_ host: Host, userInfo: Option<UserInfo>, port: Option<Port>) -> Authority = Authority(userInfo, host, port)
+  const withHost(_ host: Host) -> Authority = Authority(self.userInfoValue, host, self.portValue)
+  const withPort(_ port: Port) -> Authority = Authority(self.userInfoValue, self.hostValue, Some(port))
+  const withoutPort -> Authority = Authority(self.userInfoValue, self.hostValue, None)
+  const withoutUserInfo -> Authority = Authority(None, self.hostValue, self.portValue)
+  const toString -> String {
+    let userInfo = match self.userInfoValue {
+      Option::Some(value) => value.encoded + "@"
+      Option::None => ""
+    }
+    let port = match self.portValue {
+      Option::Some(value) => ":" + value.encoded
+      Option::None => ""
+    }
+    userInfo + self.hostValue.toString + port
+  }
+  const Self.parse(_ source: String) -> Result<Authority, URIParseError> = Authority.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<Authority, URIParseError> {
+    let userInfo: Option<UserInfo>
+    let start: Int
+    match findByte(source, 64, 0, source.byteCount) {
+      Option::Some(at) => {
+        match UserInfo.parseAt(source.byteSlice(0, at), offset) {
+          Result::Ok(value) => userInfo = Some(value)
+          Result::Error(error) => return Result::Error(error)
+        }
+        start = at + 1
+      }
+      Option::None => {
+        userInfo = None
+        start = 0
+      }
+    }
+    let end: Int
+    if byteAt(source, start) == 91 {
+      match findByte(source, 93, start + 1, source.byteCount) {
+        Option::Some(close) => end = close + 1
+        Option::None => return Result::Error(URIParseError::InvalidHost(offset + start))
+      }
+    } else {
+      end = match findByte(source, 58, start, source.byteCount) {
+        Option::Some(colon) => colon
+        Option::None => source.byteCount
+      }
+    }
+    let host = match Host.parseAt(source.byteSlice(start, end), offset + start) {
+      Result::Ok(value) => value
+      Result::Error(error) => return Result::Error(error)
+    }
+    let port: Option<Port>
+    if end == source.byteCount {
+      port = None
+    } else {
+      if byteAt(source, end) != 58 { return Result::Error(URIParseError::InvalidAuthority(offset + end)) }
+      match Port.parseAt(source.byteSlice(end + 1, source.byteCount), offset + end + 1) {
+        Result::Ok(value) => port = Some(value)
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+    Result::Ok(Authority(userInfo, host, port))
+  }
+}

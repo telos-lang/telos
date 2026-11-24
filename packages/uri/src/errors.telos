@@ -1,0 +1,90 @@
+/// Parse positions are zero-based byte offsets in the original input.
+export data URIParseError {
+  MissingScheme(_ position: Int)
+  InvalidScheme(_ position: Int)
+  NonAsciiInput(_ position: Int)
+  InvalidCharacter(_ position: Int)
+  InvalidPercentEncoding(_ position: Int)
+  InvalidAuthority(_ position: Int)
+  InvalidUserInfo(_ position: Int)
+  InvalidHost(_ position: Int)
+  InvalidIpv4(_ position: Int)
+  InvalidIpv6(_ position: Int)
+  InvalidIpvFuture(_ position: Int)
+  InvalidPort(_ position: Int)
+  AuthorityPathMustBeAbsolute(_ position: Int)
+  InvalidPath(_ position: Int)
+}
+impl URIParseError {
+  const position -> Int {
+    match self {
+      URIParseError::MissingScheme(position) => position
+      URIParseError::InvalidScheme(position) => position
+      URIParseError::NonAsciiInput(position) => position
+      URIParseError::InvalidCharacter(position) => position
+      URIParseError::InvalidPercentEncoding(position) => position
+      URIParseError::InvalidAuthority(position) => position
+      URIParseError::InvalidUserInfo(position) => position
+      URIParseError::InvalidHost(position) => position
+      URIParseError::InvalidIpv4(position) => position
+      URIParseError::InvalidIpv6(position) => position
+      URIParseError::InvalidIpvFuture(position) => position
+      URIParseError::InvalidPort(position) => position
+      URIParseError::AuthorityPathMustBeAbsolute(position) => position
+      URIParseError::InvalidPath(position) => position
+    }
+  }
+  const toString -> String {
+    let kind = match self {
+      URIParseError::MissingScheme(_) => "missing scheme"
+      URIParseError::InvalidScheme(_) => "invalid scheme"
+      URIParseError::NonAsciiInput(_) => "non-ASCII input"
+      URIParseError::InvalidCharacter(_) => "invalid character"
+      URIParseError::InvalidPercentEncoding(_) => "invalid percent escape"
+      URIParseError::InvalidAuthority(_) => "invalid authority"
+      URIParseError::InvalidUserInfo(_) => "invalid user information"
+      URIParseError::InvalidHost(_) => "invalid host"
+      URIParseError::InvalidIpv4(_) => "invalid IPv4 literal"
+      URIParseError::InvalidIpv6(_) => "invalid IPv6 literal"
+      URIParseError::InvalidIpvFuture(_) => "invalid IPvFuture literal"
+      URIParseError::InvalidPort(_) => "invalid port"
+      URIParseError::AuthorityPathMustBeAbsolute(_) => "authority requires slash-prefixed or empty path"
+      URIParseError::InvalidPath(_) => "invalid path form"
+    }
+    "URI parse error at byte " + self.position.toString + ": " + kind
+  }
+}
+
+export data URIConstructionError {
+  AuthorityRequiresAbsolutePath
+  PathWouldIntroduceAuthority
+  InvalidRelativePath
+}
+impl URIConstructionError {
+  const toString -> String {
+    match self {
+      URIConstructionError::AuthorityRequiresAbsolutePath => "authority requires an absolute or empty path"
+      URIConstructionError::PathWouldIntroduceAuthority => "path would introduce an authority"
+      URIConstructionError::InvalidRelativePath => "relative path must not contain a colon in its first segment"
+    }
+  }
+}
+
+export data URIResolveError {
+  CannotBeBase
+  InvalidTarget(_ cause: URIConstructionError)
+}
+impl URIResolveError {
+  const toString -> String {
+    match self {
+      URIResolveError::CannotBeBase => "URI scheme does not support relative resolution"
+      URIResolveError::InvalidTarget(cause) => cause.toString
+    }
+  }
+}
+
+export data PortError {
+  Negative
+  Empty
+  OutOfRange
+}

@@ -1,0 +1,151 @@
+from ..errors import URIConstructionError
+from ..lexical import hasPrefix, byteAt
+from .authority import Authority
+from .path import Path
+
+export data AuthorityPath private(_ pathValue: Path)
+export data AbsolutePath private(_ pathValue: Path)
+export data RootlessPath private(_ pathValue: Path)
+export data RelativePath private(_ pathValue: Path)
+
+impl AuthorityPath {
+  const toPath -> Path = self.pathValue
+  const encoded -> String = self.pathValue.encoded
+  const Self.of(_ path: Path) -> Result<AuthorityPath, URIConstructionError> {
+    if path.isEmpty or path.isAbsolute { return Result::Ok(AuthorityPath(path)) }
+    Result::Error(URIConstructionError::AuthorityRequiresAbsolutePath)
+  }
+  const Self.empty -> AuthorityPath = AuthorityPath(Path.empty)
+}
+impl AbsolutePath {
+  const toPath -> Path = self.pathValue
+  const encoded -> String = self.pathValue.encoded
+  const Self.of(_ path: Path) -> Result<AbsolutePath, URIConstructionError> {
+    if path.isAbsolute and not hasPrefix(path.encoded, "//") { return Result::Ok(AbsolutePath(path)) }
+    Result::Error(URIConstructionError::PathWouldIntroduceAuthority)
+  }
+
+}
+impl RootlessPath {
+  const toPath -> Path = self.pathValue
+  const encoded -> String = self.pathValue.encoded
+  const Self.of(_ path: Path) -> Result<RootlessPath, URIConstructionError> {
+    if not path.isEmpty and not path.isAbsolute { return Result::Ok(RootlessPath(path)) }
+    Result::Error(URIConstructionError::InvalidRelativePath)
+  }
+
+}
+impl RelativePath {
+  const toPath -> Path = self.pathValue
+  const encoded -> String = self.pathValue.encoded
+  const Self.of(_ path: Path) -> Result<RelativePath, URIConstructionError> {
+    if isRelativePath(path) { return Result::Ok(RelativePath(path)) }
+    Result::Error(URIConstructionError::InvalidRelativePath)
+  }
+
+}
+const fn isRelativePath(_ path: Path) -> Bool {
+  if path.isEmpty or path.isAbsolute { return false }
+  let mut i = 0
+  while i < path.encoded.byteCount {
+    let byte = byteAt(path.encoded, i)
+    if byte == 47 { return true }
+    if byte == 58 { return false }
+    i = i + 1
+  }
+  true
+}
+
+export data Body {
+  WithAuthority(_ authority: Authority, _ path: AuthorityPath)
+  AbsolutePath(_ path: AbsolutePath)
+  RootlessPath(_ path: RootlessPath)
+  Empty
+}
+impl Body {
+  const authority -> Option<Authority> {
+    match self {
+      Body::WithAuthority(value, _) => Some(value)
+      _ => None
+    }
+  }
+  const path -> Path {
+    match self {
+      Body::WithAuthority(_, path) => path.toPath
+      Body::AbsolutePath(path) => path.toPath
+      Body::RootlessPath(path) => path.toPath
+      Body::Empty => Path.empty
+    }
+  }
+  const toString -> String {
+    match self {
+      Body::WithAuthority(authority, path) => "//" + authority.toString + path.encoded
+      _ => self.path.encoded
+    }
+  }
+  const Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<Body, URIConstructionError> {
+    match authority {
+      Option::Some(value) => {
+        return match AuthorityPath.of(path) {
+          Result::Ok(valid) => Result::Ok(Body::WithAuthority(value, valid))
+          Result::Error(error) => Result::Error(error)
+        }
+      }
+      Option::None => ()
+    }
+    if path.isEmpty { return Result::Ok(Body::Empty) }
+    if path.isAbsolute {
+      return match AbsolutePath.of(path) {
+        Result::Ok(valid) => Result::Ok(Body::AbsolutePath(valid))
+        Result::Error(error) => Result::Error(error)
+      }
+    }
+    match RootlessPath.of(path) {
+      Result::Ok(valid) => Result::Ok(Body::RootlessPath(valid))
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+}
+
+export data RelativeBody {
+  Network(_ authority: Authority, _ path: AuthorityPath)
+  Absolute(_ path: AbsolutePath)
+  Relative(_ path: RelativePath)
+  Empty
+}
+impl RelativeBody {
+  const authority -> Option<Authority> {
+    match self {
+      RelativeBody::Network(value, _) => Some(value)
+      _ => None
+    }
+  }
+  const path -> Path {
+    match self {
+      RelativeBody::Network(_, path) => path.toPath
+      RelativeBody::Absolute(path) => path.toPath
+      RelativeBody::Relative(path) => path.toPath
+      RelativeBody::Empty => Path.empty
+    }
+  }
+  const toString -> String {
+    match self {
+      RelativeBody::Network(authority, path) => "//" + authority.toString + path.encoded
+      _ => self.path.encoded
+    }
+  }
+  const Self.of(_ authority: Option<Authority>, _ path: Path) -> Result<RelativeBody, URIConstructionError> {
+    match Body.of(authority, path) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(body) => match body {
+        Body::WithAuthority(value, valid) => Result::Ok(RelativeBody::Network(value, valid))
+        Body::AbsolutePath(valid) => Result::Ok(RelativeBody::Absolute(valid))
+        Body::Empty => Result::Ok(RelativeBody::Empty)
+        Body::RootlessPath(valid) => match RelativePath.of(valid.toPath) {
+          Result::Ok(relative) => Result::Ok(RelativeBody::Relative(relative))
+          Result::Error(error) => Result::Error(error)
+        }
+      }
+    }
+  }
+}

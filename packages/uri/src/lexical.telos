@@ -1,0 +1,901 @@
+//! Internal byte-oriented RFC 3986 character rules; no network or I/O.
+from .errors import URIParseError
+
+export const fn validateAsciiInput(
+  _ source: String
+) -> Result<Unit, URIParseError> {
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte < 0 or byte >= 128 {
+      return Result::Error(
+        URIParseError::NonAsciiInput(index)
+      )
+    }
+
+    if byte <= 31 or byte == 127 {
+      return Result::Error(
+        URIParseError::InvalidCharacter(index)
+      )
+    }
+
+    // Raw spaces are not part of the generic URI syntax.
+    if byte == 32 {
+      return Result::Error(
+        URIParseError::InvalidCharacter(index)
+      )
+    }
+
+    // Backslash is deliberately not treated as a slash.
+    if byte == 92 {
+      return Result::Error(
+        URIParseError::InvalidCharacter(index)
+      )
+    }
+
+    index = index + 1
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validateScheme(
+  _ source: String,
+  _ end: Int
+) -> Result<Unit, URIParseError> {
+  if end == 0 {
+    return Result::Error(
+      URIParseError::InvalidScheme(0)
+    )
+  }
+
+  if not isAlpha(byteAt(source, 0)) {
+    return Result::Error(
+      URIParseError::InvalidScheme(0)
+    )
+  }
+
+  let mut index = 1
+
+  while index < end {
+    let byte = byteAt(source, index)
+
+    if not (
+      isAlpha(byte) or
+      isDigit(byte) or
+      byte == 43 or
+      byte == 45 or
+      byte == 46
+    ) {
+      return Result::Error(
+        URIParseError::InvalidScheme(index)
+      )
+    }
+
+    index = index + 1
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validateUserInfo(
+  _ source: String,
+  _ sourceOffset: Int
+) -> Result<Unit, URIParseError> {
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      if not hasValidEscape(source, index) {
+        return Result::Error(
+          URIParseError::InvalidPercentEncoding(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 3
+    } else {
+      if not (
+        isUnreserved(byte) or
+        isSubDelimiter(byte) or
+        byte == 58
+      ) {
+        return Result::Error(
+          URIParseError::InvalidUserInfo(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 1
+    }
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validateRegisteredName(
+  _ source: String,
+  _ sourceOffset: Int
+) -> Result<Unit, URIParseError> {
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      if not hasValidEscape(source, index) {
+        return Result::Error(
+          URIParseError::InvalidPercentEncoding(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 3
+    } else {
+      if not (
+        isUnreserved(byte) or
+        isSubDelimiter(byte)
+      ) {
+        return Result::Error(
+          URIParseError::InvalidHost(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 1
+    }
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validatePath(
+  _ source: String,
+  _ sourceOffset: Int
+) -> Result<Unit, URIParseError> {
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      if not hasValidEscape(source, index) {
+        return Result::Error(
+          URIParseError::InvalidPercentEncoding(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 3
+    } else {
+      if not (
+        isPchar(byte) or
+        byte == 47
+      ) {
+        return Result::Error(
+          URIParseError::InvalidCharacter(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 1
+    }
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validateQuery(
+  _ source: String,
+  _ sourceOffset: Int
+) -> Result<Unit, URIParseError> {
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      if not hasValidEscape(source, index) {
+        return Result::Error(
+          URIParseError::InvalidPercentEncoding(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 3
+    } else {
+      if not (
+        isPchar(byte) or
+        byte == 47 or
+        byte == 63
+      ) {
+        return Result::Error(
+          URIParseError::InvalidCharacter(
+            sourceOffset + index
+          )
+        )
+      }
+
+      index = index + 1
+    }
+  }
+
+  Result::Ok(())
+}
+
+
+export const fn validateFragment(
+  _ source: String,
+  _ sourceOffset: Int
+) -> Result<Unit, URIParseError> {
+  // RFC generic query and fragment syntax share the same character set.
+  validateQuery(source, sourceOffset)
+}
+
+
+// -----------------------------------------------------------------------------
+// IPv4
+// -----------------------------------------------------------------------------
+
+export const fn isIpv4Candidate(
+  _ source: String
+) -> Bool {
+  if source.byteCount == 0 {
+    return false
+  }
+
+  let mut index = 0
+  let mut sawDot = false
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 46 {
+      sawDot = true
+    } else if not isDigit(byte) {
+      return false
+    }
+
+    index = index + 1
+  }
+
+  sawDot
+}
+
+
+/// Strict dotted decimal.
+///
+/// Historical integer, octal, hexadecimal, abbreviated, and leading-zero
+/// spellings are deliberately rejected.
+export const fn isValidIpv4(
+  _ source: String
+) -> Bool {
+  let mut index = 0
+  let mut component = 0
+
+  while component < 4 {
+    if index >= source.byteCount {
+      return false
+    }
+
+    let start = index
+    let mut value = 0
+    let mut digits = 0
+
+    while index < source.byteCount and
+      isDigit(byteAt(source, index)) {
+      value =
+        value * 10 +
+          byteAt(source, index)
+          - 48
+
+      digits = digits + 1
+
+      if value > 255 {
+        return false
+      }
+
+      index = index + 1
+    }
+
+    if digits == 0 {
+      return false
+    }
+
+    if digits > 1 and
+      byteAt(source, start) == 48 {
+      return false
+    }
+
+    component = component + 1
+
+    if component < 4 {
+      if index >= source.byteCount or
+        byteAt(source, index) != 46 {
+        return false
+      }
+
+      index = index + 1
+    }
+  }
+
+  index == source.byteCount
+}
+
+
+// -----------------------------------------------------------------------------
+// IPv6 / IPvFuture
+// -----------------------------------------------------------------------------
+
+export const fn isValidIpvFuture(
+  _ source: String
+) -> Bool {
+  if source.byteCount < 4 {
+    return false
+  }
+
+  if byteAt(source, 0) != 118 and byteAt(source, 0) != 86 {
+    return false
+  }
+
+  let mut index = 1
+  let versionStart = index
+
+  while index < source.byteCount and
+    isHexDigit(byteAt(source, index)) {
+    index = index + 1
+  }
+
+  if index == versionStart {
+    return false
+  }
+
+  if index >= source.byteCount or
+    byteAt(source, index) != 46 {
+    return false
+  }
+
+  index = index + 1
+
+  if index >= source.byteCount {
+    return false
+  }
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if not (
+      isUnreserved(byte) or
+      isSubDelimiter(byte) or
+      byte == 58
+    ) {
+      return false
+    }
+
+    index = index + 1
+  }
+
+  true
+}
+
+
+/// Validates the RFC IPv6 group/compression shape.
+///
+/// This intentionally does not attempt RFC 5952 re-rendering. The generic URL
+/// layer validates address syntax and lowercases hexadecimal letters; `IpAddr`
+/// may later own canonical address display semantics.
+export const fn isValidIpv6(
+  _ source: String
+) -> Bool {
+  if source.byteCount == 0 {
+    return false
+  }
+
+  let mut index = 0
+  let mut groups = 0
+  let mut compressed = false
+
+  if source.byteCount >= 2 and
+    byteAt(source, 0) == 58 and
+    byteAt(source, 1) == 58 {
+    compressed = true
+    index = 2
+
+    if index == source.byteCount {
+      return true
+    }
+  }
+
+  while index < source.byteCount {
+    let start = index
+
+    // Find the end of this colon-delimited component.
+    while index < source.byteCount and
+      byteAt(source, index) != 58 {
+      index = index + 1
+    }
+
+    let component =
+      source.byteSlice(start, index)
+
+    if component.size == 0 {
+      return false
+    }
+
+    if containsByte(component, 46) {
+      // Embedded IPv4 is legal only in the final component and represents
+      // two 16-bit groups.
+      if index != source.byteCount {
+        return false
+      }
+
+      if not isValidIpv4(component) {
+        return false
+      }
+
+      groups = groups + 2
+    } else {
+      if component.size > 4 {
+        return false
+      }
+
+      let mut digit = 0
+
+      while digit < component.size {
+        if not isHexDigit(
+          byteAt(component, digit)
+        ) {
+          return false
+        }
+
+        digit = digit + 1
+      }
+
+      groups = groups + 1
+    }
+
+    if groups > 8 {
+      return false
+    }
+
+    if index == source.byteCount {
+      break
+    }
+
+    // Consume one ':'.
+    index = index + 1
+
+    if index == source.byteCount { return false }
+
+    // A second ':' is the one legal compression marker.
+    if index < source.byteCount and
+      byteAt(source, index) == 58 {
+      if compressed {
+        return false
+      }
+
+      compressed = true
+      index = index + 1
+
+      if index == source.byteCount {
+        break
+      }
+    }
+  }
+
+  if compressed {
+    groups < 8
+  } else {
+    groups == 8
+  }
+}
+
+
+// -----------------------------------------------------------------------------
+// Canonical component spelling
+// -----------------------------------------------------------------------------
+
+/// Canonicalizes only percent-escape hex digits.
+///
+/// It deliberately does not decode percent escapes.
+export const fn normalizePercentEscapes(
+  _ source: String
+) -> String {
+  let mut result = ""
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      result =
+        result +
+          "%" +
+          asciiByte(
+              uppercaseHexByte(
+                byteAt(source, index + 1)
+              )
+            ) +
+          asciiByte(
+              uppercaseHexByte(
+                byteAt(source, index + 2)
+              )
+            )
+
+      index = index + 3
+    } else {
+      result = result + asciiByte(byte)
+      index = index + 1
+    }
+  }
+
+  result
+}
+
+
+/// Lowercases ASCII letters.
+///
+/// Used for schemes and literal-address text, where all input has already been
+/// established as ASCII.
+export const fn lowercaseAscii(
+  _ source: String
+) -> String {
+  let mut result = ""
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    let normalized =
+      if byte >= 65 and byte <= 90 {
+        byte + 32
+      } else {
+        byte
+      }
+
+    result =
+      result +
+        asciiByte(normalized)
+
+    index = index + 1
+  }
+
+  result
+}
+
+
+/// Registered-name normalization:
+///
+/// - ASCII alphabetic characters lowercase;
+/// - percent escapes remain encoded;
+/// - percent hex digits uppercase.
+export const fn normalizeRegisteredName(
+  _ source: String
+) -> String {
+  let mut result = ""
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte == 37 {
+      result =
+        result +
+          "%" +
+          asciiByte(
+              uppercaseHexByte(
+                byteAt(source, index + 1)
+              )
+            ) +
+          asciiByte(
+              uppercaseHexByte(
+                byteAt(source, index + 2)
+              )
+            )
+
+      index = index + 3
+    } else {
+      let normalized =
+        if byte >= 65 and byte <= 90 {
+          byte + 32
+        } else {
+          byte
+        }
+
+      result =
+        result +
+          asciiByte(normalized)
+
+      index = index + 1
+    }
+  }
+
+  result
+}
+
+
+// -----------------------------------------------------------------------------
+// Safe application-text path construction
+// -----------------------------------------------------------------------------
+
+/// Percent-encodes one application-level path segment.
+///
+/// Raw `%` is encoded as `%25`; the caller cannot smuggle an already-encoded
+/// delimiter through this API. Use `withEncodedPath` when operating explicitly
+/// on URL syntax.
+export const fn encodePathSegment(
+  _ source: String
+) -> String {
+  let mut result = ""
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = byteAt(source, index)
+
+    if byte >= 0 and
+      byte < 128 and
+      byte != 37 and
+      isPchar(byte) {
+      result =
+        result +
+          asciiByte(byte)
+    } else {
+      result =
+        result +
+          "%" +
+          hexDigitUpper(byte ~/ 16) +
+          hexDigitUpper(byte % 16)
+    }
+
+    index = index + 1
+  }
+
+  result
+}
+
+
+// -----------------------------------------------------------------------------
+// Relative-reference resolution
+// -----------------------------------------------------------------------------
+
+export const fn potentialSchemeColon(
+  _ source: String,
+  _ end: Int
+) -> Option<Int> {
+  let mut index = 0
+
+  while index < end {
+    let byte = byteAt(source, index)
+
+    if byte == 58 {
+      return Option::Some(index)
+    }
+
+    if byte == 47 {
+      return Option::None
+    }
+
+    index = index + 1
+  }
+
+  Option::None
+}
+
+
+// -----------------------------------------------------------------------------
+// Character classes
+// -----------------------------------------------------------------------------
+
+export const fn isAlpha(
+  _ byte: Int
+) -> Bool {
+  (byte >= 65 and byte <= 90) or
+    (byte >= 97 and byte <= 122)
+}
+
+
+export const fn isDigit(
+  _ byte: Int
+) -> Bool {
+  byte >= 48 and byte <= 57
+}
+
+
+export const fn isHexDigit(
+  _ byte: Int
+) -> Bool {
+  isDigit(byte) or
+    (byte >= 65 and byte <= 70) or
+    (byte >= 97 and byte <= 102)
+}
+
+
+export const fn isUnreserved(
+  _ byte: Int
+) -> Bool {
+  isAlpha(byte) or
+    isDigit(byte) or
+    byte == 45 or
+    byte == 46 or
+    byte == 95 or
+    byte == 126
+}
+
+
+export const fn isSubDelimiter(
+  _ byte: Int
+) -> Bool {
+  byte == 33 or
+    byte == 36 or
+    byte == 38 or
+    byte == 39 or
+    byte == 40 or
+    byte == 41 or
+    byte == 42 or
+    byte == 43 or
+    byte == 44 or
+    byte == 59 or
+    byte == 61
+}
+
+
+export const fn isPchar(
+  _ byte: Int
+) -> Bool {
+  isUnreserved(byte) or
+    isSubDelimiter(byte) or
+    byte == 58 or
+    byte == 64
+}
+
+
+export const fn hasValidEscape(
+  _ source: String,
+  _ position: Int
+) -> Bool {
+  position + 2 < source.byteCount and
+    isHexDigit(
+      byteAt(source, position + 1)
+    ) and
+    isHexDigit(
+      byteAt(source, position + 2)
+    )
+}
+
+
+// -----------------------------------------------------------------------------
+// Byte/string helpers
+// -----------------------------------------------------------------------------
+
+export const fn byteAt(
+  _ source: String,
+  _ position: Int
+) -> Int {
+  match source.byte(at: position) {
+    Option::Some(value) => value
+    Option::None => -1
+  }
+}
+
+
+export const fn containsByte(
+  _ source: String,
+  _ expected: Int
+) -> Bool {
+  match findByte(
+    source,
+    expected,
+    0,
+    source.byteCount
+  ) {
+    Option::Some(_) => true
+    Option::None => false
+  }
+}
+
+
+export const fn findByte(
+  _ source: String,
+  _ expected: Int,
+  _ start: Int,
+  _ end: Int
+) -> Option<Int> {
+  let mut index = start
+
+  while index < end {
+    if byteAt(source, index) == expected {
+      return Option::Some(index)
+    }
+
+    index = index + 1
+  }
+
+  Option::None
+}
+
+
+export const fn findLastByte(
+  _ source: String,
+  _ expected: Int,
+  _ start: Int,
+  _ end: Int
+) -> Option<Int> {
+  let mut index = end - 1
+
+  while index >= start {
+    if byteAt(source, index) == expected {
+      return Option::Some(index)
+    }
+
+    index = index - 1
+  }
+
+  Option::None
+}
+
+
+export const fn uppercaseHexByte(
+  _ byte: Int
+) -> Int {
+  if byte >= 97 and byte <= 102 {
+    byte - 32
+  } else {
+    byte
+  }
+}
+
+
+export const fn hexDigitUpper(
+  _ value: Int
+) -> String {
+  if value < 10 {
+    asciiByte(48 + value)
+  } else {
+    asciiByte(65 + value - 10)
+  }
+}
+
+
+export const fn asciiByte(
+  _ byte: Int
+) -> String {
+  match Char.fromCodePoint(byte) {
+    Option::Some(value) => value.toString
+    Option::None => ""
+  }
+}
+export const fn hasPrefix(_ source: String, _ prefix: String) -> Bool {
+  if prefix.byteCount > source.byteCount { return false }
+  source.byteSlice(0, prefix.byteCount) == prefix
+}
+
+export const fn encodeText(_ source: String) -> String {
+  let mut result = ""
+  let mut i = 0
+  while i < source.byteCount {
+    let byte = byteAt(source, i)
+    if isUnreserved(byte) {
+      result = result + asciiByte(byte)
+    } else {
+      result = result + "%" + hexDigitUpper(byte ~/ 16) + hexDigitUpper(byte % 16)
+    }
+    i = i + 1
+  }
+  result
+}

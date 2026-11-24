@@ -1,21 +1,33 @@
-export const data URIScheme private(
-  _ value: String
-) {
-  const Self.urn -> URIScheme = Self("urn")
-  const Self.file -> URIScheme = Self("file")
-  const Self.data -> URIScheme = Self("data")
-  const Self.telos -> URIScheme = Self("telos")
+from ..errors import URIParseError
+from ..lexical import validateScheme, lowercaseAscii
 
-  const Self.http -> URIScheme = Self("http")
-  const Self.https -> URIScheme = Self("https")
-  const Self.ftp -> URIScheme = Self("ftp")
-  const Self.ftps -> URIScheme = Self("ftps")
-  const Self.sftp -> URIScheme = Self("sftp")
-  const Self.ws -> URIScheme = Self("ws")
-  const Self.wss -> URIScheme = Self("wss")
-  const Self.ssh -> URIScheme = Self("ssh")
-  const Self.git -> URIScheme = Self("git")
-
-  const Self.mailto -> URIScheme = Self("mailto")
-  const Self.tel -> URIScheme = Self("tel")
+/// An open scheme value, not a closed catalogue.
+export data Scheme private(_ encodedValue: String)
+impl Scheme {
+  const name -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const Self.parse(_ source: String) -> Result<Scheme, URIParseError> {
+    match validateScheme(source, source.byteCount) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(_) => Result::Ok(Scheme(lowercaseAscii(source)))
+    }
+  }
+  const Self.urn -> Scheme = Scheme("urn")
+  const Self.file -> Scheme = Scheme("file")
+  const Self.data -> Scheme = Scheme("data")
+  const Self.telos -> Scheme = Scheme("telos")
+  const Self.http -> Scheme = Scheme("http")
+  const Self.https -> Scheme = Scheme("https")
+  const Self.ftp -> Scheme = Scheme("ftp")
+  const Self.ftps -> Scheme = Scheme("ftps")
+  const Self.sftp -> Scheme = Scheme("sftp")
+  const Self.ws -> Scheme = Scheme("ws")
+  const Self.wss -> Scheme = Scheme("wss")
+  const Self.ssh -> Scheme = Scheme("ssh")
+  const Self.git -> Scheme = Scheme("git")
+  const Self.mailto -> Scheme = Scheme("mailto")
+  const Self.tel -> Scheme = Scheme("tel")
+  const Self.sms -> Scheme = Scheme("sms")
+  const Self.tag -> Scheme = Scheme("tag")
+  const Self.did -> Scheme = Scheme("did")
 }

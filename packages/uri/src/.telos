@@ -1,0 +1,11 @@
+@!documentation("Strict resource identifiers and references.")
+expose .syntax
+expose .errors
+expose .uri
+from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
+from .errors import URIParseError, URIConstructionError, URIResolveError, PortError
+from .uri import URI, RelativeReference, URIReference, parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)
+export Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
+export URIParseError, URIConstructionError, URIResolveError, PortError
+export URI, RelativeReference, URIReference
+export parseURI(_), parseReference(_), uri(_), reference(_), resolveReference(_, _)

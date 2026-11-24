@@ -1,0 +1,9 @@
+[package]
+name = "uri"
+namespace = "uri"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../testkit" }

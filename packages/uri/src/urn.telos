@@ -1,15 +1,1 @@
-export data Namespace private(
-  _ value: String
-)
-
-export data Name private(
-  _ namespace: URNNamespace,
-  _ value: String
-)
-
-export data URN private(
-  _ name: URNName,
-  _ resolution: Option<String>,
-  _ query: Option<String>,
-  _ fragment: Option<URIFragment>
-)
+//! URN specialization is introduced in the next implementation slice.

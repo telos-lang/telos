@@ -1,0 +1,23 @@
+from ..errors import URIParseError
+from ..lexical import validatePath, normalizePercentEscapes, validateAsciiInput, encodePathSegment, findByte
+
+export data PathSegment private(_ encodedValue: String)
+impl PathSegment {
+  const encoded -> String = self.encodedValue
+  const toString -> String = self.encodedValue
+  const isEmpty -> Bool = self.encodedValue == ""
+  const Self.empty -> PathSegment = PathSegment("")
+  const Self.parse(_ source: String) -> Result<PathSegment, URIParseError> = PathSegment.parseAt(source, 0)
+  internal const Self.parseAt(_ source: String, _ offset: Int) -> Result<PathSegment, URIParseError> {
+    match findByte(source, 47, 0, source.byteCount) {
+      Option::Some(position) => return Result::Error(URIParseError::InvalidPath(offset + position))
+      Option::None => ()
+    }
+    match validatePath(source, offset) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(_) => Result::Ok(PathSegment(normalizePercentEscapes(source)))
+    }
+  }
+  const Self.fromText(_ text: String) -> PathSegment = PathSegment(encodePathSegment(text))
+
+}
