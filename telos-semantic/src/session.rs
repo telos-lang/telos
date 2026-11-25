@@ -18093,6 +18093,38 @@ mod tests {
     }
 
     #[test]
+    fn semantic_convergence_router_requires_transition_to_wake_recursive_proof() {
+        use super::SemanticConvergenceWork;
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::traits::TraitRef;
+
+        let module = ModuleId::universe_root();
+        let trait_decl = DeclarationId::new(module, "RecursiveContract".into());
+        let proof = GenericConformanceKey::new(
+            TypeTerm::Canonical(TypeId(11)),
+            TraitRef::new(trait_decl, Box::<[TypeId]>::default()),
+        );
+        let key = crate::db::QueryKey::GenericConformance(proof.clone());
+
+        let mut work = SemanticConvergenceWork::default();
+        work.suspended_recursive.insert(key.clone());
+
+        work.route_revalidation(key.clone());
+        assert!(
+            work.generic_proofs.is_empty(),
+            "validation-only dirtiness must not spin a recursively suspended proof"
+        );
+        assert!(work.suspended_recursive.contains(&key));
+
+        work.route(key.clone());
+        assert_eq!(work.generic_proofs, BTreeSet::from([proof]));
+        assert!(
+            !work.suspended_recursive.contains(&key),
+            "an exact product transition must wake the suspended proof"
+        );
+    }
+
+    #[test]
     fn module_function_deltas_use_callable_scheduling_and_retirement() {
         use super::contribution_delta;
         use crate::semantic_shard::ModuleSemanticStructureShard;
