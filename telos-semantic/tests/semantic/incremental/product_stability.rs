@@ -299,10 +299,18 @@ class Consumer {
     assert_eq!(update2.stats.callables_reused, 2);
 
     for (callable, expression) in [(&api_callable, "1"), (&consumer_callable, "Api.value()")] {
-        assert!(Arc::ptr_eq(
-            update1.snapshot.callable_analyses.get(callable).unwrap(),
-            update2.snapshot.callable_analyses.get(callable).unwrap()
-        ));
+        let old_analysis = update1.snapshot.callable_analyses.get(callable).unwrap();
+        let current_analysis = update2.snapshot.callable_analyses.get(callable).unwrap();
+        assert!(!Arc::ptr_eq(old_analysis, current_analysis), "moved source requires a refreshed attachment");
+        assert_eq!(old_analysis.dependency_fingerprint, current_analysis.dependency_fingerprint);
+        assert!(!update2.recomputed_queries.contains(&QueryKey::CallableBody(callable.clone())));
+        let old_expression = old_analysis.expressions.values()
+            .find(|site| source1.get(site.range.start..site.range.end) == Some(expression))
+            .expect("original semantic expression");
+        let current_expression = current_analysis.expressions.get(&old_expression.id)
+            .expect("same semantic expression after whitespace edit");
+        assert_eq!(source2.get(current_expression.range.start..current_expression.range.end), Some(expression));
+        assert_ne!(old_expression.range, current_expression.range);
         let before = update1.snapshot.source_index().formal_attachment(callable).expect("original source attachment");
         let after = update2.snapshot.source_index().formal_attachment(callable).expect("current source attachment");
         let old_site = before
