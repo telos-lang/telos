@@ -3155,7 +3155,13 @@ impl<'a> MetadataExporter<'a> {
                         source: None,
                     });
                 }
-                let return_slot = if let Some(inferred) = sig.inferred_return.as_ref().filter(|knowledge| knowledge.is_known()) {
+                // Declaration authority wins whenever the declaration
+                // publishes a non-unknown return contract. Body inference may
+                // fill an absent declaration, but it may never relabel an
+                // explicit/dynamic declaration as compiler-inferred metadata.
+                let return_slot = if !sig.declared_return.is_unknown() {
+                    self.export_declared_type_fact(&sig.declared_return)
+                } else if let Some(inferred) = sig.inferred_return.as_ref().filter(|knowledge| knowledge.is_known()) {
                     match inferred.ty().and_then(|ty| self.export_type_term(&TypeTerm::Canonical(ty)).ok()) {
                         Some(form) => PublishedTypeSlot::Known {
                             form,
