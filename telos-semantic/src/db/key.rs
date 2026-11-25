@@ -239,6 +239,9 @@ pub enum QueryKey {
     CallableDeclarationContract(CallableId),
     CallableSignature(CallableId),
     CallableBody(CallableId),
+    /// Exact workspace-local owner for one unresolved callable-result SCC.
+    /// The callable is the deterministic minimum member of the component.
+    CallableResultCycle(CallableId),
     CallableEffects(CallableId),
     CallableControl(CallableId),
     CallableTermination(CallableId),
@@ -312,6 +315,7 @@ pub enum QueryKind {
     CallableDeclarationContract,
     CallableSignature,
     CallableBody,
+    CallableResultCycle,
     CallableEffects,
     CallableControl,
     CallableTermination,
@@ -351,7 +355,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -373,6 +377,7 @@ impl QueryKind {
         Self::CallableDeclarationContract,
         Self::CallableSignature,
         Self::CallableBody,
+        Self::CallableResultCycle,
         Self::CallableEffects,
         Self::CallableControl,
         Self::CallableTermination,
@@ -433,6 +438,7 @@ impl QueryKind {
             Self::CallableDeclarationContract => "callable_declaration_contract",
             Self::CallableSignature => "callable_signature",
             Self::CallableBody => "callable_body",
+            Self::CallableResultCycle => "callable_result_cycle",
             Self::CallableEffects => "callable_effects",
             Self::CallableControl => "callable_control",
             Self::CallableTermination => "callable_termination",
@@ -492,6 +498,7 @@ impl QueryKey {
             Self::CallableDeclarationContract(_) => QueryKind::CallableDeclarationContract,
             Self::CallableSignature(_) => QueryKind::CallableSignature,
             Self::CallableBody(_) => QueryKind::CallableBody,
+            Self::CallableResultCycle(_) => QueryKind::CallableResultCycle,
             Self::CallableEffects(_) => QueryKind::CallableEffects,
             Self::CallableControl(_) => QueryKind::CallableControl,
             Self::CallableTermination(_) => QueryKind::CallableTermination,
