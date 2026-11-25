@@ -7,7 +7,8 @@
 use super::context::CheckingContext;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::enum_requirements::{EnumRequirement, EnumRequirementId};
-use crate::identity::{CallableOwnerId, DeclarationId, DispatchSide, VariantId};
+use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, VariantId};
+use crate::impls::{CallableDefinitionOrigin, ConditionalInherentMember, ConditionalInherentMemberSet, EffectiveCallableDefinition, InherentBodyContext, InherentImplTarget};
 use crate::signature::CallableSemanticSignature;
 use std::collections::{BTreeMap, HashSet};
 use telos_ast::ast::EnumDef;
@@ -19,6 +20,9 @@ pub struct EnumBehaviorProduct {
     pub root_defaults: Box<[CallableSemanticSignature]>,
     pub root_requirements: Box<[EnumRequirement]>,
     pub case_implementations: BTreeMap<VariantId, Box<[CallableSemanticSignature]>>,
+    /// Definitions and dispatch members projected from the same accepted case members.
+    pub case_definitions: BTreeMap<CallableId, EffectiveCallableDefinition>,
+    pub case_conditional_members: BTreeMap<InherentImplTarget, ConditionalInherentMemberSet>,
     pub diagnostics: Box<[SemanticDiagnostic]>,
 }
 
@@ -33,6 +37,8 @@ pub fn build_enum_behavior(
     let mut root_defaults = Vec::new();
     let mut root_requirements = Vec::new();
     let mut case_implementations: BTreeMap<VariantId, Vec<CallableSemanticSignature>> = BTreeMap::new();
+    let mut case_definitions = BTreeMap::new();
+    let mut case_conditional_members = BTreeMap::new();
     let mut seen_root_selectors = HashSet::new();
 
     let _root_owner = CallableOwnerId::Declaration(owner.clone());
@@ -116,6 +122,41 @@ pub fn build_enum_behavior(
                         continue;
                     }
                     case_list.push(member.signature.clone());
+                    // Admission is decided above, once. Never project rejected
+                    // candidates into definition or conditional dispatch authority.
+                    let contract = member.signature.declaration_contract();
+                    if !member.is_requirement && member.signature.native_id.is_none() {
+                        case_definitions.insert(
+                            member.callable.clone(),
+                            EffectiveCallableDefinition {
+                                callable: member.callable.clone(),
+                                origin: CallableDefinitionOrigin::InherentImpl(contribution.id.clone()),
+                                source_member_index: member.source_member,
+                                contract: contract.clone(),
+                                body_provenance: member.body_provenance.clone(),
+                                inherent_body_context: Some(InherentBodyContext {
+                                    generic_signature: contribution.generic_signature.clone(),
+                                    covering: contribution.covering.clone(),
+                                    source_target_head: contribution.source_target_head,
+                                }),
+                            },
+                        );
+                    }
+                    if let Some(domain) = contribution.domain.clone() {
+                        case_conditional_members
+                            .entry(contribution.target.clone())
+                            .or_insert_with(|| ConditionalInherentMemberSet::new(Some(contribution.target.clone())))
+                            .add_member(ConditionalInherentMember {
+                                impl_id: contribution.id.clone(),
+                                domain,
+                                is_conditionally_applicable: contribution.is_conditionally_applicable,
+                                callable: member.callable.clone(),
+                                signature_template: contract,
+                                visibility: member.visibility,
+                                source_member: member.source_member,
+                                is_requirement: member.is_requirement,
+                            });
+                    }
                 }
             }
             _ => {}
@@ -129,6 +170,8 @@ pub fn build_enum_behavior(
         root_defaults: root_defaults.into_boxed_slice(),
         root_requirements: root_requirements.into_boxed_slice(),
         case_implementations: case_boxed,
+        case_definitions,
+        case_conditional_members,
         diagnostics: diagnostics.into_boxed_slice(),
     }
 }

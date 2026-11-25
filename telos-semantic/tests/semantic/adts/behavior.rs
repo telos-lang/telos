@@ -102,3 +102,44 @@ impl Shape::Circle { draw() -> String { "circle" } }
             .any(|requirement| requirement.id.selector == Selector::method("draw", []).unwrap())
     );
 }
+
+#[test]
+fn adt_beh_04_rejected_duplicate_case_never_replaces_admitted_definition() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::identity::{CallableId, DispatchSide};
+    use telos_semantic::impls::{CallableDefinitionOrigin, InherentImplTarget};
+
+    let case = analyze_adt(
+        r#"
+data Shape {
+    Circle
+    Square
+}
+impl Shape::Circle { describe() -> String { "first" } }
+impl Shape::Circle { describe() -> String { "second" } }
+"#,
+    );
+    case.diagnostic(DiagnosticCode::ImplMemberConflict);
+    let snapshot = &case.analysis.snapshot;
+    let variant = case.variant_id("Shape", Selector::getter("Circle").unwrap());
+    let callable = CallableId::new(
+        CallableOwnerId::Variant(variant.clone()),
+        Selector::method("describe", []).unwrap(),
+        DispatchSide::Instance,
+    );
+    let definition = snapshot.callable_definitions.get(&callable).expect("admitted case definition");
+    let signature = snapshot.callable_signatures.get(&callable).expect("admitted case signature");
+    assert_eq!(definition.contract, signature.declaration_contract());
+    let second_impl = case.source.rfind("impl Shape::Circle").unwrap();
+    assert!(definition.contract.source.as_ref().expect("source provenance").range.start < second_impl);
+
+    let members = snapshot.dispatch
+        .get_conditional_members(&InherentImplTarget::ExactEnumCase(variant))
+        .expect("admitted case dispatch members");
+    assert_eq!(members.members.len(), 1);
+    let member = &members.members[0];
+    assert_eq!(member.callable, callable);
+    assert_eq!(definition.origin, CallableDefinitionOrigin::InherentImpl(member.impl_id.clone()));
+    assert_eq!(definition.source_member_index, member.source_member);
+    assert_eq!(definition.contract, member.signature_template);
+}

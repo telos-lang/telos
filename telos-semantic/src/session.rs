@@ -7892,52 +7892,13 @@ impl SemanticWorkspaceSession {
                         }
                     }
 
-                    for contrib in &enum_contribs {
-                        if matches!(contrib.target, crate::impls::InherentImplTarget::ExactEnumCase(_)) {
-                            for member in contrib.members.iter() {
-                                let definition = crate::impls::EffectiveCallableDefinition {
-                                    callable: member.callable.clone(),
-                                    origin: crate::impls::CallableDefinitionOrigin::InherentImpl(contrib.id.clone()),
-                                    source_member_index: member.source_member,
-                                    contract: member.signature.declaration_contract(),
-                                    body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
-                                    inherent_body_context: Some(crate::impls::InherentBodyContext {
-                                        generic_signature: contrib.generic_signature.clone(),
-                                        covering: contrib.covering.clone(),
-                                        source_target_head: contrib.source_target_head,
-                                    }),
-                                };
-                                callable_definitions.insert(definition.callable.clone(), definition.clone());
-                                ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
-                            }
-                        }
+                    // All case projections consume the conflict-admitted result.
+                    for definition in behavior_product.case_definitions.values() {
+                        callable_definitions.insert(definition.callable.clone(), definition.clone());
+                        ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
                     }
 
-                    let mut exact_case_sets = BTreeMap::<crate::impls::InherentImplTarget, crate::impls::ConditionalInherentMemberSet>::new();
-                    for contrib in &enum_contribs {
-                        let crate::impls::InherentImplTarget::ExactEnumCase(variant) = &contrib.target else {
-                            continue;
-                        };
-                        let set = exact_case_sets
-                            .entry(crate::impls::InherentImplTarget::ExactEnumCase(variant.clone()))
-                            .or_insert_with(|| crate::impls::ConditionalInherentMemberSet::new(Some(contrib.target.clone())));
-                        for member in contrib.members.iter() {
-                            let Some(domain) = contrib.domain.clone() else {
-                                continue;
-                            };
-                            set.add_member(crate::impls::ConditionalInherentMember {
-                                impl_id: contrib.id.clone(),
-                                domain,
-                                is_conditionally_applicable: contrib.is_conditionally_applicable,
-                                callable: member.callable.clone(),
-                                signature_template: member.signature.declaration_contract(),
-                                visibility: member.visibility,
-                                source_member: member.source_member,
-                                is_requirement: member.is_requirement,
-                            });
-                        }
-                    }
-                    for (target, set) in exact_case_sets {
+                    for (target, set) in behavior_product.case_conditional_members {
                         dispatch.register_conditional_members(target, Arc::new(set));
                     }
 
