@@ -283,7 +283,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
     );
 
     let mut cold = SemanticWorkspaceSession::new();
-    let cold_result = cold.update(input(module, &source_class, 1)).expect("semantic test update should succeed");
+    let cold_result = cold.update(input(module.clone(), &source_class, 1)).expect("semantic test update should succeed");
     let cold_plan = cold_result.snapshot.conformance_witness_plans.get(impl_id).expect("cold conformance plan");
     assert_eq!(
         second_plan.fingerprint, cold_plan.fingerprint,
