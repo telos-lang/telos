@@ -804,8 +804,7 @@ class Worker {
     let init_body_id = update
         .snapshot
         .constructor_initializations()
-        .get(&worker_decl)
-        .and_then(|table| table.entries().iter().find(|entry| entry.factory == factory_id))
+        .get(&factory_id)
         .map(|entry| entry.initializer.clone())
         .expect("canonical constructor initialization entry");
 
@@ -837,7 +836,7 @@ class Worker {
         "recursive body must depend on its CallableDeclarationContract"
     );
     assert!(
-        recur_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(recur_id)),
+        recur_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(recur_id.clone())),
         "recursive body must depend on its own CallableSignature for the recursive call"
     );
 
@@ -849,7 +848,7 @@ class Worker {
     assert!(
         init_edges
             .iter()
-            .any(|edge| edge.dependency == QueryKey::CallableDeclarationContract(factory_id)),
+            .any(|edge| edge.dependency == QueryKey::CallableDeclarationContract(factory_id.clone())),
         "constructor instance body must depend on its class-side factory CallableDeclarationContract"
     );
 }

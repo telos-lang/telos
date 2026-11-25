@@ -5189,6 +5189,7 @@ fn hash_semantic_dependency(dependency: &crate::checker::analysis::SemanticDepen
         D::DeclarationShell(_)
         | D::TraitHeader(_)
         | D::CallableSignature(_)
+        | D::CallableDeclarationContract(_)
         | D::FieldSignature(_)
         | D::DeclarationSurface(_)
         | D::TraitSurface(_)

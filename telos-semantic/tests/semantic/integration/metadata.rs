@@ -457,7 +457,7 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
     // Deliberately create a metadata-only declaration-table view whose kind
     // looks like an ordinary runtime type. The algebraic phase must still come
     // from the declaration semantic product, not from reinterpreting this kind.
-    let mut divergent_declarations = analysis.snapshot.declarations.clone();
+    let mut divergent_declarations = (*analysis.snapshot.declarations).clone();
     let mut declaration_info = divergent_declarations
         .get(&declaration)
         .expect("declaration metadata row")

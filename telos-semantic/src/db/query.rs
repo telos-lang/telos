@@ -2577,11 +2577,11 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
         )),
         crate::checker::analysis::SemanticDependency::CallableDeclarationContract(callable) => {
             let key = QueryKey::CallableDeclarationContract(callable.clone());
-            Some(if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
+            if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
                 QueryOutcome::Ready(())
             } else {
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency)
-            })
+            }
         }
         crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
             if !inputs.sources.contains_key(callable.module()) && callable.module().project == telos_modules::ProjectIdentity::Universe {
@@ -3912,7 +3912,8 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
                     ),
                 )),
                 contract_recorder.finish(),
-            )?;
+            )
+            .map_err(|err| format!("{err:?}"))?;
         }
 
         let query_start = Instant::now();
@@ -3945,7 +3946,8 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
                 Arc::from([]),
             ))),
             recorder.finish(),
-        )?;
+        )
+        .map_err(|err| format!("{err:?}"))?;
     }
     Ok(())
 }
@@ -4446,8 +4448,15 @@ pub fn query_callable_signature_with_inputs(
     let query_start = Instant::now();
     let key = QueryKey::CallableSignature(callable.clone());
     let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
-    let store_ref = &*inputs.store;
-    let contract = match query_callable_declaration_contract_with_inputs(db, callable.clone(), unit, inputs) {
+    let contract = match query_callable_declaration_contract_with_inputs(
+        db,
+        callable.clone(),
+        unit,
+        SignatureQueryInputs {
+            store: &mut *inputs.store,
+            ..inputs
+        },
+    ) {
         QueryOutcome::Ready(contract) => contract,
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -4486,7 +4495,7 @@ pub fn query_callable_signature_with_inputs(
         return query_failure(db, key, error);
     }
 
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store_ref);
+    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &*inputs.store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),

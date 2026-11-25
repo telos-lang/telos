@@ -12288,6 +12288,8 @@ impl SemanticWorkspaceSession {
                     dependency,
                     &attribute_formal_inputs,
                     Arc::make_mut(&mut self.store),
+                    None,
+                    None,
                 ) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -12334,6 +12336,8 @@ impl SemanticWorkspaceSession {
                 &dependency,
                 &attribute_formal_inputs,
                 Arc::make_mut(&mut self.store),
+                None,
+                None,
             ) {
                 QueryOutcome::Ready(()) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -15270,6 +15274,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::FieldSignature(field) => Some(&field.owner.module),
         QueryKey::CallableDefinition(callable)
         | QueryKey::CallableSignature(callable)
+        | QueryKey::CallableDeclarationContract(callable)
         | QueryKey::CallableBody(callable)
         | QueryKey::CallableEffects(callable)
         | QueryKey::CallableControl(callable)
@@ -15284,6 +15289,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
         },
+        QueryKey::EffectiveWitnessRoute(_) => None,
     }
 }
 
@@ -16868,6 +16874,8 @@ fn refresh_cached_body_dependencies(
         body_key,
         formal_inputs,
         store,
+        None,
+        None,
     ))
 }
 
@@ -17587,7 +17595,7 @@ fn publish_conformance_witness_plans(
                 head: head_id.clone(),
                 requirement: requirement.clone(),
             };
-            let route_product = ready_or_error(crate::db::query::query_effective_witness_route(
+            ready_or_error(crate::db::query::query_effective_witness_route(
                 db,
                 store,
                 hierarchy,
@@ -17600,7 +17608,10 @@ fn publish_conformance_witness_plans(
                 Ok(observation) => observation,
                 Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
             };
-            observed_routes.insert(route_key, route_observation);
+            observed_routes.insert(route_key.clone(), route_observation);
+            let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
 
             match &route_product.fact {
                 crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {

@@ -4068,7 +4068,7 @@ fn export_static_semantic_dependency(
         Dependency::TraitHeader(owner) => Portable::TraitHeader {
             owner: to_stable_declaration_with_context(owner, types.identity_context()),
         },
-        Dependency::CallableSignature(callable) => Portable::CallableSignature {
+        Dependency::CallableSignature(callable) | Dependency::CallableDeclarationContract(callable) => Portable::CallableSignature {
             callable: to_stable_callable_with_context(callable, types.identity_context()),
         },
         Dependency::FieldSignature(field) => Portable::FieldSignature {
@@ -6598,10 +6598,12 @@ pub fn export_query_image_v4_scoped(
             Err(_) if requirement == CanonicalQueryRootRequirement::Optional => continue,
             Err(error) => return Err(error),
         };
-        let portable_key = PortableQueryKeyV1 {
-            kind: portable_query_kind(key.kind()),
-            owner,
+        let kind = match portable_query_kind(key.kind()) {
+            Some(kind) => kind,
+            None if requirement == CanonicalQueryRootRequirement::Optional => continue,
+            None => return Err(referential("required canonical query root has no portable query kind")),
         };
+        let portable_key = PortableQueryKeyV1 { kind, owner };
         let product = match portable_query_product_ref(&portable_key, entry.product.as_ref(), modules, world, &query_identity) {
             Ok(product) => product,
             Err(_) if requirement == CanonicalQueryRootRequirement::Optional => continue,
@@ -6653,7 +6655,8 @@ pub fn export_query_image_v4_scoped(
                 return Err(referential("retained query dependency has no current live fingerprint"));
             };
             let portable = PortableQueryKeyV1 {
-                kind: portable_query_kind(dependency.kind()),
+                kind: portable_query_kind(dependency.kind())
+                    .ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
                 owner: portable_query_owner_v4(dependency, &query_identity)?,
             };
             let evidence = DependencyEvidenceEntryV4 {
@@ -6689,7 +6692,8 @@ pub fn export_query_image_v4_scoped(
         let mut dependency_indices = Vec::new();
         for edge in entry.dependencies.iter() {
             let portable_dependency = PortableQueryKeyV1 {
-                kind: portable_query_kind(edge.dependency.kind()),
+                kind: portable_query_kind(edge.dependency.kind())
+                    .ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
                 owner: portable_query_owner_v4(&edge.dependency, &query_identity)?,
             };
             dependency_indices.push(
