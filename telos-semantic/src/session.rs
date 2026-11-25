@@ -8566,10 +8566,20 @@ impl SemanticWorkspaceSession {
             ))?;
         }
 
-        // Generic proof revalidation is owned by the late transition router.
-        // Exact candidate/dispatch observations keep stale negative and
-        // recursively suspended proofs visible through the DB revalidation
-        // frontier; do not consume that frontier in a phase-specific loop.
+        // Generic proofs retain exact source/dispatch wake-up edges, including
+        // negative and recursively suspended roots. Consume only the product
+        // transition frontier instead of rescanning every cached proposition.
+        let mut generic_conformance_change_cursor = 0;
+        let mut changed_generic_conformance_roots = refresh_pending_generic_conformance_roots(
+            &mut self.db,
+            &conformance_semantics,
+            &declarations,
+            &hierarchy,
+            Arc::make_mut(&mut self.store),
+            budget,
+            cancel,
+            &mut generic_conformance_change_cursor,
+        )?;
 
         // Trait defaults are checked once against the complete abstract
         // contract. They receive the trait header directly instead of
@@ -9273,31 +9283,35 @@ impl SemanticWorkspaceSession {
         // observing stale edges. The caller's SCC budget, not a magic pass
         // count, bounds unsuccessful convergence; the transaction rolls back
         // on cancellation or exhaustion.
-        let mut convergence_budget = budget;
-        convergence_budget.begin_scc_round();
-        let mut convergence_change_cursor = 0;
-        let mut convergence_work = SemanticConvergenceWork::default();
+        let mut downstream_budget = budget;
+        downstream_budget.begin_scc_round();
+        let mut downstream_change_cursor = 0;
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            // One router owns the revision transition frontier. At this early
-            // point only body providers are executable; route/plan/proof work
-            // remains queued until their complete tables are settled below.
-            convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
-            let downstream_body_work = std::mem::take(&mut convergence_work.callable_bodies)
-                .into_iter()
-                .filter(|callable| {
-                    current_modules.contains(callable.module())
-                        && retained_sources.get(callable.module()).is_some_and(|unit| {
-                            source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some()
-                        })
+            // Direct mismatched observations are provider candidates.
+            // Transitive validation dirtiness is independent: these bodies
+            // may simply reuse after their prerequisites become current.
+            let direct = self.db.changed_direct_consumers_since(&mut downstream_change_cursor);
+            let downstream_body_work = direct.into_iter()
+                .chain(self.db.current_revalidation_candidates().cloned())
+                .filter_map(|key| match key {
+                    QueryKey::CallableBody(callable)
+                        if current_modules.contains(callable.module())
+                            && retained_sources.get(callable.module()).is_some_and(|unit| {
+                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
+                            }) =>
+                    {
+                        Some(callable)
+                    }
+                    _ => None,
                 })
                 .collect::<BTreeSet<_>>();
             if downstream_body_work.is_empty() {
                 break;
             }
-            convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
             for callable in downstream_body_work {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
@@ -9448,6 +9462,8 @@ impl SemanticWorkspaceSession {
         // result publication. Signature, plan, and proof transitions emitted
         // by the settlement below must be routed through the exact-domain
         // convergence queue rather than disappearing before its cursor exists.
+        let mut convergence_change_cursor = self.db.revision_product_changes().len();
+
         // 8. Refine Callable Return Interfaces and Reach Fixed Point
         //
         // This is a specialized session-level loop: body inference and
@@ -9528,9 +9544,28 @@ impl SemanticWorkspaceSession {
             false,
             &diagnostic_work_modules,
         )?;
-        // Generic proofs that observed provisional plans remain dirty/current-
-        // revalidation candidates until the central convergence driver refreshes
-        // them against the settled plan view below.
+        // Proof rows can have been created or validated against the provisional
+        // plan view in this very revision. Refresh the complete observed set
+        // against settled plans before scheduling their body clients. Include
+        // negative proofs: they may have no selected dispatch edge.
+        let settled_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+            trait_dispatch: &trait_dispatch_index,
+            conformance_index: &conformance_index,
+            witness_plans: &conformance_witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_conformance_rules: &derived_conformance_rules,
+            callable_signatures: Some(&callable_signatures),
+        };
+        changed_generic_conformance_roots.extend(refresh_pending_generic_conformance_roots(
+            &mut self.db,
+            &settled_conformance_semantics,
+            &declarations,
+            &hierarchy,
+            Arc::make_mut(&mut self.store),
+            budget,
+            cancel,
+            &mut generic_conformance_change_cursor,
+        )?);
 
         // Compare the settled plans to the prior published snapshot, not to
         // the provisional plans used to analyze bodies earlier in this pass.
@@ -9558,6 +9593,7 @@ impl SemanticWorkspaceSession {
             .map(QueryKey::ConformanceDispatch)
             .chain(changed_bucket_keys)
             .chain(changed_guarded_dispatch_roots)
+            .chain(changed_generic_conformance_roots)
             .collect::<BTreeSet<_>>();
         let changed_plan_clients = self
             .db
@@ -9574,7 +9610,12 @@ impl SemanticWorkspaceSession {
             .chain(changed_plan_clients)
             .filter(|callable| current_modules.contains(callable.module()))
             .collect::<BTreeSet<_>>();
-        convergence_work.callable_bodies.extend(initial_convergence_bodies);
+        let mut convergence_work = SemanticConvergenceWork {
+            callable_bodies: initial_convergence_bodies,
+            ..SemanticConvergenceWork::default()
+        };
+        let mut convergence_budget = budget;
+        convergence_budget.begin_scc_round();
         convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
 
         while convergence_work.has_provider_work() {
@@ -17407,6 +17448,65 @@ fn publish_rebuilt_conformance_signature(
             unreachable!("non-ready signature publication")
         }
     }
+}
+
+/// Refreshes only generic-conformance providers reached by exact product
+/// transitions since `change_cursor`, plus current validation-only candidates.
+/// Suspended roots retain outgoing authority edges, so they re-enter this
+/// frontier only after a dependency transition can change their result.
+fn refresh_pending_generic_conformance_roots(
+    db: &mut SemanticDb,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    declarations: &DeclarationTypeTable,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    store: &mut TypeStore,
+    budget: QueryBudget,
+    cancel: &CancellationToken,
+    change_cursor: &mut usize,
+) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
+    let mut changed = BTreeSet::new();
+    loop {
+        let roots = db
+            .changed_direct_consumers_since(change_cursor)
+            .into_iter()
+            .chain(db.current_revalidation_candidates().cloned())
+            .filter_map(|key| match key {
+                QueryKey::GenericConformance(conformance_key) => Some(conformance_key),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+        if roots.is_empty() {
+            break;
+        }
+
+        for conformance_key in roots {
+            let query_key = QueryKey::GenericConformance(conformance_key.clone());
+            let previous = db.ready_product_fingerprint(&query_key);
+            match crate::db::query::refresh_generic_conformance_root(
+                db,
+                &conformance_key,
+                view,
+                declarations,
+                hierarchy,
+                store,
+                budget,
+                cancel,
+            ) {
+                QueryOutcome::Ready(()) => {}
+                QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
+                    // Exact wake-up observations remain installed on the row.
+                }
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            }
+            if previous != db.ready_product_fingerprint(&query_key) {
+                changed.insert(query_key);
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// Emit the diagnostic from a settled plan, never from a provisional round.
