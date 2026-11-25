@@ -9995,6 +9995,43 @@ impl SemanticWorkspaceSession {
                     module_values: None,
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
+                // Frontier membership is only a dependency candidate. Before the
+                // settled convergence pass invokes the body provider, replay the
+                // retained exact edges and prove whether the cached body is still
+                // green. This is the last body-convergence boundary before module
+                // value refinement, so skipping this check would turn range-only
+                // route refreshes and selector-exact public-export changes into
+                // spurious body recomputation.
+                let query_key = QueryKey::CallableBody(callable.clone());
+                if !contribution_delta.callable_bodies.contains(callable)
+                    && previous_snapshot.is_some()
+                    && callable_analyses.contains_key(callable)
+                {
+                    match refresh_cached_body_dependencies(
+                        &mut self.db,
+                        &query_key,
+                        &formal_inputs,
+                        Arc::make_mut(&mut self.store),
+                    ) {
+                        Ok(()) => {
+                            if self.db.validate_ready(&query_key) {
+                                callable_dispositions
+                                    .entry(callable.clone())
+                                    .or_insert(CallableRevisionDisposition::Reused);
+                                deferred_pass1_bodies.remove(callable);
+                                completed_bodies.push(callable.clone());
+                                made_progress = true;
+                                continue;
+                            }
+                        }
+                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                            deferred_bodies.insert(callable.clone());
+                            continue;
+                        }
+                        Err(other) => return Err(other),
+                    }
+                }
+
                 semantic_work_modules.insert(callable.module().clone());
                 diagnostic_work_modules.insert(callable.module().clone());
                 match revalidate_downstream_callable_body(
