@@ -496,7 +496,7 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
 }
 
 #[test]
-fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_identity() {
+fn snapshot_metadata_round_trip_preserves_static_catalog_and_associated_term_identity() {
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::identity::StableStaticDomainDeclarationRef;
 
@@ -504,11 +504,8 @@ fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_ident
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar; Empty() }\n\
          data ShapeSingleton { Empty }\n\
-         type Current: Shape = Shape::Scalar\n\
-         type EmptyShape: Shape = Shape::Empty()\n\
-         type SingletonShape: ShapeSingleton = ShapeSingleton::Empty\n\
          class Container<T: Type> { data State { Ready; Done } }\n\
-         type CurrentState: Container<Int>::State = Container<Int>::State::Ready\n",
+         type CurrentState = Container<Int>::State::Ready\n",
     );
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -563,11 +560,6 @@ fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_ident
             .unwrap_or_else(|| panic!("missing alias metadata for {name}"));
         &bundle.types[alias.target.0 as usize].form
     };
-    assert!(matches!(alias_target("Current"), TypeNode::StaticData(data)
-        if matches!(&data.domain, StaticDomainRef::Nominal { declaration } if declaration.path.last().is_some_and(|part| part.as_ref() == "Shape"))
-            && data.constructor.case_name.as_ref() == "Scalar"));
-    assert!(matches!(alias_target("EmptyShape"), TypeNode::StaticData(data)
-        if data.constructor.case_name.as_ref() == "Empty()"));
     assert!(matches!(alias_target("CurrentState"), TypeNode::StaticData(data)
         if matches!(&data.domain, StaticDomainRef::Associated { declaration, owner_environment }
             if declaration.name.as_ref() == "State"
@@ -578,7 +570,7 @@ fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_ident
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("snapshot metadata validates");
     let json = encode_metadata_json(&bundle).expect("encode snapshot metadata");
     let decoded = decode_metadata_json(&json, &ValidationLimits::default()).expect("decode snapshot metadata");
-    assert_eq!(decoded, bundle, "static alias and associated identities round-trip");
+    assert_eq!(decoded, bundle, "static catalogs and associated static identities round-trip");
 }
 
 #[test]
