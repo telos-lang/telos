@@ -1643,43 +1643,81 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
     assert_eq!(env.store.type_parameter(signature.parameters[1]).kind, KindId::RECORD_ROW);
     assert_eq!(env.store.type_parameter(signature.parameters[2]).kind, KindId::COMPLETE_TYPE_PACK);
 
-    let mut explicit_labeled = params.clone();
-    explicit_labeled[1].kind = Some(ClassifierSyntax::named("LabeledTypePack", RANGE));
-    let mut diagnostics = Vec::new();
-    let TypeFormationOutcome::Ready(explicit_signature) = telos_semantic::types::annotation::resolve_generic_signature(
-        &mut env.store,
-        &env.declarations,
-        &env.resolver,
-        &env.site,
-        TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "ExplicitLabeled".into())),
-        telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
-        &explicit_labeled,
-        None,
-        &mut diagnostics,
-    ) else {
-        panic!("explicit **Ls remains valid: {diagnostics:?}");
+    // Inline Type classifies each member; the where fact selects the aggregate.
+    let mut explicit = params.clone();
+    explicit[1].kind = Some(ClassifierSyntax::named("Type", RANGE));
+    let fact = |subject: &str, kind: &str| telos_ast::ast::GenericConstraintSyntax::KindFact {
+        subject: subject.into(),
+        subject_range: RANGE,
+        kind: ClassifierSyntax::named(kind, RANGE),
+        range: RANGE,
     };
-    assert!(diagnostics.is_empty());
-    assert_eq!(env.store.type_parameter(explicit_signature.parameters[1]).kind, KindId::LABELED_TYPE_PACK);
+    for (name, expected) in [("LabeledTypePack", KindId::LABELED_TYPE_PACK), ("RecordFields", KindId::RECORD_ROW)] {
+        let clause = telos_ast::ast::WhereClauseSyntax {
+            constraints: vec![fact("Ls", name), fact("Ls", name)],
+            range: RANGE,
+        };
+        let mut diagnostics = Vec::new();
+        let TypeFormationOutcome::Ready(signature) = telos_semantic::types::annotation::resolve_generic_signature(
+            &mut env.store,
+            &env.declarations,
+            &env.resolver,
+            &env.site,
+            TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), name.into())),
+            telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
+            &explicit,
+            Some(&clause),
+            &mut diagnostics,
+        ) else {
+            panic!("explicit aggregate kind should be valid: {diagnostics:?}");
+        };
+        assert!(diagnostics.is_empty());
+        assert_eq!(env.store.type_parameter(signature.parameters[1]).kind, expected);
+        assert_eq!(signature.constraint_count(), 0);
+    }
 
-    let mut explicit_record_fields = params.clone();
-    explicit_record_fields[1].kind = Some(ClassifierSyntax::named("RecordFields", RANGE));
+    for constraints in [
+        vec![fact("Ls", "TypePack")],
+        vec![fact("Ts", "RecordFields")],
+        vec![fact("Ls", "Type")],
+        vec![fact("Ls", "Int")],
+        vec![fact("Unknown", "RecordFields")],
+        vec![fact("Ls", "RecordFields"), fact("Ls", "LabeledTypePack")],
+        vec![fact("Ls", "LabeledTypePack"), fact("Ls", "RecordFields")],
+    ] {
+        let clause = telos_ast::ast::WhereClauseSyntax { constraints, range: RANGE };
+        let mut diagnostics = Vec::new();
+        let result = telos_semantic::types::annotation::resolve_generic_signature(
+            &mut env.store,
+            &env.declarations,
+            &env.resolver,
+            &env.site,
+            TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "InvalidAggregate".into())),
+            telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
+            &explicit,
+            Some(&clause),
+            &mut diagnostics,
+        );
+        assert!(matches!(result, TypeFormationOutcome::Invalid(_)));
+        assert!(!diagnostics.is_empty());
+    }
+
+    let mut invalid_inline = params.clone();
+    invalid_inline[1].kind = Some(ClassifierSyntax::named("LabeledTypePack", RANGE));
     let mut diagnostics = Vec::new();
-    let TypeFormationOutcome::Ready(explicit_record_signature) = telos_semantic::types::annotation::resolve_generic_signature(
+    let result = telos_semantic::types::annotation::resolve_generic_signature(
         &mut env.store,
         &env.declarations,
         &env.resolver,
         &env.site,
-        TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "ExplicitRecordFields".into())),
+        TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "InvalidInlineAggregate".into())),
         telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
-        &explicit_record_fields,
+        &invalid_inline,
         None,
         &mut diagnostics,
-    ) else {
-        panic!("explicit **Fs remains valid: {diagnostics:?}");
-    };
-    assert!(diagnostics.is_empty());
-    assert_eq!(env.store.type_parameter(explicit_record_signature.parameters[1]).kind, KindId::RECORD_ROW);
+    );
+    assert!(matches!(result, TypeFormationOutcome::Invalid(_)));
+    assert!(!diagnostics.is_empty());
 
     let mut diagnostics = Vec::new();
     let invalid = vec![

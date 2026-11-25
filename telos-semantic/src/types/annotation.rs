@@ -6064,11 +6064,20 @@ pub fn resolve_generic_binder_header_with_context(
 ) -> TypeFormationOutcome<GenericBinderHeader> {
     let current_module = &site.module;
 
-    // Phase 1: Unify parameter kind facts from binder and where-clause KindFacts
+    // Phase 1: Resolve declaration-header kind facts before interning any binder.
     let mut where_kind_facts = std::collections::HashMap::new();
     if let Some(clause) = where_clause {
         for c in &clause.constraints {
-            if let GenericConstraintSyntax::KindFact { subject, kind, range, .. } = c {
+            if let GenericConstraintSyntax::KindFact { subject, subject_range, kind, range } = c {
+                if !params.iter().any(|parameter| parameter.name == *subject) {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnresolved,
+                        format!("unknown generic parameter `{subject}` in kind fact"),
+                        *subject_range,
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                }
                 let resolved_kind =
                     resolve_contextual_binder_classifier_at(store, declarations, resolver, site, kind, ClassifierPosition::WhereConstraint, diagnostics);
                 if let TypeFormationOutcome::Invalid(reason) = &resolved_kind {
@@ -6080,7 +6089,19 @@ pub fn resolve_generic_binder_header_with_context(
                     ));
                 }
                 let k = scoped_ready_or_propagate!(resolved_kind);
-                where_kind_facts.insert(subject.clone(), (k, *range));
+                if let Some((previous, _)) = where_kind_facts.get(subject) {
+                    if *previous != k {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnresolved,
+                            format!("conflicting generic parameter kind facts for `{subject}`"),
+                            *range,
+                        ));
+                        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                } else {
+                    where_kind_facts.insert(subject.clone(), (k, *range));
+                }
             }
         }
     }
@@ -6090,12 +6111,7 @@ pub fn resolve_generic_binder_header_with_context(
     let mut labeled_captured = false;
     let mut complete_captured = false;
     for p in params {
-        let mode = match p.mode {
-            None => GenericParameterMode::Single,
-            Some(ExpansionMode::Positional) => GenericParameterMode::PositionalPack,
-            Some(ExpansionMode::Labeled) => GenericParameterMode::LabeledPack,
-            Some(ExpansionMode::Complete) => GenericParameterMode::CompletePack,
-        };
+        let mode = GenericParameterMode::from_expansion(p.mode);
         let invalid_order = match mode {
             GenericParameterMode::Single => positional_captured || labeled_captured || complete_captured,
             GenericParameterMode::PositionalPack => positional_captured || labeled_captured || complete_captured,
@@ -6142,21 +6158,33 @@ pub fn resolve_generic_binder_header_with_context(
             }
         };
 
-        let default_kind = match mode {
-            GenericParameterMode::Single => KindId::TYPE,
-            GenericParameterMode::PositionalPack => KindId::TYPE_PACK,
-            // `**` defaults to the RecordFields row domain. A labeled type pack
-            // is still legal, but must be stated explicitly in the binder.
-            GenericParameterMode::LabeledPack => KindId::RECORD_ROW,
-            GenericParameterMode::CompletePack => KindId::COMPLETE_TYPE_PACK,
-        };
-        // A rest binder's annotation classifies each member (`**R: Int` means every
-        // value is `Int`), never the pack itself; the pack kind follows the mode.
-        let (declared_kind, declared_value_classifier) = match (mode, binder_classifier) {
-            (GenericParameterMode::Single, classifier) => classifier.unwrap_or((default_kind, None)),
-            (_, None) => (default_kind, None),
-            (_, Some((member_kind, member_value_classifier))) => {
-                if member_kind != KindId::TYPE {
+        let default_kind = mode.default_aggregate_kind();
+        let where_fact = where_kind_facts.get(&p.name);
+        let (kind, value_classifier) = if mode == GenericParameterMode::Single {
+            let declared = binder_classifier.unwrap_or((default_kind, None));
+            match (binder_classifier, where_fact) {
+                (_, None) => declared,
+                (None, Some((explicit, _))) => *explicit,
+                (Some(_), Some((explicit, where_range))) => {
+                    if declared != *explicit {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnresolved,
+                            format!("conflicting generic parameter kind for `{}` between binder and where clause", p.name),
+                            *where_range,
+                        ));
+                        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                    declared
+                }
+            }
+        } else {
+            // Inline rest annotations classify members; where facts classify
+            // the collected aggregate. They are not competing annotations.
+            let member_value_classifier = match binder_classifier {
+                None => None,
+                Some((KindId::TYPE, classifier)) => classifier,
+                Some(_) => {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
                         DiagnosticCode::AnnotationUnsupported,
@@ -6165,36 +6193,32 @@ pub fn resolve_generic_binder_header_with_context(
                     ));
                     return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                 }
-                (default_kind, member_value_classifier)
-            }
-        };
-
-        if !super::parameter::expansion_mode_accepts_kind(mode, declared_kind) {
-            diagnostics.push(SemanticDiagnostic::error_in(
-                current_module.clone(),
-                DiagnosticCode::AnnotationUnsupported,
-                "generic parameter expansion mode is incompatible with its declared kind",
-                p.kind.as_ref().map_or(p.range, ClassifierSyntax::range),
-            ));
-            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
-        }
-
-        let (kind, value_classifier) = match (p.kind.is_some(), where_kind_facts.get(&p.name)) {
-            (_, None) => (declared_kind, declared_value_classifier),
-            (false, Some(((k2, vc2), _))) => (*k2, *vc2),
-            (true, Some(((k2, vc2), where_range))) => {
-                if (declared_kind, declared_value_classifier) != (*k2, *vc2) {
+            };
+            let aggregate_kind = match where_fact {
+                None => default_kind,
+                Some(((kind, None), _)) => *kind,
+                Some(((_, Some(_)), where_range)) => {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
-                        DiagnosticCode::AnnotationUnresolved,
-                        format!("conflicting generic parameter kind for `{}` between binder and where clause", p.name),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "a variadic generic parameter where fact must classify the aggregate kind, not a value type",
                         *where_range,
                     ));
                     return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                 }
-                (declared_kind, declared_value_classifier)
-            }
+            };
+            (aggregate_kind, member_value_classifier)
         };
+
+        if !super::parameter::expansion_mode_accepts_kind(mode, kind) {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "generic parameter expansion mode is incompatible with its declared kind",
+                where_fact.map_or(p.mode_range.unwrap_or(p.range), |(_, range)| *range),
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+        }
 
         let variance = lower_variance(p.variance);
         if kind == KindId::RECORD_ROW && binder_site == GenericBinderSite::Trait {

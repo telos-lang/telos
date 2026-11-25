@@ -922,11 +922,7 @@ thread_local! {
 
 /// Pack kind of a rest generic parameter; the annotation classifies each member.
 pub(crate) fn rest_parameter_pack_kind(mode: ExpansionMode) -> KindId {
-    match mode {
-        ExpansionMode::Positional => KindId::TYPE_PACK,
-        ExpansionMode::Labeled => KindId::RECORD_ROW,
-        ExpansionMode::Complete => KindId::COMPLETE_TYPE_PACK,
-    }
+    GenericParameterMode::from_expansion(Some(mode)).default_aggregate_kind()
 }
 
 fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSyntax) -> (KindId, Option<TypeId>) {
@@ -966,14 +962,7 @@ fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSynt
             ),
         }
     }
-    let kind = match parameter.mode {
-        Some(ExpansionMode::Positional) => KindId::TYPE_PACK,
-        // `**` defaults to RecordFields. LabeledTypePack remains available as
-        // an explicit kind annotation under the same expansion mode.
-        Some(ExpansionMode::Labeled) => KindId::RECORD_ROW,
-        Some(ExpansionMode::Complete) => KindId::COMPLETE_TYPE_PACK,
-        None => KindId::TYPE,
-    };
+    let kind = GenericParameterMode::from_expansion(parameter.mode).default_aggregate_kind();
     (kind, None)
 }
 
@@ -1005,12 +994,7 @@ fn insert_source_nominal_with_result_kind(
     let mut parameter_modes = Vec::with_capacity(parameters.len());
     for (index, parameter) in parameters.iter().enumerate() {
         let (kind, value_classifier) = source_parameter_kind(store, parameter);
-        let mode = match parameter.mode {
-            None => GenericParameterMode::Single,
-            Some(ExpansionMode::Positional) => GenericParameterMode::PositionalPack,
-            Some(ExpansionMode::Labeled) => GenericParameterMode::LabeledPack,
-            Some(ExpansionMode::Complete) => GenericParameterMode::CompletePack,
-        };
+        let mode = GenericParameterMode::from_expansion(parameter.mode);
         let parameter_id = store.intern_type_parameter(
             TypeParameterData::new(TypeParameterOwner::Declaration(declaration.clone()), index as u32, parameter.name.clone(), kind)
                 .with_optional_value_classifier(value_classifier)

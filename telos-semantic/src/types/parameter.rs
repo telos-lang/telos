@@ -37,6 +37,29 @@ pub enum GenericParameterMode {
     CompletePack,
 }
 
+impl GenericParameterMode {
+    pub(crate) fn from_expansion(mode: Option<telos_ast::ast::ExpansionMode>) -> Self {
+        use telos_ast::ast::ExpansionMode;
+        match mode {
+            None => Self::Single,
+            Some(ExpansionMode::Positional) => Self::PositionalPack,
+            Some(ExpansionMode::Labeled) => Self::LabeledPack,
+            Some(ExpansionMode::Complete) => Self::CompletePack,
+        }
+    }
+
+    /// Compatibility-era default for kinded binders, not a static value-pack domain.
+    /// Keep labeled capture as RecordFields until explicit row migration is complete.
+    pub(crate) fn default_aggregate_kind(self) -> KindId {
+        match self {
+            Self::Single => KindId::TYPE,
+            Self::PositionalPack => KindId::TYPE_PACK,
+            Self::LabeledPack => KindId::RECORD_ROW,
+            Self::CompletePack => KindId::COMPLETE_TYPE_PACK,
+        }
+    }
+}
+
 pub fn expansion_mode_accepts_kind(mode: GenericParameterMode, kind: KindId) -> bool {
     match mode {
         GenericParameterMode::Single => true,
