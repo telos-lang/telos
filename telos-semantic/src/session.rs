@@ -3024,6 +3024,7 @@ impl SemanticWorkspaceSession {
                 .flat_map(|callable| {
                     [
                         QueryKey::CallableDefinition(callable.clone()),
+                        QueryKey::CallableDeclarationContract(callable.clone()),
                         QueryKey::CallableSignature(callable.clone()),
                         QueryKey::CallableBody(callable.clone()),
                         QueryKey::AdvisoryCallable(callable.clone()),
@@ -3032,7 +3033,9 @@ impl SemanticWorkspaceSession {
                 .collect::<BTreeSet<_>>();
             for dependent in self.db.index().reverse_closure(retired_roots) {
                 match dependent {
-                    QueryKey::CallableSignature(callable) if !retired_conformance_witnesses.contains(&callable) => {
+                    QueryKey::CallableDeclarationContract(callable) | QueryKey::CallableSignature(callable)
+                        if !retired_conformance_witnesses.contains(&callable) =>
+                    {
                         callable_signature_work.insert(callable.clone());
                         semantic_work_modules.insert(callable.module().clone());
                         diagnostic_work_modules.insert(callable.module().clone());
@@ -5668,6 +5671,7 @@ impl SemanticWorkspaceSession {
                 continue;
             }
             self.db.discard_for_recompute(&QueryKey::CallableDefinition(callable.clone()));
+            self.db.discard_for_recompute(&QueryKey::CallableDeclarationContract(callable.clone()));
             self.db.discard_for_recompute(&QueryKey::CallableSignature(callable.clone()));
             self.db.discard_for_recompute(&QueryKey::CallableBody(callable.clone()));
             self.db.discard_for_recompute(&QueryKey::AdvisoryCallable(callable.clone()));
@@ -5690,6 +5694,7 @@ impl SemanticWorkspaceSession {
         }
         for callable in retired_generated_callables {
             callable_signatures.remove(&callable);
+            self.db.retire_query(&QueryKey::CallableDeclarationContract(callable.clone()));
             self.db.retire_query(&QueryKey::CallableSignature(callable));
         }
         for declaration in declaration_surface_work
@@ -6843,6 +6848,7 @@ impl SemanticWorkspaceSession {
                 .unwrap_or_default();
             for callable in old_callables {
                 callable_signatures.remove(&callable);
+                self.db.retire_query(&QueryKey::CallableDeclarationContract(callable.clone()));
                 self.db.retire_query(&QueryKey::CallableSignature(callable));
             }
             self.db.discard_for_recompute(&key);
@@ -7608,6 +7614,7 @@ impl SemanticWorkspaceSession {
         for callable in &retained_rebuild_witnesses {
             if callable_definitions.get(callable).is_none() {
                 self.db.discard_for_recompute(&QueryKey::CallableDefinition(callable.clone()));
+                self.db.discard_for_recompute(&QueryKey::CallableDeclarationContract(callable.clone()));
                 self.db.discard_for_recompute(&QueryKey::CallableSignature(callable.clone()));
                 self.db.discard_for_recompute(&QueryKey::CallableBody(callable.clone()));
                 self.db.discard_for_recompute(&QueryKey::AdvisoryCallable(callable.clone()));
