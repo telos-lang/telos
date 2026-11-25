@@ -746,6 +746,68 @@ fn metadata_round_trip_preserves_callable_generic_owner_and_constraints() {
 }
 
 #[test]
+fn declared_callable_return_authority_dominates_cached_inference() {
+    use telos_type_meta::declaration::{PublishedTypeAuthority, PublishedTypeSlot};
+
+    let mut store = TypeStore::new();
+    let owner = dummy_decl("DeclaredReturnOwner");
+    let selector = Selector::getter("value").unwrap();
+    let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
+    let declared = store.nominal(dummy_decl("DeclaredResult"));
+    let inferred = store.nominal(dummy_decl("InferredResult"));
+
+    let mut callables = telos_semantic::signature::CallableSignatureTable::new();
+    callables.insert(CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
+        callable,
+        owner,
+        side: DispatchSide::Class,
+        selector,
+        generics: None,
+        parameters: Box::new([]),
+        declared_return: telos_semantic::declaration_type::DeclaredTypeFact::known(
+            TypeTerm::Canonical(declared),
+            telos_semantic::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+        ),
+        return_validation: ReturnContractValidation::Satisfied(telos_semantic::types::evidence::EvidenceStatus::Established),
+        inferred_return: Some(telos_semantic::types::evidence::TypeKnowledge::established(
+            inferred,
+            telos_semantic::types::evidence::EvidenceOrigin::Flow,
+        )),
+        source: None,
+        implementation: telos_common::modifier::ImplementationKind::Telos,
+        native_id: None,
+        effects: telos_native_meta::EffectSpec::Pure,
+        raises: telos_native_meta::RaisesSpec::Unknown,
+        flow: telos_native_meta::ReturnFlowSpec::Value,
+        lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
+    });
+
+    let bundle = MetadataExporter::new(&store, None, Some(&callables), None, MetadataProfile::RuntimePublic)
+        .build_bundle(&[])
+        .expect("callable metadata");
+    let record = bundle.callables.first().expect("callable record");
+    let PublishedTypeSlot::Known { form, authority } = record.return_type else {
+        panic!("declared return must remain publishable")
+    };
+    assert_eq!(authority, PublishedTypeAuthority::DeclaredAnnotation);
+    assert!(matches!(
+        &bundle.types[form.0 as usize].form,
+        TypeNode::Nominal { declaration }
+            if declaration.path.last().is_some_and(|name| name.as_ref() == "DeclaredResult")
+    ));
+    assert_eq!(
+        record.declared_return_type,
+        Some(PublishedTypeSlot::Known {
+            form,
+            authority: PublishedTypeAuthority::DeclaredAnnotation,
+        })
+    );
+}
+
+#[test]
 fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata() {
     use std::collections::BTreeMap;
     use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
