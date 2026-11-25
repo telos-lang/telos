@@ -255,7 +255,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
     );
     let second_plan = second.snapshot.conformance_witness_plans.get(impl_id).expect("updated conformance plan");
     assert!(
-        second.recomputed.contains(&dispatch_key),
+        second.recomputed_queries.contains(&dispatch_key),
         "dependent conformance dispatch provider must execute"
     );
     assert_ne!(

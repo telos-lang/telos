@@ -656,7 +656,11 @@ pub struct SemanticPublicationEffects {
 pub struct SemanticWorkspacePublication {
     pub snapshot: Arc<SemanticSnapshot>,
     pub invalidated: Arc<[QueryKey]>,
+    /// Callable body recomputation dispositions (legacy body-work view).
     pub recomputed: Arc<[QueryKey]>,
+    /// Exact DB query keys whose providers published products in this revision.
+    /// Unlike the legacy body-work view, includes non-callable query domains.
+    pub recomputed_queries: Arc<[QueryKey]>,
     pub stats: SemanticUpdateStats,
     /// Module-layer work counts when publication came from module mutations.
     pub module_stats: Option<telos_modules::session::WorkspaceModuleStats>,
@@ -13288,6 +13292,8 @@ impl SemanticWorkspaceSession {
             .map(|(callable, _)| QueryKey::CallableBody(callable.clone()))
             .collect::<Vec<_>>();
 
+        let recomputed_queries = self.db.revision_recomputed_keys().iter().cloned().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+
         #[cfg(test)]
         self.fail_at_test_publication_point(SemanticPublicationFailpoint::AfterReadyQueryPublish)?;
         #[cfg(test)]
@@ -13336,6 +13342,7 @@ impl SemanticWorkspaceSession {
             snapshot,
             invalidated: Arc::from(invalidated_keys.into_iter().collect::<Vec<_>>()),
             recomputed: Arc::from(recomputed_keys),
+            recomputed_queries: Arc::from(recomputed_queries),
             stats,
             module_stats: module_delta.as_ref().map(|delta| delta.module_stats.clone()),
             effects,
