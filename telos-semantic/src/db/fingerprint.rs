@@ -2627,7 +2627,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
     inputs: CallableBodyFormalInputFingerprint<'_>,
 ) -> InputFingerprint {
     let CallableBodyFormalInputFingerprint {
-        sources: _sources,
+        sources,
         source_resolution_input: _source_resolution_input,
         linked_component_product: _linked_component_product,
         lifecycle,
@@ -2641,6 +2641,17 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
     let mut hasher = StableHasher::new();
     let base = callable_body_input_fingerprint_with_owner_generics(callable, body, body_range, store, owner_generic_signature);
     base.0.hash(&mut hasher);
+    // Semantic syntax is location independent, but a source-backed analysis
+    // also publishes absolute source ranges. Refresh only this callable's
+    // provenance when its span or spelling moves, leaving the product
+    // fingerprint range-free for semantic consumers.
+    let source_provenance = sources.get(callable.module())
+        .and_then(|unit| unit.text.get(body_range.start..body_range.end));
+    if let Some(source_text) = source_provenance {
+        "callable-body-source-provenance-v1".hash(&mut hasher);
+        hash_range(body_range, &mut hasher);
+        source_text.hash(&mut hasher);
+    }
     let conformance_source = match (&callable.owner, conformance_semantics) {
         (crate::identity::CallableOwnerId::Conformance(impl_id), Some(view)) => Some((impl_id, view)),
         _ => None,
@@ -2653,7 +2664,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
             .keys()
             .any(|field| callable.try_declaration_owner().is_some_and(|owner| &field.owner == owner))
     });
-    if !has_body_relative_contract && !has_lifecycle_inputs {
+    if !has_body_relative_contract && !has_lifecycle_inputs && source_provenance.is_none() {
         return base;
     }
     if has_body_relative_contract {

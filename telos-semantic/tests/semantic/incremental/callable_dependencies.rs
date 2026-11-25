@@ -260,6 +260,46 @@ class Consumer {
 }
 
 #[test]
+fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(701),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("body_provenance").unwrap()]),
+    );
+    let before = "class Provider { Self.value() -> Int { 1 } }\nclass Consumer { Self.read() -> Int { Provider.value() } }\n";
+    let after = before.replace(" { 1 }", " { 1000 }");
+    let consumer = CallableId::new(
+        DeclarationId::new(module.clone(), "Consumer".into()),
+        Selector::method("read", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let key = QueryKey::CallableBody(consumer.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
+    assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
+    let fingerprint = session.db().ready_product_fingerprint(&key).expect("initial body fingerprint");
+    let first_body = first.snapshot.callable_analyses.get(&consumer).expect("initial consumer");
+    let first_expression = first_body.expressions.values()
+        .find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
+        .expect("initial expression provenance");
+
+    let second = session.update(single_module_input(module.clone(), &after, 2)).expect("incremental publication");
+    assert!(!second.snapshot.has_errors(), "{:?}", second.snapshot.diagnostics);
+    let body = second.snapshot.callable_analyses.get(&consumer).expect("current consumer");
+    let expression = body.expressions.values()
+        .find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
+        .expect("moved expression provenance");
+    assert_eq!(expression.range.start, first_expression.range.start + 3);
+    assert_eq!(expression.knowledge.ty(), first_expression.knowledge.ty());
+    assert_eq!(session.db().ready_product_fingerprint(&key), Some(fingerprint));
+    assert!(session.db().is_current(&key));
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_update = cold.update(single_module_input(module, &after, 1)).expect("cold publication");
+    assert!(!cold_update.snapshot.has_errors());
+    assert_eq!(cold.db().ready_product_fingerprint(&key), Some(fingerprint));
+}
+
+#[test]
 fn case_c_field_annotation_change_recomputes_reader() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),

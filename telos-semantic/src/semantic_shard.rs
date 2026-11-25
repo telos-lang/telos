@@ -192,7 +192,7 @@ impl ModuleSemanticStructureShard {
             }
             module_function_signature_fingerprints.insert(callable.clone(), module_function_signature_fingerprint(&source, function));
             if function.behavior.body().is_executable() {
-                module_function_body_fingerprints.insert(callable, hash_range(&source, function.behavior.range()));
+                module_function_body_fingerprints.insert(callable, hash_body_source(&source, function.behavior.range()));
             }
         }
 
@@ -354,7 +354,7 @@ fn collect_class_member_fingerprints(
         if let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(owner, members, member) {
             callable_signatures.insert(callable.clone(), member_signature_fingerprint(source, member.range()));
             if class_member_body_range(member).is_some() {
-                callable_bodies.insert(callable, hash_range(source, member.range()));
+                callable_bodies.insert(callable, hash_body_source(source, member.range()));
             }
         }
         if let Some(field) = crate::checker::declaration_signature::field_id_for_member(owner, member) {
@@ -439,7 +439,7 @@ fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, modul
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
         {
-            fingerprints.insert(callable, hash_range(source, function.behavior.range()));
+            fingerprints.insert(callable, hash_body_source(source, function.behavior.range()));
         }
     }
     fingerprints
@@ -542,7 +542,7 @@ fn collect_behavior_member_fingerprints(
             enclosing_context_fingerprint.map_or(signature_fingerprint, |context| combine_fingerprints(context, signature_fingerprint)),
         );
         if behavior_body_range(member).is_some() {
-            let body_fingerprint = hash_range(source, member.range());
+            let body_fingerprint = hash_body_source(source, member.range());
             callable_bodies.insert(
                 callable,
                 enclosing_context_fingerprint.map_or(body_fingerprint, |context| combine_fingerprints(context, body_fingerprint)),
@@ -616,6 +616,17 @@ fn member_signature_fingerprint(source: &ParsedModuleUnit, range: telos_common::
 fn behavior_signature_fingerprint(source: &ParsedModuleUnit, behavior: &BehaviorMember) -> u64 {
     let range = behavior.range();
     hash_range_without_bodies(source, range, vec![range])
+}
+
+// Body products carry absolute expression, binding, and diagnostic ranges.
+// Include the exact member's source position in the scheduling identity;
+// do not widen source movement into a declaration or module contract change.
+fn hash_body_source(source: &ParsedModuleUnit, range: telos_common::range::SourceRange) -> u64 {
+    let mut hasher = StableHasher::new();
+    hash_range(source, range).hash(&mut hasher);
+    range.start.hash(&mut hasher);
+    range.end.hash(&mut hasher);
+    hasher.finish()
 }
 
 fn hash_range(source: &ParsedModuleUnit, range: telos_common::range::SourceRange) -> u64 {
