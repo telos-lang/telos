@@ -509,6 +509,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -528,6 +529,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -547,6 +549,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -1946,6 +1949,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
                         | SEMANTIC_WORLD_SCHEMA_V17
                         | SEMANTIC_WORLD_SCHEMA_V18
                         | SEMANTIC_WORLD_SCHEMA_V19
+                            | SEMANTIC_WORLD_SCHEMA_V20
                 )
             ) {
                 Vec::<StoredPropertyFactV1>::read(input)?
@@ -2226,6 +2230,7 @@ tagged!(StaticSemanticDependencyV1 {
     25 => ConformanceHeadDispatch { head: StableConformanceHeadRefV1 },
     26 => ModuleBehaviorCatalog { module: StableModuleRef },
     27 => ModuleBehaviorRoute { module: StableModuleRef, selector: ExactSelectorV1 },
+    28 => CallableDeclarationContract { callable: StableCallableRef },
 });
 
 tagged!(StaticCallableBodyLaneV1 {
@@ -4224,6 +4229,11 @@ pub const SEMANTIC_WORLD_SCHEMA_V18: u32 = 18;
 /// Schema V19 records each type-graph parameter's value classifier
 /// (`N: Int`, `Sel: Selector`); earlier schemas decode it as absent.
 pub const SEMANTIC_WORLD_SCHEMA_V19: u32 = 19;
+/// Schema V20 preserves declaration-contract observations as a distinct
+/// callable-analysis semantic dependency. Physical callable contract storage
+/// continues to reuse `CallableSignatureRecordV1`; only logical dependency
+/// identity is new.
+pub const SEMANTIC_WORLD_SCHEMA_V20: u32 = 20;
 
 record!(
     /// Canonical instantiation facts of one class declaration: declared
@@ -4338,7 +4348,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V19);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V20);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -4349,7 +4359,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V19);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V20);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -4387,6 +4397,7 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V17
                     | SEMANTIC_WORLD_SCHEMA_V18
                     | SEMANTIC_WORLD_SCHEMA_V19
+                            | SEMANTIC_WORLD_SCHEMA_V20
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
