@@ -177,6 +177,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         | Q::ResolvedImports(module)
         | Q::LinkedInterface(module)
         | Q::SemanticComponent(module)
+        | Q::ConformanceCandidateCatalog(module)
         | Q::SourceStructure(module)
         | Q::AdvisoryModule(module)
         | Q::ModuleDiagnostics(module)
