@@ -1060,6 +1060,75 @@ class Consumer {
 }
 
 #[test]
+fn inferred_cross_module_result_chain_converges_and_matches_cold() {
+    let (a, b, c) = layered_modules();
+    let source_a_v1 = "class Api { Self.value() { 1 } }\nexport Api\n";
+    let source_a_v2 = "class Api { Self.value() { \"changed\" } }\nexport Api\n";
+    let source_b = "import stable_a.Api\nclass Middle { Self.value() { Api.value() } }\nexport Middle\n";
+    let source_c = "import stable_b.Middle\nclass Top { Self.value() { Middle.value() } }\n";
+
+    let api = CallableId::new(
+        DeclarationId::new(a, "Api".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let middle = CallableId::new(
+        DeclarationId::new(b, "Middle".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let top = CallableId::new(
+        DeclarationId::new(c, "Top".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(layered_input(source_a_v1, source_b, source_c, 1))
+        .expect("initial inferred-result update should succeed");
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
+
+    let updated = incremental
+        .update(layered_input(source_a_v2, source_b, source_c, 2))
+        .expect("incremental inferred-result update should succeed");
+    assert!(!updated.snapshot.has_errors(), "incremental diagnostics: {:?}", updated.snapshot.diagnostics);
+
+    assert!(
+        updated.recomputed.contains(&QueryKey::CallableBody(middle.clone())),
+        "A's inferred result transition must recheck the unchanged B consumer"
+    );
+    assert!(
+        updated.recomputed.contains(&QueryKey::CallableBody(top.clone())),
+        "B's inferred result transition must continue the fixed point into unchanged C"
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold = cold
+        .update(layered_input(source_a_v2, source_b, source_c, 1))
+        .expect("cold inferred-result update should succeed");
+    assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
+
+    for callable in [&api, &middle, &top] {
+        let incremental_signature = updated
+            .snapshot
+            .callable_signatures
+            .get(callable)
+            .unwrap_or_else(|| panic!("incremental signature missing for {callable:?}"));
+        let cold_signature = cold
+            .snapshot
+            .callable_signatures
+            .get(callable)
+            .unwrap_or_else(|| panic!("cold signature missing for {callable:?}"));
+        assert_eq!(
+            incremental_signature.published_return_knowledge(),
+            cold_signature.published_return_knowledge(),
+            "incremental and cold result authority must converge for {callable:?}"
+        );
+    }
+}
+
+#[test]
 fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
     pa8_intermediate_product_case(false);
 }
