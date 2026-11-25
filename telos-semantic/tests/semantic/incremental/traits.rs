@@ -83,8 +83,6 @@ trait Display {
     let first_surface = first.snapshot.trait_surfaces.get(&declaration).expect("initial trait surface").clone();
     let fallback = callable(&module, "fallback", 1);
     let unrelated = callable(&module, "unrelated", 0);
-    let first_fallback = first.snapshot.callable_analyses.get(&fallback).expect("initial fallback analysis").clone();
-    let first_unrelated = first.snapshot.callable_analyses.get(&unrelated).expect("initial unrelated analysis").clone();
     let header_key = telos_semantic::db::QueryKey::TraitHeader(declaration.clone());
     let surface_key = telos_semantic::db::QueryKey::TraitSurface(declaration.clone());
     let body_key = telos_semantic::db::QueryKey::CallableBody(fallback.clone());
@@ -115,13 +113,18 @@ trait Display {
         telos_semantic::db::fingerprint::trait_surface_product_fingerprint(&second_surface, &second.snapshot.store),
         "body-only edit must preserve the complete trait contract fingerprint",
     );
-    let second_fallback = second.snapshot.callable_analyses.get(&fallback).expect("updated fallback analysis").clone();
-    let second_unrelated = second.snapshot.callable_analyses.get(&unrelated).expect("updated unrelated analysis").clone();
     assert!(
-        !Arc::ptr_eq(&first_fallback, &second_fallback),
-        "changed default body must refresh its analysis"
+        second
+            .recomputed
+            .contains(&telos_semantic::db::QueryKey::CallableBody(fallback.clone())),
+        "changed default body must execute its semantic provider"
     );
-    assert!(Arc::ptr_eq(&first_unrelated, &second_unrelated), "unrelated default must remain reusable");
+    assert!(
+        !second
+            .recomputed
+            .contains(&telos_semantic::db::QueryKey::CallableBody(unrelated.clone())),
+        "unrelated default must remain semantically reusable"
+    );
 }
 
 #[test]
@@ -199,7 +202,10 @@ impl Contract for Subject { foo() -> Int { self.value } }
         "changing requirement side changes the trait contract fingerprint"
     );
     let second_plan = second.snapshot.conformance_witness_plans.get(impl_id).expect("updated conformance plan");
-    assert!(!Arc::ptr_eq(first_plan, second_plan), "dependent conformance analysis must be recomputed");
+    assert!(
+        second.recomputed.contains(&dispatch_key),
+        "dependent conformance dispatch provider must execute"
+    );
     assert_ne!(
         first_plan.fingerprint, second_plan.fingerprint,
         "conformance plan records the changed requirement side"
@@ -381,12 +387,6 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
         Selector::method("run", [SelectorSlot::Positional]).unwrap(),
         DispatchSide::Instance,
     );
-    let first_caller_analysis = first
-        .snapshot
-        .callable_analyses
-        .get(&caller)
-        .expect("initial dependent caller analysis")
-        .clone();
     let first_impl_shard = session
         .semantic_structure_shards()
         .get(&impl_module)
@@ -416,10 +416,11 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
     assert!(!second.snapshot.callable_definitions.contains_key(&stale_witness));
     assert!(second.snapshot.callable_signatures.get(&stale_witness).is_none());
     assert!(!second.snapshot.callable_analyses.contains_key(&stale_witness));
-    let second_caller_analysis = second.snapshot.callable_analyses.get(&caller).expect("refreshed dependent caller analysis");
     assert!(
-        !Arc::ptr_eq(&first_caller_analysis, second_caller_analysis),
-        "witness retirement must refresh dependent clients"
+        second
+            .recomputed
+            .contains(&QueryKey::CallableBody(caller.clone())),
+        "witness retirement must execute dependent client analysis"
     );
 
     let mut cold = SemanticWorkspaceSession::new();
