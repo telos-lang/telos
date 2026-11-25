@@ -251,6 +251,36 @@ impl Contract for Subject { foo() -> Int { self.value } }
         1,
         "only the settled incomplete conformance diagnostic may be published"
     );
+    let dispatch_product = session
+        .db()
+        .product(&dispatch_key)
+        .and_then(|product| product.as_conformance_dispatch())
+        .expect("settled conformance dispatch must retain its typed plan product");
+    assert_eq!(
+        dispatch_product.as_ref(),
+        second_plan.as_ref(),
+        "the exact dispatch query product is the settled plan authority"
+    );
+    let diagnostic_owners = session.db().current_query_diagnostics();
+    assert!(
+        diagnostic_owners.get(&dispatch_key).is_some_and(|diagnostics| {
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code
+                    == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
+            })
+        }),
+        "ConformanceDispatch must own the incomplete-conformance diagnostic"
+    );
+    assert!(
+        diagnostic_owners.iter().all(|(key, diagnostics)| {
+            key == &dispatch_key
+                || diagnostics.iter().all(|diagnostic| {
+                    diagnostic.code
+                        != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
+                })
+        }),
+        "no aggregate or sibling query may become a second owner of this diagnostic"
+    );
 
     let mut cold = SemanticWorkspaceSession::new();
     let cold_result = cold.update(input(module, &source_class, 1)).expect("semantic test update should succeed");
@@ -262,6 +292,30 @@ impl Contract for Subject { foo() -> Int { self.value } }
     assert_eq!(
         second.snapshot.diagnostics, cold_result.snapshot.diagnostics,
         "incremental diagnostics must match cold analysis"
+    );
+
+    let recovered = session
+        .update(input(module.clone(), source_instance, 3))
+        .expect("conformance recovery should succeed");
+    assert!(
+        !recovered
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code
+                == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete),
+        "restoring the matching requirement must retire the incomplete diagnostic"
+    );
+    let recovered_product = session
+        .db()
+        .product(&dispatch_key)
+        .and_then(|product| product.as_conformance_dispatch())
+        .expect("recovered conformance dispatch product");
+    assert!(
+        recovered_product.diagnostics.iter().all(|diagnostic| {
+            diagnostic.code
+                != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
+        }),
+        "the exact semantic owner must retire its obsolete diagnostic"
     );
 }
 
