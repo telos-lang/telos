@@ -2490,6 +2490,20 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
     proof_budget: Option<QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
+    ensure_formal_semantic_dependency_current_with_policy(
+        db, dependency, inputs, store, proof_budget, proof_cancel, false,
+    )
+}
+
+fn ensure_formal_semantic_dependency_current_with_policy(
+    db: &mut SemanticDb,
+    dependency: &crate::checker::analysis::SemanticDependency,
+    inputs: &FormalQueryInputs<'_>,
+    store: &mut TypeStore,
+    proof_budget: Option<QueryBudget>,
+    proof_cancel: Option<&CancellationToken>,
+    expose_body_dispatch_owner: bool,
+) -> QueryOutcome<()> {
     let key = semantic_dependency_query_key(dependency);
     // A publication can revoke an already checked query in the same revision.
     // Replay its retained dependencies first: an unchanged intermediate need
@@ -2737,16 +2751,32 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
             let default_cancel = CancellationToken::new();
-            refresh_generic_conformance_root(
-                db,
-                conformance_key,
-                view,
-                inputs.declarations,
-                inputs.hierarchy,
-                store,
-                proof_budget.unwrap_or_default(),
-                proof_cancel.unwrap_or(&default_cancel),
-            )
+            // Body replay can now demand the exact admitted dispatch owner
+            // that prevented a nested generic proof from publishing. Other
+            // formal consumers retain the existing conservative policy.
+            if expose_body_dispatch_owner {
+                refresh_generic_conformance_root_for_settlement(
+                    db,
+                    conformance_key,
+                    view,
+                    inputs.declarations,
+                    inputs.hierarchy,
+                    store,
+                    proof_budget.unwrap_or_default(),
+                    proof_cancel.unwrap_or(&default_cancel),
+                )
+            } else {
+                refresh_generic_conformance_root(
+                    db,
+                    conformance_key,
+                    view,
+                    inputs.declarations,
+                    inputs.hierarchy,
+                    store,
+                    proof_budget.unwrap_or_default(),
+                    proof_cancel.unwrap_or(&default_cancel),
+                )
+            }
         }
         crate::checker::analysis::SemanticDependency::HierarchyEdge(declaration) => {
             if !inputs.sources.contains_key(&declaration.module) && declaration.module.project == telos_modules::ProjectIdentity::Universe {
@@ -3412,8 +3442,8 @@ fn publish_memoized_generic_conformance_node(
 /// dependency graph before the proof evaluator is constructed. On a miss, one
 /// proof session publishes stable nested global propositions from its memo
 /// table; lexical assumptions never become database dependencies.
-// Body demand callers retain their conservative suppression/replay policy.
-// The session settlement driver consumes the more precise owner outcome below.
+// Non-body formal consumers retain their conservative suppression policy.
+// The session settlement driver and body replay consume the exact variant.
 pub(crate) fn refresh_generic_conformance_root(
     db: &mut SemanticDb,
     key: &crate::generic_evidence::GenericConformanceKey,
@@ -3668,13 +3698,14 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
         };
-        match ensure_formal_semantic_dependency_current(
+        match ensure_formal_semantic_dependency_current_with_policy(
             db,
             &dependency,
             inputs,
             store,
             proof_budget,
             proof_cancel,
+            matches!(key, QueryKey::CallableBody(_)),
         ) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -6654,7 +6685,7 @@ fn query_callable_body_with_requirement(
                         && db.dependency_fingerprint(&dependency).is_none()
                         && let Some(inputs) = formal_inputs
                     {
-                        let outcome = ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel));
+                        let outcome = ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(budget), Some(cancel), true);
                         match outcome {
                             QueryOutcome::Ready(()) => {}
                             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -6681,7 +6712,7 @@ fn query_callable_body_with_requirement(
                     return query_blocked(db, key, reason);
                 }
                 let outcome = if let Some(inputs) = formal_inputs {
-                    ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel))
+                    ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(budget), Some(cancel), true)
                 } else {
                     ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store), resolver)
                 };
@@ -7265,6 +7296,31 @@ mod generic_conformance_query_tests {
             budget,
             cancel,
         )
+    }
+
+    #[test]
+    fn body_dispatch_block_attribution_preserves_other_terminal_reasons() {
+        let module = ModuleId::universe_root();
+        let head = crate::identity::ConformanceHeadId::new(
+            crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(3)),
+            0,
+        );
+        let dispatch = QueryKey::ConformanceDispatch(head);
+        let unrelated = QueryKey::PublicExport(module, "other".into());
+        assert_eq!(
+            attribute_body_dispatch_block(BlockReason::SuppressedDependency, &dispatch),
+            BlockReason::UnavailableSemanticOwner(Box::new(dispatch.clone())),
+        );
+        assert_eq!(
+            attribute_body_dispatch_block(BlockReason::SuppressedDependency, &unrelated),
+            BlockReason::SuppressedDependency,
+        );
+        assert_eq!(
+            attribute_body_dispatch_block(BlockReason::RecursiveFixpoint, &dispatch),
+            BlockReason::RecursiveFixpoint,
+        );
+        let exact = BlockReason::UnavailableSemanticOwner(Box::new(dispatch));
+        assert_eq!(attribute_body_dispatch_block(exact.clone(), &unrelated), exact);
     }
 
     #[test]
