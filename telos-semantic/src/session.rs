@@ -5817,26 +5817,31 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
                 trait_default_callables.insert(member.callable.clone());
-                let signature = if let Some(signature) = callable_signatures.get(&member.callable).cloned() {
-                    signature
-                } else {
-                    let mut signature = member.signature.clone();
-                    if let Some(previous) = previous_callable_formal_states.get(&member.callable) {
-                        if previous.declaration_contract() == signature.declaration_contract()
-                        {
-                            signature.return_validation = previous.return_validation;
-                            signature.inferred_return = previous.inferred_return.clone();
-                        }
-                    }
-                    callable_signatures.insert(signature.clone());
-                    signature
-                };
-                match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature)) {
-                    QueryOutcome::Ready(_) => {}
+                let signature = callable_signatures
+                    .get(&member.callable)
+                    .cloned()
+                    .unwrap_or_else(|| member.signature.clone());
+                let published = match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature)) {
+                    QueryOutcome::Ready(signature) => signature,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                     QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                };
+                callable_signatures.insert((*published).clone());
+                if let Some(previous) = previous_callable_formal_states.get(&member.callable)
+                    && previous.declaration_contract() == published.declaration_contract()
+                    && (published.return_validation != previous.return_validation
+                        || published.inferred_return != previous.inferred_return)
+                {
+                    publish_effective_callable_state(
+                        &mut self.db,
+                        &self.store,
+                        &mut callable_signatures,
+                        &member.callable,
+                        previous.return_validation,
+                        previous.inferred_return.clone(),
+                    )?;
                 }
             }
         }
@@ -6127,26 +6132,20 @@ impl SemanticWorkspaceSession {
                 ) {
                     QueryOutcome::Ready(signature) => {
                         let mut signature = (*signature).clone();
-                        let mut restored_post_body = false;
-                        if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                            if previous.declaration_contract() == signature.declaration_contract()
-                            {
-                                if signature.return_validation != previous.return_validation {
-                                    signature.return_validation = previous.return_validation;
-                                    restored_post_body = true;
-                                }
-                                if signature.inferred_return != previous.inferred_return {
-                                    signature.inferred_return = previous.inferred_return.clone();
-                                    restored_post_body = true;
-                                }
-                            }
-                        }
-                        if restored_post_body {
-                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                        if let Some(previous) = previous_callable_formal_states.get(&callable_id)
+                            && previous.declaration_contract() == signature.declaration_contract()
+                            && (signature.return_validation != previous.return_validation
+                                || signature.inferred_return != previous.inferred_return)
+                        {
+                            signature = (*publish_effective_callable_state(
                                 &mut self.db,
                                 &self.store,
-                                Arc::new(signature.clone()),
-                            ))?;
+                                &mut callable_signatures,
+                                &callable_id,
+                                previous.return_validation,
+                                previous.inferred_return.clone(),
+                            )?)
+                            .clone();
                         }
                         // Source-published native members carry no catalog
                         // identity; the canonical baseline bound it (typed
@@ -7931,26 +7930,20 @@ impl SemanticWorkspaceSession {
                         ) {
                             QueryOutcome::Ready(signature) => {
                                 let mut signature = (*signature).clone();
-                                let mut restored_post_body = false;
-                                if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                                    if previous.declaration_contract() == signature.declaration_contract()
-                                    {
-                                        if signature.return_validation != previous.return_validation {
-                                            signature.return_validation = previous.return_validation;
-                                            restored_post_body = true;
-                                        }
-                                        if signature.inferred_return != previous.inferred_return {
-                                            signature.inferred_return = previous.inferred_return.clone();
-                                            restored_post_body = true;
-                                        }
-                                    }
-                                }
-                                if restored_post_body {
-                                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(
+                                if let Some(previous) = previous_callable_formal_states.get(&callable_id)
+                                    && previous.declaration_contract() == signature.declaration_contract()
+                                    && (signature.return_validation != previous.return_validation
+                                        || signature.inferred_return != previous.inferred_return)
+                                {
+                                    signature = (*publish_effective_callable_state(
                                         &mut self.db,
                                         &self.store,
-                                        Arc::new(signature.clone()),
-                                    ))?;
+                                        &mut callable_signatures,
+                                        &callable_id,
+                                        previous.return_validation,
+                                        previous.inferred_return.clone(),
+                                    )?)
+                                    .clone();
                                 }
                                 callable_signatures.insert(signature);
                             }
