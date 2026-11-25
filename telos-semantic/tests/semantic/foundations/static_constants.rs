@@ -1346,52 +1346,67 @@ fn test_mutual_cycle() {
 }
 
 #[test]
-fn test_evaluation_controls_and_lkg() {
+fn test_static_constant_update_cancellation() {
     let module = test_module();
+    let mut session = SemanticWorkspaceSession::new();
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let res = session.update_with_budget_and_cancel(
+        single_module_input(module, "const A: Int = 42\n", 1),
+        QueryBudget::default(),
+        &cancel,
+    );
+    assert!(matches!(res, Err(QueryOutcome::Cancelled)));
+}
 
-    // 1. Cancelled token
-    {
-        let mut session = SemanticWorkspaceSession::new();
-        let cancel = CancellationToken::new();
-        cancel.cancel();
-        let res = session.update_with_budget_and_cancel(single_module_input(module.clone(), "const A: Int = 42\n", 1), QueryBudget::default(), &cancel);
-        assert!(matches!(res, Err(QueryOutcome::Cancelled)));
-    }
+#[test]
+fn test_static_constant_guest_fuel_exhaustion() {
+    let module = test_module();
+    let update = SemanticWorkspaceSession::new()
+        .update(single_module_input(module.clone(), "const A: Int = 42\n", 1))
+        .expect("semantic test update should succeed");
+    let product = update.snapshot.static_constant(&StaticConstantId::new(module, "A")).expect("constant A");
+    assert!(product.is_successful());
 
-    // 2. Zero budget
-    {
-        let mut session = SemanticWorkspaceSession::new();
-        let cancel = CancellationToken::new();
-        let zero_budget = QueryBudget {
-            max_steps: 0,
-            ..QueryBudget::default()
-        };
-        let res = session.update_with_budget_and_cancel(single_module_input(module.clone(), "const A: Int = 42\n", 1), zero_budget, &cancel);
-        assert!(matches!(res, Err(QueryOutcome::BudgetExceeded(_))));
-    }
+    // Guest execution has its own resource meter. QueryBudget::max_steps
+    // bounds semantic query work, not literal evaluation fuel.
+    let mut values = telos_semantic::static_value::StaticValueStore::new();
+    let mut query_budget = QueryBudget::default();
+    let cancel = CancellationToken::new();
+    let outcome = StaticEvaluator::for_constant(product.checked.as_deref().unwrap(), &mut values, &mut query_budget, &cancel)
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+            max_fuel: 0,
+            ..Default::default()
+        })
+        .with_type_store(update.snapshot.store())
+        .evaluate();
+    assert!(
+        matches!(&outcome, StaticEvalOutcome::BudgetExceeded(report) if report.kind == telos_semantic::db::BudgetKind::StaticFuel),
+        "expected guest fuel exhaustion, got {outcome:?}"
+    );
+    assert_eq!(values.len(), 0, "exhaustion must precede value publication");
+}
 
-    // 3. LKG persistence
-    {
-        let mut session = SemanticWorkspaceSession::new();
+#[test]
+fn test_static_constant_lkg_survives_semantic_failure() {
+    let module = test_module();
+    let mut session = SemanticWorkspaceSession::new();
 
-        // Rev 1: Valid constant
-        let update1 = session
-            .update(single_module_input(module.clone(), "const A: Int = 42\n", 1))
-            .expect("semantic test update should succeed");
-        assert!(!update1.snapshot.has_errors());
-        let id_a = StaticConstantId::new(module.clone(), "A");
-        let prod_a1 = update1.snapshot.static_constant(&id_a).expect("A rev 1");
-        assert!(prod_a1.is_successful());
-        let val1 = prod_a1.value().unwrap();
-        assert_eq!(prod_a1.lkg_value, Some(val1));
+    let update1 = session
+        .update(single_module_input(module.clone(), "const A: Int = 42\n", 1))
+        .expect("semantic test update should succeed");
+    assert!(!update1.snapshot.has_errors());
+    let id_a = StaticConstantId::new(module.clone(), "A");
+    let prod_a1 = update1.snapshot.static_constant(&id_a).expect("A rev 1");
+    assert!(prod_a1.is_successful());
+    let val1 = prod_a1.value().unwrap();
+    assert_eq!(prod_a1.lkg_value, Some(val1));
 
-        // Rev 2: Introduce cycle (eval fails)
-        let update2 = session
-            .update(single_module_input(module.clone(), "const A: Int = A\n", 2))
-            .expect("semantic test update should succeed");
-        let prod_a2 = update2.snapshot.static_constant(&id_a).expect("A rev 2");
-        assert!(!prod_a2.is_successful());
-        assert_eq!(prod_a2.value, None);
-        assert_eq!(prod_a2.lkg_value, Some(val1), "LKG value must persist across failed revision");
-    }
+    let update2 = session
+        .update(single_module_input(module, "const A: Int = A\n", 2))
+        .expect("semantic test update should succeed");
+    let prod_a2 = update2.snapshot.static_constant(&id_a).expect("A rev 2");
+    assert!(!prod_a2.is_successful());
+    assert_eq!(prod_a2.value, None);
+    assert_eq!(prod_a2.lkg_value, Some(val1), "LKG value must persist across failed revision");
 }
