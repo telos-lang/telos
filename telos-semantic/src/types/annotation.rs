@@ -4348,7 +4348,7 @@ pub fn resolve_type_form(
                     match item {
                         telos_ast::ast::TypeTupleItem::Element(elem) => {
                             let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, &elem.ty, diagnostics));
-                            if store.kind_of(ty) != KindId::TYPE {
+                            if !is_proper_annotation_form(store, ty) {
                                 diagnostics.push(SemanticDiagnostic::error_in(
                                     current_module.clone(),
                                     DiagnosticCode::KindExpectedType,
@@ -4390,7 +4390,7 @@ pub fn resolve_type_form(
                                 telos_ast::ast::AnonymousRemainderSyntax::Unconstrained(_) => super::store::AnonymousTupleRemainder::Unconstrained,
                                 telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, range } => {
                                     let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, constraint, diagnostics));
-                                    if store.kind_of(ty) != KindId::TYPE {
+                                    if !is_proper_annotation_form(store, ty) {
                                         diagnostics.push(SemanticDiagnostic::error_in(
                                             current_module.clone(),
                                             DiagnosticCode::KindExpectedType,
@@ -4457,7 +4457,7 @@ pub fn resolve_type_form(
                 match elem {
                     telos_ast::ast::TypeTupleItem::Element(elem) => {
                         let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, &elem.ty, diagnostics));
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4594,7 +4594,7 @@ pub fn resolve_type_form(
                     }
                     telos_ast::ast::AnonymousRecordRemainderSyntax::TypedValue { value_type, range } => {
                         let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, value_type, diagnostics));
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4610,7 +4610,7 @@ pub fn resolve_type_form(
                     }
                     telos_ast::ast::AnonymousRecordRemainderSyntax::TypedKey { key_type, range } => {
                         let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, key_type, diagnostics));
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4623,7 +4623,7 @@ pub fn resolve_type_form(
                     }
                     telos_ast::ast::AnonymousRecordRemainderSyntax::Typed { key_type, value_type, range } => {
                         let key_ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, key_type, diagnostics));
-                        if store.kind_of(key_ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, key_ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4633,7 +4633,7 @@ pub fn resolve_type_form(
                             return TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: store.kind_of(key_ty) });
                         }
                         let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, value_type, diagnostics));
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4697,7 +4697,7 @@ pub fn resolve_type_form(
                 let f_res = resolve_type_form(store, declarations, resolver, site, &field.ty, diagnostics);
                 let ty = match f_res {
                     TypeFormResolution::Ready(ty) => {
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -4761,7 +4761,7 @@ pub fn resolve_type_form(
                         let param_res = resolve_type_form(store, declarations, resolver, site, &param.ty, diagnostics);
                         let ty = match param_res {
                             TypeFormResolution::Ready(ty) => {
-                                if store.kind_of(ty) != KindId::TYPE {
+                                if !is_proper_annotation_form(store, ty) {
                                     diagnostics.push(SemanticDiagnostic::error_in(
                                         current_module.clone(),
                                         DiagnosticCode::KindExpectedType,
@@ -4869,7 +4869,7 @@ pub fn resolve_type_form(
             let result_res = resolve_type_form(store, declarations, resolver, site, result, diagnostics);
             let return_type = match result_res {
                 TypeFormResolution::Ready(ty) => {
-                    if store.kind_of(ty) != KindId::TYPE {
+                    if !is_proper_annotation_form(store, ty) {
                         diagnostics.push(SemanticDiagnostic::error_in(
                             current_module.clone(),
                             DiagnosticCode::KindExpectedType,
@@ -4917,7 +4917,7 @@ pub fn resolve_type_form(
                 let k = resolve_type_form(store, declarations, resolver, site, m, diagnostics);
                 match k {
                     TypeFormResolution::Ready(ty) => {
-                        if store.kind_of(ty) != KindId::TYPE {
+                        if !is_proper_annotation_form(store, ty) {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -6585,6 +6585,19 @@ pub fn resolve_type_argument_annotation(
     resolve_type_annotation_form(store, declarations, resolver, site, annotation, false, diagnostics)
 }
 
+/// The representation kind alone cannot distinguish a symbolic static
+/// value binder from a proper type binder: both may carry KindId::TYPE.
+fn is_value_parameter_form(store: &TypeStore, form: TypeId) -> bool {
+    matches!(
+        store.get(form),
+        TypeData::Parameter(parameter) if store.type_parameter(*parameter).value_classifier.is_some()
+    )
+}
+
+fn is_proper_annotation_form(store: &TypeStore, form: TypeId) -> bool {
+    store.kind_of(form) == KindId::TYPE && !is_value_parameter_form(store, form)
+}
+
 fn resolve_type_annotation_form(
     store: &mut TypeStore,
     declarations: &DeclarationTypeTable,
@@ -6598,7 +6611,15 @@ fn resolve_type_annotation_form(
     let form_res = resolve_type_form(store, declarations, resolver, site, annotation, diagnostics);
     match form_res {
         TypeFormResolution::Ready(ty) => {
-            if require_proper && store.kind_of(ty) != KindId::TYPE {
+            if require_proper && is_value_parameter_form(store, ty) {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::KindExpectedType,
+                    "static value parameter cannot be used directly as a proper type",
+                    annotation.range,
+                ));
+                TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause)
+            } else if require_proper && store.kind_of(ty) != KindId::TYPE {
                 diagnostics.push(SemanticDiagnostic::error_in(
                     current_module.clone(),
                     DiagnosticCode::AnnotationUnsaturatedConstructor,
