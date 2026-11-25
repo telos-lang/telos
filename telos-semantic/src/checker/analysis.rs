@@ -1216,6 +1216,53 @@ mod callable_analysis_table_tests {
         })
     }
 
+    #[test]
+    fn callable_provenance_refresh_preserves_revision_and_rolls_back_attachment() {
+        use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, SemanticDb, SemanticProduct};
+
+        let callable = callable(module(1), "relocated");
+        let key = QueryKey::CallableBody(callable.clone());
+        let mut original = (*analysis(callable)).clone();
+        original.body_range = SourceRange { start: 10, end: 13 };
+        original.dependency_fingerprint = ProductFingerprint::new(11);
+        let original = Arc::new(original);
+
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let old_input = InputFingerprint::new(1);
+        let new_input = InputFingerprint::new(2);
+        db.publish_trusted_product_ready(
+            key.clone(), revision, old_input, original.dependency_fingerprint,
+            SemanticProduct::CallableBody(original.clone()), [],
+        ).unwrap();
+        db.remember_published_callable_body_source(&key, "abc");
+        let original_state = db.query_state(&key).unwrap().clone();
+        let original_product = db.product(&key).unwrap().clone();
+
+        db.begin_transaction();
+        db.begin_revision();
+        let refreshed = Arc::new(crate::checker::provenance::relocate_callable_analysis(
+            &original, SourceRange { start: 20, end: 23 },
+        ).unwrap());
+        assert!(!db.refresh_callable_body_provenance(&key, old_input, new_input, refreshed.clone(), "xyz"));
+        assert!(db.refresh_callable_body_provenance(&key, old_input, new_input, refreshed.clone(), "abc"));
+        assert_eq!(db.query_state(&key).unwrap().revision(), Some(revision));
+        assert!(db.is_current(&key));
+        assert!(db.is_reusable(&key, new_input));
+        assert!(!db.revision_recomputed_keys().any(|candidate| candidate == &key));
+        assert!(Arc::ptr_eq(db.product(&key).unwrap().as_callable_body().unwrap(), &refreshed));
+        assert_eq!(original.body_range, SourceRange { start: 10, end: 13 });
+
+        db.rollback_transaction();
+        assert_eq!(db.query_state(&key), Some(&original_state));
+        assert_eq!(db.callable_body_source(&key), Some("abc"));
+        assert!(Arc::ptr_eq(db.product(&key).unwrap(), &original_product));
+        assert!(Arc::ptr_eq(db.last_known_good_product(&key).unwrap(), &original_product));
+
+        db.retire_query(&key);
+        assert!(db.callable_body_source(&key).is_none());
+    }
+
     fn table_rows() -> Vec<(CallableId, Arc<CallableAnalysis>)> {
         [callable(module(2), "z"), callable(module(1), "b"), callable(module(1), "a")]
             .into_iter()

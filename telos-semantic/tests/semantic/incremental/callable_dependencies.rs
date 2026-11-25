@@ -311,6 +311,77 @@ fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
 }
 
 #[test]
+fn moved_type_test_reuses_proof_and_refreshes_lowering_site() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(702),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("type_test_provenance").unwrap()]),
+    );
+    let before = "class Before { Self.seed() -> Int { 1 } }\nclass Probe { Self.check(_ value: Any) -> Bool { value is Int } }\n";
+    let after = before.replace(" { 1 }", " { 1000 }");
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "Probe".into()),
+        Selector::method("check", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let key = QueryKey::CallableBody(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
+    assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
+    let original = first.snapshot.callable_analyses.get(&callable).expect("initial body");
+    let test = original.type_tests.values().next().expect("type test proof");
+    let fingerprint = session.db().ready_product_fingerprint(&key).unwrap();
+
+    let second = session.update(single_module_input(module.clone(), &after, 2)).expect("relocated publication");
+    assert!(!second.snapshot.has_errors(), "{:?}", second.snapshot.diagnostics);
+    let refreshed = second.snapshot.callable_analyses.get(&callable).expect("relocated body");
+    let moved = refreshed.type_tests.get(&test.expression).expect("same type test");
+    assert_eq!(moved.source_range.start, test.source_range.start + 3);
+    assert_eq!(moved.source_range.end, test.source_range.end + 3);
+    assert_eq!(moved.classification, test.classification);
+    assert_eq!(after.get(moved.source_range.start..moved.source_range.end), Some("value is Int"));
+    assert_eq!(session.db().ready_product_fingerprint(&key), Some(fingerprint));
+    assert!(!second.recomputed_queries.contains(&key));
+    assert!(session.db().is_current(&key));
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_update = cold.update(single_module_input(module, &after, 1)).expect("cold publication");
+    assert_eq!(cold.db().ready_product_fingerprint(&key), Some(fingerprint));
+    let cold_test = cold_update.snapshot.callable_analyses.get(&callable).unwrap().type_tests.values().next().unwrap();
+    assert_eq!(cold_test.source_range, moved.source_range);
+}
+
+#[test]
+fn moved_callable_with_changed_dependency_must_reexecute_semantics() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(703),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("relocation_changed_dependency").unwrap()]),
+    );
+    let before = "class Provider { Self.value() -> Int { 1 } }\nclass Consumer { Self.read() -> Any { Provider.value() } }\n";
+    let after = before.replace("-> Int { 1 }", "-> String { \"changed\" }");
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "Consumer".into()),
+        Selector::method("read", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let key = QueryKey::CallableBody(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
+    assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
+    let old = first.snapshot.callable_analyses.get(&callable).unwrap();
+    let old_call = old.expressions.values().find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()")).unwrap();
+    let old_fingerprint = session.db().ready_product_fingerprint(&key).unwrap();
+
+    let second = session.update(single_module_input(module, &after, 2)).expect("dependency change");
+    assert!(!second.snapshot.has_errors(), "{:?}", second.snapshot.diagnostics);
+    let current = second.snapshot.callable_analyses.get(&callable).unwrap();
+    let current_call = current.expressions.values().find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()")).unwrap();
+    assert_ne!(current_call.knowledge.ty(), old_call.knowledge.ty());
+    assert_ne!(session.db().ready_product_fingerprint(&key), Some(old_fingerprint));
+    assert!(second.recomputed_queries.contains(&key), "relocation cannot bypass a changed semantic dependency");
+    assert!(session.db().is_current(&key));
+}
+
+#[test]
 fn case_c_field_annotation_change_recomputes_reader() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),
