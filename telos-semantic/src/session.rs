@@ -3070,6 +3070,42 @@ impl SemanticWorkspaceSession {
                     .then(|| crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(index as u32)))
             }));
         }
+        // Source witness admission consumes the trait's requirement shape,
+        // not just the impl's own source. A trait-side edit can invalidate
+        // admission in an otherwise structurally reused module. Use the
+        // retained exact trait applications (including supertraits), rather
+        // than reverse imports or speculative body-result changes.
+        if let Some(previous) = previous_snapshot.as_ref().filter(|_| !previous_snapshot_is_immutable_base) {
+            let changed_traits = contribution_delta.declarations.iter()
+                .chain(contribution_delta.declarations_removed.iter())
+                .chain(contribution_delta.callable_signatures.iter().filter_map(|callable| callable.try_declaration_owner()))
+                .filter(|declaration| previous.trait_surfaces.get(declaration).is_some())
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            if !changed_traits.is_empty() {
+                let admission_changed = |declaration: &DeclarationId| {
+                    changed_traits.contains(declaration)
+                        || previous.trait_surfaces.get(declaration).is_some_and(|surface| {
+                            surface.transitive_supertraits.iter().any(|parent| changed_traits.contains(&parent.declaration))
+                        })
+                };
+                for (head, contribution) in previous.conformance_index.iter() {
+                    if current_modules.contains(&head.source_impl.module)
+                        && admission_changed(&contribution.trait_ref.declaration)
+                    {
+                        conformance_work.admission_rebuilds.insert(head.source_impl.clone());
+                        conformance_work.plan_reconsiderations.insert(head.clone());
+                    }
+                }
+                for rule in previous.derived_conformance_rules.iter() {
+                    if current_modules.contains(&rule.impl_id.module)
+                        && admission_changed(&rule.trait_ref.declaration)
+                    {
+                        conformance_work.admission_rebuilds.insert(rule.impl_id.clone());
+                    }
+                }
+            }
+        }
         let hierarchy_work_modules = structural_work_modules
             .iter()
             .cloned()
@@ -3129,6 +3165,28 @@ impl SemanticWorkspaceSession {
         diagnostic_work_modules.extend(modules_with_changed_module_diagnostics.iter().cloned());
         diagnostic_work_modules.extend(removed_modules.iter().cloned());
         let mut prior_conformance_clients = BTreeSet::new();
+        // Preserve dependents captured before a removed requirement retired
+        // its reverse edges. Also schedule clients of the exact admissions
+        // selected above; a reused source shard is not a reused witness.
+        for key in &removed_closure {
+            match key {
+                QueryKey::ConformanceDispatch(head) if current_modules.contains(&head.source_impl.module) => {
+                    conformance_work.plan_reconsiderations.insert(head.clone());
+                    diagnostic_work_modules.insert(head.source_impl.module.clone());
+                }
+                QueryKey::CallableBody(callable) if current_modules.contains(callable.module()) => {
+                    prior_conformance_clients.insert(callable.clone());
+                    diagnostic_work_modules.insert(callable.module().clone());
+                }
+                _ => {}
+            }
+        }
+        for impl_id in &conformance_work.admission_rebuilds {
+            if current_modules.contains(&impl_id.module) {
+                semantic_work_modules.insert(impl_id.module.clone());
+                diagnostic_work_modules.insert(impl_id.module.clone());
+            }
+        }
         // Seed diagnostic work through the same formal dependency graph used
         // to refresh conformance plans and dispatch clients. This happens
         // before prior diagnostics are retained, so stale plan/body diagnostics
@@ -13292,7 +13350,7 @@ impl SemanticWorkspaceSession {
             .map(|(callable, _)| QueryKey::CallableBody(callable.clone()))
             .collect::<Vec<_>>();
 
-        let recomputed_queries = self.db.revision_recomputed_keys().iter().cloned().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let recomputed_queries = self.db.revision_recomputed_keys().cloned().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
 
         #[cfg(test)]
         self.fail_at_test_publication_point(SemanticPublicationFailpoint::AfterReadyQueryPublish)?;
