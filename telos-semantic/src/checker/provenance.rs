@@ -53,21 +53,21 @@ impl Relocation {
         // Explicitly audit all fields. Rich dispatch evidence can embed
         // declaration-owned source spans and must not be translated as local.
         let ExpressionAnalysis {
-            id: _, range, interpolation_site, bottom_intrinsic, bilateral_dispatch,
-            knowledge, callable, call_specialization, conditional_dispatch,
+            id: _, range, interpolation_site, bottom_intrinsic: _, bilateral_dispatch,
+            knowledge, callable: _, call_specialization, conditional_dispatch: _,
             conditional_capability, alternate_conditional_capability, trait_dispatch,
             trait_dispatch_candidates, contextual_realization, denotation,
-            status: _, causal_invalidity: _, explanation: _, call,
+            status: _, causal_invalidity: _, explanation: _, call: _,
             binding_read_safety: _, binding_read: _, binding_write: _,
-            call_boundary, caller_surface,
+            call_boundary: _, caller_surface: _,
         } = expression;
-        if interpolation_site.is_some() || bottom_intrinsic.is_some()
-            || bilateral_dispatch.is_some() || callable.is_some()
-            || call_specialization.is_some() || conditional_dispatch.is_some()
+        if interpolation_site.is_some()
+            || bilateral_dispatch.is_some()
+            || call_specialization.as_ref().is_some_and(|specialization| !specialization.conformances.is_empty())
             || conditional_capability.is_some() || alternate_conditional_capability.is_some()
-            || trait_dispatch.is_some() || trait_dispatch_candidates.is_some()
-            || contextual_realization.is_some() || denotation.is_some()
-            || call.is_some() || call_boundary.is_some() || caller_surface.is_some()
+            || trait_dispatch.as_ref().is_some_and(|site| !matches!(site, crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }))
+            || trait_dispatch_candidates.is_some()
+            || contextual_realization.is_some() || !source_independent_denotation(denotation.as_ref())
         {
             return None;
         }
@@ -134,16 +134,26 @@ impl Relocation {
             ProductComponent { result, .. } => self.knowledge(result)?,
             UnknownBoundary { source, .. } | DynamicBoundary { source, .. } => self.optional_range(source)?,
             CollectionSynthesis { .. } => {}
-            // These may carry external semantic authority. Do not assume
-            // source ownership merely because the numeric ranges fit.
+            // These steps contain canonical identities and body-local
+            // expression/explanation ordinals, not declaration spans.
             CallableSelection { .. } | UnionArm { .. } | CallableKind { .. }
             | CallableReturn { .. } | SelfTypeSpecialization { .. }
-            | ArgumentCheck { .. } | CallShape { .. } | MethodCall { .. }
+            | CallShape { .. } | MethodCall { .. }
             | UnresolvedCall { .. } | GenericConstraint { .. } | GenericSolution { .. }
-            | GenericConflict { .. } | IterationElement { .. } => return None,
+            | GenericConflict { .. } => {}
+            ArgumentCheck { actual, .. } => self.knowledge(actual)?,
+            IterationElement { iterable, element, .. } => {
+                self.knowledge(iterable)?;
+                self.knowledge(element)?;
+            }
         }
         Some(())
     }
+}
+
+fn source_independent_denotation(denotation: Option<&crate::types::denotation::SemanticDenotation>) -> bool {
+    use crate::types::denotation::SemanticDenotation::*;
+    matches!(denotation, None | Some(TypeForm(_) | Kind(_) | StaticDomain(_) | StaticTerm(_) | ModuleDescriptor(_)))
 }
 
 /// Rebuild a source-local analysis after the caller has established identical
@@ -162,7 +172,7 @@ pub(crate) fn relocate_callable_analysis(
         proof_predicates, associated_resolutions, callable_reference_resolutions,
         family_applications, match_resolutions, pattern_site_resolutions, local_proof_graph,
         flow_graph, entry_flow, exits, return_validation: _, diagnostics, internal_incidents,
-        explanations, return_explanation: _, dependencies, semantic_dependencies: _,
+        explanations, return_explanation: _, dependencies: _, semantic_dependencies: _,
         constructor_super_initializer, dependency_fingerprint: _, status, observed_import_phases,
     } = &mut refreshed;
     if body_source_owner.is_some() || !status.is_complete()
@@ -175,7 +185,7 @@ pub(crate) fn relocate_callable_analysis(
         || !match_resolutions.is_empty() || !pattern_site_resolutions.is_empty()
         || !local_proof_graph.rigids().is_empty()
         || constructor_super_initializer.is_some()
-        || !dependencies.is_empty() || !observed_import_phases.is_empty()
+        || !observed_import_phases.is_empty()
         || expressions.is_frozen() || bindings.is_frozen() || binding_origins.is_frozen()
         || explanations.is_frozen()
         || binding_origins.values().any(|origin| !matches!(origin, CallableBindingOrigin::BodyLocal))
@@ -194,7 +204,7 @@ pub(crate) fn relocate_callable_analysis(
     let mut current_bindings = AnalysisMap::new();
     for (id, binding) in bindings.iter() {
         let mut binding = binding.clone();
-        if binding.denotation.is_some() {
+        if !source_independent_denotation(binding.denotation.as_ref()) {
             return None;
         }
         binding.range = relocation.range(binding.range)?;
@@ -221,9 +231,6 @@ pub(crate) fn relocate_callable_analysis(
 
     relocation.flow(entry_flow)?;
     for fact in &mut exits.normal_returns {
-        if fact.direct_result_dependency.is_some() {
-            return None;
-        }
         relocation.knowledge(&mut fact.knowledge)?;
         relocation.flow(&mut fact.flow)?;
     }
@@ -243,8 +250,7 @@ pub(crate) fn relocate_callable_analysis(
         for reference in &mut evidence {
             match reference {
                 EvidenceRef::SourceSpan(range) => *range = relocation.range(*range)?,
-                EvidenceRef::TypeId(_) | EvidenceRef::BindingVersion { .. } | EvidenceRef::Suppressed { .. } => {}
-                EvidenceRef::CallResolution(_) => return None,
+                EvidenceRef::TypeId(_) | EvidenceRef::BindingVersion { .. } | EvidenceRef::Suppressed { .. } | EvidenceRef::CallResolution(_) => {}
             }
         }
         let allocated = arena.alloc_full(step, node.rule.clone(), node.status, node.origin, evidence, node.parents.clone()).ok()?;
