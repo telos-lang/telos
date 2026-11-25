@@ -3752,6 +3752,17 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
             db.discard_for_recompute(key);
             QueryOutcome::Ready(())
         }
+        QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
+            if matches!(key, QueryKey::CallableBody(_))
+                && matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
+        {
+            // The body provider is already being invoked. Its retained
+            // frontier may belong to an older source body: do not strand a
+            // changed body on a dependency it no longer consumes. Session
+            // preflight still returns the exact blocker without discarding.
+            db.discard_for_recompute(key);
+            QueryOutcome::Ready(())
+        }
         QueryOutcome::Blocked(reason) => QueryOutcome::Blocked(reason),
         QueryOutcome::Cancelled => QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
