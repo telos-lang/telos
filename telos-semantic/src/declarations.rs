@@ -9,7 +9,7 @@ use crate::types::store::TypeStore;
 pub use crate::types::type_member::IntrinsicTypeOwner;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use telos_ast::ast::{ExpansionMode, GenericParameterSyntax, Statement};
+use telos_ast::ast::{ExpansionMode, GenericConstraintSyntax, GenericParameterSyntax, Statement, WhereClauseSyntax};
 use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
 use telos_native_meta::types::KindSpec;
 use telos_native_meta::universe::{UNIVERSE_BINDINGS, UniverseBindingKind, UniverseKey};
@@ -966,9 +966,63 @@ fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSynt
     (kind, None)
 }
 
-fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore, declaration: DeclarationId, parameters: &[GenericParameterSyntax]) {
+/// Resolve bootstrap header kind facts independently of applicability constraints.
+fn source_parameter_contracts(
+    store: &mut TypeStore,
+    parameters: &[GenericParameterSyntax],
+    where_clause: Option<&WhereClauseSyntax>,
+) -> Vec<(KindId, Option<TypeId>, GenericParameterMode)> {
+    let mut facts = HashMap::new();
+    if let Some(clause) = where_clause {
+        for constraint in &clause.constraints {
+            let GenericConstraintSyntax::KindFact { subject, kind, .. } = constraint else {
+                continue;
+            };
+            let parameter = parameters.iter().find(|p| p.name == *subject)
+                .unwrap_or_else(|| panic!("canonical Universe kind fact names unknown parameter {subject}"));
+            // A where classifier describes the whole parameter, not an element.
+            let mut classifier = parameter.clone();
+            classifier.mode = None;
+            classifier.kind = Some(kind.clone());
+            let resolved = source_parameter_kind(store, &classifier);
+            if let Some(previous) = facts.insert(subject.as_str(), resolved) {
+                assert_eq!(previous, resolved, "conflicting canonical Universe kind facts for {subject}");
+            }
+        }
+    }
+
+    parameters.iter().map(|parameter| {
+        let mode = GenericParameterMode::from_expansion(parameter.mode);
+        let (mut kind, mut value_classifier) = source_parameter_kind(store, parameter);
+        if let Some(&(explicit_kind, explicit_value)) = facts.get(parameter.name.as_str()) {
+            if mode == GenericParameterMode::Single {
+                if parameter.kind.is_some() {
+                    assert_eq!((kind, value_classifier), (explicit_kind, explicit_value),
+                        "conflicting canonical Universe binder and where classifier for {}", parameter.name);
+                }
+                kind = explicit_kind;
+                value_classifier = explicit_value;
+            } else {
+                assert!(explicit_value.is_none(),
+                    "canonical Universe rest parameter {} requires an aggregate kind fact, not a value type", parameter.name);
+                kind = explicit_kind;
+            }
+        }
+        assert!(crate::types::parameter::expansion_mode_accepts_kind(mode, kind),
+            "canonical Universe binder {} has an incompatible aggregate kind {kind:?}", parameter.name);
+        (kind, value_classifier, mode)
+    }).collect()
+}
+
+fn insert_source_nominal(
+    table: &mut DeclarationTypeTable,
+    store: &mut TypeStore,
+    declaration: DeclarationId,
+    parameters: &[GenericParameterSyntax],
+    where_clause: Option<&WhereClauseSyntax>,
+) {
     let class_object_type = Some(store.class_object_type(declaration.clone()));
-    insert_source_nominal_with_result_kind(table, store, declaration, parameters, KindId::TYPE, class_object_type);
+    insert_source_nominal_with_result_kind(table, store, declaration, parameters, where_clause, KindId::TYPE, class_object_type);
 }
 
 fn insert_source_classless_intrinsic_type(
@@ -976,9 +1030,10 @@ fn insert_source_classless_intrinsic_type(
     store: &mut TypeStore,
     declaration: DeclarationId,
     parameters: &[GenericParameterSyntax],
+    where_clause: Option<&WhereClauseSyntax>,
     result_kind: KindId,
 ) {
-    insert_source_nominal_with_result_kind(table, store, declaration, parameters, result_kind, None);
+    insert_source_nominal_with_result_kind(table, store, declaration, parameters, where_clause, result_kind, None);
 }
 
 fn insert_source_nominal_with_result_kind(
@@ -986,15 +1041,15 @@ fn insert_source_nominal_with_result_kind(
     store: &mut TypeStore,
     declaration: DeclarationId,
     parameters: &[GenericParameterSyntax],
+    where_clause: Option<&WhereClauseSyntax>,
     result_kind: KindId,
     class_object_type: Option<TypeId>,
 ) {
     let mut parameter_ids = Vec::with_capacity(parameters.len());
 
     let mut parameter_modes = Vec::with_capacity(parameters.len());
-    for (index, parameter) in parameters.iter().enumerate() {
-        let (kind, value_classifier) = source_parameter_kind(store, parameter);
-        let mode = GenericParameterMode::from_expansion(parameter.mode);
+    let contracts = source_parameter_contracts(store, parameters, where_clause);
+    for (index, (parameter, (kind, value_classifier, mode))) in parameters.iter().zip(contracts).enumerate() {
         let parameter_id = store.intern_type_parameter(
             TypeParameterData::new(TypeParameterOwner::Declaration(declaration.clone()), index as u32, parameter.name.clone(), kind)
                 .with_optional_value_classifier(value_classifier)
@@ -1085,7 +1140,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                 Statement::Class(class_def) => {
                     source_nominals.insert((module.clone(), class_def.name.clone()));
                     let declaration = source_declaration_identity(&module, &class_def.name, universe_resolver);
-                    insert_source_nominal(&mut table, store, declaration.clone(), &class_def.generic_parameters);
+                    insert_source_nominal(&mut table, store, declaration.clone(), &class_def.generic_parameters, class_def.where_clause.as_ref());
                     if let Some(binding) = intrinsic_binding_for_source(&module, &class_def.name) {
                         table.register_intrinsic_semantic_form(&declaration, binding.semantic_form);
                         if let Some(owner) = binding.runtime_owner {
@@ -1108,7 +1163,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                             }
                         } else if let Some(binding) = intrinsic_binding_for_source(&module, &data_def.name) {
                             source_nominals.insert((module.clone(), data_def.name.clone()));
-                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters);
+                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters, data_def.where_clause.as_ref());
                             let semantic_registered = table.register_intrinsic_semantic_form(&declaration, binding.semantic_form);
                             let owner_registered = binding
                                 .runtime_owner
@@ -1116,7 +1171,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                             debug_assert!(semantic_registered && owner_registered, "intrinsic data shell projections were just registered");
                         } else {
                             source_nominals.insert((module.clone(), data_def.name.clone()));
-                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters);
+                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters, data_def.where_clause.as_ref());
                             let structural_module = source_module_id(&["reflect", "structural"]);
                             if module.eq(&structural_module) && data_def.name == "UnorderedShape" {
                                 table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::UnorderedShape);
@@ -1125,7 +1180,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                         continue;
                     }
                     source_nominals.insert((module.clone(), data_def.name.clone()));
-                    insert_source_nominal(&mut table, store, declaration, &data_def.generic_parameters);
+                    insert_source_nominal(&mut table, store, declaration, &data_def.generic_parameters, data_def.where_clause.as_ref());
                 }
                 Statement::TypeDefinition(type_def) if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) => {
                     let declaration = source_declaration_identity(&module, &type_def.name, universe_resolver);
@@ -1139,7 +1194,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                                 type_def.name
                             ),
                         });
-                    insert_source_classless_intrinsic_type(&mut table, store, declaration, &type_def.generic_parameters(), result_kind);
+                    insert_source_classless_intrinsic_type(&mut table, store, declaration, &type_def.generic_parameters(), type_def.where_clause.as_ref(), result_kind);
                 }
                 _ => {}
             }

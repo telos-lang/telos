@@ -1453,6 +1453,53 @@ fn partially_applied_map_has_residual_constructor_kind() {
 }
 
 #[test]
+fn canonical_record_bootstrap_and_contextual_binder_select_same_parameter() {
+    let mut env = setup();
+    let record = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record;
+    let header = env.declarations.get(&record).expect("Record declaration")
+        .generic_binder_header.as_ref().expect("Record binder header").clone();
+    assert_eq!(header.parameter_kinds.as_ref(), &[KindId::RECORD_ROW]);
+    assert_eq!(header.parameter_modes.as_ref(), &[GenericParameterMode::LabeledPack]);
+    let params = [telos_ast::ast::GenericParameterSyntax {
+        mode: Some(telos_ast::ast::ExpansionMode::Labeled),
+        mode_range: Some(RANGE),
+        variance: telos_ast::ast::VarianceSyntax::Invariant,
+        name: "Fs".into(),
+        name_range: RANGE,
+        kind: None,
+        bounds: Vec::new(),
+        range: RANGE,
+    }];
+    let where_clause = telos_ast::ast::WhereClauseSyntax {
+        constraints: vec![telos_ast::ast::GenericConstraintSyntax::KindFact {
+            subject: "Fs".into(),
+            subject_range: RANGE,
+            kind: ClassifierSyntax::named("RecordFields", RANGE),
+            range: RANGE,
+        }],
+        range: RANGE,
+    };
+    let mut diagnostics = Vec::new();
+    let TypeFormationOutcome::Ready(signature) = telos_semantic::types::annotation::resolve_generic_signature(
+        &mut env.store,
+        &env.declarations,
+        &env.resolver,
+        &TypeFormationSite::module(record.module.clone()),
+        TypeParameterOwner::Declaration(record),
+        telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
+        &params,
+        Some(&where_clause),
+        &mut diagnostics,
+    ) else {
+        panic!("expected explicit canonical record binder: {diagnostics:?}");
+    };
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(header.matches_signature(&signature));
+    assert_eq!(signature.constraint_count(), 0);
+    assert!(!env.store.contains_parameter_type(signature.parameters[0]));
+}
+
+#[test]
 fn record_fields_generic_binder_defaults_without_creating_type_parameter_form() {
     let mut env = setup();
     let owner_decl = DeclarationId::new(env.module.clone(), "RowContainer".into());
