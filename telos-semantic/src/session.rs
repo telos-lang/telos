@@ -9528,15 +9528,6 @@ impl SemanticWorkspaceSession {
             cancel,
         })?;
 
-        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
-            &mut self.db,
-            &callable_analyses,
-            &callable_signatures,
-            &mut diags_by_module,
-        )?;
-        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
-        diagnostic_work_modules.extend(callable_result_cycle_modules);
-
         // The first witness plans are provisional for body analysis. Once
         // canonical callable results stabilize, replace their derived
         // requirement projections before publishing the final semantic view.
@@ -9869,7 +9860,14 @@ impl SemanticWorkspaceSession {
                 emit_incomplete_conformance_diagnostic(contribution, plan, &mut diags_by_module);
             }
         }
-        refresh_unresolved_callable_result_cycle_diagnostics(&callable_analyses, &callable_signatures, &mut diags_by_module);
+        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
+            &mut self.db,
+            &callable_analyses,
+            &callable_signatures,
+            &mut diags_by_module,
+        )?;
+        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
+        diagnostic_work_modules.extend(callable_result_cycle_modules);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
