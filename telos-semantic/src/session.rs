@@ -19081,6 +19081,111 @@ mod tests {
     }
 
     #[test]
+    fn semantic_convergence_parked_body_wakes_on_tentative_read_transition() {
+        use super::SemanticConvergenceWork;
+        use crate::checker::analysis::{CallableAnalysisStatus, SemanticDependency};
+        use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
+        use crate::db::query::TentativeBodyReads;
+        use crate::derived_conformance::DerivedConformanceRuleIndex;
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::identity::{CallableOwnerId, ConformanceHeadId};
+        use crate::impls::{ConformanceContribution, ConformanceIndex, ConformanceTarget, ConformanceWitnessPlans};
+        use crate::trait_dispatch::{ConformanceSemanticView, TraitDispatchIndex};
+        use crate::traits::{TraitRef, TraitSurfaceTable};
+        use crate::types::outcome::BlockReason;
+        use crate::types::parameter::TypeTerm;
+        use crate::types::store::TypeStore;
+        use std::collections::BTreeMap;
+
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "Subject".into());
+        let mut store = TypeStore::new();
+        let subject = store.nominal_type(declaration.clone());
+        let callable = CallableId::new(
+            CallableOwnerId::Declaration(declaration.clone()),
+            Selector::getter("value").unwrap(),
+            DispatchSide::Instance,
+        );
+        let body_key = QueryKey::CallableBody(callable.clone());
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(3));
+        let head = ConformanceHeadId::new(impl_id.clone(), 0);
+        let head_key = QueryKey::ConformanceDispatch(head.clone());
+        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Contract".into()), Box::<[TypeId]>::default());
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: head.clone(), impl_id, source_module: module.clone(),
+            trait_ref: trait_ref.clone(),
+            target: ConformanceTarget::Declaration(declaration),
+            target_head: subject, generic_signature: None, authorized: true, eligible: true,
+            source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), SourceRange::new(0, 0)),
+            diagnostics: Box::new([]),
+        });
+        let rules = DerivedConformanceRuleIndex::new();
+        let plans = ConformanceWitnessPlans::default();
+        let dispatch = TraitDispatchIndex::default();
+        let surfaces = TraitSurfaceTable::new();
+        let view = ConformanceSemanticView {
+            trait_dispatch: &dispatch,
+            conformance_index: &index,
+            witness_plans: &plans,
+            trait_surfaces: &surfaces,
+            derived_conformance_rules: &rules,
+            callable_signatures: None,
+        };
+        let mut db = SemanticDb::new();
+        let mut work = SemanticConvergenceWork::default();
+        let other = QueryKey::PublicExport(module.clone(), "candidate".to_owned());
+        let fingerprint = ProductFingerprint::new(21);
+        db.publish_ready(
+            other.clone(), db.revision(), InputFingerprint::new(1), fingerprint,
+            QueryValue::from_bytes([]), [],
+        ).expect("tentative candidate publication");
+        let reads = [
+            SemanticDependency::PublicExport(module.clone(), "candidate".to_owned()),
+            SemanticDependency::ConformanceDispatch(head.clone()),
+        ];
+        let observations = BTreeMap::from([(other.clone(), fingerprint)]);
+        let capture = |db: &SemanticDb| TentativeBodyReads::capture(
+            db, &callable, CallableAnalysisStatus::Complete, &reads, &observations, &view, None, None,
+        );
+        let tentative = capture(&db).expect("complete read frontier");
+        assert!(TentativeBodyReads::capture(
+            &db, &callable, CallableAnalysisStatus::Complete, &reads, &BTreeMap::new(), &view, None, None,
+        ).is_none(), "unattributed reads cannot suppress replay");
+        let mut nested = reads.to_vec();
+        nested.push(SemanticDependency::GenericConformance(GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref)));
+        assert!(TentativeBodyReads::capture(
+            &db, &callable, CallableAnalysisStatus::Complete, &nested, &observations, &view, None, None,
+        ).is_none(), "nested proof dependencies need their own tentative frontier");
+        let reason = BlockReason::UnavailableSemanticOwner(Box::new(head_key.clone()));
+        work.record_body_block(&callable, reason, &db, &index, &rules, &plans);
+        work.park_body_reads(&callable, tentative);
+        work.callable_bodies.insert(callable.clone());
+        assert!(!work.parked_body_can_retry(&db, &callable, &index, &rules, &plans));
+        assert!(work.has_provider_work(), "parking is not convergence");
+        assert!(db.index().dependencies_of(&body_key).is_none(), "tentative reads are not DB edges");
+
+        db.publish_ready(
+            QueryKey::PublicExport(module, "unrelated".to_owned()),
+            db.revision(), InputFingerprint::new(1), ProductFingerprint::new(22),
+            QueryValue::from_bytes([]), [],
+        ).expect("unrelated publication");
+        work.route_revalidation(body_key.clone());
+        assert!(!work.parked_body_can_retry(&db, &callable, &index, &rules, &plans));
+
+        // Changing an earlier tentative read can obsolete the missing owner
+        // even though this body has never published a reverse dependency edge.
+        db.publish_ready(
+            other, db.revision(), InputFingerprint::new(2), ProductFingerprint::new(23),
+            QueryValue::from_bytes([]), [],
+        ).expect("candidate replacement");
+        assert!(db.dependency_fingerprint(&head_key).is_none());
+        assert!(work.parked_body_can_retry(&db, &callable, &index, &rules, &plans));
+        work.route(body_key);
+        assert!(!work.parked_body_reads.contains_key(&callable));
+    }
+
+    #[test]
     fn semantic_convergence_body_block_demands_only_admitted_dispatch_owner() {
         use super::{is_replayable_body_block, SemanticConvergenceWork};
         use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
