@@ -509,7 +509,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                        | SEMANTIC_WORLD_SCHEMA_V20
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -529,7 +529,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                        | SEMANTIC_WORLD_SCHEMA_V20
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -549,7 +549,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                        | SEMANTIC_WORLD_SCHEMA_V20
+                            | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
