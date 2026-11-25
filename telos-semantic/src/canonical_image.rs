@@ -21,6 +21,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use telos_modules::canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
 use telos_modules::{ModuleId, UniverseSourceProvider};
+use telos_modules::identity::ImportSiteId;
+use telos_modules::resolver::ImportResolutionProduct;
 use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap, SortedMapEntriesError};
 use thiserror::Error;
 
@@ -1836,10 +1838,16 @@ fn build_catching_panics(provider: &UniverseSourceProvider) -> Result<Arc<Canoni
         .map_err(|_| CanonicalImageError::BootstrapPanicked)?
 }
 
+struct CanonicalSemanticLink {
+    linked: Arc<telos_modules::linker::SemanticLinkedProgram>,
+    import_products: BTreeMap<ImportSiteId, Arc<ImportResolutionProduct>>,
+    import_sites_by_module: BTreeMap<ModuleId, BTreeSet<ImportSiteId>>,
+}
+
 fn canonical_semantic_linked_program(
     provider: &UniverseSourceProvider,
     modules: &CanonicalModuleProducts,
-) -> Result<Arc<telos_modules::linker::SemanticLinkedProgram>, CanonicalImageError> {
+) -> Result<CanonicalSemanticLink, CanonicalImageError> {
     let filesystem = telos_modules::FilesystemSourceProvider::new();
     let mut resolver = telos_modules::ModuleResolver::with_universe_source_provider(&modules.linked().universe, &filesystem, provider.clone());
     let interfaces = modules
@@ -1848,23 +1856,34 @@ fn canonical_semantic_linked_program(
         .map(|(module, interface)| (module.clone(), (**interface).clone()))
         .collect::<BTreeMap<_, _>>();
     let mut resolved = BTreeMap::new();
+    let mut import_products = BTreeMap::new();
+    let mut import_sites_by_module = BTreeMap::<ModuleId, BTreeSet<ImportSiteId>>::new();
     for (module, interface) in &interfaces {
-        for import in &interface.imports {
+        for (site, import) in interface.import_sites() {
             let path = match import {
                 telos_modules::ImportSurface::Module(decl) => &decl.path,
                 telos_modules::ImportSurface::Selective(decl) => &decl.path,
                 telos_modules::ImportSurface::ReExport(decl) => &decl.path,
             };
-            let target = resolver
-                .resolve_import(module, path)
-                .map_err(|error| CanonicalImageError::ModuleProducts(format!("resolve canonical semantic import {module}::{path}: {error}")))?;
-            resolved.insert((module.clone(), path.to_string()), target.id);
+            // Resolve once at the authored site. Linking and semantic query
+            // replay must consume the same exact import authority.
+            let product = resolver.resolve_import_product_for_site(site.clone(), path);
+            let target = product.target.as_ref().map_err(|error| {
+                CanonicalImageError::ModuleProducts(format!("resolve canonical semantic import {module}::{path}: {error}"))
+            })?;
+            resolved.insert((module.clone(), path.to_string()), target.clone());
+            import_sites_by_module.entry(module.clone()).or_default().insert(site.clone());
+            import_products.insert(site, Arc::new(product));
         }
     }
     let linked = telos_modules::ModuleLinker::new(modules.linked().universe.clone(), interfaces)
         .link_semantic(ModuleId::universe_root(), &resolved)
         .map_err(|error| CanonicalImageError::ModuleProducts(format!("link canonical semantic imports: {error}")))?;
-    Ok(Arc::new(linked))
+    Ok(CanonicalSemanticLink {
+        linked: Arc::new(linked),
+        import_products,
+        import_sites_by_module,
+    })
 }
 
 fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
@@ -1911,7 +1930,8 @@ fn build_with_session(
     let modules = Arc::new(
         CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider)).map_err(CanonicalImageError::ModuleProducts)?,
     );
-    let semantic_linked = canonical_semantic_linked_program(provider, &modules)?;
+    let CanonicalSemanticLink { linked: semantic_linked, import_products, import_sites_by_module } =
+        canonical_semantic_linked_program(provider, &modules)?;
     let world = CanonicalSemanticWorldId::for_source_world(
         modules.source_fingerprint(),
         Arc::new(modules.sources().iter().map(|(module, unit)| (module.clone(), unit.text.clone())).collect()),
@@ -1937,9 +1957,9 @@ fn build_with_session(
         semantic_linked: Some(semantic_linked),
         sources: modules.sources().clone(),
         interfaces: Arc::new(modules.interfaces().iter().map(|(m, i)| (m.clone(), i.clone())).collect()),
-        import_products: Arc::new(BTreeMap::new()),
+        import_products: Arc::new(import_products),
         module_graph_changed,
-        import_sites_by_module: Arc::new(BTreeMap::new()),
+        import_sites_by_module: Arc::new(import_sites_by_module),
         require_canonical_import_products: false,
         attribute_execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
         diagnostics: BTreeMap::new(),
