@@ -10423,6 +10423,37 @@ impl SemanticWorkspaceSession {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
                 };
+                // Retained module functions already have a refined body product.
+                // Refresh its exact dependencies against the completed value environment
+                // before requesting a provider merely because currentness was revoked.
+                if callable.is_module_function()
+                    && !contribution_delta.callable_bodies.contains(&callable)
+                    && !contribution_delta.callable_signatures.contains(&callable)
+                    && previous_snapshot.as_ref().is_some_and(|previous| {
+                        previous.callable_analyses.get(&callable).is_some_and(|old| old.status.is_complete())
+                    })
+                    && callable_analyses.contains_key(&callable)
+                    && !self.db.recomputed_this_revision(&QueryKey::CallableBody(callable.clone()))
+                {
+                    let query_key = QueryKey::CallableBody(callable.clone());
+                    match refresh_cached_body_dependencies(
+                        &mut self.db, &query_key, &module_body_inputs, Arc::make_mut(&mut self.store),
+                    ) {
+                        Ok(()) => {
+                            if self.db.validate_ready(&query_key) {
+                                callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
+                                participating_bodies.insert(callable);
+                                made_progress = true;
+                                continue;
+                            }
+                        }
+                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                            deferred_module_bodies.insert(callable);
+                            continue;
+                        }
+                        Err(other) => return Err(other),
+                    }
+                }
                 if matches!(callable.owner, crate::identity::CallableOwnerId::Conformance(_)) {
                     // Conformance witnesses are first checked before module values are
                     // published. Recheck them under the same module value environment
