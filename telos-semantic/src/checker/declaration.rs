@@ -593,11 +593,12 @@ pub fn build_declared_class_surface(
                 let Some(callable) = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
                     continue;
                 };
-                let signature = ctx.resolve_callable_signature(&callable).cloned().or_else(|| {
-                    if super::declaration_signature::callable_type_annotations(member)
-                        .into_iter()
-                        .any(super::declaration_signature::annotation_has_computed_record_key)
-                    {
+                let has_computed_record_key = super::declaration_signature::callable_type_annotations(member)
+                    .into_iter()
+                    .any(super::declaration_signature::annotation_has_computed_record_key);
+                let signature = if has_computed_record_key {
+                    let resolved = ctx.resolve_callable_signature(&callable).cloned();
+                    if resolved.is_none() {
                         let owner = crate::db::key::QueryKey::CallableSignature(callable.clone());
                         ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                             ctx.current_module.clone(),
@@ -605,10 +606,11 @@ pub fn build_declared_class_surface(
                             format!("declaration surface requires canonical signature owner {owner:?}"),
                             member.range(),
                         ));
-                        return None;
                     }
+                    resolved
+                } else {
                     super::declaration_signature::semantic_signature_for_member_in(ctx, &decl_id, &class_def.members, member)
-                });
+                };
                 let Some(signature) = signature else { continue };
                 let side = signature.side;
                 if signature.callable.local.is_primary() {
