@@ -1975,6 +1975,16 @@ impl SemanticWorkspaceSession {
         }
         let contribution_delta = contribution_delta(&semantic_structure_shards, previous_structure_shards);
         self.semantic_structure_shards = semantic_structure_shards;
+        // Publish the formal conformance-candidate catalog before any proof
+        // provider can run. This root deliberately excludes implementation
+        // bodies, so body-only edits preserve negative-proof reuse while a new
+        // or changed conformance declaration wakes exactly its proof consumers.
+        for shard in self.semantic_structure_shards.values() {
+            ready_or_error(crate::db::query::refresh_conformance_candidate_catalog_root(
+                &mut self.db,
+                shard,
+            ))?;
+        }
         let module_behaviors = Arc::new(
             self.semantic_structure_shards
                 .iter()
@@ -15236,6 +15246,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::ResolvedImports(module)
         | QueryKey::LinkedInterface(module)
         | QueryKey::SemanticComponent(module)
+        | QueryKey::ConformanceCandidateCatalog(module)
         | QueryKey::SourceStructure(module)
         | QueryKey::AdvisoryModule(module)
         | QueryKey::ModuleDiagnostics(module)
