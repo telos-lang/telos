@@ -5985,6 +5985,102 @@ pub struct CallableBodyQuery<'a> {
     pub formal_inputs: Option<&'a FormalQueryInputs<'a>>,
 }
 
+/// Scheduling-only snapshot of an attempted body read frontier. No entry
+/// here is a certified dependency or a published negative observation.
+#[derive(Clone, Debug)]
+pub(crate) struct TentativeBodyReads {
+    reads: BTreeMap<QueryKey, (Option<ProductFingerprint>, Option<ProductFingerprint>)>,
+    dispatch_projections: BTreeMap<crate::identity::ConformanceHeadId, Option<ProductFingerprint>>,
+    direct_dispatch_reads: BTreeSet<crate::identity::ConformanceHeadId>,
+}
+
+impl TentativeBodyReads {
+    fn capture(
+        db: &SemanticDb,
+        analysis: &CallableAnalysis,
+        observations: &BTreeMap<QueryKey, ProductFingerprint>,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+        declared_contract: Option<&crate::db::SemanticObservation>,
+        definition: Option<&crate::db::SemanticObservation>,
+    ) -> Option<Self> {
+        // A nested unpublished proof can hide additional prerequisites.
+        // Conformance witness bodies also consume owner-context inputs not
+        // represented by ordinary dispatch reads. Do not park these yet.
+        if analysis.callable.conformance_owner().is_some()
+            || !matches!(analysis.status, CallableAnalysisStatus::Complete)
+        {
+            return None;
+        }
+        let mut reads = BTreeMap::new();
+        let mut dispatch_projections = BTreeMap::new();
+        let mut direct_dispatch_reads = BTreeSet::new();
+        for dep in analysis.semantic_dependencies.iter() {
+            let key = semantic_dependency_query_key(dep);
+            let current = db.dependency_fingerprint(&key);
+            match &key {
+                QueryKey::ConformanceDispatch(head) => {
+                    direct_dispatch_reads.insert(head.clone());
+                    dispatch_projections.insert(head.clone(), view.fingerprint_for(head));
+                }
+                QueryKey::GenericConformance(_) => return None,
+                // Unmaterialized or inconsistent non-dispatch reads do not
+                // yet have a complete wake-up condition.
+                _ if current.is_none() || observations.get(&key).copied() != current => return None,
+                _ => {}
+            }
+            reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
+        }
+        for observation in declared_contract.into_iter().chain(definition) {
+            let key = &observation.dependency;
+            let current = db.dependency_fingerprint(key);
+            if current != Some(observation.observed_fingerprint) {
+                return None;
+            }
+            reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
+        }
+        Some(Self { reads, dispatch_projections, direct_dispatch_reads })
+    }
+
+    pub(crate) fn contains_dispatch(&self, head: &crate::identity::ConformanceHeadId) -> bool {
+        self.direct_dispatch_reads.contains(head)
+    }
+
+    pub(crate) fn changed(
+        &self,
+        db: &SemanticDb,
+        plans: &crate::impls::ConformanceWitnessPlans,
+        rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+    ) -> bool {
+        self.reads.iter().any(|(key, previous)| {
+            *previous != (db.dependency_fingerprint(key), db.ready_product_fingerprint(key))
+        }) || self.dispatch_projections.iter().any(|(head, previous)| {
+            *previous != crate::trait_dispatch::conformance_dispatch_fingerprint(plans, rules, head)
+        })
+    }
+}
+
+/// Settlement entry retains a fresh tentative read frontier only for an
+/// exact directly observed dispatch blocker. Early failures and cache hits
+/// leave the caller's frontier empty.
+pub(crate) fn query_callable_body_for_settlement(
+    db: &mut SemanticDb,
+    query: CallableBodyQuery<'_>,
+    expression: Option<&telos_ast::ast::Expr>,
+    tentative: &mut Option<TentativeBodyReads>,
+) -> QueryOutcome<Arc<CallableAnalysis>> {
+    *tentative = None;
+    let outcome = query_callable_body_with_requirement(
+        db, query, CallableBodyDeclarationRequirement::Required, expression, Some(tentative),
+    );
+    if !matches!(&outcome, QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
+        if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(head)
+            if tentative.as_ref().is_some_and(|reads| reads.contains_dispatch(head))))
+    {
+        *tentative = None;
+    }
+    outcome
+}
+
 /// Evaluates or retrieves the cached `CallableAnalysis` for a declared callable body.
 ///
 /// Declared bodies fail closed unless their canonical
@@ -5992,7 +6088,7 @@ pub struct CallableBodyQuery<'a> {
 /// exercise a body without a declaration must use
 /// [`query_signatureless_callable_body`] explicitly.
 pub fn query_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None, None)
 }
 
 /// Evaluates a callable whose retained source body is one expression.
@@ -6001,19 +6097,19 @@ pub fn query_callable_expression_body(
     query: CallableBodyQuery<'_>,
     expression: &telos_ast::ast::Expr,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, Some(expression))
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, Some(expression), None)
 }
 
 /// Low-level query entry for synthetic DB fixtures that deliberately have no
 /// source declaration and therefore no canonical callable-signature product.
 pub fn query_signatureless_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::SignaturelessSynthetic, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::SignaturelessSynthetic, None, None)
 }
 
 /// Evaluates a declared callable body while allowing missing formal prerequisites
 /// to be evaluated from borrowed current workspace inputs.
 pub fn query_callable_body_with_formal_inputs(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None)
+    query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, None, None)
 }
 
 /// Evaluates or retrieves one context-aware executable attribute argument.
@@ -6310,6 +6406,7 @@ fn query_callable_body_with_requirement(
     query: CallableBodyQuery<'_>,
     signature_requirement: CallableBodyDeclarationRequirement,
     expression_body: Option<&telos_ast::ast::Expr>,
+    tentative: Option<&mut Option<TentativeBodyReads>>,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
     let query_start = Instant::now();
     let CallableBodyQuery {
@@ -6657,6 +6754,16 @@ fn query_callable_body_with_requirement(
     let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     analysis.dependency_fingerprint = product_fingerprint;
     let arc_analysis = Arc::new(analysis);
+
+    // Capture before lazy dependency publication can change the authority
+    // that the analysis actually read. The session will compare this with
+    // the final round state before deciding whether it can park the body.
+    if let (Some(tentative), Some(view)) = (tentative, formal_inputs.and_then(|inputs| inputs.conformance_semantics)) {
+        *tentative = TentativeBodyReads::capture(
+            db, &arc_analysis, &observations, view,
+            declared_contract_observation.as_ref(), callable_definition_observation.as_ref(),
+        );
+    }
 
     match arc_analysis.status {
         CallableAnalysisStatus::Cancelled => {
