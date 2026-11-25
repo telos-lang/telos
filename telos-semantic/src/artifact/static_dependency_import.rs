@@ -30,6 +30,7 @@ pub(crate) fn reconstruct_static_dependency(
         Wire::DeclarationShell { owner } => SemanticDependency::DeclarationShell(owners.declaration(owner)?),
         Wire::TraitHeader { owner } => SemanticDependency::TraitHeader(owners.declaration(owner)?),
         Wire::CallableSignature { callable } => SemanticDependency::CallableSignature(owners.callable(callable)?),
+        Wire::CallableDeclarationContract { callable } => SemanticDependency::CallableDeclarationContract(owners.callable(callable)?),
         Wire::FieldSignature { field } => SemanticDependency::FieldSignature(FieldId::new(
             owners.declaration(&field.owner)?,
             allocations.boxed_str(&field.name).map_err(ArtifactError::Allocation)?,
