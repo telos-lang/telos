@@ -2677,6 +2677,23 @@ pub(crate) fn callable_body_input_fingerprint_at_source_anchor(
     store: &TypeStore,
     inputs: CallableBodyFormalInputFingerprint<'_>,
 ) -> InputFingerprint {
+    callable_body_input_fingerprint_with_source(
+        callable, body, body_range, source_anchor, store, inputs, None,
+    )
+}
+
+/// Reconstruct the retained source-provenance component while using the
+/// current AST structure and current formal semantic context. Only the
+/// source-backed relocation path supplies retained bytes.
+pub(crate) fn callable_body_input_fingerprint_with_source(
+    callable: &CallableId,
+    body: &[Statement],
+    body_range: SourceRange,
+    source_anchor: SourceRange,
+    store: &TypeStore,
+    inputs: CallableBodyFormalInputFingerprint<'_>,
+    retained_source: Option<&str>,
+) -> InputFingerprint {
     let CallableBodyFormalInputFingerprint {
         sources,
         source_resolution_input: _source_resolution_input,
@@ -2696,8 +2713,8 @@ pub(crate) fn callable_body_input_fingerprint_at_source_anchor(
     // also publishes absolute source ranges. Refresh only this callable's
     // provenance when its span or spelling moves, leaving the product
     // fingerprint range-free for semantic consumers.
-    let source_provenance = sources.get(callable.module())
-        .and_then(|unit| unit.text.get(body_range.start..body_range.end));
+    let source_provenance = retained_source.or_else(|| sources.get(callable.module())
+        .and_then(|unit| unit.text.get(body_range.start..body_range.end)));
     if let Some(source_text) = source_provenance {
         "callable-body-source-provenance-v1".hash(&mut hasher);
         hash_range(source_anchor, &mut hasher);
