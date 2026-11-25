@@ -4527,6 +4527,12 @@ pub fn query_callable_declaration_contract_with_inputs(
             .map(semantic_dependency_query_key)
             .filter(|dependency| crate::artifact::query_root_is_reusable(dependency.kind()) || dependency.kind() == crate::db::QueryKind::HierarchyEdge),
     );
+    // Computed keys consume live static authority even when that authority
+    // cannot be exported as a reusable artifact root. Persistence eligibility
+    // must not erase the exact observations used to form a Record type.
+    if let Some(projections) = record_key_projections {
+        dependency_keys.extend(projections.dependencies().iter().map(semantic_dependency_query_key));
+    }
     dependency_keys.remove(&key);
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
@@ -4985,6 +4991,12 @@ pub fn query_field_signature_with_inputs<'a>(
             .map(semantic_dependency_query_key)
             .filter(|dependency| crate::artifact::query_root_is_reusable(dependency.kind()) || dependency.kind() == crate::db::QueryKind::HierarchyEdge),
     );
+    // Computed keys consume live static authority even when that authority
+    // cannot be exported as a reusable artifact root. Persistence eligibility
+    // must not erase the exact observations used to form a Record type.
+    if let Some(projections) = record_key_projections {
+        dependency_keys.extend(projections.dependencies().iter().map(semantic_dependency_query_key));
+    }
     dependency_keys.remove(&key);
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
