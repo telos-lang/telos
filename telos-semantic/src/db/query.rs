@@ -4438,6 +4438,7 @@ pub fn query_callable_declaration_contract_with_inputs(
     }
     db.metrics().record_miss();
 
+    let mut uses_generated_surface = false;
     let (contract, mut captured_dependencies, contract_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.contract.clone()), BTreeSet::new(), Arc::from([]))
     } else if callable.is_module_function() {
@@ -4482,6 +4483,7 @@ pub fn query_callable_declaration_contract_with_inputs(
             let diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
             (Arc::new(contract), dependencies, diagnostics)
         } else if let Some(signature) = generated_declaration_signature(db, &callable) {
+            uses_generated_surface = true;
             (Arc::new(signature.declaration_contract()), BTreeSet::new(), Arc::from([]))
         } else {
             return query_failure(db, key, format!("missing effective definition for callable {callable:?}"));
@@ -4511,7 +4513,9 @@ pub fn query_callable_declaration_contract_with_inputs(
     } else {
         BTreeSet::from([QueryKey::DeclarationShell(callable.declaration_owner().clone())])
     };
-    if generated_declaration_signature(db, &callable).is_some() {
+    // Only the generated fallback consumes the declaration surface. A retained
+    // generated signature does not make it an input to an explicit contract.
+    if uses_generated_surface {
         dependency_keys.insert(QueryKey::DeclarationSurface(callable.declaration_owner().clone()));
     }
     if uses_effective_definition {
