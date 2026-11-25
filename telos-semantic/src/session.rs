@@ -9273,35 +9273,31 @@ impl SemanticWorkspaceSession {
         // observing stale edges. The caller's SCC budget, not a magic pass
         // count, bounds unsuccessful convergence; the transaction rolls back
         // on cancellation or exhaustion.
-        let mut downstream_budget = budget;
-        downstream_budget.begin_scc_round();
-        let mut downstream_change_cursor = 0;
+        let mut convergence_budget = budget;
+        convergence_budget.begin_scc_round();
+        let mut convergence_change_cursor = 0;
+        let mut convergence_work = SemanticConvergenceWork::default();
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            // Direct mismatched observations are provider candidates.
-            // Transitive validation dirtiness is independent: these bodies
-            // may simply reuse after their prerequisites become current.
-            let direct = self.db.changed_direct_consumers_since(&mut downstream_change_cursor);
-            let downstream_body_work = direct.into_iter()
-                .chain(self.db.current_revalidation_candidates().cloned())
-                .filter_map(|key| match key {
-                    QueryKey::CallableBody(callable)
-                        if current_modules.contains(callable.module())
-                            && retained_sources.get(callable.module()).is_some_and(|unit| {
-                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
-                            }) =>
-                    {
-                        Some(callable)
-                    }
-                    _ => None,
+            // One router owns the revision transition frontier. At this early
+            // point only body providers are executable; route/plan/proof work
+            // remains queued until their complete tables are settled below.
+            convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+            let downstream_body_work = std::mem::take(&mut convergence_work.callable_bodies)
+                .into_iter()
+                .filter(|callable| {
+                    current_modules.contains(callable.module())
+                        && retained_sources.get(callable.module()).is_some_and(|unit| {
+                            source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some()
+                        })
                 })
                 .collect::<BTreeSet<_>>();
             if downstream_body_work.is_empty() {
                 break;
             }
-            downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
             for callable in downstream_body_work {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
@@ -9452,8 +9448,6 @@ impl SemanticWorkspaceSession {
         // result publication. Signature, plan, and proof transitions emitted
         // by the settlement below must be routed through the exact-domain
         // convergence queue rather than disappearing before its cursor exists.
-        let mut convergence_change_cursor = self.db.revision_product_changes().len();
-
         // 8. Refine Callable Return Interfaces and Reach Fixed Point
         //
         // This is a specialized session-level loop: body inference and
@@ -9580,12 +9574,7 @@ impl SemanticWorkspaceSession {
             .chain(changed_plan_clients)
             .filter(|callable| current_modules.contains(callable.module()))
             .collect::<BTreeSet<_>>();
-        let mut convergence_work = SemanticConvergenceWork {
-            callable_bodies: initial_convergence_bodies,
-            ..SemanticConvergenceWork::default()
-        };
-        let mut convergence_budget = budget;
-        convergence_budget.begin_scc_round();
+        convergence_work.callable_bodies.extend(initial_convergence_bodies);
         convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
 
         while convergence_work.has_provider_work() {
