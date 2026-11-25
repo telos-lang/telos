@@ -420,6 +420,7 @@ export Consumer
         "Consumer parameter uses canonical Unit zero-product type"
     );
     let signature_key = QueryKey::CallableSignature(callable.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
     let alias_shell_key = QueryKey::DeclarationShell(alias.clone());
     let first_alias_shell_fingerprint = incremental
         .db()
@@ -490,6 +491,18 @@ export Consumer
         .index()
         .dependencies_of(&signature_key)
         .map(|dependencies| dependencies.iter().map(|edge| edge.dependency.clone()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let contract_dependencies = incremental
+        .db()
+        .index()
+        .dependencies_of(&contract_key)
+        .map(|dependencies| dependencies.iter().map(|edge| edge.dependency.clone()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let contract_dependents = incremental
+        .db()
+        .index()
+        .dependents_of(&contract_key)
+        .map(|dependents| dependents.iter().cloned().collect::<Vec<_>>())
         .unwrap_or_default();
     let updated_alias_shell_fingerprint = incremental.db().ready_product_fingerprint(&alias_shell_key);
     let updated_alias_shell_revision = incremental.db().query_state(&alias_shell_key).and_then(|state| state.revision());
@@ -565,13 +578,18 @@ export Consumer
         updated_alias_shell_revision > first_alias_shell_revision,
         "Zero alias shell must be republished"
     );
+    // Source annotation resolution belongs to the declaration contract.
+    // The effective signature composes that contract and must not duplicate
+    // its source-shell observations.
+    assert_eq!(signature_dependencies, vec![contract_key.clone()]);
+    assert!(contract_dependents.contains(&signature_key), "contract must retain the effective signature consumer");
     assert!(
-        signature_dependencies.contains(&alias_shell_key),
-        "Consumer signature must depend on Zero's source declaration shell"
+        contract_dependencies.contains(&alias_shell_key),
+        "Consumer declaration contract must depend on Zero's source declaration shell"
     );
     assert!(
-        alias_shell_dependents.contains(&signature_key),
-        "reverse dependency must retain Consumer as a Zero-shell consumer"
+        alias_shell_dependents.contains(&contract_key),
+        "reverse dependency must retain Consumer's declaration contract as a Zero-shell consumer"
     );
     assert_eq!(
         callable_signature_product_fingerprint(updated_signature, &updated.snapshot.store),
