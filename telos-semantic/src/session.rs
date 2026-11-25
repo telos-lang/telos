@@ -18457,6 +18457,59 @@ mod tests {
     }
 
     #[test]
+    fn semantic_convergence_counts_currentness_restoration_not_cache_hits() {
+        use super::{ConvergenceProgress, SemanticConvergenceWork};
+        use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
+        use crate::identity::ConformanceHeadId;
+
+        let module = ModuleId::universe_root();
+        let dependency = QueryKey::PublicExport(module.clone(), "convergence-authority".to_owned());
+        let head = ConformanceHeadId::new(ImplId::new(module, ImplLocalId(3)), 0);
+        let mut db = SemanticDb::new();
+        let input = InputFingerprint::new(1);
+        let fingerprint = ProductFingerprint::new(11);
+        db.publish_ready(
+            dependency.clone(),
+            db.revision(),
+            input,
+            fingerprint,
+            QueryValue::from_bytes([]),
+            [],
+        ).expect("initial publication");
+
+        let mut work = SemanticConvergenceWork::default();
+        work.route(QueryKey::ConformanceDispatch(head));
+        let before = work.clone();
+
+        let progress = ConvergenceProgress::capture(&db);
+        assert!(db.validate_ready(&dependency));
+        assert!(db.validate_reuse(&dependency, input));
+        assert!(!progress.changed(&db), "current cache hits are not progress");
+        assert!(work.is_stalled_since(&before, false, progress.changed(&db)));
+
+        db.begin_revision();
+        assert!(!db.is_current(&dependency));
+        let progress = ConvergenceProgress::capture(&db);
+        assert!(db.validate_ready(&dependency));
+        assert_eq!(db.ready_product_fingerprint(&dependency), Some(fingerprint));
+        assert!(db.revision_product_changes().is_empty());
+        assert!(progress.changed(&db), "restoring currentness without a product transition is progress");
+        assert!(!work.is_stalled_since(&before, false, progress.changed(&db)));
+
+        let progress = ConvergenceProgress::capture(&db);
+        assert!(db.validate_reuse(&dependency, input));
+        assert!(!progress.changed(&db));
+
+        // A failed transaction must not leave a spurious progress event.
+        db.begin_transaction();
+        db.begin_revision();
+        assert!(db.validate_reuse(&dependency, input));
+        db.rollback_transaction();
+        assert!(!progress.changed(&db));
+        assert!(db.is_current(&dependency));
+    }
+
+    #[test]
     fn semantic_convergence_router_requires_transition_to_wake_recursive_proof() {
         use super::SemanticConvergenceWork;
         use crate::generic_evidence::GenericConformanceKey;
