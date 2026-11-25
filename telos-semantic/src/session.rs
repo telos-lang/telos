@@ -816,7 +816,27 @@ impl DeferredPlanOwner {
         signatures: &CallableSignatureTable,
         surfaces: &TraitSurfaceTable,
     ) -> Self {
-        let projected = match &key {
+        let mut owner = Self::capture_db(db, key);
+        owner.capture_projection(store, signatures, surfaces);
+        owner
+    }
+
+    fn capture_db(db: &SemanticDb, key: QueryKey) -> Self {
+        Self {
+            current: db.dependency_fingerprint(&key),
+            retained: db.ready_product_fingerprint(&key),
+            projected: None,
+            key,
+        }
+    }
+
+    fn capture_projection(
+        &mut self,
+        store: &TypeStore,
+        signatures: &CallableSignatureTable,
+        surfaces: &TraitSurfaceTable,
+    ) {
+        self.projected = match &self.key {
             QueryKey::CallableDeclarationContract(callable) => signatures.get(callable).map(|signature| {
                 crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), store)
             }),
@@ -825,12 +845,6 @@ impl DeferredPlanOwner {
             }),
             _ => None,
         };
-        Self {
-            current: db.dependency_fingerprint(&key),
-            retained: db.ready_product_fingerprint(&key),
-            projected,
-            key,
-        }
     }
 }
 
@@ -18122,7 +18136,7 @@ fn publish_conformance_witness_plans(
         let mut tentative_inputs = BTreeMap::new();
         let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
             let surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
-            tentative_inputs.insert(surface_key.clone(), DeferredPlanOwner::capture(db, surface_key, store, callable_signatures, trait_surfaces));
+            tentative_inputs.entry(surface_key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, surface_key));
             let mut requirement_views = crate::impls::instantiate_conformance_requirements(
                 store,
                 Some(declarations),
@@ -18177,7 +18191,7 @@ fn publish_conformance_witness_plans(
                     }
                 };
                 observed_routes.insert(route_key.clone(), route_observation);
-                tentative_inputs.insert(route_key.clone(), DeferredPlanOwner::capture(db, route_key.clone(), store, callable_signatures, trait_surfaces));
+                tentative_inputs.entry(route_key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, route_key.clone()));
                 let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
                     trace_blocked("route product", &route_key, db);
                     return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
@@ -18212,7 +18226,7 @@ fn publish_conformance_witness_plans(
                         for arm in arms {
                             observed_definitions.insert(arm.callable.clone());
                             let key = QueryKey::CallableDeclarationContract(arm.callable.clone());
-                            tentative_inputs.insert(key.clone(), DeferredPlanOwner::capture(db, key, store, callable_signatures, trait_surfaces));
+                            tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
                             let outcome = crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
                                 .map(|signature| {
                                     // A conditional impl's own parameters bind
@@ -18263,7 +18277,7 @@ fn publish_conformance_witness_plans(
                         let candidate = route_candidate.with_signature(signature);
                         observed_definitions.insert(candidate.callable.clone());
                         let key = QueryKey::CallableDeclarationContract(candidate.callable.clone());
-                        tentative_inputs.insert(key.clone(), DeferredPlanOwner::capture(db, key, store, callable_signatures, trait_surfaces));
+                        tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
                         let Some(required) = requirement_views.get(requirement) else { continue };
                         let candidate_signature = match crate::impls::specialize_witness_signature(
                             store,
@@ -18413,7 +18427,7 @@ fn publish_conformance_witness_plans(
                     ))));
                 };
                 let owner_key = QueryKey::TraitSurface(member.requirement.owner.clone());
-                tentative_inputs.insert(owner_key.clone(), DeferredPlanOwner::capture(db, owner_key, store, callable_signatures, trait_surfaces));
+                tentative_inputs.entry(owner_key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, owner_key));
                 let contract = Arc::new(declared_member.signature.declaration_contract());
                 let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
                 let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
@@ -18579,7 +18593,14 @@ fn publish_conformance_witness_plans(
                 // A blocker is captured at the point of failure; tentative inputs
                 // retain their earlier observation, not a later replacement.
                 tentative_inputs.remove(&blocker.key);
-                convergence_work.defer_plan_on_owner(head_id.clone(), blocker, tentative_inputs.into_values().collect());
+                // These projection tables are immutable during a plan attempt.
+                // Hash them only when parking a plan, not for every successful
+                // witness selection (especially inherited trait surfaces).
+                let tentative_inputs = tentative_inputs.into_values().map(|mut input| {
+                    input.capture_projection(store, callable_signatures, trait_surfaces);
+                    input
+                }).collect();
+                convergence_work.defer_plan_on_owner(head_id.clone(), blocker, tentative_inputs);
                 result.deferred.insert(head_id.clone());
             }
             Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
