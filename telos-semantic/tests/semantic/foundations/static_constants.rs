@@ -808,7 +808,7 @@ class Box {
     let dependencies = session
         .db()
         .index()
-        .dependencies_of(&telos_semantic::db::QueryKey::CallableSignature(callable.clone()));
+        .dependencies_of(&telos_semantic::db::QueryKey::CallableDeclarationContract(callable.clone()));
     assert!(
         dependencies.is_some_and(|dependencies| {
             dependencies
@@ -816,6 +816,17 @@ class Box {
                 .any(|edge| edge.dependency == telos_semantic::db::QueryKey::StaticConstant(StaticConstantId::new(test_module(), "Key")))
         }),
         "callable owner must depend on the selected constant: {dependencies:?}"
+    );
+    let contract_key = telos_semantic::db::QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = telos_semantic::db::QueryKey::CallableSignature(callable.clone());
+    assert!(session.db().is_current(&contract_key));
+    assert!(
+        session
+            .db()
+            .index()
+            .dependencies_of(&signature_key)
+            .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == contract_key)),
+        "effective signature must depend on its declaration contract"
     );
 
     let source_b = source_a.replace("#token", "#second");
@@ -900,7 +911,7 @@ impl Box {
     let dependencies = session
         .db()
         .index()
-        .dependencies_of(&telos_semantic::db::QueryKey::CallableSignature(callable.clone()));
+        .dependencies_of(&telos_semantic::db::QueryKey::CallableDeclarationContract(callable.clone()));
     assert!(
         dependencies.is_some_and(|dependencies| {
             dependencies
@@ -908,6 +919,17 @@ impl Box {
                 .any(|edge| edge.dependency == telos_semantic::db::QueryKey::StaticConstant(StaticConstantId::new(module.clone(), "Key")))
         }),
         "inherent callable owner must retain its exact static-constant dependency: {dependencies:?}"
+    );
+    let contract_key = telos_semantic::db::QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = telos_semantic::db::QueryKey::CallableSignature(callable.clone());
+    assert!(session.db().is_current(&contract_key));
+    assert!(
+        session
+            .db()
+            .index()
+            .dependencies_of(&signature_key)
+            .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == contract_key)),
+        "effective signature must depend on its declaration contract"
     );
     let surface_signature = first
         .snapshot
