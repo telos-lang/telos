@@ -758,7 +758,21 @@ struct SemanticConvergenceWork {
 }
 
 impl SemanticConvergenceWork {
+    /// Routes an exact product transition. A transition is sufficient to wake
+    /// a recursively suspended generic proof because one of its retained
+    /// observations may now produce a different result.
     fn route(&mut self, key: QueryKey) {
+        self.route_inner(key, true);
+    }
+
+    /// Routes validation-only work without waking recursive proofs that have
+    /// not observed a new product transition. This prevents a suspended proof
+    /// from spinning merely because it remains a revalidation candidate.
+    fn route_revalidation(&mut self, key: QueryKey) {
+        self.route_inner(key, false);
+    }
+
+    fn route_inner(&mut self, key: QueryKey, wake_recursive: bool) {
         match key {
             QueryKey::CallableBody(callable) => {
                 self.callable_bodies.insert(callable);
@@ -770,9 +784,13 @@ impl SemanticConvergenceWork {
                 self.conformance_heads.insert(head);
             }
             QueryKey::GenericConformance(proof) => {
-                self.suspended_recursive
-                    .remove(&QueryKey::GenericConformance(proof.clone()));
-                self.generic_proofs.insert(proof);
+                let key = QueryKey::GenericConformance(proof.clone());
+                if wake_recursive {
+                    self.suspended_recursive.remove(&key);
+                }
+                if wake_recursive || !self.suspended_recursive.contains(&key) {
+                    self.generic_proofs.insert(proof);
+                }
             }
             _ => {}
         }
@@ -784,7 +802,7 @@ impl SemanticConvergenceWork {
         }
         let revalidation = db.current_revalidation_candidates().cloned().collect::<Vec<_>>();
         for key in revalidation {
-            self.route(key);
+            self.route_revalidation(key);
         }
     }
 
