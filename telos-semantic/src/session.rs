@@ -2065,6 +2065,7 @@ impl SemanticWorkspaceSession {
         }
         for callable in &contribution_delta.callable_signatures_removed {
             removed_query_roots.insert(QueryKey::CallableDefinition(callable.clone()));
+            removed_query_roots.insert(QueryKey::CallableDeclarationContract(callable.clone()));
             removed_query_roots.insert(QueryKey::CallableSignature(callable.clone()));
             removed_query_roots.insert(QueryKey::AdvisoryCallable(callable.clone()));
         }
@@ -2125,6 +2126,7 @@ impl SemanticWorkspaceSession {
         }
         for callable in &contribution_delta.callable_signatures_removed {
             self.db.retire_query(&QueryKey::CallableDefinition(callable.clone()));
+            self.db.retire_query(&QueryKey::CallableDeclarationContract(callable.clone()));
             self.db.retire_query(&QueryKey::CallableSignature(callable.clone()));
             self.db.retire_query(&QueryKey::AdvisoryCallable(callable.clone()));
         }
@@ -2675,7 +2677,7 @@ impl SemanticWorkspaceSession {
                     QueryKey::DeclarationSurface(declaration) => {
                         declaration_surface_work.insert(declaration.clone());
                     }
-                    QueryKey::CallableSignature(callable) => {
+                    QueryKey::CallableDeclarationContract(callable) | QueryKey::CallableSignature(callable) => {
                         callable_signature_work.insert(callable.clone());
                     }
                     QueryKey::FieldSignature(field) => {
@@ -2754,7 +2756,8 @@ impl SemanticWorkspaceSession {
                         crate::checker::analysis::SemanticDependency::DeclarationShell(declaration) => {
                             declaration_shell_work.insert(declaration.clone());
                         }
-                        crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
+                        crate::checker::analysis::SemanticDependency::CallableDeclarationContract(callable)
+                        | crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
                             callable_signature_work.insert(callable.clone());
                         }
                         crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
