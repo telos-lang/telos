@@ -17461,27 +17461,46 @@ fn witness_specialization_terminal(error: crate::types::specialization::Receiver
 fn publish_rebuilt_conformance_signature(
     db: &mut SemanticDb,
     store: &TypeStore,
-    mut signature: crate::signature::CallableSemanticSignature,
+    signature: crate::signature::CallableSemanticSignature,
     retained: bool,
 ) -> Result<crate::signature::CallableSemanticSignature, QueryOutcome<()>> {
     let key = QueryKey::CallableSignature(signature.callable.clone());
-    if retained {
-        let equivalent = if let Some(previous) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            if previous.declaration_contract() == signature.declaration_contract() {
-                signature.return_validation = previous.return_validation;
-                signature.inferred_return = previous.inferred_return.clone();
-                crate::db::fingerprint::callable_signature_input_fingerprint(previous, store)
-                    == crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store)
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        if equivalent && db.validate_ready(&key) {
-            return Ok(signature);
+    let retained_effective_state = retained
+        .then(|| {
+            db.product(&key)
+                .and_then(|product| product.as_callable_signature())
+                .filter(|previous| previous.declaration_contract() == signature.declaration_contract())
+                .map(|previous| (previous.return_validation, previous.inferred_return.clone()))
+        })
+        .flatten();
+
+    if let Some((return_validation, inferred_return)) = retained_effective_state {
+        match crate::db::query::query_bootstrap_callable_declaration_contract(
+            db,
+            store,
+            Arc::new(signature.declaration_contract()),
+        ) {
+            QueryOutcome::Ready(_) => {}
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
         }
+        return match crate::db::query::query_callable_effective_signature(
+            db,
+            store,
+            &signature.callable,
+            return_validation,
+            inferred_return,
+        ) {
+            QueryOutcome::Ready(published) => Ok((*published).clone()),
+            QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+        };
     }
+
     match query_bootstrap_callable_signature(db, store, Arc::new(signature)) {
         QueryOutcome::Ready(published) => Ok((*published).clone()),
         outcome => {
