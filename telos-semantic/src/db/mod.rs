@@ -1396,10 +1396,27 @@ impl SemanticDb {
         analysis: Arc<crate::checker::CallableAnalysis>,
         current_source: &str,
     ) -> bool {
+        self.refresh_callable_body_provenance_from_source(
+            key, previous_input, current_input, analysis, current_source, current_source,
+        )
+    }
+
+    /// The query provider has already established structural and token-site
+    /// correspondence. Authenticate the actual retained bytes again before
+    /// replacing the source attachment and preserve the same rollback rules.
+    pub(crate) fn refresh_callable_body_provenance_from_source(
+        &mut self,
+        key: &QueryKey,
+        previous_input: InputFingerprint,
+        current_input: InputFingerprint,
+        analysis: Arc<crate::checker::CallableAnalysis>,
+        previous_source: &str,
+        current_source: &str,
+    ) -> bool {
         let QueryKey::CallableBody(callable) = key else { return false };
         if self.canonical_entry(key).is_some()
             || &analysis.callable != callable
-            || self.callable_body_source(key) != Some(current_source)
+            || self.callable_body_source(key) != Some(previous_source)
             || !matches!(self.query_states.get(key), Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. })
                 if *input_fingerprint == previous_input && *product_fingerprint == analysis.dependency_fingerprint)
             || self.products.get(key).and_then(|p| p.as_callable_body()).is_none()
