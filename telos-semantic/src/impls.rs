@@ -1559,17 +1559,8 @@ fn witness_fact_type(fact: &crate::declaration_type::DeclaredTypeFact) -> Result
 }
 
 fn witness_signature_return_type(signature: &CallableSemanticSignature) -> Result<TypeId, WitnessCompatibility> {
-    if signature.declared_return.is_unknown()
-        && let Some(inferred) = &signature.inferred_return
-    {
-        return match inferred {
-            TypeKnowledge::Known(evidence) => Ok(evidence.ty()),
-            TypeKnowledge::Unknown(reason) => Err(WitnessCompatibility::Unknown(reason.clone())),
-            TypeKnowledge::Dynamic(reason) => Err(WitnessCompatibility::Dynamic(DynamicBoundaryObligation {
-                reason: format!("dynamic inferred callable result: {reason:?}"),
-            })),
-        };
-    }
+    // A body may certify or refute its declared result, but never supplies
+    // a missing declaration contract for structural witness compatibility.
     witness_fact_type(&signature.declared_return)
 }
 
@@ -2256,7 +2247,7 @@ fn check_additional_application_contracts(
                 };
                 // Normalize the shared source callable through every head of
                 // its impl, exactly as the primary check does.
-                let mut signature = signature.clone();
+                let mut signature = signature.declaration_contract().to_initial_effective_signature();
                 for (head_id, plan) in context.all_associated_type_plans {
                     if head_id.source_impl != contribution.impl_id {
                         continue;
@@ -2463,14 +2454,13 @@ pub fn build_conformance_witness_plan(
     trait_surfaces: &TraitSurfaceTable,
     all_associated_type_plans: &BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
 ) -> ConformanceWitnessPlan {
-    let mut requirement_views = instantiate_conformance_requirements_with_signatures(
+    let mut requirement_views = instantiate_conformance_requirements(
         store,
         Some(declarations),
         trait_surface,
         &contribution.trait_ref,
         contribution.target_head,
         &HashMap::new(),
-        callable_signatures,
     );
     normalize_source_requirement_views(
         store,
@@ -2543,7 +2533,7 @@ pub fn build_conformance_witness_plan(
                 };
                 // A source callable is shared by all heads. Normalize a view
                 // for this check without replacing its canonical signature.
-                let mut candidate = candidate.clone();
+                let mut candidate = candidate.declaration_contract().to_initial_effective_signature();
                 for (head_id, associated_plan) in all_associated_type_plans {
                     if head_id.source_impl != contribution.impl_id {
                         continue;
@@ -2604,7 +2594,10 @@ pub fn build_conformance_witness_plan(
             requirements.insert(
                 requirement.clone(),
                 RequirementSelectionTemplate::ConditionalInherent {
-                    candidate: candidate.clone(),
+                    candidate: EffectiveInherentWitness {
+                        signature: candidate.signature.declaration_contract().to_initial_effective_signature(),
+                        ..candidate.clone()
+                    },
                     pending: pending.clone(),
                     fallback,
                 },
@@ -3301,19 +3294,8 @@ pub fn resolve_conformance_evidence_with_surfaces(
     }
     let trait_header_contract = trait_header_contract.into_boxed_slice();
     let mut requirement_views = trait_surface.instantiate(store, &environment);
-    for (requirement, view) in &mut requirement_views {
-        if !view.signature.declared_return.is_unknown() {
-            continue;
-        }
-        let Some(source_view) = plan.requirement_views.get(requirement) else {
-            continue;
-        };
-        if let Some(inferred_return) = &source_view.signature.inferred_return {
-            view.signature.inferred_return =
-                Some(inferred_return.map_type(|ty| crate::types::environment::TypeView::new(ty, environment.clone()).materialize(store)));
-        }
-    }
     for view in requirement_views.values_mut() {
+        view.signature = view.signature.declaration_contract().to_initial_effective_signature();
         view.signature = match normalize_exact_requirement_signature(
             store,
             trait_ref,
@@ -3367,37 +3349,10 @@ pub(crate) fn instantiate_conformance_requirements(
     impl_bindings: &HashMap<TypeParameterId, TypeId>,
 ) -> BTreeMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement> {
     let environment = conformance_environment(store, declarations, trait_surface, trait_ref, target, impl_bindings);
-    trait_surface.instantiate(store, &environment)
-}
-
-/// Instantiates a source conformance requirement view from the trait surface,
-/// then projects any body-inferred result from its canonical callable signature.
-/// The signature table remains authoritative; this view is derived under the
-/// conformance's existing generic/Self environment.
-pub(crate) fn instantiate_conformance_requirements_with_signatures(
-    store: &mut TypeStore,
-    declarations: Option<&DeclarationTypeTable>,
-    trait_surface: &TraitSurface,
-    trait_ref: &TraitRef,
-    target: TypeId,
-    impl_bindings: &HashMap<TypeParameterId, TypeId>,
-    callable_signatures: &crate::signature::CallableSignatureTable,
-) -> BTreeMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement> {
-    let environment = conformance_environment(store, declarations, trait_surface, trait_ref, target, impl_bindings);
     let mut views = trait_surface.instantiate(store, &environment);
-    for (requirement, view) in &mut views {
-        if !view.signature.declared_return.is_unknown() {
-            continue;
-        }
-        let Some(canonical) = callable_signatures.get(&view.callable) else {
-            continue;
-        };
-        let Some(inferred_return) = &canonical.inferred_return else {
-            continue;
-        };
-        view.signature.inferred_return =
-            Some(inferred_return.map_type(|ty| crate::types::environment::TypeView::new(ty, environment.clone()).materialize(store)));
-        debug_assert_eq!(view.requirement, *requirement);
+    // Structural evidence retains only declaration-derived signature state.
+    for view in views.values_mut() {
+        view.signature = view.signature.declaration_contract().to_initial_effective_signature();
     }
     views
 }
