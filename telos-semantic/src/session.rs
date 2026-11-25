@@ -914,7 +914,9 @@ impl SemanticConvergenceWork {
         // A first-publication body has no reverse edge to this owner.
         // Demand only a head still admitted in the current semantic universe.
         let blocker = DeferredProofOwner::capture_in(db, head.clone(), index, rules, plans);
-        if blocker.admitted {
+        // If the projected authority is already current, reanalyzing the
+        // body (not rebuilding its owner) is the recovery operation.
+        if blocker.admitted && (blocker.current.is_none() || blocker.current != blocker.projected) {
             self.conformance_heads.insert(head.clone());
         }
         self.deferred_body_owners.insert(callable.clone(), blocker);
@@ -19023,7 +19025,8 @@ mod tests {
         use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
         use crate::derived_conformance::DerivedConformanceRuleIndex;
         use crate::identity::{CallableOwnerId, ConformanceHeadId};
-        use crate::impls::{ConformanceContribution, ConformanceIndex, ConformanceTarget, ConformanceWitnessPlans};
+        use crate::impls::{ConformanceAssociatedTypePlan, ConformanceCompleteness, ConformanceContribution, ConformanceIndex, ConformanceTarget, ConformanceWitnessPlan, ConformanceWitnessPlans};
+        use std::collections::BTreeMap;
         use crate::traits::TraitRef;
         use crate::types::outcome::BlockReason;
         use crate::types::store::TypeStore;
@@ -19040,10 +19043,11 @@ mod tests {
         let impl_id = ImplId::new(module.clone(), ImplLocalId(3));
         let head = ConformanceHeadId::new(impl_id.clone(), 0);
         let key = QueryKey::ConformanceDispatch(head.clone());
+        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Contract".into()), Box::<[TypeId]>::default());
         let mut index = ConformanceIndex::new();
         index.insert(ConformanceContribution {
-            head_id: head.clone(), impl_id, source_module: module.clone(),
-            trait_ref: TraitRef::new(DeclarationId::new(module.clone(), "Contract".into()), Box::<[TypeId]>::default()),
+            head_id: head.clone(), impl_id: impl_id.clone(), source_module: module.clone(),
+            trait_ref: trait_ref.clone(),
             target: ConformanceTarget::Declaration(declaration),
             target_head: subject, generic_signature: None, authorized: true, eligible: true,
             source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), SourceRange::new(0, 0)),
@@ -19053,26 +19057,41 @@ mod tests {
         let mut db = SemanticDb::new();
         let mut work = SemanticConvergenceWork::default();
         let reason = BlockReason::UnavailableSemanticOwner(Box::new(key.clone()));
-        let plans = ConformanceWitnessPlans::default();
+        let mut plans = ConformanceWitnessPlans::default();
         assert!(is_replayable_body_block(&reason));
         work.record_body_block(&callable, reason.clone(), &db, &ConformanceIndex::new(), &rules, &plans);
         assert!(work.conformance_heads.is_empty());
         assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans), "admission alone changes the blocker");
         work.record_body_block(&callable, reason.clone(), &db, &index, &rules, &plans);
-        assert_eq!(work.conformance_heads, BTreeSet::from([head]));
+        assert_eq!(work.conformance_heads, BTreeSet::from([head.clone()]));
         assert!(db.index().dependencies_of(&QueryKey::CallableBody(callable.clone())).is_none());
         assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
         db.publish_ready(
-            QueryKey::PublicExport(module, "unrelated".to_owned()),
+            QueryKey::PublicExport(module.clone(), "unrelated".to_owned()),
             db.revision(), InputFingerprint::new(1), ProductFingerprint::new(21),
             QueryValue::from_bytes([]), [],
         ).expect("unrelated publication");
         assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
+        let plan = ConformanceWitnessPlan::from_parts(
+            head.clone(), impl_id.clone(), module, subject, trait_ref, None,
+            BTreeMap::new(), BTreeMap::new(),
+            ConformanceAssociatedTypePlan::empty(impl_id, &store), false,
+            ConformanceCompleteness::Complete, Box::new([]), &store,
+        );
+        let fingerprint = plan.fingerprint;
+        plans.insert(head, Arc::new(plan));
+        assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans), "a projected plan can appear before DB publication");
+        work.record_body_block(&callable, reason.clone(), &db, &index, &rules, &plans);
+        assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
         db.publish_ready(
-            key.clone(), db.revision(), InputFingerprint::new(1), ProductFingerprint::new(22),
+            key.clone(), db.revision(), InputFingerprint::new(1), fingerprint,
             QueryValue::from_bytes([]), [],
         ).expect("dispatch publication");
         assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans));
+
+        work.conformance_heads.clear();
+        work.record_body_block(&callable, reason.clone(), &db, &index, &rules, &plans);
+        assert!(work.conformance_heads.is_empty(), "a current matching owner needs no provider replay");
 
         db.begin_revision();
         work.record_body_block(&callable, reason, &db, &index, &rules, &plans);
