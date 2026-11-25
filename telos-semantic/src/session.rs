@@ -8523,9 +8523,6 @@ impl SemanticWorkspaceSession {
             &conformance_associated_type_plans,
             &data_semantics,
             &trait_surfaces,
-            &mut diags_by_module,
-            false,
-            &diagnostic_work_modules,
         )?;
         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
@@ -9548,9 +9545,6 @@ impl SemanticWorkspaceSession {
             &conformance_associated_type_plans,
             &data_semantics,
             &trait_surfaces,
-            &mut diags_by_module,
-            false,
-            &diagnostic_work_modules,
         )?;
         // Proof rows can have been created or validated against the provisional
         // plan view in this very revision. Refresh the complete observed set
@@ -9692,9 +9686,6 @@ impl SemanticWorkspaceSession {
                     &conformance_associated_type_plans,
                     &data_semantics,
                     &trait_surfaces,
-                    &mut diags_by_module,
-                    false,
-                    &diagnostic_work_modules,
                 )?;
                 diagnostic_work_modules
                     .extend(changed.iter().map(|head| head.source_impl.module.clone()));
@@ -9851,13 +9842,13 @@ impl SemanticWorkspaceSession {
                 &mut convergence_change_cursor,
             );
         }
-        // Emit diagnostics once from the settled plan view.
-        for (head, contribution) in conformance_index.iter() {
-            if conformance_work.plan_reconsiderations.contains(head)
-                && diagnostic_work_modules.contains(&contribution.source.module)
-                && let Some(plan) = conformance_witness_plans.get(head)
-            {
-                emit_incomplete_conformance_diagnostic(contribution, plan, &mut diags_by_module);
+        // Conformance diagnostics are owned by current ConformanceDispatch
+        // products. Remove stale aggregate projections for modules whose plans
+        // were reconsidered; the current product projection below re-adds only
+        // diagnostics that still exist.
+        for module in &diagnostic_work_modules {
+            if let Some(diagnostics) = diags_by_module.get_mut(module) {
+                diagnostics.retain(|diagnostic| diagnostic.code != DiagnosticCode::ImplConformanceIncomplete);
             }
         }
         let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
@@ -10301,7 +10292,9 @@ impl SemanticWorkspaceSession {
         for (_query, diagnostics) in self.db.current_query_diagnostics() {
             for diagnostic in diagnostics.iter() {
                 let module = &diagnostic.primary.module;
-                if !semantic_work_modules.contains(module) || !current_modules.contains(module) {
+                if (!semantic_work_modules.contains(module) && !diagnostic_work_modules.contains(module))
+                    || !current_modules.contains(module)
+                {
                     continue;
                 }
                 let module_diagnostics = diags_by_module.entry(module.clone()).or_default();
@@ -17541,36 +17534,48 @@ fn settle_generic_conformance_barrier(
     Ok(changed)
 }
 
-/// Emit the diagnostic from a settled plan, never from a provisional round.
-fn emit_incomplete_conformance_diagnostic(
+/// Builds the diagnostic owned by one settled or provisional conformance
+/// dispatch product. The product is retractable, so provisional publication is
+/// safe; only the final current product is projected into module diagnostics.
+fn incomplete_conformance_diagnostic(
     contribution: &crate::impls::ConformanceContribution,
     plan: &crate::impls::ConformanceWitnessPlan,
-    diags_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
-) {
-    if let crate::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness {
-        let mut diagnostic = SemanticDiagnostic::error_in(
-            contribution.source.module.clone(),
-            DiagnosticCode::ImplConformanceIncomplete,
-            format!(
-                "conformance for `{}` does not satisfy all requirements",
-                contribution.trait_ref.declaration.name
+) -> Option<SemanticDiagnostic> {
+    let crate::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness else {
+        return None;
+    };
+    let mut diagnostic = SemanticDiagnostic::error_in(
+        contribution.source.module.clone(),
+        DiagnosticCode::ImplConformanceIncomplete,
+        format!(
+            "conformance for `{}` does not satisfy all requirements",
+            contribution.trait_ref.declaration.name
+        ),
+        contribution.source.range,
+    );
+    for failure in failures {
+        match failure {
+            crate::impls::ConformanceFailure::Behavioral(failure) => diagnostic.labels.push(
+                DiagnosticLabel::new(
+                    SemanticSourceSpan::new(
+                        contribution.source.module.clone(),
+                        contribution.source.range,
+                    ),
+                    format!(
+                        "requirement `{}`: {}",
+                        failure.requirement.selector, failure.reason
+                    ),
+                ),
             ),
-            contribution.source.range,
-        );
-        for failure in failures {
-            match failure {
-                crate::impls::ConformanceFailure::Behavioral(failure) => diagnostic.labels.push(DiagnosticLabel::new(
-                    SemanticSourceSpan::new(contribution.source.module.clone(), contribution.source.range),
-                    format!("requirement `{}`: {}", failure.requirement.selector, failure.reason),
-                )),
-                crate::impls::ConformanceFailure::AssociatedType(failure) => diagnostic.labels.push(DiagnosticLabel::new(
+            crate::impls::ConformanceFailure::AssociatedType(failure) => diagnostic.labels.push(
+                DiagnosticLabel::new(
                     failure.source.clone(),
                     format!("associated type `{}`: {}", failure.name, failure.reason),
-                )),
-            }
+                ),
+            ),
         }
-        diags_by_module.entry(contribution.source.module.clone()).or_default().push(diagnostic);
     }
+    Some(diagnostic)
 }
 
 fn publish_conformance_witness_plans(
@@ -17590,9 +17595,6 @@ fn publish_conformance_witness_plans(
     conformance_associated_type_plans: &BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan>,
     data_semantics: &DataSemanticTable,
     trait_surfaces: &TraitSurfaceTable,
-    diags_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
-    emit_incomplete_diagnostics: bool,
-    diagnostic_work_modules: &BTreeSet<ModuleId>,
 ) -> Result<BTreeSet<crate::identity::ConformanceHeadId>, QueryOutcome<()>> {
     let mut changed_plans = BTreeSet::new();
     for (head_id, contribution) in conformance_index.iter() {
@@ -17842,6 +17844,11 @@ fn publish_conformance_witness_plans(
             trait_surfaces,
             conformance_associated_type_plans,
         );
+        if let Some(diagnostic) = incomplete_conformance_diagnostic(contribution, &plan) {
+            let mut diagnostics = plan.diagnostics.to_vec();
+            diagnostics.push(diagnostic);
+            plan.diagnostics = diagnostics.into_boxed_slice();
+        }
         let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
         let mut dependencies = Vec::new();
         let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
@@ -17936,20 +17943,26 @@ fn publish_conformance_witness_plans(
         // semantics and the dependency observations are identical.
         dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
         let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
+        let plan = Arc::new(plan);
+        let same_typed_product = db
+            .product(&plan_key)
+            .and_then(|product| product.as_conformance_dispatch())
+            .is_some_and(|current| current.as_ref() == plan.as_ref());
         if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
             || !same_observations
             || !db.validate_reuse(&plan_key, input_fingerprint)
+            || !same_typed_product
         {
             let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
                 dependency: edge.dependency.clone(),
                 observed_fingerprint: edge.observed_fingerprint,
             });
-            match db.publish_observed_ready(
+            match db.publish_observed_product_ready(
                 plan_key,
                 db.revision(),
                 input_fingerprint,
                 plan.fingerprint,
-                crate::db::state::QueryValue::from_bytes([]),
+                crate::db::SemanticProduct::ConformanceDispatch(plan.clone()),
                 observations,
             ) {
                 Ok(()) => {}
@@ -17964,18 +17977,17 @@ fn publish_conformance_witness_plans(
                 }
             }
         }
-        if emit_incomplete_diagnostics && diagnostic_work_modules.contains(&contribution.source.module) {
-            emit_incomplete_conformance_diagnostic(contribution, &plan, diags_by_module);
-        }
         let replacement = match conformance_witness_plans.get(head_id) {
-            Some(previous) if previous.fingerprint == plan.fingerprint => previous.clone(),
-            Some(_) => {
-                changed_plans.insert(head_id.clone());
-                Arc::new(plan)
+            Some(previous) if previous.as_ref() == plan.as_ref() => previous.clone(),
+            Some(previous) => {
+                if previous.fingerprint != plan.fingerprint {
+                    changed_plans.insert(head_id.clone());
+                }
+                plan.clone()
             }
             None => {
                 changed_plans.insert(head_id.clone());
-                Arc::new(plan)
+                plan.clone()
             }
         };
         conformance_witness_plans.insert(head_id.clone(), replacement);
