@@ -754,13 +754,16 @@ type Forward<*Ts> = Target<*Ts>
 }
 
 #[test]
-fn generic_constraint_edit_recomputes_dependent_consumer_signature() {
+fn generic_constraint_edit_rechecks_contract_without_recomputing_unchanged_signature() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(96),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("generic_constraint").unwrap()]),
     );
+    // Both bounds admit Int. Equal-width spelling isolates a semantic
+    // declaration-shell edit from relocation of Consumer's source attachment.
     let source1 = "class Holder<T> where T <: Object {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
-    let source2 = "class Holder<T> where T <: String {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
+    let source2 = "class Holder<T> where T <: Int    {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
+    assert_eq!(source1.len(), source2.len());
 
     let mut session = SemanticWorkspaceSession::new();
     let first = session
@@ -776,19 +779,57 @@ fn generic_constraint_edit_recomputes_dependent_consumer_signature() {
         telos_semantic::identity::DispatchSide::Class,
     );
     let holder_key = QueryKey::DeclarationShell(holder);
-    let signature_key = QueryKey::CallableSignature(callable);
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let body_key = QueryKey::CallableBody(callable);
     let holder_fp1 = session.db().ready_product_fingerprint(&holder_key).expect("generic holder shell");
+    let contract_fp1 = session.db().ready_product_fingerprint(&contract_key).expect("consumer declaration contract");
+    let signature_fp1 = session.db().ready_product_fingerprint(&signature_key).expect("consumer signature");
+    let contract_revision1 = session.db().query_state(&contract_key).expect("consumer contract").revision();
     let signature_revision1 = session.db().query_state(&signature_key).expect("consumer signature").revision();
+    let body_revision1 = session.db().query_state(&body_key).expect("consumer body").revision();
+
+    // Annotation reads belong to the declaration contract, not to the
+    // effective signature which composes that already-resolved contract.
+    assert!(session.db().index().dependencies_of(&contract_key).is_some_and(|edges| {
+        edges.iter().any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp1)
+    }));
+    assert!(session.db().index().dependencies_of(&signature_key).is_some_and(|edges| {
+        edges.len() == 1 && edges[0].dependency == contract_key
+    }));
 
     let second = session
-        .update(single_module_input(module, source2, 2))
+        .update(single_module_input(module.clone(), source2, 2))
         .expect("semantic test update should succeed");
     assert!(!second.snapshot.has_errors(), "diagnostics: {:?}", second.snapshot.diagnostics);
     let holder_fp2 = session.db().ready_product_fingerprint(&holder_key).expect("updated generic holder shell");
+    let contract_revision2 = session.db().query_state(&contract_key).expect("updated consumer contract").revision();
     let signature_revision2 = session.db().query_state(&signature_key).expect("updated consumer signature").revision();
 
     assert_ne!(holder_fp1, holder_fp2, "generic constraint edit must change declaration-shell product");
-    assert_ne!(signature_revision1, signature_revision2, "constraint-dependent signature must recompute");
+    assert_ne!(contract_revision1, contract_revision2, "constraint-dependent declaration contract must recompute");
+    assert!(second.recomputed_queries.contains(&contract_key));
+    assert!(session.db().index().dependencies_of(&contract_key).is_some_and(|edges| {
+        edges.iter().any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp2)
+    }), "recomputed declaration contract must observe the new constraint authority");
+    assert_eq!(session.db().ready_product_fingerprint(&contract_key), Some(contract_fp1),
+        "unchanged resolved parameter and return types preserve declaration contract semantics");
+    assert_eq!(session.db().ready_product_fingerprint(&signature_key), Some(signature_fp1));
+    assert_eq!(signature_revision1, signature_revision2, "equal contract publication must stop propagation");
+    assert!(!second.recomputed_queries.contains(&signature_key));
+    assert_eq!(session.db().query_state(&body_key).expect("updated body").revision(), body_revision1);
+    assert!(!second.recomputed_queries.contains(&body_key));
+    for key in [&holder_key, &contract_key, &signature_key, &body_key] {
+        assert!(session.db().is_current(key), "expected current authority for {key:?}");
+    }
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_update = cold.update(single_module_input(module, source2, 1)).expect("cold constraint edit");
+    assert!(!cold_update.snapshot.has_errors(), "cold diagnostics: {:?}", cold_update.snapshot.diagnostics);
+    for key in [&holder_key, &contract_key, &signature_key, &body_key] {
+        assert_eq!(session.db().ready_product_fingerprint(key), cold.db().ready_product_fingerprint(key),
+            "incremental and cold semantic product must agree for {key:?}");
+    }
 }
 
 #[test]
