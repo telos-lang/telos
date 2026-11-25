@@ -38,6 +38,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> Option<PortableQueryKindV1>
         QueryKind::ConformanceDispatch => PortableQueryKindV1::ConformanceDispatch,
         QueryKind::EffectiveWitnessRoute => return None,
         QueryKind::TraitDispatchBucket => PortableQueryKindV1::TraitDispatchBucket,
+        QueryKind::ConformanceCandidateCatalog => return None,
         QueryKind::GenericConformance => PortableQueryKindV1::GenericConformance,
         QueryKind::CallableDefinition => PortableQueryKindV1::CallableDefinition,
         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
@@ -200,13 +201,14 @@ mod tests {
     #[test]
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
         let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 51);
+        assert_eq!(QueryKind::count(), 52);
         assert_eq!(mapped.len(), 50);
         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
         assert!(QueryKind::ALL.iter().all(|kind| {
             portable_query_kind(*kind).is_none_or(|portable| query_kind_from_portable(portable) == *kind)
         }));
         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
+        assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
     }
 
     #[test]
@@ -217,8 +219,8 @@ mod tests {
     }
 
     #[test]
-    fn all_51_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 51);
+    fn all_52_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 52);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
@@ -230,7 +232,7 @@ mod tests {
             canonical_query_persistence(QueryKind::CallableDeclarationContract),
             CanonicalQueryPersistence::EligibleStructural
         );
-        for kind in [QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
+        for kind in [QueryKind::ConformanceCandidateCatalog, QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
             assert_eq!(canonical_query_persistence(kind), CanonicalQueryPersistence::Unsupported);
             assert_eq!(query_kind_profile_support(kind), QueryProfileSupport::Unsupported);
             assert!(!query_root_is_reusable(kind));
