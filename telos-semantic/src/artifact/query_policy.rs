@@ -234,7 +234,12 @@ mod tests {
             canonical_query_persistence(QueryKind::CallableDeclarationContract),
             CanonicalQueryPersistence::EligibleStructural
         );
-        for kind in [QueryKind::ConformanceCandidateCatalog, QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
+        for kind in [
+            QueryKind::ConformanceCandidateCatalog,
+            QueryKind::CallableResultCycle,
+            QueryKind::ModuleBehaviorCatalog,
+            QueryKind::ModuleBehaviorRoute,
+        ] {
             assert_eq!(canonical_query_persistence(kind), CanonicalQueryPersistence::Unsupported);
             assert_eq!(query_kind_profile_support(kind), QueryProfileSupport::Unsupported);
             assert!(!query_root_is_reusable(kind));
