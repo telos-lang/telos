@@ -28,7 +28,7 @@ use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use crate::types::substitution::TypeSubstitution;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use telos_ast::ast::{BehaviorMember, ImplDef, ImplMember, TypeAnnotationExpr};
 use telos_native_meta::UniverseKey;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
