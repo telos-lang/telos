@@ -185,7 +185,6 @@ fn s4_persistence_policy_table() {
     }
     for kind in [
         QueryKind::CallableBody,
-        QueryKind::CallableResultCycle,
         QueryKind::ConformanceDispatch,
         QueryKind::ConformanceCandidateCatalog,
         QueryKind::AdvisoryCallable,

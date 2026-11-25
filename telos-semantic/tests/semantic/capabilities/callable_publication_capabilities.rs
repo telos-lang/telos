@@ -59,7 +59,7 @@ class Factory {
 }
 
 #[test]
-fn non_result_recursive_calls_do_not_form_callable_result_cycles() {
+fn non_result_recursive_calls_preserve_declared_results() {
     let f = Fixture::new(
         r#"
 class Probe {
@@ -99,7 +99,7 @@ class Probe {
     assert_eq!(local_signature.published_return_knowledge().ty(), Some(int_ty));
     let local_analysis = f.callable("Probe", "localCall", DispatchSide::Class);
     assert_eq!(local_analysis.exits.normal_returns[0].direct_result_dependency.as_ref(), None);
-    assert!(f.diagnostics(DiagnosticCode::CallableResultCycle).is_empty());
+    f.assert_no_error_diagnostics();
 }
 
 #[test]
@@ -133,9 +133,5 @@ class Probe {
         let call = f.expression(caller, source);
         assert_eq!(call.knowledge.ty(), Some(int_ty), "mutual recursive call `{source}`: {call:#?}");
     }
-    assert!(
-        f.diagnostics(DiagnosticCode::CallableResultCycle).is_empty(),
-        "declared results are authoritative seeds"
-    );
     f.assert_no_error_diagnostics();
 }
