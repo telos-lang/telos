@@ -3459,6 +3459,32 @@ mod negative_fact_tests {
     }
 
     #[test]
+    fn bootstrap_native_callable_contracts_match_snapshot_authority() {
+        let image = canonical_universe_formal_image().expect("formal bootstrap");
+        let snapshot = image.snapshot();
+        let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Number);
+        let selector = telos_common::selector::Selector::method("+", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = crate::identity::CallableId::new(owner, selector, crate::identity::DispatchSide::Instance);
+        let signature = snapshot.callable_signatures.get(&callable).expect("Number.+ declaration signature");
+        assert!(signature.native_id.is_some(), "source native signature must retain its catalog binding");
+        let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+        let signature_key = QueryKey::CallableSignature(callable);
+        assert_eq!(
+            image.dependency_fingerprint(&contract_key),
+            Some(crate::db::fingerprint::callable_declaration_contract_product_fingerprint(
+                &signature.declaration_contract(),
+                &snapshot.store,
+            )),
+            "native declaration contract must match the canonical snapshot projection",
+        );
+        assert_eq!(
+            image.dependency_fingerprint(&signature_key),
+            Some(crate::db::fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
+            "effective signature must match the canonical snapshot projection",
+        );
+    }
+
+    #[test]
     fn list_get_returns_declared_option_contract() {
         let image = canonical_universe_formal_image().unwrap();
         let snapshot = image.snapshot();
