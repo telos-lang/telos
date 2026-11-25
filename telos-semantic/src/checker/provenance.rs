@@ -15,29 +15,122 @@ use crate::types::evidence::TypeKnowledge;
 use std::sync::Arc;
 use telos_common::range::SourceRange;
 
-#[derive(Clone, Copy)]
-struct Relocation {
-    old: SourceRange,
-    new: SourceRange,
+/// Exact spelling of each significant token is preserved. Newlines are
+/// allowed to differ only when the query also validates the retained AST
+/// structural fingerprint. The lexer is used rather than stripping whitespace
+/// blindly (which would, for example, equate different string literals).
+fn matching_tokens(old: &str, new: &str) -> Option<Vec<(SourceRange, SourceRange)>> {
+    use telos_ast::token::Token;
+    fn significant(source: &str) -> Option<Vec<(SourceRange, Token)>> {
+        let mut tokens = Vec::new();
+        for item in telos_ast::Lexer::new(source) {
+            let (start, token, end) = item.ok()?;
+            if !matches!(&token, Token::Newline | Token::Eof) {
+                tokens.push((SourceRange::new(start, end), token));
+            }
+        }
+        Some(tokens)
+    }
+    fn compatible_gap(old: &str, new: &str) -> bool {
+        old == new || (old.bytes().all(|b| b.is_ascii_whitespace()) && new.bytes().all(|b| b.is_ascii_whitespace()))
+    }
+    let old_tokens = significant(old)?;
+    let new_tokens = significant(new)?;
+    if old_tokens.len() != new_tokens.len() || old_tokens.is_empty() {
+        return None;
+    }
+    let mut previous_old = 0;
+    let mut previous_new = 0;
+    let mut pairs = Vec::with_capacity(old_tokens.len());
+    for ((old_range, old_token), (new_range, new_token)) in old_tokens.into_iter().zip(new_tokens) {
+        if std::mem::discriminant(&old_token) != std::mem::discriminant(&new_token)
+            || old.get(old_range.start..old_range.end)? != new.get(new_range.start..new_range.end)?
+            || !compatible_gap(old.get(previous_old..old_range.start)?, new.get(previous_new..new_range.start)?)
+        {
+            return None;
+        }
+        previous_old = old_range.end;
+        previous_new = new_range.end;
+        pairs.push((old_range, new_range));
+    }
+    if !compatible_gap(old.get(previous_old..)?, new.get(previous_new..)?) {
+        return None;
+    }
+    Some(pairs)
 }
 
-impl Relocation {
+#[derive(Clone, Copy)]
+struct Relocation<'a> {
+    old: SourceRange,
+    new: SourceRange,
+    tokens: Option<&'a [(SourceRange, SourceRange)]>,
+}
+
+impl<'a> Relocation<'a> {
     fn new(old: SourceRange, new: SourceRange) -> Option<Self> {
         let len = old.end.checked_sub(old.start)?;
         if len == 0 || new.end.checked_sub(new.start)? != len {
             return None;
         }
-        Some(Self { old, new })
+        Some(Self { old, new, tokens: None })
     }
 
     fn range(self, range: SourceRange) -> Option<SourceRange> {
         if range.start < self.old.start || range.end > self.old.end || range.start > range.end {
             return None;
         }
+        if let Some(tokens) = self.tokens {
+            if range == self.old {
+                return Some(self.new);
+            }
+            let start = self.token_boundary(tokens, range.start, true)?;
+            let end = self.token_boundary(tokens, range.end, false)?;
+            // A zero-width site at a split token boundary is ambiguous.
+            if start > end || (range.start == range.end && start != end) {
+                return None;
+            }
+            return Some(SourceRange::new(start, end));
+        }
         Some(SourceRange {
             start: self.new.start.checked_add(range.start - self.old.start)?,
             end: self.new.start.checked_add(range.end - self.old.start)?,
         })
+    }
+
+    fn token_boundary(self, tokens: &[(SourceRange, SourceRange)], offset: usize, start: bool) -> Option<usize> {
+        let local = offset.checked_sub(self.old.start)?;
+        // Start coordinates prefer the next token at an adjacent boundary;
+        // end coordinates prefer the preceding token. Never guess an
+        // interior point of an edited trivia gap.
+        let index = if start {
+            tokens.partition_point(|(old, _)| old.end <= local)
+        } else {
+            tokens.partition_point(|(old, _)| old.end < local)
+        };
+        if let Some((old, new)) = tokens.get(index) {
+            if old.start <= local && local <= old.end {
+                return self.new.start.checked_add(new.start.checked_add(local - old.start)?);
+            }
+        }
+        if start && local == 0 {
+            return Some(self.new.start);
+        }
+        if !start && offset == self.old.end {
+            return Some(self.new.end);
+        }
+        // Some synthetic sites use the opposite token boundary. Accept it
+        // only where that coordinate is unambiguous.
+        if start {
+            let (old, new) = tokens.get(index.checked_sub(1)?)?;
+            if local == old.end {
+                return self.new.start.checked_add(new.end);
+            }
+        } else if let Some((old, new)) = tokens.get(index) {
+            if local == old.start {
+                return self.new.start.checked_add(new.start);
+            }
+        }
+        None
     }
 
     fn optional_range(self, range: &mut Option<SourceRange>) -> Option<()> {
@@ -265,6 +358,36 @@ pub(crate) fn relocate_callable_analysis(
     current_range: SourceRange,
 ) -> Option<CallableAnalysis> {
     let relocation = Relocation::new(analysis.body_range, current_range)?;
+    relocate_with_mapping(analysis, relocation)
+}
+
+/// The caller authenticates unchanged AST and formal inputs by reconstructing
+/// the retained input fingerprint with the old source bytes. This mapping
+/// independently authenticates the token sequence and every translated range.
+pub(crate) fn relocate_callable_analysis_with_source(
+    analysis: &CallableAnalysis,
+    current_range: SourceRange,
+    previous_source: &str,
+    current_source: &str,
+) -> Option<CallableAnalysis> {
+    if analysis.body_range.end.checked_sub(analysis.body_range.start)? != previous_source.len()
+        || current_range.end.checked_sub(current_range.start)? != current_source.len()
+    {
+        return None;
+    }
+    if previous_source == current_source {
+        return relocate_callable_analysis(analysis, current_range);
+    }
+    let tokens = matching_tokens(previous_source, current_source)?;
+    relocate_with_mapping(analysis, Relocation {
+        old: analysis.body_range,
+        new: current_range,
+        tokens: Some(&tokens),
+    })
+}
+
+fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>) -> Option<CallableAnalysis> {
+    let current_range = relocation.new;
     let mut refreshed = analysis.clone();
     let CallableAnalysis {
         callable, body_range, body_source_owner, expressions, bindings, binding_origins,
@@ -434,6 +557,34 @@ pub(crate) fn relocate_callable_analysis(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nonuniform_relocation_authenticates_tokens_and_local_ranges() {
+        let old = "{ 1 }";
+        let new = "{\n    1\n  }";
+        let tokens = matching_tokens(old, new).expect("same significant tokens");
+        let relocation = Relocation {
+            old: SourceRange::new(20, 20 + old.len()),
+            new: SourceRange::new(30, 30 + new.len()),
+            tokens: Some(&tokens),
+        };
+        assert_eq!(relocation.range(SourceRange::new(22, 23)), Some(SourceRange::new(36, 37)));
+        assert_eq!(relocation.range(relocation.old), Some(relocation.new));
+        assert!(relocation.range(SourceRange::new(19, 23)).is_none());
+        assert!(matching_tokens("{ 1 }", "{ 2 }").is_none());
+        assert!(matching_tokens(r#"{ "a b" }"#, r#"{ "ab" }"#).is_none());
+        assert!(matching_tokens("{ a b }", "{ ab }").is_none());
+        assert!(matching_tokens("{ 1 /* old */ }", "{ 1 /* new */ }").is_none());
+
+        let tokens = matching_tokens("a+b", "a + b").unwrap();
+        let relocation = Relocation {
+            old: SourceRange::new(0, 3),
+            new: SourceRange::new(0, 5),
+            tokens: Some(&tokens),
+        };
+        assert!(relocation.range(SourceRange::new(1, 1)).is_none());
+        assert_eq!(relocation.range(SourceRange::new(1, 2)), Some(SourceRange::new(2, 3)));
+    }
 
     #[test]
     fn uniform_relocation_checks_both_directions_and_containment() {
