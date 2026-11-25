@@ -5335,8 +5335,7 @@ pub fn query_callable_result_cycle(
     let key = QueryKey::CallableResultCycle(product.anchor.clone());
     let product_fingerprint =
         crate::db::fingerprint::callable_result_cycle_product_fingerprint(&product);
-    let input_fingerprint =
-        InputFingerprint::from_fingerprint(product_fingerprint.fingerprint());
+    let input_fingerprint = InputFingerprint::new(product_fingerprint.raw());
 
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(current) = db.product(&key).and_then(|value| value.as_callable_result_cycle()) {
