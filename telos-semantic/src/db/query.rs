@@ -4609,13 +4609,39 @@ pub fn query_callable_signature_with_inputs(
             return QueryOutcome::Ready(product.clone());
         }
     }
+
+    // A source-provenance refresh changes the declaration-contract input
+    // fingerprint even when the range-free declaration contract is identical.
+    // Preserve body-derived effective state across that refresh. Publishing an
+    // initial (Unchecked / no inferred return) signature first would create a
+    // false semantic transition, dirty exact body consumers, and then require a
+    // second publication merely to restore the state we already retained.
+    let retained_effective_state = db
+        .product(&key)
+        .and_then(|product| product.as_callable_signature())
+        .and_then(|previous| {
+            let previous_contract = previous.declaration_contract();
+            let previous_contract_fingerprint =
+                crate::db::fingerprint::callable_declaration_contract_product_fingerprint(
+                    &previous_contract,
+                    &*inputs.store,
+                );
+            (previous_contract_fingerprint == contract_fingerprint)
+                .then(|| (previous.return_validation, previous.inferred_return.clone()))
+        });
+
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
     db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
 
-    let signature = Arc::new(contract.to_initial_effective_signature());
+    let signature = Arc::new(match retained_effective_state {
+        Some((return_validation, inferred_return)) => {
+            contract.to_effective_signature(return_validation, inferred_return)
+        }
+        None => contract.to_initial_effective_signature(),
+    });
     let contract_diagnostics = db
         .product(&contract_key)
         .and_then(|product| product.as_callable_declaration_contract_diagnostics())
