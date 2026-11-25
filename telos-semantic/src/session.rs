@@ -7990,7 +7990,7 @@ impl SemanticWorkspaceSession {
                     // All case projections consume the conflict-admitted result.
                     for definition in behavior_product.case_definitions.values() {
                         callable_definitions.insert(definition.callable.clone(), definition.clone());
-                        ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
+                        publish_admitted_inherent_definition(&mut self.db, &self.store, definition)?;
                     }
 
                     for (target, set) in behavior_product.case_conditional_members {
@@ -8107,14 +8107,17 @@ impl SemanticWorkspaceSession {
                 for definition in effective.definitions.values() {
                     if matches!(definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)) {
                         callable_definitions.insert(definition.callable.clone(), definition.clone());
-                        ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
+                        publish_admitted_inherent_definition(&mut self.db, &self.store, definition)?;
                         let callable_id = definition.callable.clone();
                         // Freshly accepted inherent definitions must publish their
                         // signatures even when this module has an older snapshot.
                         // Worklist absence alone is not proof of a retained product.
                         if previous_snapshot.is_some()
                             && !callable_signature_work.contains(&callable_id)
-                            && callable_signatures.get(&callable_id).is_some()
+                            && callable_signatures.get(&callable_id).is_some_and(|signature| signature.declaration_contract() == definition.contract)
+                            && self.db.index().dependencies_of(&QueryKey::CallableDeclarationContract(callable_id.clone()))
+                                .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == QueryKey::CallableDefinition(callable_id.clone())
+                                    && Some(edge.observed_fingerprint) == self.db.dependency_fingerprint(&edge.dependency)))
                             && self.db.is_dependency_current(&QueryKey::CallableDeclarationContract(callable_id.clone()))
                             && self.db.is_dependency_current(&QueryKey::CallableSignature(callable_id.clone()))
                         {
@@ -16900,6 +16903,26 @@ fn behavior_source_body(member: &telos_ast::ast::BehaviorMember) -> Option<(crat
     Some((body, member.range()))
 }
 
+/// Publish only an already accepted inherent definition. If this is a
+/// producer transition, do not let the prior body fast path bypass admission.
+fn publish_admitted_inherent_definition(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    definition: &crate::impls::EffectiveCallableDefinition,
+) -> Result<(), QueryOutcome<()>> {
+    let definition_key = QueryKey::CallableDefinition(definition.callable.clone());
+    let body_key = QueryKey::CallableBody(definition.callable.clone());
+    if db.product(&body_key).is_some()
+        && !db.index().dependencies_of(&body_key).is_some_and(|edges| {
+            edges.iter().any(|edge| edge.dependency == definition_key)
+        })
+    {
+        db.discard_for_recompute(&body_key);
+    }
+    ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
+    Ok(())
+}
+
 fn source_body_for_callable<'a>(
     callable: &CallableId,
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
@@ -17058,6 +17081,8 @@ fn revalidate_downstream_callable_body(
     if callable_signatures.get_for_body(callable).is_some_and(|signature| signature.is_constructor()) {
         body_formal_inputs.field_lifecycle = Some(default_field_lifecycle);
     }
+    // Only the reconciled admission table may refresh a retained definition.
+    // The body itself and the DB's old Ready row are not admission evidence.
     let definition = definitions.get(callable).cloned().map(Arc::new);
     if let Some(definition) = &definition {
         ready_or_error(query_callable_definition(db, store, definition.clone()))?;

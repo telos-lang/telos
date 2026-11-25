@@ -1017,6 +1017,12 @@ fn inherent_admission_reconciles_primary_precedence_and_last_contribution_remova
     assert!(matches!(definition.origin, CallableDefinitionOrigin::InherentImpl(_)));
     assert!(session.db().is_current(&definition_key));
     assert!(session.db().is_current(&body_key));
+    for key in [&contract_key, &body_key] {
+        let dependencies = session.db().index().dependencies_of(key).expect("admitted callable observations");
+        assert!(dependencies.iter().any(|edge| edge.dependency == definition_key
+            && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key)),
+            "re-admitted callable must observe its exact definition: {key:?}");
+    }
 
     let fourth = session.update(single_module_input(module, "class Admission {}", 4)).expect("last contribution removed");
     assert!(fourth.snapshot.callable_definitions.get(&callable).is_none());

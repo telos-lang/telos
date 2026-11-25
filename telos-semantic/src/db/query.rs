@@ -4437,10 +4437,22 @@ pub fn query_callable_declaration_contract_with_inputs(
     if callable.conformance_owner().is_some() {
         return query_admitted_callable_declaration_contract(db, store, &callable);
     }
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
     let effective_definition = db
-        .product(&QueryKey::CallableDefinition(callable.clone()))
+        .product(&definition_key)
         .and_then(|product| product.as_callable_definition())
         .cloned();
+    if let Some(definition) = &effective_definition {
+        // A retained product is not proof of current admission. The owning
+        // session must settle the definition before it can select the source,
+        // contract, or computed-key projection coordinates.
+        if !db.is_dependency_current(&definition_key) {
+            return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+        }
+        if definition.callable != callable || definition.contract.callable != callable {
+            return query_failure(db, key, "admitted definition and declaration contract disagree on callable identity");
+        }
+    }
     if record_key_projections.is_none()
         && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref())
     {
@@ -4448,7 +4460,9 @@ pub fn query_callable_declaration_contract_with_inputs(
         // but must not re-form it with a different direct input fingerprint or
         // overwrite its exact static dependencies using an unprojected resolver.
         if db.is_dependency_current(&key) {
-            if let Some(contract) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+            if let Some(contract) = db.product(&key).and_then(|product| product.as_callable_declaration_contract())
+                && effective_definition.as_ref().is_none_or(|definition| &definition.contract == contract.as_ref())
+            {
                 return QueryOutcome::Ready(contract.clone());
             }
         }
@@ -4509,7 +4523,7 @@ pub fn query_callable_declaration_contract_with_inputs(
     }
 
     let uses_effective_definition = effective_definition.is_some();
-    let input_fingerprint = {
+    let source_input_fingerprint = {
         let source_function = if callable.is_module_function() {
             unit.program.statements.iter().find_map(|stmt| {
                 if let telos_ast::ast::Statement::Function(f) = stmt {
@@ -4549,6 +4563,19 @@ pub fn query_callable_declaration_contract_with_inputs(
                 store,
             )
         }
+    };
+    // Definition product fingerprints intentionally omit source ranges.
+    // Inherent contracts still need to refresh their typed provenance when
+    // admission republishes a range-only definition change. Preserve the
+    // source/projection fingerprint and exact dependency observations.
+    let input_fingerprint = if let Some(definition) = &effective_definition {
+        let mut hasher = StableHasher::new();
+        "CallableContractFromEffectiveDefinition/v1".hash(&mut hasher);
+        source_input_fingerprint.hash(&mut hasher);
+        crate::db::fingerprint::callable_definition_input_fingerprint(definition, store).hash(&mut hasher);
+        InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    } else {
+        source_input_fingerprint
     };
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
@@ -5369,10 +5396,9 @@ pub(crate) fn declaration_signature_id_for_body(
         }
     }
 
-    if db
-        .product(&QueryKey::CallableDefinition(callable.clone()))
-        .and_then(|product| product.as_callable_definition())
-        .is_some()
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
+    if db.is_dependency_current(&definition_key)
+        && db.product(&definition_key).and_then(|product| product.as_callable_definition()).is_some()
     {
         return Some(callable.clone());
     }
@@ -6178,6 +6204,12 @@ fn query_callable_body_with_requirement(
         formal_inputs,
     } = query;
     let key = QueryKey::CallableBody(callable.clone());
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
+    if db.product(&definition_key).is_some() && !db.is_dependency_current(&definition_key) {
+        // Do not turn an unavailable admitted definition into a missing
+        // declaration identity or silently check an obsolete body.
+        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+    }
 
     if let Some(inputs) = formal_inputs {
         match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(budget), Some(cancel)) {
@@ -6274,7 +6306,6 @@ fn query_callable_body_with_requirement(
     } else {
         None
     };
-    let definition_key = QueryKey::CallableDefinition(callable.clone());
     let callable_definition_observation = if db.product(&definition_key).is_some() {
         match db.observe_dependency(&definition_key) {
             Ok(observation) => Some(observation),
@@ -6358,8 +6389,19 @@ fn query_callable_body_with_requirement(
         _ => complete_input(input_fingerprint),
     };
 
+    // Reuse also requires the same admission dependency frontier. A body
+    // formerly owned by a primary declaration has no definition edge; it
+    // cannot validate an inherent implementation just because its other
+    // input fingerprints happen to match.
+    let retained_definition_observation = db.index().dependencies_of(&key)
+        .and_then(|edges| edges.iter().find(|edge| edge.dependency == definition_key))
+        .map(|edge| edge.observed_fingerprint);
+    let current_definition_observation = callable_definition_observation.as_ref()
+        .map(|observation| observation.observed_fingerprint);
     // 1. Check if already computed and ready for the same callable input and dependency products.
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+    if retained_definition_observation == current_definition_observation
+        && validate_reuse_timed(db, &key, input_fingerprint, query_start)
+    {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_body()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
