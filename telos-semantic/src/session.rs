@@ -288,7 +288,7 @@ fn attach_immutable_module_authority(
 
 fn snapshot_is_immutable_authority(db: &SemanticDb, snapshot: &Arc<SemanticSnapshot>) -> bool {
     db.immutable_query_authority()
-        .is_some_and(|authority| authority.snapshots().any(|candidate| Arc::ptr_eq(snapshot, candidate)))
+        .is_some_and(|authority| authority.owns_snapshot(snapshot.id()))
 }
 
 fn immutable_module_static_bindings(
