@@ -5351,7 +5351,7 @@ pub fn query_callable_result_cycle(
             QueryKey::CallableBody(callable.clone()),
             QueryKey::CallableSignature(callable.clone()),
         ] {
-            if let Err(error) = db.record_dependency(&mut recorder, dependency.clone()) {
+            if db.record_dependency(&mut recorder, dependency.clone()).is_err() {
                 return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
                     dependency,
                 )));
