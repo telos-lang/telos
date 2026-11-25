@@ -808,160 +808,74 @@ fn declared_callable_return_authority_dominates_cached_inference() {
 }
 
 #[test]
-fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata() {
-    use std::collections::BTreeMap;
-    use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
-    use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
-    use telos_modules::source::ModuleKind;
-    use telos_semantic::session::SemanticWorkspaceSession;
-    use telos_semantic::source::ParsedModuleUnit;
-    use telos_semantic::workspace::SemanticWorkspaceInput;
+fn compiler_inferred_callable_result_round_trips_when_declaration_is_unknown() {
     use telos_type_meta::declaration::{PublishedTypeAuthority, PublishedTypeSlot};
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
-    use telos_type_meta::identity::StableDispatchSide;
 
-    let api_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_api").unwrap()]));
-    let client_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_client").unwrap()]));
-    let api_source = "class Api { Self.value() { \"result\" } }\nexport Api\n";
-    let client_source = "import metadata_api.Api\nclass Client { Self.value() { Api.value() } }\nexport Client\n";
-    let parse_unit = |module: &ModuleId, source: &str| {
-        let parsed = telos_ast::parse(source, 0);
-        assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-        Arc::new(ParsedModuleUnit::new(
-            module.clone(),
-            ModuleKind::Module,
-            None,
-            Arc::from(source),
-            Arc::new(parsed.program),
-        ))
-    };
-    let api_unit = parse_unit(&api_module, api_source);
-    let client_unit = parse_unit(&client_module, client_source);
-    let export_api = crate::route_fixture::binding_getter(
-        "Api",
-        SymbolId {
-            module: api_module.clone(),
-            name: "Api".into(),
-        },
-        telos_modules::interface::ModuleBindingSemantics::Declaration,
-        SourceRange::default(),
-    );
-    let api_program = api_unit.program.clone();
-    let client_program = client_unit.program.clone();
-    let api_globals = InterfaceBuilder::build(api_module.clone(), ModuleKind::Module, &api_program)
-        .unwrap()
-        .declarations
-        .keys()
-        .enumerate()
-        .map(|(index, name)| (name.clone().into_boxed_str(), GlobalBindingId(index as u32)))
-        .collect();
-    let client_globals = InterfaceBuilder::build(client_module.clone(), ModuleKind::Module, &client_program)
-        .unwrap()
-        .declarations
-        .keys()
-        .enumerate()
-        .map(|(index, name)| (name.clone().into_boxed_str(), GlobalBindingId(index as u32)))
-        .collect();
-    let linked_modules = BTreeMap::from([
-        (
-            api_module.clone(),
-            LinkedModule {
-                interface: LinkedModuleInterface {
-                    module: api_module.clone(),
-                    kind: ModuleKind::Module,
-                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
-                        "Api".into(),
-                        export_api,
-                    )]))),
-                    metadata: telos_modules::metadata::ModuleMetadata::default(),
-                },
-                bindings: ModuleBindingLayout {
-                    local_globals: api_globals,
-                    ..ModuleBindingLayout::default()
-                },
-                linked_reads: Vec::new(),
-                runtime_dependencies: Vec::new(),
-            },
-        ),
-        (
-            client_module.clone(),
-            LinkedModule {
-                interface: LinkedModuleInterface {
-                    module: client_module.clone(),
-                    kind: ModuleKind::Module,
-                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
-                    metadata: telos_modules::metadata::ModuleMetadata::default(),
-                },
-                bindings: ModuleBindingLayout {
-                    local_globals: client_globals,
-                    imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), ImportBindingId(0))])),
-                    import_writes: Default::default(),
-                },
-                linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
-                    module: api_module.clone(),
-                    name: "Api".into(),
-                })],
-                runtime_dependencies: vec![api_module.clone()],
-            },
-        ),
-    ]);
-    let input = SemanticWorkspaceInput::new(
-        Arc::new(LinkedProgram {
-            universe: Arc::new(ProjectUniverse::new()),
-            modules: telos_modules::authority::ModuleAuthorityMap::Source(linked_modules),
-            graphs: telos_modules::graph::ModuleGraphs::default(),
-            entry: client_module.clone(),
-            initialization_order: vec![api_module.clone(), client_module.clone()],
-        }),
-        BTreeMap::from([(api_module, api_unit), (client_module, client_unit)]),
-        1,
-    );
-    let mut session = SemanticWorkspaceSession::new();
-    let analysis = session.update(input).expect("semantic test update should succeed");
-    assert!(
-        !analysis.snapshot.has_errors(),
-        "cross-module semantic diagnostics: {:?}",
-        analysis.snapshot.diagnostics
-    );
+    // Source methods/functions require explicit public result annotations. The
+    // exporter can still receive an unknown declaration fact from internal or
+    // partially formed semantic products, so model that state directly rather
+    // than using source syntax the parser deliberately rejects.
+    let mut store = TypeStore::new();
+    let owner = dummy_decl("InferenceOwner");
+    let selector = Selector::getter("value").unwrap();
+    let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
+    let inferred = store.nominal(dummy_decl("InferredResult"));
 
-    let bundle = MetadataExporter::new(
-        &analysis.snapshot.store,
-        Some(&analysis.snapshot.declarations),
-        Some(&analysis.snapshot.callable_signatures),
-        Some(&analysis.snapshot.field_signatures),
-        MetadataProfile::RuntimePublic,
-    )
-    .build_bundle(&[])
-    .expect("cross-module inferred callable metadata export");
-    let record = bundle
-        .callables
-        .iter()
-        .find(|record| {
-            record
-                .callable
-                .owner
-                .try_declaration()
-                .is_some_and(|owner| owner.path.last().is_some_and(|name| name.as_ref() == "Api"))
-                && record.callable.selector.as_ref() == "value()"
-                && record.callable.side == StableDispatchSide::Class
-        })
-        .expect("Api.value metadata record");
+    let mut callables = telos_semantic::signature::CallableSignatureTable::new();
+    callables.insert(CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
+        callable,
+        owner,
+        side: DispatchSide::Class,
+        selector,
+        generics: None,
+        parameters: Box::new([]),
+        declared_return: telos_semantic::declaration_type::DeclaredTypeFact::unknown(
+            telos_semantic::types::evidence::UnknownReason::UnannotatedDeclaration,
+        ),
+        return_validation: ReturnContractValidation::NotApplicable,
+        inferred_return: Some(telos_semantic::types::evidence::TypeKnowledge::established(
+            inferred,
+            telos_semantic::types::evidence::EvidenceOrigin::Flow,
+        )),
+        source: None,
+        implementation: telos_common::modifier::ImplementationKind::Telos,
+        native_id: None,
+        effects: telos_native_meta::EffectSpec::Pure,
+        raises: telos_native_meta::RaisesSpec::Unknown,
+        flow: telos_native_meta::ReturnFlowSpec::Value,
+        lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
+    });
+
+    let bundle = MetadataExporter::new(&store, None, Some(&callables), None, MetadataProfile::RuntimePublic)
+        .build_bundle(&[])
+        .expect("compiler-inferred callable metadata");
+    let record = bundle.callables.first().expect("callable record");
     let (form_id, authority) = match &record.return_type {
         PublishedTypeSlot::Known { form, authority } => (*form, *authority),
         other => panic!("expected published inferred result, got {other:?}"),
     };
     assert_eq!(authority, PublishedTypeAuthority::CompilerInferred);
     assert!(matches!(
-        bundle.types[form_id.0 as usize].form,
-        TypeNode::Nominal { ref declaration }
-            if declaration.path.last().is_some_and(|name| name.as_ref() == "String")
+        &bundle.types[form_id.0 as usize].form,
+        TypeNode::Nominal { declaration }
+            if declaration.path.last().is_some_and(|name| name.as_ref() == "InferredResult")
     ));
-    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("cross-module inferred callable metadata validates");
+    assert!(matches!(
+        record.declared_return_type,
+        Some(PublishedTypeSlot::Unknown { .. })
+    ));
+
+    validate_metadata_bundle(&bundle, &ValidationLimits::default())
+        .expect("compiler-inferred callable metadata validates");
     let json = encode_metadata_json(&bundle).expect("encode inferred callable metadata");
-    let decoded = decode_metadata_json(&json, &ValidationLimits::default()).expect("decode inferred callable metadata");
+    let decoded = decode_metadata_json(&json, &ValidationLimits::default())
+        .expect("decode inferred callable metadata");
     assert_eq!(decoded, bundle, "CompilerInferred result survives metadata round-trip");
 }
-
 #[test]
 fn open_record_metadata_is_tail_sensitive_and_enables_row_feature() {
     let mut store = TypeStore::new();
