@@ -17823,6 +17823,7 @@ fn publish_conformance_witness_plans(
     trait_surfaces: &TraitSurfaceTable,
 ) -> Result<ConformancePlanPassResult, QueryOutcome<()>> {
     let mut result = ConformancePlanPassResult::default();
+    let trace = std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some();
     for (head_id, contribution) in conformance_index.iter() {
         if !reconsider_heads.contains(head_id) {
             continue;
@@ -17832,6 +17833,26 @@ fn publish_conformance_witness_plans(
         }
         let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) else {
             continue;
+        };
+        let trace_blocked = |stage: &str, key: &QueryKey, db: &SemanticDb| {
+            if trace {
+                eprintln!(
+                    "conformance plan deferred: {head_id:?}; stage={stage}; owner={key:?}; current={:?}; retained={:?}",
+                    db.dependency_fingerprint(key),
+                    db.ready_product_fingerprint(key),
+                );
+                if let Some(edges) = db.index().dependencies_of(key) {
+                    for edge in edges {
+                        let current = db.dependency_fingerprint(&edge.dependency);
+                        if current != Some(edge.observed_fingerprint) {
+                            eprintln!(
+                                "  stale prerequisite: {:?}; observed={:?}; current={current:?}",
+                                edge.dependency, edge.observed_fingerprint,
+                            );
+                        }
+                    }
+                }
+            }
         };
         let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
             let mut requirement_views = crate::impls::instantiate_conformance_requirements_with_signatures(
@@ -17878,16 +17899,21 @@ fn publish_conformance_witness_plans(
                 let route_key = QueryKey::EffectiveWitnessRoute(route_id);
                 let route_observation = match db.observe_dependency(&route_key) {
                     Ok(observation) => observation,
-                    Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                    Err(_) => {
+                        trace_blocked("route observation", &route_key, db);
+                        return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                    }
                 };
                 observed_routes.insert(route_key.clone(), route_observation);
                 let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
+                    trace_blocked("route product", &route_key, db);
                     return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                 };
 
                 match &route_product.fact {
                     crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
                         let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                            trace_blocked("candidate signature absent from session", &QueryKey::CallableSignature(route_candidate.callable.clone()), db);
                             return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                         };
                         let candidate = route_candidate.with_signature(signature);
@@ -17956,6 +17982,7 @@ fn publish_conformance_witness_plans(
                     }
                     crate::impls::EffectiveWitnessRouteFact::Deferred { candidate: route_candidate, state } => {
                         let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                            trace_blocked("candidate signature absent from session", &QueryKey::CallableSignature(route_candidate.callable.clone()), db);
                             return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                         };
                         let candidate = route_candidate.with_signature(signature);
@@ -18100,6 +18127,10 @@ fn publish_conformance_witness_plans(
                     .get(&member.requirement.owner)
                     .and_then(|owner_surface| owner_surface.get(&member.requirement))
                 else {
+                    trace_blocked("requirement owner surface", &QueryKey::TraitSurface(member.requirement.owner.clone()), db);
+                    if trace {
+                        eprintln!("  missing requirement: {:?}", member.requirement);
+                    }
                     return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                 };
                 let contract = Arc::new(declared_member.signature.declaration_contract());
@@ -18108,9 +18139,16 @@ fn publish_conformance_witness_plans(
                 // Observe matching typed authority rather than requesting a
                 // bootstrap input identity from a source/canonical product.
                 if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
-                    ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract))?;
+                    if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
+                        trace_blocked("requirement declaration contract", &contract_key, db);
+                        if trace {
+                            eprintln!("  expected contract fingerprint={expected:?}");
+                        }
+                        return Err(outcome);
+                    }
                 }
                 let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
+                    trace_blocked("requirement contract observation", &contract_key, db);
                     return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                 };
                 dependencies.push(crate::db::DependencyEdge {
@@ -18165,9 +18203,18 @@ fn publish_conformance_witness_plans(
                         && db.validate_ready(&signature_key)
                         && db.dependency_fingerprint(&signature_key) == Some(expected))
                     {
-                        ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
+                        if let Err(outcome) = ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone()))) {
+                            trace_blocked("candidate effective signature", &signature_key, db);
+                            trace_blocked("candidate declaration contract", &contract_key, db);
+                            if trace {
+                                let expected_contract = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), store);
+                                eprintln!("  expected signature fingerprint={expected:?}; expected contract fingerprint={expected_contract:?}");
+                            }
+                            return Err(outcome);
+                        }
                     }
                     let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
+                        trace_blocked("candidate signature observation", &signature_key, db);
                         return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                     };
                     dependencies.push(crate::db::DependencyEdge {
@@ -18208,10 +18255,15 @@ fn publish_conformance_witness_plans(
                     observations,
                 ) {
                     Ok(()) => {}
-                    Err(
+                    Err(error @ (
                         crate::db::LivePublicationError::StaleObservation { .. }
-                        | crate::db::LivePublicationError::StaleRevision { .. },
-                    ) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                        | crate::db::LivePublicationError::StaleRevision { .. }
+                    )) => {
+                        if trace {
+                            eprintln!("conformance plan deferred: {head_id:?}; stage=final publication; error={error:?}");
+                        }
+                        return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                    }
                     Err(error) => {
                         return Err(QueryOutcome::Failed(format!(
                             "failed to publish conformance plan {head_id:?}: {error}"
@@ -18239,6 +18291,9 @@ fn publish_conformance_witness_plans(
                 conformance_witness_plans.insert(head_id.clone(), replacement);
             }
             Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                if trace {
+                    eprintln!("conformance plan remains deferred: {head_id:?}");
+                }
                 result.deferred.insert(head_id.clone());
             }
             Err(other) => return Err(other),
