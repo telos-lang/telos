@@ -709,10 +709,11 @@ fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes()
         &read_v1,
         rev2.snapshot.callable_analyses.get(&read).expect("read body after body edit")
     ));
-    assert!(Arc::ptr_eq(
+    super::support::assert_relocated_body(
         &internal_v1,
-        rev2.snapshot.callable_analyses.get(&internal).expect("internal body after body edit")
-    ));
+        rev2.snapshot.callable_analyses.get(&internal).expect("internal body after body edit"),
+        &rev1.snapshot, &rev2.snapshot,
+    );
     assert!(Arc::ptr_eq(
         &stable_v1,
         rev2.snapshot.callable_analyses.get(&stable).expect("stable body after body edit")
@@ -849,10 +850,11 @@ fn f3_public_export_deltas_are_selector_exact_and_keep_internal_routes() {
         !rev2.recomputed.contains(&body_key(&stable)),
         "removing one route must preserve unrelated export consumers"
     );
-    assert!(Arc::ptr_eq(
+    super::support::assert_relocated_body(
         &internal_v1,
-        rev2.snapshot.callable_analyses.get(&internal).expect("internal body after export removal")
-    ));
+        rev2.snapshot.callable_analyses.get(&internal).expect("internal body after export removal"),
+        &rev1.snapshot, &rev2.snapshot,
+    );
     assert!(Arc::ptr_eq(
         &stable_v1,
         rev2.snapshot.callable_analyses.get(&stable).expect("stable body after export removal")
