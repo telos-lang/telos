@@ -42,6 +42,23 @@ impl AnalysisStatus {
     pub fn is_invalid(&self) -> bool {
         matches!(self, Self::Invalid(_))
     }
+
+    /// Deterministic precedence used when one expression accumulates multiple
+    /// non-ready outcomes. Invalid source semantics must not be downgraded by
+    /// later blocked/dynamic bookkeeping; operational terminal states retain
+    /// their established ordering below explicit invalidity.
+    pub(crate) const fn precedence(&self) -> u8 {
+        match self {
+            Self::Ready => 0,
+            Self::DynamicBoundary(_) => 1,
+            Self::Suppressed(_) => 2,
+            Self::Blocked(_) => 3,
+            Self::BudgetExceeded(_) => 4,
+            Self::Cancelled => 5,
+            Self::InternalFailure(_) => 6,
+            Self::Invalid(_) => 7,
+        }
+    }
 }
 
 /// Comprehensive analysis product for an analyzed expression.
