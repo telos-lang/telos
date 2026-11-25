@@ -6114,6 +6114,13 @@ impl InferenceCoordinator {
                     unreachable!("row shape solving without completion roots cannot be underconstrained")
                 }
                 RecordRowShapeSolveResult::Rejected(failure) => {
+                    // Prefix propagation is provisional: callers may inspect
+                    // the error and continue collecting arguments. Do not
+                    // consume the rejected equations or retain partial row
+                    // substitutions from a failed batch. The final solve must
+                    // observe the same rejection.
+                    *self.rows.borrow_mut() = row_state;
+                    self.types.pending_row_equations = pending_rows;
                     return Err(Box::new(self.types.failure_outcome(InferenceFailureReason::RowRejected(failure), None, None)));
                 }
                 RecordRowShapeSolveResult::Blocked(reason) => {

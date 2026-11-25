@@ -91,6 +91,29 @@ class Probe {
 }
 
 #[test]
+fn repeated_row_conflict_survives_prefix_propagation_before_later_arguments() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }, _ last: Int) -> { left: Int, **R } where R: RecordFields {
+    left
+  }
+
+  Self.run() -> Unit {
+    let result = Probe.same({left: 1, extra: "x"}, {right: 2, other: "y"}, 3)
+  }
+}
+"#,
+    );
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let call = fixture.expression(run, "Probe.same({left: 1, extra: \"x\"}, {right: 2, other: \"y\"}, 3)");
+    assert!(call.knowledge.ty().is_none(), "conflicting row should not publish a type: {call:#?}");
+    assert!(matches!(call.status, AnalysisStatus::Invalid(_)), "{call:#?}");
+    fixture.assert_diagnostic(DiagnosticCode::RecordRowInferenceConflict, 1);
+    fixture.assert_diagnostic(DiagnosticCode::GenericInferenceConflict, 0);
+}
+
+#[test]
 fn expected_result_can_select_row() {
     let fixture = Fixture::new(
         r#"

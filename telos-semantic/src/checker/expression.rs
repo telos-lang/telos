@@ -55,7 +55,21 @@ pub(crate) fn analyze_expression_with_publication(
     ctx: &mut CheckingContext<'_>,
     expr: &Expr,
     expected: &ExpectedType,
+    dependencies: super::sequence_publication::PublicationDependencies,
+) -> TypedExpression {
+    analyze_expression_with_publication_for_argument(ctx, expr, expected, dependencies, false)
+}
+
+/// A directly row-constrained call argument uses the expectation to guide
+/// its expression, but the owning application supplies the actual row
+/// equation and field obligations. Avoid a competing whole-record subtype
+/// constraint from this expression's completion.
+pub(crate) fn analyze_expression_with_publication_for_argument(
+    ctx: &mut CheckingContext<'_>,
+    expr: &Expr,
+    expected: &ExpectedType,
     mut dependencies: super::sequence_publication::PublicationDependencies,
+    row_constraint_owned_by_application: bool,
 ) -> TypedExpression {
     let saved_consumed = ctx.take_consumed_proof_dependencies();
     let algebraic_expected = super::algebraic_realization::arithmetic_region_expected(ctx, expr, expected);
@@ -92,7 +106,7 @@ pub(crate) fn analyze_expression_with_publication(
     let direct_consumed = ctx.take_consumed_proof_dependencies();
     typed.proof_dependencies.extend(&direct_consumed);
     ctx.restore_consumed_proof_dependencies(saved_consumed);
-    finish_expression_analysis(ctx, expr_id, expr, expected, effective_expected, &mut typed);
+    finish_expression_analysis(ctx, expr_id, expr, expected, effective_expected, &mut typed, row_constraint_owned_by_application);
     typed
 }
 
@@ -105,6 +119,7 @@ fn finish_expression_analysis(
     expected: &ExpectedType,
     effective_expected: &ExpectedType,
     typed: &mut TypedExpression,
+    row_constraint_owned_by_application: bool,
 ) {
     typed.publication_dependencies.extend(ctx.sequence_dependencies());
     ctx.record_sequence_dependencies(&typed.publication_dependencies);
@@ -139,7 +154,12 @@ fn finish_expression_analysis(
 
     if let ExpectedType::Inference { context, term, .. } = expected {
         if let Some(actual_ty) = typed.knowledge.ty() {
-            if let Some(session) = ctx.inference_session(*context) {
+            // The application handles this known record via its dedicated
+            // row constraint path. A whole-record subtype would be retried
+            // against the first argument's already-solved remainder before
+            // the next row equation can report a correlation conflict.
+            let row_owned = row_constraint_owned_by_application && matches!(ctx.store.get(actual_ty), TypeData::Record(_));
+            if !row_owned && let Some(session) = ctx.inference_session(*context) {
                 let actual_term = crate::checker::inference::InferenceTerm::Canonical(actual_ty);
                 session.borrow_mut().add_constraint(
                     crate::checker::inference::InferenceRelation::Subtype(actual_term, term.clone()),

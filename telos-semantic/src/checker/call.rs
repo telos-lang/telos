@@ -728,7 +728,7 @@ impl<'a> ApplicationArgument<'a> {
 }
 
 fn analyze_application_argument(ctx: &mut CheckingContext<'_>, argument: ApplicationArgument<'_>, expected: &ExpectedType) -> TypedExpression {
-    analyze_application_argument_owned(ctx, argument, expected, None)
+    analyze_application_argument_owned(ctx, argument, expected, None, false)
 }
 
 fn analyze_application_argument_owned(
@@ -736,6 +736,7 @@ fn analyze_application_argument_owned(
     argument: ApplicationArgument<'_>,
     expected: &ExpectedType,
     owner: Option<super::sequence_publication::PublicationOwner>,
+    row_constraint_owned_by_application: bool,
 ) -> TypedExpression {
     let mut dependencies = if owner.is_some() { ctx.sequence_dependencies() } else { Default::default() };
     dependencies.extend(owner);
@@ -744,11 +745,12 @@ fn analyze_application_argument_owned(
             ctx.record_call_dependency(typed.causal_invalidity, typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)));
             (*typed).clone()
         }
-        _ => super::expression::analyze_expression_with_publication(
+        _ => super::expression::analyze_expression_with_publication_for_argument(
             ctx,
             argument.expression().expect("ordinary application argument has an expression"),
             expected,
             dependencies,
+            row_constraint_owned_by_application,
         ),
     };
     ctx.record_sequence_dependencies(&typed.publication_dependencies);
@@ -2472,7 +2474,12 @@ fn apply_generic_callable_in_context(
             || ExpectedType::inference_from(context, expected_term, ExpectationOrigin::GenericArgument),
             |ty| ExpectedType::proper_from(ty, ExpectationOrigin::GenericArgument),
         );
-        let argument_typed = analyze_application_argument_owned(ctx, argument, &argument_expected, Some(publication_owner));
+        let row_constraint_owned_by_application = row_session.is_some()
+            && matches!(&parameter_term, InferenceTerm::Record(record)
+                if matches!(record.tail, super::row_inference::InferenceRecordTail::Var(_)));
+        let argument_typed = analyze_application_argument_owned(
+            ctx, argument, &argument_expected, Some(publication_owner), row_constraint_owned_by_application,
+        );
         record_generic_argument_capture(ctx, &argument_typed);
         let explanation = argument_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id));
         let origin = argument_typed
@@ -5992,6 +5999,7 @@ fn prepare_union_generic_inference_in_context(
             argument,
             &argument_expected,
             Some(super::sequence_publication::PublicationOwner(context, probe_frame)),
+            false,
         );
         record_generic_argument_capture(ctx, &typed);
         let explanation = typed.expression_id.and_then(|id| ctx.explanation_for_expression(id));
@@ -6132,7 +6140,7 @@ pub(crate) fn apply_union_resolved_call(
             } else {
                 ExpectedType::None
             };
-            let typed = analyze_application_argument_owned(ctx, argument, &argument_expected, argument_owner);
+            let typed = analyze_application_argument_owned(ctx, argument, &argument_expected, argument_owner, false);
             record_generic_argument_capture(ctx, &typed);
             typed_arguments.push(typed);
         }
