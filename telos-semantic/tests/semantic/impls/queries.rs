@@ -1273,6 +1273,76 @@ fn conformance_witness_plan_prefers_compatible_inherent_member_before_default() 
 }
 
 #[test]
+fn structural_conformance_observes_declared_contract_not_body_certification() {
+    use telos_semantic::impls::{ConformanceCompleteness, WitnessCompatibility};
+    use telos_semantic::signature::ReturnContractValidation;
+    use telos_semantic::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
+
+    let module = test_module();
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "User".into()),
+        Selector::getter("tag").unwrap(),
+        DispatchSide::Instance,
+    );
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let mut initial_plan = None;
+    let mut initial_contract = None;
+    let mut initial_signature = None;
+    for (body, validation) in [
+        ("1", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+        ("\"bad\"", ReturnContractValidation::Refuted),
+        ("2", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+    ] {
+        let source = format!("trait Tagged {{ tag -> Int }}\nclass User {{ tag -> Int {{ {body} }} }}\nimpl Tagged for User {{}}\n");
+        let output = session
+            .update(single_module_input(module.clone(), &source))
+            .expect("structural conformance update");
+        let (head, _) = output.snapshot.conformance_index.iter().next().expect("conformance");
+        let plan = output.snapshot.conformance_witness_plans.get(head).expect("source witness plan");
+        let plan_key = QueryKey::ConformanceDispatch(head.clone());
+        let signature = output.snapshot.callable_signatures.get(&callable).expect("witness signature");
+        assert_eq!(signature.return_validation, validation);
+        assert_eq!(plan.completeness, ConformanceCompleteness::Complete);
+        assert_eq!(*initial_plan.get_or_insert(plan.fingerprint), plan.fingerprint);
+        let contract_fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("contract");
+        assert_eq!(*initial_contract.get_or_insert(contract_fingerprint), contract_fingerprint);
+        let signature_fingerprint = session.db().ready_product_fingerprint(&signature_key).expect("signature");
+        let original_signature = *initial_signature.get_or_insert(signature_fingerprint);
+        if validation == ReturnContractValidation::Refuted {
+            assert_ne!(original_signature, signature_fingerprint);
+            assert!(output.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch));
+        } else {
+            assert_eq!(original_signature, signature_fingerprint);
+        }
+        let edges = session.db().index().dependencies_of(&plan_key).expect("plan observations");
+        assert!(edges.iter().any(|edge| edge.dependency == contract_key
+            && edge.observed_fingerprint == contract_fingerprint), "candidate contract must be observed");
+        assert!(!edges.iter().any(|edge| matches!(&edge.dependency, QueryKey::CallableSignature(_))), "structural plan must not observe effective signatures");
+
+        // Even established body evidence cannot fill an absent declared result.
+        let required = plan.requirement_views.values().next().expect("requirement");
+        let mut store = (*output.snapshot.store).clone();
+        let mut missing = signature.clone();
+        let ty = missing.declared_return.canonical_type().expect("declared Int");
+        missing.declared_return = telos_semantic::declaration_type::DeclaredTypeFact::unknown(UnknownReason::InferenceAmbiguous);
+        missing.inferred_return = Some(TypeKnowledge::established(ty, EvidenceOrigin::CallableSignature));
+        assert!(matches!(
+            telos_semantic::impls::check_witness_compatibility(&mut store, output.snapshot.hierarchy.as_ref(), required, &missing),
+            WitnessCompatibility::Unknown(_)
+        ));
+        let mut missing_requirement = required.clone();
+        missing_requirement.signature.declared_return = missing.declared_return.clone();
+        missing_requirement.signature.inferred_return = missing.inferred_return.clone();
+        assert!(matches!(
+            telos_semantic::impls::check_witness_compatibility(&mut store, output.snapshot.hierarchy.as_ref(), &missing_requirement, signature),
+            WitnessCompatibility::Unknown(_)
+        ));
+    }
+}
+
+#[test]
 fn conformance_plan_retains_exact_case_inherent_applicability_evidence() {
     let module = test_module();
     let source = "trait Tagged { code -> Int }\ndata Status { Ready }\nimpl Status::Ready { code -> Int { 1 } }\nimpl Tagged for Status::Ready {}\n";
@@ -1971,6 +2041,14 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
         .iter()
         .find_map(|(callable, analysis)| (callable.conformance_owner() == Some(&first_impl)).then_some(analysis.clone()))
         .expect("v1 witness body");
+    let witness = first.snapshot.callable_signatures.iter()
+        .find_map(|(callable, _)| (callable.conformance_owner() == Some(&first_impl)).then_some(callable.clone()))
+        .expect("explicit witness callable");
+    let plan_key = QueryKey::ConformanceDispatch(first_head.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(witness);
+    let observations = incremental.db().index().dependencies_of(&plan_key).expect("plan dependencies");
+    assert!(observations.iter().any(|edge| edge.dependency == contract_key));
+    assert!(!observations.iter().any(|edge| matches!(&edge.dependency, QueryKey::CallableSignature(_))));
 
     let second = incremental
         .update(single_module_input(module.clone(), source_v2))
