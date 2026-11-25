@@ -17129,7 +17129,7 @@ fn publish_unresolved_callable_result_cycle_diagnostics(
         let presentation_anchor = *presentation_members
             .first()
             .expect("non-empty callable result component has a presentation anchor");
-        let anchor_module = presentation_anchor.module();
+        let anchor_module = presentation_anchor.module().clone();
         let anchor_range = callable_analyses[presentation_anchor].body_range;
         let mut diagnostic = SemanticDiagnostic::error_in(
             anchor_module.clone(),
@@ -17157,7 +17157,7 @@ fn publish_unresolved_callable_result_cycle_diagnostics(
             QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
         }
-        affected_modules.insert(anchor_module.clone());
+        affected_modules.insert(anchor_module);
         current_keys.insert(key);
     }
 
