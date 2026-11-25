@@ -15320,6 +15320,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::FieldSignature(field) => Some(&field.owner.module),
         QueryKey::CallableDefinition(callable)
         | QueryKey::CallableSignature(callable)
+        | QueryKey::CallableResultCycle(callable)
         | QueryKey::CallableDeclarationContract(callable)
         | QueryKey::CallableBody(callable)
         | QueryKey::CallableEffects(callable)
