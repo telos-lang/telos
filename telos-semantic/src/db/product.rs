@@ -306,6 +306,7 @@ pub enum SemanticProduct {
     DeclarationSurface(Arc<DeclarationSurfaceProduct>),
     TraitHeader(Arc<TraitHeader>),
     TraitSurface(Arc<TraitSurface>),
+    ConformanceDispatch(Arc<crate::impls::ConformanceWitnessPlan>),
     EffectiveWitnessRoute(Arc<EffectiveWitnessRouteProduct>),
     GenericConformance(Arc<GenericConformanceQueryProduct>),
     CallableDefinition(Arc<crate::impls::EffectiveCallableDefinition>),
@@ -406,6 +407,13 @@ impl SemanticProduct {
     pub fn as_trait_surface(&self) -> Option<&Arc<TraitSurface>> {
         match self {
             Self::TraitSurface(surface) => Some(surface),
+            _ => None,
+        }
+    }
+
+    pub fn as_conformance_dispatch(&self) -> Option<&Arc<crate::impls::ConformanceWitnessPlan>> {
+        match self {
+            Self::ConformanceDispatch(plan) => Some(plan),
             _ => None,
         }
     }
@@ -704,6 +712,7 @@ impl SemanticProduct {
         match self {
             Self::DeclarationSurface(product) => product.diagnostics.as_ref(),
             Self::TraitSurface(surface) => surface.diagnostics.as_ref(),
+            Self::ConformanceDispatch(plan) => plan.diagnostics.as_ref(),
             Self::HierarchyEdge(edge) => edge.diagnostics.as_slice(),
             Self::CallableDeclarationContract(product) => product.diagnostics.as_ref(),
             Self::CallableSignature(product) => product.diagnostics.as_ref(),
@@ -732,6 +741,7 @@ impl SemanticProduct {
             Self::DeclarationSurface(_) => b"declaration-surface".as_slice(),
             Self::TraitHeader(_) => b"trait-header".as_slice(),
             Self::TraitSurface(_) => b"trait-surface".as_slice(),
+            Self::ConformanceDispatch(_) => b"conformance-dispatch".as_slice(),
             Self::EffectiveWitnessRoute(_) => b"effective-witness-route".as_slice(),
             Self::GenericConformance(_) => b"generic-conformance".as_slice(),
             Self::CallableDefinition(_) => b"callable-definition".as_slice(),
