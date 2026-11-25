@@ -7009,7 +7009,7 @@ mod callable_effective_signature_query_tests {
             QueryOutcome::Ready(signature) => signature,
             other => panic!("initial effective signature must publish: {other:?}"),
         };
-        assert_eq!(first.declaration_contract(), *contract);
+        assert_eq!(&first.declaration_contract(), contract.as_ref());
         let key = QueryKey::CallableSignature(callable.clone());
         let first_input = match db.query_state(&key).expect("signature state") {
             QueryState::Ready { input_fingerprint, .. } => *input_fingerprint,
@@ -7028,7 +7028,7 @@ mod callable_effective_signature_query_tests {
             QueryOutcome::Ready(signature) => signature,
             other => panic!("updated effective signature must publish: {other:?}"),
         };
-        assert_eq!(second.declaration_contract(), *contract);
+        assert_eq!(&second.declaration_contract(), contract.as_ref());
         assert_eq!(second.inferred_return, Some(inferred));
 
         let second_input = match db.query_state(&key).expect("updated signature state") {
