@@ -1495,6 +1495,13 @@ impl ImmutableSemanticQueryAuthority {
             Self::External(catalogue) => Box::new(catalogue.generations().iter().map(|generation| generation.snapshot())),
         }
     }
+
+    /// Whether the exact semantic snapshot identity is owned by this immutable
+    /// authority. Ownership is expressed through the snapshot identity product,
+    /// never through allocation/pointer identity.
+    pub fn owns_snapshot(&self, snapshot: crate::identity::SnapshotId) -> bool {
+        self.snapshots().any(|candidate| candidate.id() == snapshot)
+    }
 }
 
 /// A successfully committed complete semantic publication and its immutable roots.
