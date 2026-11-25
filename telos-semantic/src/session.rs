@@ -760,7 +760,7 @@ struct SemanticConvergenceWork {
     suspended_recursive: BTreeSet<QueryKey>,
     deferred_proof_owners: BTreeMap<crate::generic_evidence::GenericConformanceKey, DeferredProofOwner>,
     deferred_plan_owners: BTreeMap<crate::identity::ConformanceHeadId, DeferredPlan>,
-    deferred_body_owners: BTreeMap<CallableId, DeferredPlanOwner>,
+    deferred_body_owners: BTreeMap<CallableId, DeferredProofOwner>,
 }
 
 /// A suppressed proof can reach a source head before it has published any
@@ -780,8 +780,16 @@ impl DeferredProofOwner {
         head: &crate::identity::ConformanceHeadId,
         view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     ) -> bool {
-        view.conformance_index.get(head).is_some_and(|contribution| contribution.is_lookup_eligible())
-            || view.derived_conformance_rules.get_rule(head).is_some()
+        Self::is_admitted_in(head, view.conformance_index, view.derived_conformance_rules)
+    }
+
+    fn is_admitted_in(
+        head: &crate::identity::ConformanceHeadId,
+        index: &crate::impls::ConformanceIndex,
+        rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+    ) -> bool {
+        index.get(head).is_some_and(|contribution| contribution.is_lookup_eligible())
+            || rules.get_rule(head).is_some()
     }
 
     fn capture(
@@ -789,12 +797,22 @@ impl DeferredProofOwner {
         head: crate::identity::ConformanceHeadId,
         view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     ) -> Self {
+        Self::capture_in(db, head, view.conformance_index, view.derived_conformance_rules, view.witness_plans)
+    }
+
+    fn capture_in(
+        db: &SemanticDb,
+        head: crate::identity::ConformanceHeadId,
+        index: &crate::impls::ConformanceIndex,
+        rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+        plans: &crate::impls::ConformanceWitnessPlans,
+    ) -> Self {
         let key = QueryKey::ConformanceDispatch(head.clone());
         Self {
             current: db.dependency_fingerprint(&key),
             retained: db.ready_product_fingerprint(&key),
-            projected: view.fingerprint_for(&head),
-            admitted: Self::is_admitted(&head, view),
+            projected: crate::trait_dispatch::conformance_dispatch_fingerprint(plans, rules, &head),
+            admitted: Self::is_admitted_in(&head, index, rules),
             head,
         }
     }
@@ -888,23 +906,30 @@ impl SemanticConvergenceWork {
         db: &SemanticDb,
         index: &crate::impls::ConformanceIndex,
         rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+        plans: &crate::impls::ConformanceWitnessPlans,
     ) {
         self.deferred_body_owners.remove(callable);
         let BlockReason::UnavailableSemanticOwner(owner) = reason else { return };
         let QueryKey::ConformanceDispatch(head) = owner.as_ref() else { return };
         // A first-publication body has no reverse edge to this owner.
         // Demand only a head still admitted in the current semantic universe.
-        if index.get(head).is_some_and(|contribution| contribution.is_lookup_eligible())
-            || rules.get_rule(head).is_some()
-        {
+        let blocker = DeferredProofOwner::capture_in(db, head.clone(), index, rules, plans);
+        if blocker.admitted {
             self.conformance_heads.insert(head.clone());
         }
-        self.deferred_body_owners.insert(callable.clone(), DeferredPlanOwner::capture_db(db, *owner));
+        self.deferred_body_owners.insert(callable.clone(), blocker);
     }
 
-    fn body_owner_changed(&self, db: &SemanticDb, callable: &CallableId) -> bool {
+    fn body_owner_changed(
+        &self,
+        db: &SemanticDb,
+        callable: &CallableId,
+        index: &crate::impls::ConformanceIndex,
+        rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+        plans: &crate::impls::ConformanceWitnessPlans,
+    ) -> bool {
         self.deferred_body_owners.get(callable).is_some_and(|owner| {
-            *owner != DeferredPlanOwner::capture_db(db, owner.key.clone())
+            *owner != DeferredProofOwner::capture_in(db, owner.head.clone(), index, rules, plans)
         })
     }
 
@@ -9297,7 +9322,7 @@ impl SemanticWorkspaceSession {
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                         QueryOutcome::Blocked(reason) if is_replayable_body_block(&reason) => {
-                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                             deferred_pass1_bodies.insert(callable.clone());
                             convergence_work.callable_bodies.insert(callable);
                         }
@@ -9420,7 +9445,7 @@ impl SemanticWorkspaceSession {
                                             }
                                         }
                                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                                            convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                            convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                             deferred_pass1_bodies.insert(callable_id.clone());
                                             convergence_work.callable_bodies.insert(callable_id);
                                             continue;
@@ -9498,7 +9523,7 @@ impl SemanticWorkspaceSession {
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                                     QueryOutcome::Blocked(reason) if is_replayable_body_block(&reason) => {
-                                        convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                        convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                         deferred_pass1_bodies.insert(callable_id.clone());
                                         convergence_work.callable_bodies.insert(callable_id);
                                     }
@@ -9625,7 +9650,7 @@ impl SemanticWorkspaceSession {
                                             }
                                         }
                                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                             deferred_pass1_bodies.insert(callable.clone());
                                             convergence_work.callable_bodies.insert(callable);
                                             continue;
@@ -9683,7 +9708,7 @@ impl SemanticWorkspaceSession {
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                                     QueryOutcome::Blocked(reason) if is_replayable_body_block(&reason) => {
-                                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                         deferred_pass1_bodies.insert(callable.clone());
                                         convergence_work.callable_bodies.insert(callable);
                                     }
@@ -9880,7 +9905,7 @@ impl SemanticWorkspaceSession {
                                             }
                                         }
                                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                                            convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                            convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                             deferred_pass1_bodies.insert(callable_id.clone());
                                             convergence_work.callable_bodies.insert(callable_id);
                                             continue;
@@ -9937,7 +9962,7 @@ impl SemanticWorkspaceSession {
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                                     QueryOutcome::Blocked(reason) if is_replayable_body_block(&reason) => {
-                                        convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                                        convergence_work.record_body_block(&callable_id, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                                         deferred_pass1_bodies.insert(callable_id.clone());
                                         convergence_work.callable_bodies.insert(callable_id);
                                     }
@@ -10074,7 +10099,7 @@ impl SemanticWorkspaceSession {
                             }
                         }
                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                             deferred_downstream.insert(callable);
                             continue;
                         }
@@ -10104,14 +10129,14 @@ impl SemanticWorkspaceSession {
                         made_progress |= !was_current && self.db.is_current(&query_key);
                     }
                     Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                         deferred_downstream.insert(callable);
                     }
                     Err(other) => return Err(other),
                 }
             }
             convergence_work.callable_bodies.extend(deferred_downstream.iter().cloned());
-            made_progress |= deferred_downstream.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable));
+            made_progress |= deferred_downstream.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans));
             if !deferred_downstream.is_empty() && !made_progress && !progress_before.changed(&self.db) {
                 // Leave bodies blocked on unsettled conformance plans/proofs in
                 // `convergence_work.callable_bodies` so they run after lines
@@ -10415,7 +10440,7 @@ impl SemanticWorkspaceSession {
                             }
                         }
                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                             deferred_bodies.insert(callable.clone());
                             continue;
                         }
@@ -10448,7 +10473,7 @@ impl SemanticWorkspaceSession {
                         made_progress |= !was_current && self.db.is_current(&query_key);
                     }
                     Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                         deferred_bodies.insert(callable.clone());
                     }
                     Err(other) => return Err(other),
@@ -10473,7 +10498,7 @@ impl SemanticWorkspaceSession {
             };
             made_progress |= convergence_work.has_retryable_deferred_proof(&self.db, &final_proof_view);
             made_progress |= convergence_work.has_retryable_deferred_plan(&self.db, &self.store, &callable_signatures, &trait_surfaces);
-            made_progress |= convergence_work.callable_bodies.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable));
+            made_progress |= convergence_work.callable_bodies.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans));
             if convergence_work.is_stalled_since(
                 &frontier_before,
                 made_progress,
@@ -10886,7 +10911,7 @@ impl SemanticWorkspaceSession {
                             }
                         }
                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                             deferred_module_bodies.insert(callable);
                             continue;
                         }
@@ -10924,7 +10949,7 @@ impl SemanticWorkspaceSession {
                             made_progress |= !was_current && self.db.is_current(&body_key);
                         }
                         Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                            convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                             deferred_module_bodies.insert(callable);
                             continue;
                         }
@@ -10965,7 +10990,7 @@ impl SemanticWorkspaceSession {
                         made_progress |= !was_current && self.db.is_current(&body_key);
                     }
                     Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
-                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules);
+                        convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
                         deferred_module_bodies.insert(callable);
                         continue;
                     }
@@ -11005,7 +11030,7 @@ impl SemanticWorkspaceSession {
                 )?;
                 made_progress |= settled.made_progress;
             }
-            made_progress |= deferred_module_bodies.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable));
+            made_progress |= deferred_module_bodies.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans));
             if !made_progress
                 && !progress_before.changed(&self.db)
                 && !deferred_module_bodies.is_empty()
@@ -18998,7 +19023,7 @@ mod tests {
         use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
         use crate::derived_conformance::DerivedConformanceRuleIndex;
         use crate::identity::{CallableOwnerId, ConformanceHeadId};
-        use crate::impls::{ConformanceContribution, ConformanceIndex, ConformanceTarget};
+        use crate::impls::{ConformanceContribution, ConformanceIndex, ConformanceTarget, ConformanceWitnessPlans};
         use crate::traits::TraitRef;
         use crate::types::outcome::BlockReason;
         use crate::types::store::TypeStore;
@@ -19028,24 +19053,33 @@ mod tests {
         let mut db = SemanticDb::new();
         let mut work = SemanticConvergenceWork::default();
         let reason = BlockReason::UnavailableSemanticOwner(Box::new(key.clone()));
+        let plans = ConformanceWitnessPlans::default();
         assert!(is_replayable_body_block(&reason));
-        work.record_body_block(&callable, reason.clone(), &db, &ConformanceIndex::new(), &rules);
+        work.record_body_block(&callable, reason.clone(), &db, &ConformanceIndex::new(), &rules, &plans);
         assert!(work.conformance_heads.is_empty());
-        work.record_body_block(&callable, reason, &db, &index, &rules);
+        assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans), "admission alone changes the blocker");
+        work.record_body_block(&callable, reason.clone(), &db, &index, &rules, &plans);
         assert_eq!(work.conformance_heads, BTreeSet::from([head]));
         assert!(db.index().dependencies_of(&QueryKey::CallableBody(callable.clone())).is_none());
-        assert!(!work.body_owner_changed(&db, &callable));
+        assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
         db.publish_ready(
             QueryKey::PublicExport(module, "unrelated".to_owned()),
             db.revision(), InputFingerprint::new(1), ProductFingerprint::new(21),
             QueryValue::from_bytes([]), [],
         ).expect("unrelated publication");
-        assert!(!work.body_owner_changed(&db, &callable));
+        assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
         db.publish_ready(
-            key, db.revision(), InputFingerprint::new(1), ProductFingerprint::new(22),
+            key.clone(), db.revision(), InputFingerprint::new(1), ProductFingerprint::new(22),
             QueryValue::from_bytes([]), [],
         ).expect("dispatch publication");
-        assert!(work.body_owner_changed(&db, &callable));
+        assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans));
+
+        db.begin_revision();
+        work.record_body_block(&callable, reason, &db, &index, &rules, &plans);
+        assert!(!work.body_owner_changed(&db, &callable, &index, &rules, &plans));
+        assert!(db.validate_ready(&key));
+        assert!(db.revision_product_changes().is_empty());
+        assert!(work.body_owner_changed(&db, &callable, &index, &rules, &plans));
     }
 
     #[test]
