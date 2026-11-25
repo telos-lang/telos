@@ -5846,6 +5846,13 @@ pub fn function_signature_direct_input_fingerprint(
         Some(function) => {
             1u8.hash(&mut hasher);
             telos_ast::hash_behavior_signature_structure(function.behavior(), &mut hasher);
+            // Signature products retain source provenance, so a declaration
+            // that moves in the file must refresh even when its semantic
+            // signature is unchanged. Use the `fn` keyword span as the
+            // source anchor rather than the whole behavior range: body-only
+            // edits may change the declaration's end offset and must not turn
+            // into signature recomputation.
+            function.fn_range.hash(&mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
