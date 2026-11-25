@@ -12393,6 +12393,21 @@ impl SemanticWorkspaceSession {
             });
         }
 
+        // Retain only diagnostics that do not already have an exact current
+        // semantic-product owner. This compatibility cache seeds a module that
+        // enters diagnostic-only work on the next revision; product-owned
+        // diagnostics are reprojected from the DB and must never become a
+        // second aggregate authority here.
+        let mut product_owned_diagnostics: BTreeMap<ModuleId, Vec<SemanticDiagnostic>> = BTreeMap::new();
+        for diagnostics in self.db.current_query_diagnostics().into_values() {
+            for diagnostic in diagnostics.iter() {
+                product_owned_diagnostics
+                    .entry(diagnostic.primary.module.clone())
+                    .or_default()
+                    .push(diagnostic.clone());
+            }
+        }
+
         let mut semantic_diagnostic_contributions: BTreeMap<ModuleId, Arc<[SemanticDiagnostic]>> = BTreeMap::new();
         for (module_id, diagnostics) in &diagnostics_map {
             let mut semantic_diagnostics = diagnostics.clone();
@@ -12403,7 +12418,13 @@ impl SemanticWorkspaceSession {
                     }
                 }
             }
-            semantic_diagnostics.retain(|diagnostic| diagnostic.code != DiagnosticCode::ImplConformanceIncomplete);
+            if let Some(owned) = product_owned_diagnostics.get(module_id) {
+                for product_diagnostic in owned {
+                    if let Some(index) = semantic_diagnostics.iter().position(|diagnostic| diagnostic == product_diagnostic) {
+                        semantic_diagnostics.remove(index);
+                    }
+                }
+            }
             if !semantic_diagnostics.is_empty() {
                 semantic_diagnostic_contributions.insert(module_id.clone(), Arc::from(semantic_diagnostics.into_boxed_slice()));
             }
