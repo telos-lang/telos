@@ -18500,13 +18500,24 @@ mod tests {
         assert!(db.validate_reuse(&dependency, input));
         assert!(!progress.changed(&db));
 
-        // A failed transaction must not leave a spurious progress event.
+        // Rollback restores the prior revision's progress cursor.
         db.begin_transaction();
         db.begin_revision();
-        assert!(db.validate_reuse(&dependency, input));
+        assert!(progress.changed(&db));
         db.rollback_transaction();
         assert!(!progress.changed(&db));
         assert!(db.is_current(&dependency));
+
+        // A validation event created inside a failed transaction must not
+        // leak into the next attempt.
+        db.begin_revision();
+        let progress = ConvergenceProgress::capture(&db);
+        db.begin_transaction();
+        assert!(db.validate_reuse(&dependency, input));
+        assert!(progress.changed(&db));
+        db.rollback_transaction();
+        assert!(!progress.changed(&db));
+        assert!(!db.is_current(&dependency));
     }
 
     #[test]
