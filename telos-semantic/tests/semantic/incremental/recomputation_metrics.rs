@@ -1,7 +1,7 @@
 //! Semantic work-count publication and cold/incremental metric evidence.
 
 use super::support::multi_module_input;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use telos_common::selector::Selector;
@@ -627,7 +627,11 @@ fn child_module(node: &SemanticNodeId) -> telos_modules::identity::ModuleId {
 
 // Mirror the session's dependent counter, but retain the query kind and
 // distinguish actual fingerprint transitions from provider executions.
-fn report_fanout_query_work(session: &SemanticWorkspaceSession, label: &str, expected_dependents: usize) {
+fn report_fanout_query_work(
+    session: &SemanticWorkspaceSession,
+    label: &str,
+    expected_dependents: usize,
+) -> BTreeMap<QueryKind, (usize, usize, usize)> {
     let db = session.db();
     let mut counts = BTreeMap::<QueryKind, (usize, usize, usize)>::new();
     for key in db.revision_recomputed_keys() {
@@ -650,6 +654,86 @@ fn report_fanout_query_work(session: &SemanticWorkspaceSession, label: &str, exp
         expected_dependents,
         "query-kind census must account for the published dependent counter"
     );
+    counts
+}
+
+/// A changed declared provider contract invalidates the exact consumer bodies
+/// and their effective return-validation signatures, not their own declared
+/// contracts. Advisory publication also scales with those affected callables
+/// and modules. Bound these families individually, then budget only fixed
+/// non-fanout work separately.
+fn assert_fanout_contract_edit_work(
+    session: &SemanticWorkspaceSession,
+    exact_consumers: usize,
+    counts: &BTreeMap<QueryKind, (usize, usize, usize)>,
+) {
+    let provider = CallableId::new(
+        DeclarationId::new(module("fanout_provider"), "Provider".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let affected = std::iter::once(provider.clone())
+        .chain((0..exact_consumers).map(|index| {
+            CallableId::new(
+                DeclarationId::new(
+                    module(&format!("fanout_consumer{index:04}")),
+                    format!("Consumer{index:04}").into(),
+                ),
+                Selector::method("read", []).unwrap(),
+                DispatchSide::Class,
+            )
+        }))
+        .collect::<BTreeSet<_>>();
+    let db = session.db();
+    let recomputed_callables = |kind: QueryKind| {
+        db.revision_recomputed_keys()
+            .filter_map(|key| match key {
+                QueryKey::CallableDeclarationContract(callable) if kind == QueryKind::CallableDeclarationContract => Some(callable.clone()),
+                QueryKey::CallableSignature(callable) if kind == QueryKind::CallableSignature => Some(callable.clone()),
+                QueryKey::CallableBody(callable) if kind == QueryKind::CallableBody => Some(callable.clone()),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(
+        recomputed_callables(QueryKind::CallableDeclarationContract),
+        BTreeSet::from([provider]),
+        "only the edited provider declaration contract may recompute"
+    );
+    for kind in [QueryKind::CallableSignature, QueryKind::CallableBody] {
+        assert_eq!(
+            recomputed_callables(kind),
+            affected,
+            "{kind:?} recomputation must select exactly the provider and its semantic consumers"
+        );
+    }
+
+    let fanout_kinds = [
+        QueryKind::CallableSignature,
+        QueryKind::CallableBody,
+        QueryKind::AdvisoryCallable,
+        QueryKind::AdvisoryModule,
+    ];
+    for kind in fanout_kinds {
+        let dependent = counts.get(&kind).map_or(0, |counts| counts.1);
+        assert!(
+            dependent <= exact_consumers + 1,
+            "{kind:?}: dependent work must be bounded by the provider and exact consumers: {counts:?}"
+        );
+    }
+    let fixed_dependents = counts
+        .iter()
+        .filter(|(kind, _)| !fanout_kinds.contains(kind))
+        .map(|(_, counts)| counts.1)
+        .sum::<usize>();
+    // The small edit/repair census observed six non-fanout dependent products
+    // (interface, surface, contract, two source attachments, linked name).
+    // Twelve permits bounded publication variation without allowing another
+    // consumer-scaled product family to hide in the fixed allowance.
+    assert!(
+        fixed_dependents <= 12,
+        "non-fanout dependent work must remain fixed: {counts:?}"
+    );
 }
 
 #[test]
@@ -667,13 +751,12 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
         ))
         .expect("semantic test update should succeed");
     assert!(updated.snapshot.has_errors(), "the exact consumers should now reject the changed return type");
-    report_fanout_query_work(&session, "large signature edit", updated.stats.semantic_dependents_recomputed);
+    let counts = report_fanout_query_work(&session, "large signature edit", updated.stats.semantic_dependents_recomputed);
+    assert_fanout_contract_edit_work(&session, 100, &counts);
 
-    // The bound is derived from the fixture: one provider signature root,
-    // 100 consumer body products, up to two exact semantic products per
-    // consumer, and a fixed provider/root allowance. The other 4,900
-    // importers are reverse-connected only at the module layer and must not
-    // enter semantic work.
+    // Keep the original reverse-closure and exact body gates. The dependent
+    // publication budget is separate: four fanout families, at most one
+    // product per affected callable/module, plus bounded fixed work.
     assert!(
         updated.stats.reverse_candidates_considered <= 350,
         "exact semantic closure exceeded the 100-consumer bound: {:?}",
@@ -684,7 +767,7 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
         "provider plus the 100 exact consumers should recompute"
     );
     assert!(
-        updated.stats.semantic_dependents_recomputed <= 350,
+        updated.stats.semantic_dependents_recomputed <= 4 * (100 + 1) + 12,
         "semantic recomputation must remain proportional to exact consumers: {:?}",
         updated.stats
     );
@@ -976,7 +1059,7 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     let initial_signatures = reader_signatures.iter().map(|key| fingerprint(&session, key)).collect::<Vec<_>>();
 
     let updated = session.update(input(body_edit, 2)).expect("provider body edit");
-    report_fanout_query_work(&session, "small body-only edit", updated.stats.semantic_dependents_recomputed);
+    let _ = report_fanout_query_work(&session, "small body-only edit", updated.stats.semantic_dependents_recomputed);
     assert!(!updated.snapshot.has_errors());
     assert_eq!(updated.stats.callable_bodies_recomputed, 1);
     assert_ne!(revision(&session, &provider_body), initial_provider_body);
@@ -987,7 +1070,8 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     }
 
     let invalid = session.update(input(signature_edit, 3)).expect("provider contract edit");
-    report_fanout_query_work(&session, "small signature edit", invalid.stats.semantic_dependents_recomputed);
+    let counts = report_fanout_query_work(&session, "small signature edit", invalid.stats.semantic_dependents_recomputed);
+    assert_fanout_contract_edit_work(&session, EXACT_CONSUMERS, &counts);
     assert!(invalid.snapshot.has_errors(), "exact consumers must reject the new result contract");
     assert_eq!(invalid.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
     assert_ne!(revision(&session, &provider_signature), initial_signature);
@@ -1004,7 +1088,8 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     }
 
     let repaired = session.update(input(body_edit, 4)).expect("provider contract repair");
-    report_fanout_query_work(&session, "small signature repair", repaired.stats.semantic_dependents_recomputed);
+    let counts = report_fanout_query_work(&session, "small signature repair", repaired.stats.semantic_dependents_recomputed);
+    assert_fanout_contract_edit_work(&session, EXACT_CONSUMERS, &counts);
     assert!(!repaired.snapshot.has_errors(), "repair must retire the exact consumer diagnostics");
     assert_eq!(repaired.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
     for (key, original) in reader_contracts.iter().zip(&initial_contracts) {
