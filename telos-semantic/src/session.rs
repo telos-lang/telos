@@ -18439,7 +18439,7 @@ fn publish_conformance_witness_plans(
                 }
 
                 let Some(signature) = callable_signatures.get(&callable) else {
-                    trace_blocked("candidate contract absent from session", &QueryKey::CallableDeclarationContract(callable), db);
+                    trace_blocked("candidate contract absent from session", &QueryKey::CallableDeclarationContract(callable.clone()), db);
                     return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::CallableDeclarationContract(callable)))));
                 };
                 let contract = Arc::new(signature.declaration_contract());
