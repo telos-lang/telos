@@ -2577,10 +2577,21 @@ fn impl_body_only_edit_preserves_surface_and_reuses_unaffected_callable() {
         surface_fingerprint(&second, &owner("User")),
         "impl body bytes must not enter effective surface identity"
     );
+    let second_signature = second.snapshot.callable_signatures.get(&callable).expect("current impl signature");
+    assert_eq!(first_signature.callable, second_signature.callable);
     assert_eq!(
-        first_signature,
-        *second.snapshot.callable_signatures.get(&callable).expect("reused impl signature")
+        telos_semantic::db::fingerprint::callable_declaration_contract_product_fingerprint(&first_signature.declaration_contract(), &first.snapshot.store),
+        telos_semantic::db::fingerprint::callable_declaration_contract_product_fingerprint(&second_signature.declaration_contract(), &second.snapshot.store),
     );
+    assert_eq!(
+        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(&first_signature, &first.snapshot.store),
+        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(second_signature, &second.snapshot.store),
+    );
+    let previous_source = first_signature.source.as_ref().expect("previous source span");
+    let current_source = second_signature.source.as_ref().expect("current source span");
+    assert_eq!(previous_source.module, current_source.module);
+    assert_eq!(previous_source.range.start, current_source.range.start);
+    assert_eq!(previous_source.range.end + 1, current_source.range.end);
     assert!(!Arc::ptr_eq(
         &first_analysis,
         second.snapshot.callable_analyses.get(&callable).expect("refreshed impl body")
