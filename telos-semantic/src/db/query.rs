@@ -283,9 +283,14 @@ impl From<crate::db::LivePublicationError> for QueryFailureCause {
 fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<QueryFailureCause>) -> QueryOutcome<T> {
     let failure = match failure.into() {
         QueryFailureCause::Publication(
-            crate::db::LivePublicationError::StaleObservation { .. }
-            | crate::db::LivePublicationError::StaleRevision { .. },
-        ) => return query_blocked(db, key, BlockReason::SuppressedDependency),
+            error @ (crate::db::LivePublicationError::StaleObservation { .. }
+            | crate::db::LivePublicationError::StaleRevision { .. }),
+        ) => {
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] stale publication key={key:?} error={error:?}");
+            }
+            return query_blocked(db, key, BlockReason::SuppressedDependency);
+        }
         QueryFailureCause::Publication(error) => error.to_string(),
         QueryFailureCause::Failure(failure) => failure,
     };
@@ -308,6 +313,9 @@ fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<Query
 
 #[allow(dead_code)]
 fn query_blocked<T>(db: &mut SemanticDb, key: QueryKey, reason: BlockReason) -> QueryOutcome<T> {
+    if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+        eprintln!("[semantic bootstrap trace] blocked key={key:?} reason={reason:?} revision={:?}", db.revision());
+    }
     if db.is_canonical_query(&key) {
         return QueryOutcome::Failed(format!(
             "{}; original block reason: {reason:?}",
@@ -2330,7 +2338,7 @@ fn ensure_semantic_dependency_current(
     store: Option<&TypeStore>,
     resolver: &dyn TypeResolver,
 ) -> QueryOutcome<()> {
-    match dependency {
+    let outcome = (|| match dependency {
         crate::checker::analysis::SemanticDependency::DeclarationShell(declaration) => {
             let key = QueryKey::DeclarationShell(declaration.clone());
             if db.is_dependency_current(&key) {
@@ -2456,7 +2464,14 @@ fn ensure_semantic_dependency_current(
         }
         crate::checker::analysis::SemanticDependency::ConstructorInitialization(_) => QueryOutcome::Blocked(BlockReason::SuppressedDependency),
         _ => QueryOutcome::Ready(()),
+    })();
+    if let QueryOutcome::Blocked(reason) = &outcome
+        && std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some()
+    {
+        let key = semantic_dependency_query_key(dependency);
+        eprintln!("[semantic bootstrap trace] dependency={key:?} current={} state={:?} reason={reason:?}", db.is_dependency_current(&key), db.query_state(&key));
     }
+    outcome
 }
 
 fn unit_outcome<T>(outcome: QueryOutcome<T>) -> QueryOutcome<()> {
@@ -4318,6 +4333,9 @@ pub fn query_callable_declaration_contract_with_inputs(
         trait_surfaces,
     } = inputs;
     let key = QueryKey::CallableDeclarationContract(callable.clone());
+    if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+        eprintln!("[semantic bootstrap trace] declaration-contract key={key:?}");
+    }
     let effective_definition = db
         .product(&QueryKey::CallableDefinition(callable.clone()))
         .and_then(|product| product.as_callable_definition())
