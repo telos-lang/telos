@@ -770,9 +770,18 @@ struct DeferredProofOwner {
     current: Option<crate::db::ProductFingerprint>,
     retained: Option<crate::db::ProductFingerprint>,
     projected: Option<crate::db::ProductFingerprint>,
+    admitted: bool,
 }
 
 impl DeferredProofOwner {
+    fn is_admitted(
+        head: &crate::identity::ConformanceHeadId,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    ) -> bool {
+        view.conformance_index.get(head).is_some_and(|contribution| contribution.is_lookup_eligible())
+            || view.derived_conformance_rules.get_rule(head).is_some()
+    }
+
     fn capture(
         db: &SemanticDb,
         head: crate::identity::ConformanceHeadId,
@@ -783,6 +792,7 @@ impl DeferredProofOwner {
             current: db.dependency_fingerprint(&key),
             retained: db.ready_product_fingerprint(&key),
             projected: view.fingerprint_for(&head),
+            admitted: Self::is_admitted(&head, view),
             head,
         }
     }
@@ -803,9 +813,7 @@ impl SemanticConvergenceWork {
         self.generic_proofs.insert(proof);
         // A missing first publication has no reverse edge yet. Request only
         // an admitted head with a legitimate provider in this semantic view.
-        if view.conformance_index.get(&head).is_some()
-            || view.derived_conformance_rules.get_rule(&head).is_some()
-        {
+        if DeferredProofOwner::is_admitted(&head, view) {
             self.conformance_heads.insert(head);
         }
     }
@@ -824,6 +832,17 @@ impl SemanticConvergenceWork {
         }
         self.deferred_proof_owners.remove(proof);
         true
+    }
+
+    fn has_retryable_deferred_proof(
+        &self,
+        db: &SemanticDb,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    ) -> bool {
+        self.deferred_proof_owners.iter().any(|(proof, blocker)| {
+            self.generic_proofs.contains(proof)
+                && *blocker != DeferredProofOwner::capture(db, blocker.head.clone(), view)
+        })
     }
 
     /// Routes an exact product transition. A transition is sufficient to wake
@@ -10267,6 +10286,18 @@ impl SemanticWorkspaceSession {
             );
             convergence_work.generic_proofs.extend(deferred_proofs);
             convergence_work.callable_bodies.extend(deferred_bodies);
+            // Body replay may restore a parked proof's exact owner without a
+            // semantic fingerprint transition. Do not report a stalled round
+            // before the newly runnable proof has had its next attempt.
+            let final_proof_view = crate::trait_dispatch::ConformanceSemanticView {
+                trait_dispatch: &trait_dispatch_index,
+                conformance_index: &conformance_index,
+                witness_plans: &conformance_witness_plans,
+                trait_surfaces: &trait_surfaces,
+                derived_conformance_rules: &derived_conformance_rules,
+                callable_signatures: Some(&callable_signatures),
+            };
+            made_progress |= convergence_work.has_retryable_deferred_proof(&self.db, &final_proof_view);
             if convergence_work.is_stalled_since(
                 &frontier_before,
                 made_progress,
@@ -17734,6 +17765,7 @@ fn settle_generic_conformance_barrier(
         if work.generic_proofs.is_empty()
             || (!made_progress
                 && !progress_before.changed(db)
+                && !work.has_retryable_deferred_proof(db, view)
                 && work.generic_proofs.is_subset(&roots_before))
         {
             // Preserve blocked work for the unified settlement phase, where
@@ -18686,6 +18718,18 @@ mod tests {
             ).expect("unrelated publication");
             work.route_revalidation(proof_key.clone());
             assert!(!work.proof_can_retry(&proof, &db, &view));
+            assert!(!work.has_retryable_deferred_proof(&db, &view));
+
+            // Retirement can invalidate the missing prerequisite even if it
+            // had neither a retained product nor a projected fingerprint.
+            let empty_index = ConformanceIndex::new();
+            let retired_view = ConformanceSemanticView {
+                conformance_index: &empty_index,
+                ..view
+            };
+            assert!(work.has_retryable_deferred_proof(&db, &retired_view));
+            assert!(work.proof_can_retry(&proof, &db, &retired_view));
+            work.defer_proof_on_owner(proof.clone(), head.clone(), &db, &view);
         }
 
         let plan = ConformanceWitnessPlan::from_parts(
