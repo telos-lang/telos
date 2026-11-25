@@ -2282,7 +2282,7 @@ fn unavailable_computed_signature_owner(
     declaration: &DeclarationId,
     class_def: &ClassDef,
     field_signatures: Option<&crate::signature::FieldSignatureTable>,
-    callable_signatures: Option<&crate::signature::CallableSignatureTable>,
+    _callable_signatures: Option<&crate::signature::CallableSignatureTable>,
 ) -> Option<QueryKey> {
     for member in &class_def.members {
         let owner = match member {
@@ -2306,8 +2306,12 @@ fn unavailable_computed_signature_owner(
                     .any(crate::checker::declaration_signature::annotation_has_computed_record_key) =>
             {
                 let callable = crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)?;
-                let published = callable_signatures.and_then(|signatures| signatures.get(&callable)).is_some();
-                Some((published, QueryKey::CallableSignature(callable)))
+                let key = QueryKey::CallableDeclarationContract(callable);
+                let published = db
+                    .product(&key)
+                    .and_then(|product| product.as_callable_declaration_contract())
+                    .is_some();
+                Some((published, key))
             }
             _ => None,
         };
@@ -2327,7 +2331,7 @@ fn declaration_signature_owner_diagnostics(
     declaration: &DeclarationId,
     class_def: &ClassDef,
     field_signatures: Option<&crate::signature::FieldSignatureTable>,
-    callable_signatures: Option<&crate::signature::CallableSignatureTable>,
+    _callable_signatures: Option<&crate::signature::CallableSignatureTable>,
 ) -> Result<Vec<SemanticDiagnostic>, QueryKey> {
     let mut diagnostics = Vec::new();
     for member in &class_def.members {
@@ -2337,11 +2341,8 @@ fn declaration_signature_owner_diagnostics(
                     .filter(|field| signatures.get(field).is_some())
                     .map(|field| QueryKey::FieldSignature(field.clone()))
             }),
-            _ => callable_signatures.and_then(|signatures| {
-                crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)
-                    .filter(|callable| signatures.get(callable).is_some())
-                    .map(QueryKey::CallableSignature)
-            }),
+            _ => crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)
+                .map(QueryKey::CallableDeclarationContract),
         };
         let Some(key) = owner else {
             continue;
@@ -2351,7 +2352,7 @@ fn declaration_signature_owner_diagnostics(
         }
         let owner_diagnostics = db.product(&key).and_then(|product| match &key {
             QueryKey::FieldSignature(_) => product.as_field_signature_diagnostics(),
-            QueryKey::CallableSignature(_) => product.as_callable_signature_diagnostics(),
+            QueryKey::CallableDeclarationContract(_) => product.as_callable_declaration_contract_diagnostics(),
             _ => None,
         });
         let Some(owner_diagnostics) = owner_diagnostics else {
@@ -2576,12 +2577,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             inputs.base_resolver,
         )),
         crate::checker::analysis::SemanticDependency::CallableDeclarationContract(callable) => {
-            let key = QueryKey::CallableDeclarationContract(callable.clone());
-            if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
-                QueryOutcome::Ready(())
-            } else {
-                QueryOutcome::Blocked(BlockReason::SuppressedDependency)
-            }
+            unit_outcome(ensure_callable_declaration_contract_with_inputs(db, callable, inputs, store))
         }
         crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
             if !inputs.sources.contains_key(callable.module()) && callable.module().project == telos_modules::ProjectIdentity::Universe {
@@ -2679,7 +2675,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     hierarchy: inputs.hierarchy,
                     resolver: inputs.base_resolver,
                     declarations: inputs.declarations,
-                    field_signatures: None,
+                    field_signatures: inputs.field_signatures,
                     callable_signatures: inputs.callable_signatures,
                     type_aliases: Some(inputs.type_aliases),
                     linked: Some(inputs.linked),
