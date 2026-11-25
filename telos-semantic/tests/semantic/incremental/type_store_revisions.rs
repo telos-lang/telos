@@ -568,8 +568,11 @@ fn data_case_edit_matches_cold_analysis() {
 
 #[test]
 fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
+    use telos_semantic::artifact::projection::ArtifactProjectionScope;
     use telos_semantic::metadata::MetadataExporter;
+    use telos_type_meta::declaration::{AlgebraicPhaseRef, AlgebraicShapeRef};
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
+    use telos_type_meta::fingerprint::FingerprintBuilder;
     use telos_type_meta::header::MetadataProfile;
     use telos_type_meta::identity::StableStaticDomainDeclarationRef;
     use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
@@ -591,7 +594,7 @@ fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
     assert_eq!(old_info.variants[0].selector, Selector::getter("Old").unwrap());
 
     let revision_b = session
-        .update(single_module_input(module, "data Shape { New }\n", 2))
+        .update(single_module_input(module.clone(), "data Shape { New }\n", 2))
         .expect("semantic test update should succeed");
     assert!(
         !revision_b.snapshot.has_errors(),
@@ -603,6 +606,11 @@ fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
     assert_eq!(current_info.variants[0].selector, Selector::getter("New").unwrap());
     assert_eq!(old_info.variants[0].selector, Selector::getter("Old").unwrap(), "old snapshots remain valid");
 
+    // The snapshot is a composed semantic world; only this fixture module
+    // owns the artifact under test. Universe aliases may use record key
+    // domains that are not representable in the legacy metadata projection.
+    let mut source_fingerprint = FingerprintBuilder::new();
+    source_fingerprint.write_str("data Shape { New }\n");
     let bundle = MetadataExporter::new(
         &revision_b.snapshot.store,
         Some(&revision_b.snapshot.declarations),
@@ -613,9 +621,18 @@ fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
     .with_algebraic_semantics(&revision_b.snapshot.data_semantics, &revision_b.snapshot.enum_semantics)
     .with_associated_static_domains(&revision_b.snapshot.associated_static_domains)
     .with_aliases(&revision_b.snapshot.type_aliases)
+    .with_package_projection(ArtifactProjectionScope::new([module]), source_fingerprint.finish())
     .build_bundle(&[])
     .expect("revision B snapshot metadata");
 
+    let shape = bundle
+        .declarations
+        .iter()
+        .find(|record| record.declaration.path.last().is_some_and(|name| name.as_ref() == "Shape"))
+        .expect("the owned ordinary data declaration must be exported");
+    let algebraic = shape.algebraic.as_ref().expect("Shape algebraic classification");
+    assert_eq!(algebraic.phase, AlgebraicPhaseRef::Runtime);
+    assert_eq!(algebraic.shape, AlgebraicShapeRef::Sum);
     assert!(
         bundle.static_domains.iter().all(|record| {
             !matches!(&record.declaration,
