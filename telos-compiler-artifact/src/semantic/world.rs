@@ -509,7 +509,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
+                        | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -529,7 +529,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
+                        | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -549,7 +549,7 @@ impl Wire for CallableBudgetKindV1 {
                             | SEMANTIC_WORLD_SCHEMA_V17
                             | SEMANTIC_WORLD_SCHEMA_V18
                             | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
+                        | SEMANTIC_WORLD_SCHEMA_V20
                     )
                 ) =>
                 {
@@ -1949,7 +1949,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
                         | SEMANTIC_WORLD_SCHEMA_V17
                         | SEMANTIC_WORLD_SCHEMA_V18
                         | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
+                        | SEMANTIC_WORLD_SCHEMA_V20
                 )
             ) {
                 Vec::<StoredPropertyFactV1>::read(input)?
@@ -4344,6 +4344,26 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
 }
 
 impl SemanticWorldV4 {
+    fn uses_callable_declaration_contract_dependency(&self) -> bool {
+        let has_contract_dependency = |dependencies: &[StaticSemanticDependencyV1]| {
+            dependencies
+                .iter()
+                .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::CallableDeclarationContract { .. }))
+        };
+
+        self.callable_analyses
+            .iter()
+            .any(|analysis| has_contract_dependency(&analysis.semantic_dependencies))
+            || self
+                .static_definitions
+                .iter()
+                .any(|definition| has_contract_dependency(&definition.canonical_program.dependencies))
+            || self
+                .static_constants
+                .iter()
+                .any(|constant| has_contract_dependency(&constant.dependencies))
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
@@ -4397,12 +4417,17 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V17
                     | SEMANTIC_WORLD_SCHEMA_V18
                     | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
+                    | SEMANTIC_WORLD_SCHEMA_V20
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V20 && world.uses_callable_declaration_contract_dependency() {
+                return Err(invalid(
+                    "callable declaration-contract semantic dependencies require semantic world schema V20",
+                ));
+            }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
             }
