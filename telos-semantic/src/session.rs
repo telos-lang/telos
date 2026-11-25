@@ -7176,10 +7176,18 @@ impl SemanticWorkspaceSession {
                                             impl_def.range,
                                         ));
                                     }
-                                    diags_by_module
-                                        .entry(module_id.clone())
-                                        .or_default()
-                                        .extend(contribution.diagnostics.iter().cloned());
+                                    // A lookup-eligible conformance has an exact
+                                    // ConformanceDispatch owner. Its formation diagnostics
+                                    // travel with the typed witness plan and are projected
+                                    // from that product at the end of the update. Rejected
+                                    // contributions never publish a dispatch product, so
+                                    // retain their diagnostics in the aggregate fallback.
+                                    if !contribution.is_lookup_eligible() {
+                                        diags_by_module
+                                            .entry(module_id.clone())
+                                            .or_default()
+                                            .extend(contribution.diagnostics.iter().cloned());
+                                    }
                                     if contribution.is_lookup_eligible() {
                                         let callable_owner = crate::identity::CallableOwnerId::Conformance(contribution.impl_id.clone());
                                         let mut seen_requirements = BTreeSet::new();
