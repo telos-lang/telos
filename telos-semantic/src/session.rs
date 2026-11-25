@@ -18609,6 +18609,127 @@ mod tests {
     }
 
     #[test]
+    fn semantic_convergence_deferred_proof_waits_for_exact_owner() {
+        use super::SemanticConvergenceWork;
+        use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryOutcome, QueryValue, SemanticDb};
+        use crate::declarations::DeclarationTypeTable;
+        use crate::derived_conformance::DerivedConformanceRuleIndex;
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::identity::ConformanceHeadId;
+        use crate::impls::{
+            ConformanceAssociatedTypePlan, ConformanceCompleteness, ConformanceContribution,
+            ConformanceIndex, ConformanceTarget, ConformanceWitnessPlan, ConformanceWitnessPlans,
+        };
+        use crate::trait_dispatch::{ConformanceSemanticView, TraitDispatchIndex};
+        use crate::traits::{TraitRef, TraitSurfaceTable};
+        use crate::types::outcome::BlockReason;
+        use crate::types::relation::MapTypeHierarchy;
+        use crate::types::store::TypeStore;
+        use std::collections::BTreeMap;
+
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "Subject".into());
+        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Contract".into()), Box::<[TypeId]>::default());
+        let mut store = TypeStore::new();
+        let subject = store.nominal_type(declaration.clone());
+        let proof = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+        let proof_key = QueryKey::GenericConformance(proof.clone());
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(3));
+        let head = ConformanceHeadId::new(impl_id.clone(), 0);
+        let owner_key = QueryKey::ConformanceDispatch(head.clone());
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: head.clone(),
+            impl_id: impl_id.clone(),
+            source_module: module.clone(),
+            trait_ref: trait_ref.clone(),
+            target: ConformanceTarget::Declaration(declaration),
+            target_head: subject,
+            generic_signature: None,
+            authorized: true,
+            eligible: true,
+            source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), SourceRange::new(0, 0)),
+            diagnostics: Box::new([]),
+        });
+        let dispatch = TraitDispatchIndex::default();
+        let mut plans = ConformanceWitnessPlans::default();
+        let surfaces = TraitSurfaceTable::new();
+        let rules = DerivedConformanceRuleIndex::new();
+        let mut db = SemanticDb::new();
+        let mut work = SemanticConvergenceWork::default();
+        {
+            let view = ConformanceSemanticView {
+                trait_dispatch: &dispatch,
+                conformance_index: &index,
+                witness_plans: &plans,
+                trait_surfaces: &surfaces,
+                derived_conformance_rules: &rules,
+                callable_signatures: None,
+            };
+            let outcome = crate::db::query::refresh_generic_conformance_root_for_settlement(
+                &mut db, &proof, &view, &DeclarationTypeTable::new(), &MapTypeHierarchy::new(),
+                &mut store, crate::db::QueryBudget::default(), &crate::db::CancellationToken::new(),
+            );
+            assert!(matches!(outcome, QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == owner_key));
+            assert!(db.index().dependencies_of(&proof_key).is_none(), "missing authority is not an observation");
+            work.defer_proof_on_owner(proof.clone(), head.clone(), &db, &view);
+            assert!(work.has_provider_work());
+            assert_eq!(work.conformance_heads, BTreeSet::from([head.clone()]));
+            assert!(!work.proof_can_retry(&proof, &db, &view));
+
+            // Unrelated semantic progress and validation-only dirtiness cannot
+            // trigger repeated execution of this blocked proof.
+            db.publish_ready(
+                QueryKey::PublicExport(module.clone(), "unrelated".to_owned()),
+                db.revision(), InputFingerprint::new(1), ProductFingerprint::new(21),
+                QueryValue::from_bytes([]), [],
+            ).expect("unrelated publication");
+            work.route_revalidation(proof_key.clone());
+            assert!(!work.proof_can_retry(&proof, &db, &view));
+        }
+
+        let plan = ConformanceWitnessPlan::from_parts(
+            head.clone(), impl_id.clone(), module, subject, trait_ref, None,
+            BTreeMap::new(), BTreeMap::new(),
+            ConformanceAssociatedTypePlan::empty(impl_id, &store), false,
+            ConformanceCompleteness::Complete, Box::new([]), &store,
+        );
+        let fingerprint = plan.fingerprint;
+        plans.insert(head.clone(), Arc::new(plan));
+        let view = ConformanceSemanticView {
+            trait_dispatch: &dispatch,
+            conformance_index: &index,
+            witness_plans: &plans,
+            trait_surfaces: &surfaces,
+            derived_conformance_rules: &rules,
+            callable_signatures: None,
+        };
+        // The plan projection is a real input even before its DB row exists.
+        assert!(work.proof_can_retry(&proof, &db, &view));
+        work.defer_proof_on_owner(proof.clone(), head.clone(), &db, &view);
+        assert!(!work.proof_can_retry(&proof, &db, &view));
+        db.publish_ready(
+            owner_key.clone(), db.revision(), InputFingerprint::new(1), fingerprint,
+            QueryValue::from_bytes([]), [],
+        ).expect("owner publication");
+        assert!(work.proof_can_retry(&proof, &db, &view));
+        assert!(work.deferred_proof_owners.is_empty());
+
+        db.begin_revision();
+        work.defer_proof_on_owner(proof.clone(), head.clone(), &db, &view);
+        assert!(!work.proof_can_retry(&proof, &db, &view));
+        assert!(db.validate_ready(&owner_key));
+        assert!(db.revision_product_changes().is_empty());
+        assert!(work.proof_can_retry(&proof, &db, &view), "equal-fingerprint currentness restoration wakes the proof");
+
+        // A real retained dependency transition can invalidate the prior
+        // blocking decision, even when this particular owner has not changed.
+        work.defer_proof_on_owner(proof.clone(), head, &db, &view);
+        work.route(proof_key);
+        assert!(work.proof_can_retry(&proof, &db, &view));
+    }
+
+    #[test]
     fn semantic_convergence_router_requires_transition_to_wake_recursive_proof() {
         use super::SemanticConvergenceWork;
         use crate::generic_evidence::GenericConformanceKey;
