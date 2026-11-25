@@ -128,6 +128,58 @@ trait Display {
 }
 
 #[test]
+fn trait_default_return_validation_tracks_body_and_preserves_trait_contract() {
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::signature::ReturnContractValidation;
+    use telos_semantic::types::evidence::EvidenceStatus;
+
+    let module = module_id();
+    let fallback = callable(&module, "fallback", 0);
+    let declaration = DeclarationId::new(module.clone(), "Display".into());
+    let signature_key = QueryKey::CallableSignature(fallback.clone());
+    let surface_key = QueryKey::TraitSurface(declaration.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(fallback.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let mut stable_fingerprints = None;
+
+    for (index, (body, expected)) in [
+        ("1", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+        ("\"bad\"", ReturnContractValidation::Refuted),
+        ("2", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = format!("trait Display {{ fallback() -> Int {{ {body} }} }}");
+        let update = session
+            .update(input(module.clone(), &source, index as u64 + 1))
+            .expect("trait default validation update");
+        let analysis = update.snapshot.callable_analyses.get(&fallback).expect("default body");
+        let signature = update.snapshot.callable_signatures.get(&fallback).expect("default signature");
+        let published = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("DB signature");
+        let surface = update.snapshot.trait_surfaces.get(&declaration).expect("trait surface");
+        let member = surface.get_by_selector(&fallback.selector, fallback.side).expect("trait default contract");
+        assert_eq!(analysis.return_validation, expected);
+        assert_eq!(signature.return_validation, expected);
+        assert_eq!(published.return_validation, expected);
+        assert_eq!(signature.declared_return, member.signature.declared_return);
+        assert_eq!(signature.published_return_knowledge().ty(), member.signature.declared_return.canonical_type());
+        assert!(signature.inferred_return.is_none());
+        let fingerprints = (
+            session.db().ready_product_fingerprint(&contract_key).expect("default declaration contract"),
+            session.db().ready_product_fingerprint(&surface_key).expect("trait surface fingerprint"),
+        );
+        assert_eq!(*stable_fingerprints.get_or_insert(fingerprints), fingerprints);
+        assert!(session.db().is_current(&signature_key));
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            expected == ReturnContractValidation::Refuted
+        );
+    }
+}
+
+#[test]
 fn class_side_requirement_edit_invalidates_fingerprint() {
     use telos_semantic::db::QueryKey;
     use telos_semantic::impls::ConformanceCompleteness;
@@ -637,6 +689,11 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     assert!(
         canonical_default.inferred_return.is_none(),
         "an explicitly declared result does not require inferred return authority",
+    );
+    assert_eq!(
+        canonical_default.return_validation,
+        telos_semantic::signature::ReturnContractValidation::Satisfied(telos_semantic::types::evidence::EvidenceStatus::Established),
+        "trait default certification must reach the effective signature consumed by witness plans"
     );
     let first_good_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("Good plan");
     let first_text_plan = first.snapshot.conformance_witness_plans.get(&text_impl).expect("Text plan");

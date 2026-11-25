@@ -78,6 +78,66 @@ class Cycle {
 }
 
 #[test]
+fn body_return_validation_changes_without_replacing_declared_contract() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::signature::ReturnContractValidation;
+    use telos_semantic::types::evidence::EvidenceStatus;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(701),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("return_validation").unwrap()]),
+    );
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "Api".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let mut contract_fingerprint = None;
+
+    for (index, (body, expected)) in [
+        ("1", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+        ("\"bad\"", ReturnContractValidation::Refuted),
+        ("2", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = format!("class Api {{ Self.value() -> Int {{ {body} }} }}");
+        let update = session
+            .update(single_module_input(module.clone(), &source, index as u64 + 1))
+            .expect("body validation update");
+        let analysis = update.snapshot.callable_analyses.get(&callable).expect("body analysis");
+        let signature = update.snapshot.callable_signatures.get(&callable).expect("effective signature");
+        let published = session
+            .db()
+            .product(&signature_key)
+            .and_then(|product| product.as_callable_signature())
+            .expect("canonical signature product");
+        let int_ty = update
+            .snapshot
+            .declarations
+            .form(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int))
+            .expect("Int type");
+        assert_eq!(analysis.return_validation, expected);
+        assert_eq!(signature.return_validation, expected);
+        assert_eq!(published.return_validation, expected);
+        assert_eq!(signature.declared_return.canonical_type(), Some(int_ty));
+        assert_eq!(signature.published_return_knowledge().ty(), Some(int_ty));
+        assert!(signature.inferred_return.is_none());
+        assert!(session.db().is_current(&signature_key));
+        let fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("contract fingerprint");
+        assert_eq!(*contract_fingerprint.get_or_insert(fingerprint), fingerprint);
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            expected == ReturnContractValidation::Refuted
+        );
+    }
+}
+
+#[test]
 fn case_a_unchanged_caller_changed_callee_signature_recomputes() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),

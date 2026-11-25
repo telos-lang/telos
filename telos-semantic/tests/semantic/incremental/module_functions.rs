@@ -563,6 +563,50 @@ provider.other_missing(2)
 }
 
 #[test]
+fn module_function_body_validation_preserves_declared_contract() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::signature::ReturnContractValidation;
+    use telos_semantic::types::evidence::EvidenceStatus;
+
+    let provider = module_id("validation_provider");
+    let callable = function_callable(&provider, "parse");
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let mut contract_fingerprint = None;
+
+    for (index, (body, expected)) in [
+        ("1", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+        ("\"bad\"", ReturnContractValidation::Refuted),
+        ("2", ReturnContractValidation::Satisfied(EvidenceStatus::Established)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = format!("export fn parse(_ value: Int) -> Int {{ {body} }}\n");
+        let update = session
+            .update(linked_workspace_input(vec![("validation_provider", &source)], index as u64 + 1))
+            .expect("module function validation update");
+        let analysis = callable_analysis(&update.snapshot, &callable);
+        let signature = update.snapshot.callable_signatures.get(&callable).expect("module signature");
+        let published = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("DB signature");
+        assert_eq!(analysis.return_validation, expected);
+        assert_eq!(signature.return_validation, expected);
+        assert_eq!(published.return_validation, expected);
+        assert_eq!(signature.published_return_knowledge().ty(), signature.declared_return.canonical_type());
+        assert!(signature.declared_return.canonical_type().is_some());
+        assert!(signature.inferred_return.is_none());
+        assert!(session.db().is_current(&signature_key));
+        let fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("module declaration contract");
+        assert_eq!(*contract_fingerprint.get_or_insert(fingerprint), fingerprint);
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            expected == ReturnContractValidation::Refuted
+        );
+    }
+}
+
+#[test]
 fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes() {
     let provider = module_id("lane_provider");
     let client = module_id("lane_client");

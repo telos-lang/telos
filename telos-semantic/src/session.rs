@@ -5900,10 +5900,9 @@ impl SemanticWorkspaceSession {
 
         // Body-bearing trait defaults use the same canonical signature table
         // as ordinary declaration-owned callables. Their initial contract is
-        // the already-published trait surface signature; the existing body
-        // refresh below may then publish a normal-return summary into that
-        // same table. TraitSurface remains a contract projection, not a
-        // second owner of inferred return knowledge.
+        // the already-published trait surface signature. The body provider
+        // publishes validation into the canonical effective signature, while
+        // TraitSurface remains a declaration-contract projection.
         let mut trait_default_callables = BTreeSet::new();
         for (_, surface) in trait_surfaces.iter() {
             for (_, member) in surface.iter() {
@@ -8805,6 +8804,13 @@ impl SemanticWorkspaceSession {
                             } else {
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
                             }
+                            publish_callable_body_validation(
+                                &mut self.db,
+                                &self.store,
+                                &mut callable_signatures,
+                                &mut dispatch,
+                                &analysis,
+                            )?;
                             callable_analyses.insert(callable, analysis);
                         }
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -8918,6 +8924,15 @@ impl SemanticWorkspaceSession {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
+                                                if let Some(analysis) = callable_analyses.get(&callable_id) {
+                                                    publish_callable_body_validation(
+                                                        &mut self.db,
+                                                        &self.store,
+                                                        &mut callable_signatures,
+                                                        &mut dispatch,
+                                                        analysis,
+                                                    )?;
+                                                }
                                                 callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                                 continue;
                                             }
@@ -8966,19 +8981,13 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get(&callable_id).cloned()
-                                            && sig.return_validation != analysis.return_validation
-                                        {
-                                            let published = publish_effective_callable_state(
-                                                &mut self.db,
-                                                &self.store,
-                                                &mut callable_signatures,
-                                                &callable_id,
-                                                analysis.return_validation,
-                                                sig.inferred_return.clone(),
-                                            )?;
-                                            dispatch.update_callable_return_type(&callable_id, published.published_return_knowledge());
-                                        }
+                                        publish_callable_body_validation(
+                                            &mut self.db,
+                                            &self.store,
+                                            &mut callable_signatures,
+                                            &mut dispatch,
+                                            &analysis,
+                                        )?;
                                         callable_analyses.insert(callable_id.clone(), analysis);
                                         if is_constructor {
                                             let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(
@@ -9118,6 +9127,15 @@ impl SemanticWorkspaceSession {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
+                                                if let Some(analysis) = callable_analyses.get(&callable) {
+                                                    publish_callable_body_validation(
+                                                        &mut self.db,
+                                                        &self.store,
+                                                        &mut callable_signatures,
+                                                        &mut dispatch,
+                                                        analysis,
+                                                    )?;
+                                                }
                                                 callable_dispositions.entry(callable).or_insert(CallableRevisionDisposition::Reused);
                                                 continue;
                                             }
@@ -9168,18 +9186,13 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get(&callable).cloned()
-                                            && sig.return_validation != analysis.return_validation
-                                        {
-                                            publish_effective_callable_state(
-                                                &mut self.db,
-                                                &self.store,
-                                                &mut callable_signatures,
-                                                &callable,
-                                                analysis.return_validation,
-                                                sig.inferred_return.clone(),
-                                            )?;
-                                        }
+                                        publish_callable_body_validation(
+                                            &mut self.db,
+                                            &self.store,
+                                            &mut callable_signatures,
+                                            &mut dispatch,
+                                            &analysis,
+                                        )?;
                                         callable_analyses.insert(callable, analysis);
                                     }
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -9371,6 +9384,15 @@ impl SemanticWorkspaceSession {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
+                                                if let Some(analysis) = callable_analyses.get(&callable_id) {
+                                                    publish_callable_body_validation(
+                                                        &mut self.db,
+                                                        &self.store,
+                                                        &mut callable_signatures,
+                                                        &mut dispatch,
+                                                        analysis,
+                                                    )?;
+                                                }
                                                 callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                                 continue;
                                             }
@@ -9420,19 +9442,13 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get(&callable_id).cloned()
-                                            && sig.return_validation != analysis.return_validation
-                                        {
-                                            let published = publish_effective_callable_state(
-                                                &mut self.db,
-                                                &self.store,
-                                                &mut callable_signatures,
-                                                &callable_id,
-                                                analysis.return_validation,
-                                                sig.inferred_return.clone(),
-                                            )?;
-                                            dispatch.update_callable_return_type(&callable_id, published.published_return_knowledge());
-                                        }
+                                        publish_callable_body_validation(
+                                            &mut self.db,
+                                            &self.store,
+                                            &mut callable_signatures,
+                                            &mut dispatch,
+                                            &analysis,
+                                        )?;
                                         callable_analyses.insert(callable_id.clone(), analysis);
                                     }
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -9556,6 +9572,15 @@ impl SemanticWorkspaceSession {
                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                         Ok(()) => {
                             if self.db.validate_ready(&query_key) {
+                                if let Some(analysis) = callable_analyses.get(&callable) {
+                                    publish_callable_body_validation(
+                                        &mut self.db,
+                                        &self.store,
+                                        &mut callable_signatures,
+                                        &mut dispatch,
+                                        analysis,
+                                    )?;
+                                }
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
                                 deferred_pass1_bodies.remove(&callable);
                                 made_progress = true;
@@ -10015,6 +10040,15 @@ impl SemanticWorkspaceSession {
                     ) {
                         Ok(()) => {
                             if self.db.validate_ready(&query_key) {
+                                if let Some(analysis) = callable_analyses.get(callable) {
+                                    publish_callable_body_validation(
+                                        &mut self.db,
+                                        &self.store,
+                                        &mut callable_signatures,
+                                        &mut dispatch,
+                                        analysis,
+                                    )?;
+                                }
                                 callable_dispositions
                                     .entry(callable.clone())
                                     .or_insert(CallableRevisionDisposition::Reused);
@@ -10478,6 +10512,15 @@ impl SemanticWorkspaceSession {
                     ) {
                         Ok(()) => {
                             if self.db.validate_ready(&query_key) {
+                                if let Some(analysis) = callable_analyses.get(&callable) {
+                                    publish_callable_body_validation(
+                                        &mut self.db,
+                                        &self.store,
+                                        &mut callable_signatures,
+                                        &mut dispatch,
+                                        analysis,
+                                    )?;
+                                }
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
                                 participating_bodies.insert(callable);
                                 made_progress = true;
@@ -17119,19 +17162,7 @@ fn revalidate_downstream_callable_body(
                     CallableRevisionDisposition::Reused
                 },
             );
-            if let Some(sig) = callable_signatures.get(callable).cloned()
-                && sig.return_validation != analysis.return_validation
-            {
-                let published = publish_effective_callable_state(
-                    db,
-                    store,
-                    callable_signatures,
-                    callable,
-                    analysis.return_validation,
-                    sig.inferred_return.clone(),
-                )?;
-                dispatch.update_callable_return_type(callable, published.published_return_knowledge());
-            }
+            publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
         }
@@ -17265,19 +17296,7 @@ fn revalidate_conformance_witness_body(
                     CallableRevisionDisposition::Reused
                 },
             );
-            if let Some(sig) = callable_signatures.get(callable).cloned()
-                && sig.return_validation != analysis.return_validation
-            {
-                let published = publish_effective_callable_state(
-                    db,
-                    store,
-                    callable_signatures,
-                    callable,
-                    analysis.return_validation,
-                    sig.inferred_return.clone(),
-                )?;
-                dispatch.update_callable_return_type(callable, published.published_return_knowledge());
-            }
+            publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
         }
@@ -17296,6 +17315,41 @@ fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
         QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
         QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
     }
+}
+
+/// Publish body certification independently of the legacy inferred-result pass.
+/// Only the callable's own effective signature changes; its declaration contract
+/// and any existing inferred result remain untouched. A constructor initializer
+/// has a separate body identity and no source-authored result to certify.
+fn publish_callable_body_validation(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signatures: &mut CallableSignatureTable,
+    dispatch: &mut SurfaceDispatchResolver,
+    analysis: &crate::checker::analysis::CallableAnalysis,
+) -> Result<(), QueryOutcome<()>> {
+    let Some(signature) = signatures.get(&analysis.callable) else {
+        // Synthetic initializer bodies and recovery-only bodies need not have
+        // a separate effective signature under their body identity.
+        return Ok(());
+    };
+    if signature.return_validation == analysis.return_validation {
+        return Ok(());
+    }
+    let callable = signature.callable.clone();
+    let inferred_return = signature.inferred_return.clone();
+    let published = publish_effective_callable_state(
+        db,
+        store,
+        signatures,
+        &callable,
+        analysis.return_validation,
+        inferred_return,
+    )?;
+    // The dispatch resolver rejects conformance-local witnesses and typed
+    // arm rows; this can only refresh the callable's own eligible projection.
+    dispatch.update_callable_return_type(&callable, published.published_return_knowledge());
+    Ok(())
 }
 
 fn publish_effective_callable_state(
@@ -17693,10 +17747,9 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         let changes_before = db.revision_product_changes().len();
         let mut made_progress = false;
 
-        // Publish body-derived effective state first. The signature provider
-        // records exact product transitions; downstream discovery below is
-        // therefore driven by the DB reverse graph rather than by rescanning
-        // analysis dependency lists.
+        // Body certification is published at each successful body demand.
+        // This legacy barrier settles only omitted-result inference. Exact
+        // signature transitions drive the downstream DB reverse frontier.
         for (callable, analysis) in callable_analyses.iter() {
             if withheld_result_callables.contains(callable) {
                 // Unseeded direct-result SCC members were reanalyzed once
@@ -17714,36 +17767,21 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 continue;
             }
 
-            let mut next_return_validation = signature.return_validation;
-            let mut next_inferred_return = signature.inferred_return.clone();
-            let mut signature_changed = false;
-            if next_return_validation != analysis.return_validation {
-                next_return_validation = analysis.return_validation;
-                signature_changed = true;
+            if !signature.declared_return.is_unknown() {
+                continue;
             }
-
-            if signature.declared_return.is_unknown() {
-                let summary = normal_return_summary(store, &analysis.exits.normal_returns);
-                let next_inferred = publishable_inferred_return(analysis.status, summary);
-                if next_inferred_return != next_inferred {
-                    next_inferred_return = next_inferred;
-                    signature_changed = true;
-                }
-            }
-
-            if signature_changed {
+            let summary = normal_return_summary(store, &analysis.exits.normal_returns);
+            let inferred_return = publishable_inferred_return(analysis.status, summary);
+            if signature.inferred_return != inferred_return {
                 let published = publish_effective_callable_state(
                     db,
                     store,
                     callable_signatures,
                     &signature_id,
-                    next_return_validation,
-                    next_inferred_return,
+                    signature.return_validation,
+                    inferred_return,
                 )?;
-                let _ = dispatch.update_callable_return_type(
-                    &signature_id,
-                    published.published_return_knowledge(),
-                );
+                dispatch.update_callable_return_type(&signature_id, published.published_return_knowledge());
             }
         }
 
