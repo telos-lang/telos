@@ -162,6 +162,9 @@ fn require_current_projection_dependencies(db: &SemanticDb, projections: &crate:
     for dependency in projections.dependencies() {
         let key = semantic_dependency_query_key(&dependency);
         if !db.is_dependency_current(&key) {
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] projection owner={:?} dependency={key:?} state={:?}", projections.owner(), db.query_state(&key));
+            }
             return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
         }
     }
@@ -3705,6 +3708,9 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         import_products,
     } = query;
     let key = QueryKey::DeclarationSurface(decl_id.clone());
+    if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+        eprintln!("[semantic bootstrap trace] declaration-surface key={key:?}");
+    }
     if unit.id != decl_id.module || linked_interface.module != decl_id.module {
         return query_failure(db, key, format!("declaration-surface query inputs do not belong to declaration {decl_id:?}"));
     }
@@ -3815,6 +3821,9 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
                     None
                 }
             } else if db.query_state(&parent_key).is_some() {
+                if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                    eprintln!("[semantic bootstrap trace] surface blocked key={key:?} parent={parent_key:?} state={:?}", db.query_state(&parent_key));
+                }
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             } else {
                 None
@@ -5145,6 +5154,9 @@ fn revalidate_existing_query_dependency(db: &mut SemanticDb, key: &QueryKey, vis
         return true;
     }
     if !visiting.insert(key.clone()) {
+        if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+            eprintln!("[semantic bootstrap trace] revalidation cycle key={key:?}");
+        }
         return false;
     }
     let dependencies = db
@@ -5156,11 +5168,23 @@ fn revalidate_existing_query_dependency(db: &mut SemanticDb, key: &QueryKey, vis
         .collect::<Vec<_>>();
     for dependency in dependencies {
         if !revalidate_existing_query_dependency(db, &dependency, visiting) {
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] revalidation blocked key={key:?} dependency={dependency:?}");
+            }
             visiting.remove(key);
             return false;
         }
     }
     let current = db.validate_ready(key);
+    if !current && std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+        eprintln!("[semantic bootstrap trace] revalidation failed key={key:?} state={:?}", db.query_state(key));
+        for edge in db.index().dependencies_of(key).into_iter().flatten() {
+            let actual = db.dependency_fingerprint(&edge.dependency);
+            if actual != Some(edge.observed_fingerprint) {
+                eprintln!("[semantic bootstrap trace] revalidation mismatch key={key:?} dependency={:?} observed={:?} current={actual:?}", edge.dependency, edge.observed_fingerprint);
+            }
+        }
+    }
     visiting.remove(key);
     current
 }

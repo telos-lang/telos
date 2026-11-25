@@ -1927,6 +1927,9 @@ impl SemanticWorkspaceSession {
                 Ok(update)
             }
             Err(error) => {
+                if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                    eprintln!("[semantic bootstrap trace] rollback revision={:?} outcome={error:?}", self.db.revision());
+                }
                 self.db.rollback_transaction();
                 self.store = previous_store;
                 self.static_values = previous_static_values;
@@ -5993,6 +5996,9 @@ impl SemanticWorkspaceSession {
             ancestors.len()
         });
         for (module_id, parsed_unit, linked_interface, class_def, decl_id) in class_surface_inputs {
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] class structural begin owner={decl_id:?}");
+            }
             for member in &class_def.members {
                 if matches!(member, ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }))
                 {
@@ -6271,6 +6277,9 @@ impl SemanticWorkspaceSession {
                 }
             }
 
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] class structural surface owner={decl_id:?}");
+            }
             let surface = match query_declaration_surface(
                 &mut self.db,
                 DeclarationSurfaceQuery {
@@ -6305,6 +6314,9 @@ impl SemanticWorkspaceSession {
                 for signature in product.generated_callable_signatures.iter() {
                     callable_signatures.insert(signature.clone());
                 }
+            }
+            if std::env::var_os("TELOS_TRACE_SEMANTIC_BOOTSTRAP").is_some() {
+                eprintln!("[semantic bootstrap trace] class structural generated signatures owner={decl_id:?}");
             }
             crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &decl_id, &self.store).map_err(QueryOutcome::Failed)?;
             if let Some(diagnostics) = self
