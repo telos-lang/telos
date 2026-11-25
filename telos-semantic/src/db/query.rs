@@ -6973,3 +6973,108 @@ mod generic_conformance_query_tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod callable_effective_signature_query_tests {
+    use super::*;
+    use crate::identity::DispatchSide;
+    use crate::signature::{CallableDeclarationContract, ReturnContractValidation, StaticCallContract};
+    use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+    use telos_common::modifier::ImplementationKind;
+    use telos_common::selector::Selector;
+    use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+
+    fn contract(callable: CallableId) -> CallableDeclarationContract {
+        CallableDeclarationContract {
+            owner: callable.declaration_owner().clone(),
+            side: DispatchSide::Instance,
+            selector: callable.selector.clone(),
+            callable,
+            generics: None,
+            parameters: Box::new([]),
+            declared_return: crate::declaration_type::DeclaredTypeFact::unknown(UnknownReason::NoTypeEvidence),
+            source: None,
+            implementation: ImplementationKind::Telos,
+            native_id: None,
+            effects: EffectSpec::Unknown,
+            raises: RaisesSpec::Unknown,
+            flow: ReturnFlowSpec::Value,
+            lifecycle: NativeLifecycleSpec::UNKNOWN,
+            static_call_contract: StaticCallContract::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
+        }
+    }
+
+    #[test]
+    fn effective_signature_provider_owns_body_state_without_changing_declaration_input_identity() {
+        let store = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "EffectiveOwner".into());
+        let selector = Selector::method("value", Vec::new()).expect("selector");
+        let callable = CallableId::new(owner, selector, DispatchSide::Instance);
+        let contract = Arc::new(contract(callable.clone()));
+
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+        assert!(matches!(
+            query_bootstrap_callable_declaration_contract(&mut db, &store, contract.clone()),
+            QueryOutcome::Ready(_)
+        ));
+
+        let first = match query_callable_effective_signature(
+            &mut db,
+            &store,
+            &callable,
+            ReturnContractValidation::NotApplicable,
+            None,
+        ) {
+            QueryOutcome::Ready(signature) => signature,
+            other => panic!("initial effective signature must publish: {other:?}"),
+        };
+        assert_eq!(first.declaration_contract(), *contract);
+        let key = QueryKey::CallableSignature(callable.clone());
+        let first_input = match db.query_state(&key).expect("signature state") {
+            QueryState::Ready { input_fingerprint, .. } => *input_fingerprint,
+            state => panic!("signature must be ready, got {state:?}"),
+        };
+        let first_product = db.ready_product_fingerprint(&key).expect("signature fingerprint");
+
+        let inferred = TypeKnowledge::established(store.unit(), EvidenceOrigin::Flow);
+        let second = match query_callable_effective_signature(
+            &mut db,
+            &store,
+            &callable,
+            ReturnContractValidation::NotApplicable,
+            Some(inferred.clone()),
+        ) {
+            QueryOutcome::Ready(signature) => signature,
+            other => panic!("updated effective signature must publish: {other:?}"),
+        };
+        assert_eq!(second.declaration_contract(), *contract);
+        assert_eq!(second.inferred_return, Some(inferred));
+
+        let second_input = match db.query_state(&key).expect("updated signature state") {
+            QueryState::Ready { input_fingerprint, .. } => *input_fingerprint,
+            state => panic!("updated signature must be ready, got {state:?}"),
+        };
+        assert_eq!(
+            first_input, second_input,
+            "body-derived effective state must not become declaration/input authority"
+        );
+        assert_ne!(
+            first_product,
+            db.ready_product_fingerprint(&key).expect("updated signature fingerprint"),
+            "body-derived effective state must still change the signature product"
+        );
+
+        let contract_key = QueryKey::CallableDeclarationContract(callable);
+        let contract_fingerprint = db.ready_product_fingerprint(&contract_key).expect("contract fingerprint");
+        let edges = db.index().dependencies_of(&key).expect("signature dependency edge");
+        assert!(
+            edges.iter().any(|edge| {
+                edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint
+            }),
+            "effective signature must observe the current declaration contract exactly"
+        );
+    }
+}
