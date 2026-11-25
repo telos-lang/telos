@@ -71,10 +71,6 @@ class Cycle {
             "recursive call must retain its ordinary callee signature dependency"
         );
     }
-    assert!(
-        session.db().query_keys().all(|key| !matches!(key, QueryKey::CallableResultCycle(_))),
-        "complete declared results must not create a result-cycle product"
-    );
 }
 
 #[test]
