@@ -7394,7 +7394,7 @@ impl SemanticWorkspaceSession {
                                                 inherent_body_context: None,
                                             };
                                             callable_definitions.insert(callable.clone(), definition.clone());
-                                            let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
+                                            ready_or_error(query_callable_definition(&mut self.db, &*context.store, Arc::new(definition)))?;
                                             let signature = publish_rebuilt_conformance_signature(
                                                 &mut self.db, &*context.store, signature, retained_rebuild_witnesses.contains(&callable),
                                             )?;
@@ -7536,7 +7536,7 @@ impl SemanticWorkspaceSession {
                                             inherent_body_context: None,
                                         };
                                         callable_definitions.insert(callable.clone(), definition.clone());
-                                        let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
+                                        ready_or_error(query_callable_definition(&mut self.db, &*context.store, Arc::new(definition)))?;
                                         let signature = publish_rebuilt_conformance_signature(
                                             &mut self.db, &*context.store, signature, retained_rebuild_witnesses.contains(&callable),
                                         )?;
@@ -7865,7 +7865,7 @@ impl SemanticWorkspaceSession {
                                     }),
                                 };
                                 callable_definitions.insert(definition.callable.clone(), definition.clone());
-                                let _ = query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone()));
+                                ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
                             }
                         }
                     }
@@ -7996,7 +7996,7 @@ impl SemanticWorkspaceSession {
                 for definition in effective.definitions.values() {
                     if matches!(definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)) {
                         callable_definitions.insert(definition.callable.clone(), definition.clone());
-                        let _ = query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone()));
+                        ready_or_error(query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())))?;
                         let callable_id = definition.callable.clone();
                         // Freshly accepted inherent definitions must publish their
                         // signatures even when this module has an older snapshot.
