@@ -2563,6 +2563,8 @@ fn impl_body_only_edit_preserves_surface_and_reuses_unaffected_callable() {
     assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
     let first_surface = surface_fingerprint(&first, &owner("User"));
     let first_signature = first.snapshot.callable_signatures.get(&callable).expect("impl signature").clone();
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let signature_revision = session.db().query_state(&signature_key).and_then(|state| state.revision()).expect("initial signature computation");
     let first_analysis = first.snapshot.callable_analyses.get(&callable).cloned().expect("impl body");
 
     let second = session
@@ -2596,6 +2598,11 @@ fn impl_body_only_edit_preserves_surface_and_reuses_unaffected_callable() {
         &first_analysis,
         second.snapshot.callable_analyses.get(&callable).expect("refreshed impl body")
     ));
+    assert!(session.db().is_current(&signature_key), "current signature authority");
+    assert_eq!(session.db().query_state(&signature_key).and_then(|state| state.revision()), Some(signature_revision));
+    assert!(!second.recomputed_queries.contains(&signature_key), "source-only signature refresh must not execute signature semantics");
+    let db_signature = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("current DB signature");
+    assert_eq!(db_signature.as_ref(), second_signature, "the canonical query must own refreshed provenance");
     assert!(second.stats.callable_signatures_reused > 0, "signature product should remain reusable");
 }
 

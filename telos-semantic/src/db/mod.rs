@@ -1216,6 +1216,77 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// Refresh the effective signature's declaration-owned source projection
+    /// without executing a new semantic computation. Only the canonical
+    /// contract composition path may use this: the retained signature must
+    /// observe exactly the current declaration contract, and every field
+    /// except the explicit source spans must compare equal.
+    pub(crate) fn refresh_callable_signature_provenance(
+        &mut self,
+        key: &QueryKey,
+        current_input: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        signature: Arc<crate::signature::CallableSemanticSignature>,
+        diagnostics: Arc<[SemanticDiagnostic]>,
+    ) -> bool {
+        let QueryKey::CallableSignature(callable) = key else { return false };
+        let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+        if self.canonical_entry(key).is_some()
+            || &signature.callable != callable
+            || !self.index.dependencies_of(key).is_some_and(|edges| {
+                edges.len() == 1 && edges[0].dependency == contract_key && self.dependency_matches(&edges[0])
+            })
+        {
+            return false;
+        }
+        let Some(QueryState::Ready { input_fingerprint: previous_input, product_fingerprint: previous_product, .. }) =
+            self.query_states.get(key)
+        else {
+            return false;
+        };
+        let previous_input = *previous_input;
+        if *previous_product != product_fingerprint || !self.is_reusable(key, previous_input) {
+            return false;
+        }
+        let Some(previous) = self.products.get(key).and_then(|product| product.as_callable_signature()) else {
+            return false;
+        };
+        let Some(contract) = self.product(&contract_key).and_then(|product| product.as_callable_declaration_contract()) else {
+            return false;
+        };
+        if signature.declaration_contract() != **contract || previous.parameters.len() != signature.parameters.len() {
+            return false;
+        }
+        // Do not infer equivalence from a matching digest alone. This also
+        // excludes changes to inferred return evidence and validation state.
+        let mut projected = (**previous).clone();
+        projected.source = signature.source.clone();
+        for (parameter, current) in projected.parameters.iter_mut().zip(signature.parameters.iter()) {
+            parameter.source = current.source.clone();
+        }
+        if projected != *signature {
+            return false;
+        }
+
+        if !self.validate_reuse(key, previous_input) {
+            return false;
+        }
+        self.remember_query_state(key);
+        self.remember_query_products(key);
+        self.remember_last_known_good(key);
+        let product = Arc::new(SemanticProduct::CallableSignature(Arc::new(
+            crate::db::product::CallableSignatureProduct::new(signature, diagnostics),
+        )));
+        let Some(QueryState::Ready { input_fingerprint, value, .. }) = self.query_states.get_mut(key) else {
+            unreachable!("validated signature must remain ready");
+        };
+        *input_fingerprint = current_input;
+        *value = product.to_query_value();
+        self.products.insert(key.clone(), product.clone());
+        self.last_known_good.insert(key.clone(), product);
+        true
+    }
+
     /// Exact source slice retained by the ordinary source-backed provider.
     /// Imported or externally replaced bodies deliberately have no attachment.
     pub(crate) fn callable_body_source(&self, key: &QueryKey) -> Option<&str> {

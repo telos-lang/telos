@@ -4251,6 +4251,18 @@ pub(crate) fn query_callable_effective_signature(
         }
     }
 
+    let diagnostics = db
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract_diagnostics())
+        .cloned()
+        .unwrap_or_else(|| Arc::from([]));
+    if db.refresh_callable_signature_provenance(
+        &key, input_fingerprint, product_fingerprint, signature.clone(), diagnostics.clone(),
+    ) {
+        db.metrics().record_hit();
+        return QueryOutcome::Ready(signature);
+    }
+
     // Record only authority actually consumed by this provider. The
     // declaration contract already carries transitive surface/type-resolution
     // observations; retaining historical signature edges would make effective
@@ -4261,16 +4273,6 @@ pub(crate) fn query_callable_effective_signature(
     }
     let dependencies = recorder.finish();
 
-    let diagnostics = db
-        .product(&key)
-        .and_then(|product| product.as_callable_signature_diagnostics())
-        .cloned()
-        .or_else(|| {
-            db.product(&contract_key)
-                .and_then(|product| product.as_callable_declaration_contract_diagnostics())
-                .cloned()
-        })
-        .unwrap_or_else(|| Arc::from([]));
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
@@ -4763,7 +4765,9 @@ pub fn query_callable_signature_with_inputs(
     };
     let input_fingerprint =
         callable_signature_from_contract_input_fingerprint(&callable, contract_input_fingerprint, contract_fingerprint);
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+    if db.is_reusable(&key, input_fingerprint)
+        && validate_reuse_timed(db, &key, input_fingerprint, query_start)
+    {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -4790,12 +4794,6 @@ pub fn query_callable_signature_with_inputs(
                 .then(|| (previous.return_validation, previous.inferred_return.clone()))
         });
 
-    if db.query_state(&key).is_some() {
-        db.discard_for_recompute(&key);
-    }
-    db.metrics().record_miss();
-    db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
-
     let signature = Arc::new(match retained_effective_state {
         Some((return_validation, inferred_return)) => {
             contract.to_effective_signature(return_validation, inferred_return)
@@ -4807,13 +4805,29 @@ pub fn query_callable_signature_with_inputs(
         .and_then(|product| product.as_callable_declaration_contract_diagnostics())
         .cloned()
         .unwrap_or_else(|| Arc::from([]));
+    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &*inputs.store);
+    if db.refresh_callable_signature_provenance(
+        &key, input_fingerprint, product_fingerprint, signature.clone(), contract_diagnostics.clone(),
+    ) {
+        db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
+        db.metrics().record_hit();
+        return QueryOutcome::Ready(signature);
+    }
+
+    // Record a real miss only after both ordinary reuse and provenance
+    // refresh have been ruled out.
+    validate_reuse_timed(db, &key, input_fingerprint, query_start);
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+    db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     if let Err(error) = db.record_dependency(&mut recorder, contract_key) {
         return query_failure(db, key, error);
     }
 
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &*inputs.store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),

@@ -913,6 +913,12 @@ class Client {
     let client_v1 = update_v1.snapshot.callable_analyses.get(&client_read).cloned().expect("Client.read v1");
     let stable_v1 = update_v1.snapshot.callable_analyses.get(&stable_keep).cloned().expect("Stable.keep v1");
     assert!(update_v1.snapshot.callable_analyses.contains_key(&api_value));
+    let client_key = QueryKey::CallableBody(client_read.clone());
+    let client_revision = session.db().query_state(&client_key).and_then(|state| state.revision()).expect("initial caller computation");
+    let client_call_v1 = client_v1.expressions.values()
+        .find(|expression| source_v1.get(expression.range.start..expression.range.end) == Some("Api.value()"))
+        .expect("initial caller expression");
+    let client_range_v1 = client_call_v1.range;
 
     let source_v2 = r#"
 class Api {
@@ -935,9 +941,27 @@ class Client {
         client_v1.dependency_fingerprint, client_v2.dependency_fingerprint,
         "reused caller must retain stable semantic result fingerprint"
     );
-    assert!(Arc::ptr_eq(&client_v1, &client_v2), "reused caller product must retain Arc identity");
+    // Revision 2 removes the blank line after Api. Both later members
+    // move by one byte; semantic reuse must materialize current ranges
+    // rather than retain the old Arc and its obsolete source attachment.
+    assert!(!Arc::ptr_eq(&client_v1, &client_v2), "moved caller needs a fresh source attachment");
+    assert!(!update_v2.recomputed_queries.contains(&client_key), "source relocation is not semantic replay");
+    assert!(session.db().is_current(&client_key));
+    assert_eq!(session.db().query_state(&client_key).and_then(|state| state.revision()), Some(client_revision));
+    let client_call_v2 = client_v2.expressions.get(&client_call_v1.id).expect("stable caller expression");
+    assert_eq!(client_call_v2.range.start + 1, client_range_v1.start);
+    assert_eq!(client_call_v2.range.end + 1, client_range_v1.end);
+    assert_eq!(source_v2.get(client_call_v2.range.start..client_call_v2.range.end), Some("Api.value()"));
+    assert_eq!(client_v1.expressions.get(&client_call_v1.id).unwrap().range, client_range_v1);
+
     let stable_v2 = update_v2.snapshot.callable_analyses.get(&stable_keep).expect("Stable.keep v2");
-    assert!(Arc::ptr_eq(&stable_v1, stable_v2), "unaffected callable product must retain Arc identity");
+    let stable_key = QueryKey::CallableBody(stable_keep.clone());
+    assert!(!Arc::ptr_eq(&stable_v1, stable_v2), "moved independent body needs current provenance");
+    assert_eq!(stable_v1.dependency_fingerprint, stable_v2.dependency_fingerprint);
+    assert_eq!(stable_v2.body_range.start + 1, stable_v1.body_range.start);
+    assert_eq!(stable_v2.body_range.end + 1, stable_v1.body_range.end);
+    assert!(!update_v2.recomputed_queries.contains(&stable_key));
+    assert!(session.db().is_current(&stable_key));
 
     let source_v3 = r#"
 class Api {
