@@ -17312,7 +17312,7 @@ fn refresh_cached_body_dependencies(
     formal_inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
 ) -> Result<(), QueryOutcome<()>> {
-    ready_or_error(crate::db::query::ensure_cached_formal_semantic_dependencies_current(
+    ready_or_error(crate::db::query::try_revalidate_cached_formal_semantic_dependencies(
         db,
         body_key,
         formal_inputs,
