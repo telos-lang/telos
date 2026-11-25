@@ -774,6 +774,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::CallableBody
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
         QueryKind::SemanticComponent
+        | QueryKind::ConformanceCandidateCatalog
         | QueryKind::ConstructorInitialization
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
@@ -809,7 +810,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 51] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -822,6 +823,7 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 51] = [
     query_kind_disposition(QueryKind::ConformanceDispatch),
     query_kind_disposition(QueryKind::EffectiveWitnessRoute),
     query_kind_disposition(QueryKind::TraitDispatchBucket),
+    query_kind_disposition(QueryKind::ConformanceCandidateCatalog),
     query_kind_disposition(QueryKind::GenericConformance),
     query_kind_disposition(QueryKind::CallableDefinition),
     query_kind_disposition(QueryKind::HierarchyEdge),
@@ -1107,6 +1109,7 @@ mod tests {
             "constructor_initializations",
             "callable_definitions",
             "conformance_index",
+            "conformance_admission",
             "conformance_witness_plans",
             "derived_conformance_rules",
             "trait_dispatch_index",
@@ -1182,7 +1185,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 51);
+        assert_eq!(QueryKind::ALL.len(), 52);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);
@@ -1194,7 +1197,7 @@ mod tests {
                 );
             }
         }
-        for kind in [QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
+        for kind in [QueryKind::ConformanceCandidateCatalog, QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
             let row = query_kind_disposition(kind);
             assert_eq!(row.in_memory_persistence, CanonicalQueryPersistence::Unsupported);
             assert_eq!(row.artifact_disposition, QueryArtifactDisposition::Unsupported);
