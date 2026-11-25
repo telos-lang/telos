@@ -758,9 +758,74 @@ struct SemanticConvergenceWork {
     conformance_heads: BTreeSet<crate::identity::ConformanceHeadId>,
     generic_proofs: BTreeSet<crate::generic_evidence::GenericConformanceKey>,
     suspended_recursive: BTreeSet<QueryKey>,
+    deferred_proof_owners: BTreeMap<crate::generic_evidence::GenericConformanceKey, DeferredProofOwner>,
+}
+
+/// A suppressed proof can reach a source head before it has published any
+/// dependency edges of its own. Preserve that exact blocker separately from
+/// the durable DB dependency graph; an unresolved observation is not evidence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DeferredProofOwner {
+    head: crate::identity::ConformanceHeadId,
+    current: Option<crate::db::ProductFingerprint>,
+    retained: Option<crate::db::ProductFingerprint>,
+    projected: Option<crate::db::ProductFingerprint>,
+}
+
+impl DeferredProofOwner {
+    fn capture(
+        db: &SemanticDb,
+        head: crate::identity::ConformanceHeadId,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    ) -> Self {
+        let key = QueryKey::ConformanceDispatch(head.clone());
+        Self {
+            current: db.dependency_fingerprint(&key),
+            retained: db.ready_product_fingerprint(&key),
+            projected: view.fingerprint_for(&head),
+            head,
+        }
+    }
 }
 
 impl SemanticConvergenceWork {
+    /// Keep an unresolved proof in the pending frontier, but do not execute it
+    /// again merely because an unrelated provider made progress.
+    fn defer_proof_on_owner(
+        &mut self,
+        proof: crate::generic_evidence::GenericConformanceKey,
+        head: crate::identity::ConformanceHeadId,
+        db: &SemanticDb,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    ) {
+        let blocker = DeferredProofOwner::capture(db, head.clone(), view);
+        self.deferred_proof_owners.insert(proof.clone(), blocker);
+        self.generic_proofs.insert(proof);
+        // A missing first publication has no reverse edge yet. Request only
+        // an admitted head with a legitimate provider in this semantic view.
+        if view.conformance_index.get(&head).is_some()
+            || view.derived_conformance_rules.get_rule(&head).is_some()
+        {
+            self.conformance_heads.insert(head);
+        }
+    }
+
+    fn proof_can_retry(
+        &mut self,
+        proof: &crate::generic_evidence::GenericConformanceKey,
+        db: &SemanticDb,
+        view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    ) -> bool {
+        let Some(blocker) = self.deferred_proof_owners.get(proof) else {
+            return true;
+        };
+        if *blocker == DeferredProofOwner::capture(db, blocker.head.clone(), view) {
+            return false;
+        }
+        self.deferred_proof_owners.remove(proof);
+        true
+    }
+
     /// Routes an exact product transition. A transition is sufficient to wake
     /// a recursively suspended generic proof because one of its retained
     /// observations may now produce a different result.
@@ -790,6 +855,9 @@ impl SemanticConvergenceWork {
                 let key = QueryKey::GenericConformance(proof.clone());
                 if wake_recursive {
                     self.suspended_recursive.remove(&key);
+                    // An exact previously observed dependency changed. The
+                    // earlier unavailable owner may no longer be required.
+                    self.deferred_proof_owners.remove(&proof);
                 }
                 if wake_recursive || !self.suspended_recursive.contains(&key) {
                     self.generic_proofs.insert(proof);
@@ -10010,9 +10078,13 @@ impl SemanticWorkspaceSession {
                     callable_signatures: Some(&callable_signatures),
                 };
                 for proof in proof_work {
+                    if !convergence_work.proof_can_retry(&proof, &self.db, &proof_view) {
+                        deferred_proofs.insert(proof);
+                        continue;
+                    }
                     let proof_key = QueryKey::GenericConformance(proof.clone());
                     let was_current = self.db.is_current(&proof_key);
-                    match crate::db::query::refresh_generic_conformance_root(
+                    match crate::db::query::refresh_generic_conformance_root_for_settlement(
                         &mut self.db,
                         &proof,
                         &proof_view,
@@ -10028,6 +10100,12 @@ impl SemanticWorkspaceSession {
                         }
                         QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
                             made_progress |= convergence_work.suspended_recursive.insert(proof_key);
+                        }
+                        QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
+                            if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
+                        {
+                            let QueryKey::ConformanceDispatch(head) = *owner else { unreachable!() };
+                            convergence_work.defer_proof_on_owner(proof, head, &self.db, &proof_view);
                         }
                         QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                             deferred_proofs.insert(proof);
@@ -17605,10 +17683,14 @@ fn settle_generic_conformance_barrier(
         let mut deferred_proofs = BTreeSet::new();
 
         for conformance_key in roots {
+            if !work.proof_can_retry(&conformance_key, db, view) {
+                deferred_proofs.insert(conformance_key);
+                continue;
+            }
             let query_key = QueryKey::GenericConformance(conformance_key.clone());
             let previous = db.ready_product_fingerprint(&query_key);
             let was_current = db.is_current(&query_key);
-            match crate::db::query::refresh_generic_conformance_root(
+            match crate::db::query::refresh_generic_conformance_root_for_settlement(
                 db,
                 &conformance_key,
                 view,
@@ -17624,6 +17706,12 @@ fn settle_generic_conformance_barrier(
                 }
                 QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
                     made_progress |= work.suspended_recursive.insert(query_key.clone());
+                }
+                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
+                    if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
+                {
+                    let QueryKey::ConformanceDispatch(head) = *owner else { unreachable!() };
+                    work.defer_proof_on_owner(conformance_key, head, db, view);
                 }
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                     deferred_proofs.insert(conformance_key);
