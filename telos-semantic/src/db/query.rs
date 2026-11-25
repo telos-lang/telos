@@ -1356,9 +1356,8 @@ pub fn query_bootstrap_trait_surface(
 /// Resolves and publishes one exact inherent witness route for an admitted
 /// conformance requirement.
 ///
-/// The route product owns selection/applicability only. Candidate effective
-/// result semantics remain a separate `CallableSignature` dependency of the
-/// consuming conformance plan.
+/// The route product owns selection/applicability only. Candidate declaration
+/// contracts remain separate dependencies of the consuming conformance plan.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn query_effective_witness_route(
     db: &mut SemanticDb,
@@ -3181,11 +3180,19 @@ fn generic_conformance_direct_dependency_edges(
         for head in view.conformance_index.query_exact(store, target, &key.trait_ref) {
             let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
             let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
-                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
             };
+            // A retained matching plan can regain currentness without a new
+            // semantic fingerprint. Only its actual owner may replace a
+            // differing plan; the proof provider cannot synthesize one.
+            if db.dependency_fingerprint(&dispatch_key).is_none()
+                && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint)
+            {
+                db.validate_ready(&dispatch_key);
+            }
             let observation = match db.observe_dependency(&dispatch_key) {
                 Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
-                Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
             };
             recorder.record_observation(observation);
         }
@@ -3205,7 +3212,7 @@ fn generic_conformance_direct_dependency_edges(
         let dispatch_key = QueryKey::ConformanceDispatch(rule.head_id.clone());
         let observation = match db.observe_dependency(&dispatch_key) {
             Ok(observation) if observation.observed_fingerprint == rule.fingerprint => observation,
-            Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+            Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
         };
         recorder.record_observation(observation);
     }
@@ -3405,7 +3412,33 @@ fn publish_memoized_generic_conformance_node(
 /// dependency graph before the proof evaluator is constructed. On a miss, one
 /// proof session publishes stable nested global propositions from its memo
 /// table; lexical assumptions never become database dependencies.
+// Body demand callers retain their conservative suppression/replay policy.
+// The session settlement driver consumes the more precise owner outcome below.
 pub(crate) fn refresh_generic_conformance_root(
+    db: &mut SemanticDb,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    declarations: &DeclarationTypeTable,
+    hierarchy: &dyn TypeHierarchy,
+    store: &mut TypeStore,
+    budget: QueryBudget,
+    cancel: &CancellationToken,
+) -> QueryOutcome<()> {
+    match refresh_generic_conformance_root_for_settlement(
+        db, key, view, declarations, hierarchy, store, budget, cancel,
+    ) {
+        QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
+            if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
+        {
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+        }
+        outcome => outcome,
+    }
+}
+
+/// Settlement variant exposes the exact unavailable conformance authority,
+/// including a nested proposition's blocker before the proof has DB edges.
+pub(crate) fn refresh_generic_conformance_root_for_settlement(
     db: &mut SemanticDb,
     key: &crate::generic_evidence::GenericConformanceKey,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
