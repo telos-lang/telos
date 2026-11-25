@@ -1975,6 +1975,32 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
     assert!(env.store.apply_type_form(partial, &[int]).is_err());
     assert_ne!(applied, env.store.apply_type_form(partial, &[reversed]).unwrap());
 
+    // The existing higher-order boundary accepts an already-collected pack
+    // as one formal argument. It must not mistake it for a proper type or row.
+    let pack_arrow = ClassifierSyntax::Arrow {
+        parameters: vec![telos_ast::ast::ClassifierParameterSyntax {
+            mode: None,
+            classifier: ClassifierSyntax::named("LabeledTypePack", RANGE),
+            range: RANGE,
+        }],
+        result: Box::new(ClassifierSyntax::named("Type", RANGE)),
+        range: RANGE,
+    };
+    let higher_order = typed_type_lambda(
+        vec![("F", pack_arrow), ("Ps", ClassifierSyntax::named("LabeledTypePack", RANGE))],
+        application(reference("F"), vec![reference("Ps")]),
+    );
+    let mut diagnostics = Vec::new();
+    let TypeFormResolution::Ready(higher_order) = telos_semantic::types::annotation::resolve_type_form(
+        &mut env.store, &env.declarations, &env.resolver, &env.site,
+        &higher_order, &mut diagnostics,
+    ) else {
+        panic!("expected higher-order aggregate application: {diagnostics:?}");
+    };
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(env.store.apply_type_form(higher_order, &[partial, pack]).unwrap(), applied);
+    assert!(env.store.apply_type_form(higher_order, &[partial, int]).is_err());
+
     let application = TypeAnnotation {
         expr: TypeAnnotationExpr::Application {
             origin: Box::new(reference("OrderedFamily")),
