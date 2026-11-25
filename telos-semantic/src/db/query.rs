@@ -4225,7 +4225,8 @@ pub(crate) fn refresh_callable_signature_in_db(
     else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    if *contract.as_ref() != signature.declaration_contract() {
+    let supplied_contract = signature.declaration_contract();
+    if contract.as_ref() != &supplied_contract {
         return query_failure(
             db,
             QueryKey::CallableSignature(signature.callable.clone()),
