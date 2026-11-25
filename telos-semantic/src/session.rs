@@ -1038,6 +1038,41 @@ fn is_module_initializer_callable(callable: &CallableId) -> bool {
     callable.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
 }
 
+fn refresh_module_function_signature_provenance(
+    signature: &mut CallableSemanticSignature,
+    module: &ModuleId,
+    function: &telos_ast::ast::FunctionDef,
+) {
+    signature.source = Some(SemanticSourceSpan::new(module.clone(), function.behavior.range()));
+
+    let parameter_ranges = match &function.behavior {
+        telos_ast::ast::BehaviorMember::Method(method) => method
+            .params
+            .iter()
+            .map(|parameter| parameter.name_range.unwrap_or(parameter.range))
+            .collect::<Vec<_>>(),
+        telos_ast::ast::BehaviorMember::Getter(_) => Vec::new(),
+        telos_ast::ast::BehaviorMember::Setter(setter) => {
+            vec![setter.param.name_range.unwrap_or(setter.param.range)]
+        }
+        telos_ast::ast::BehaviorMember::Index(index) => {
+            let mut ranges = index
+                .params
+                .iter()
+                .map(|parameter| parameter.name_range.unwrap_or(parameter.range))
+                .collect::<Vec<_>>();
+            if let telos_ast::ast::IndexAccessor::Set { value } = &index.accessor {
+                ranges.push(value.name_range.unwrap_or(value.range));
+            }
+            ranges
+        }
+    };
+
+    for (parameter, range) in signature.parameters.iter_mut().zip(parameter_ranges) {
+        parameter.source = Some(SemanticSourceSpan::new(module.clone(), range));
+    }
+}
+
 /// Compiler-owned stateful semantic workspace session.
 ///
 /// Owns the canonical `SemanticDb`, interner `TypeStore`, dependency index,
@@ -5774,28 +5809,49 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
 
-                let mut signature = match query_callable_signature_with_inputs(
-                    &mut self.db,
-                    callable.clone(),
-                    shard.source.clone(),
-                    SignatureQueryInputs {
-                        store: Arc::make_mut(&mut self.store),
-                        hierarchy: &hierarchy,
-                        resolver: &resolver,
-                        record_key_projections: None,
-                        declarations: &declarations,
-                        linked: Some(input.linked.as_ref()),
-                        type_aliases: Some(&type_aliases),
-                        import_products: Some(&input.import_products),
-                        trait_surfaces: Some(&trait_surfaces),
-                    },
-                ) {
-                    QueryOutcome::Ready(signature) => (*signature).clone(),
-                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+                let signature_key = QueryKey::CallableSignature(callable.clone());
+                let needs_formal_publication = callable_signature_work.contains(&callable)
+                    || callable_signatures.get(&callable).is_none()
+                    || self.db.query_state(&contract_key).is_none()
+                    || self.db.query_state(&signature_key).is_none();
+
+                let mut signature = if needs_formal_publication {
+                    match query_callable_signature_with_inputs(
+                        &mut self.db,
+                        callable.clone(),
+                        shard.source.clone(),
+                        SignatureQueryInputs {
+                            store: Arc::make_mut(&mut self.store),
+                            hierarchy: &hierarchy,
+                            resolver: &resolver,
+                            record_key_projections: None,
+                            declarations: &declarations,
+                            linked: Some(input.linked.as_ref()),
+                            type_aliases: Some(&type_aliases),
+                            import_products: Some(&input.import_products),
+                            trait_surfaces: Some(&trait_surfaces),
+                        },
+                    ) {
+                        QueryOutcome::Ready(signature) => (*signature).clone(),
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                    }
+                } else {
+                    callable_signatures
+                        .get(&callable)
+                        .cloned()
+                        .expect("retained module-function signature checked above")
                 };
+
+                // Source provenance is snapshot metadata, not semantic contract
+                // identity. Refresh it directly from the retained current AST
+                // even when the canonical formal product is semantically reused.
+                // This keeps cold/incremental source spans equal without turning
+                // body-only edits or range-only moves into signature work.
+                refresh_module_function_signature_provenance(&mut signature, module_id, function);
 
                 // Canonical universe/native baselines still supply runtime
                 // implementation metadata that source syntax does not encode.
@@ -8858,7 +8914,7 @@ impl SemanticWorkspaceSession {
 
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
-                                if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
+                                if !contribution_delta.callable_bodies.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
@@ -9058,7 +9114,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
-                                if !callable_body_work.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
+                                if !contribution_delta.callable_bodies.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
@@ -9311,7 +9367,7 @@ impl SemanticWorkspaceSession {
 
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
-                                if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
+                                if !contribution_delta.callable_bodies.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
                                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                                         Ok(()) => {
                                             if self.db.validate_ready(&query_key) {
@@ -10521,6 +10577,26 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
                 let module_diagnostics = diags_by_module.entry(module.clone()).or_default();
+                if !module_diagnostics.contains(diagnostic) {
+                    module_diagnostics.push(diagnostic.clone());
+                }
+            }
+        }
+
+        // CallableBody diagnostics belong to the final callable-analysis table,
+        // including analyses reused without a current-revision provider run.
+        // Project them from that final table so an exact unrelated route update
+        // cannot silently drop diagnostics owned by a retained body (notably
+        // the synthetic module initializer).
+        for analysis in callable_analyses.values() {
+            let module = analysis.callable.module();
+            if (!semantic_work_modules.contains(module) && !diagnostic_work_modules.contains(module))
+                || !current_modules.contains(module)
+            {
+                continue;
+            }
+            let module_diagnostics = diags_by_module.entry(module.clone()).or_default();
+            for diagnostic in analysis.diagnostics.iter() {
                 if !module_diagnostics.contains(diagnostic) {
                     module_diagnostics.push(diagnostic.clone());
                 }
