@@ -9531,7 +9531,7 @@ impl SemanticWorkspaceSession {
             formal_inputs: inference_formal_inputs,
             default_field_lifecycle: &default_field_lifecycle,
             callable_dispositions: &mut callable_dispositions,
-            semantic_work_modules: &semantic_work_modules,
+            semantic_work_modules: &mut semantic_work_modules,
             conformance_semantics: &conformance_semantics,
             withheld_result_callables: &withheld_cycle_callables,
             convergence_work: &mut convergence_work,
@@ -16958,7 +16958,7 @@ struct InferredCallableRefreshInputs<'a> {
     formal_inputs: FormalQueryInputs<'a>,
     default_field_lifecycle: &'a crate::checker::field_lifecycle::FieldLifecycleTable,
     callable_dispositions: &'a mut BTreeMap<CallableId, CallableRevisionDisposition>,
-    semantic_work_modules: &'a BTreeSet<ModuleId>,
+    semantic_work_modules: &'a mut BTreeSet<ModuleId>,
     conformance_semantics: &'a crate::trait_dispatch::ConformanceSemanticView<'a>,
     withheld_result_callables: &'a BTreeSet<CallableId>,
     convergence_work: &'a mut SemanticConvergenceWork,
@@ -17294,7 +17294,6 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         let mut deferred_bodies = BTreeSet::new();
         for callable in routed_bodies {
             let eligible = !withheld_result_callables.contains(&callable)
-                && semantic_work_modules.contains(callable.module())
                 && callable_analyses.contains_key(&callable)
                 && callable_signatures
                     .get_for_body(&callable)
@@ -17310,6 +17309,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         .is_some()
                     });
             if eligible {
+                semantic_work_modules.insert(callable.module().clone());
                 body_work.insert(callable);
             } else {
                 deferred_bodies.insert(callable);
