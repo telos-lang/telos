@@ -27,7 +27,7 @@ pub use scheduler::QueryScheduler;
 pub use state::{LivePublicationError, PublishError, QueryOutcome, QueryState, QueryValue};
 
 use crate::diagnostic::SemanticDiagnostic;
-use crate::identity::{ModuleId, SemanticRevision, WorkspaceId};
+use crate::identity::{CallableId, ModuleId, SemanticRevision, WorkspaceId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
@@ -71,11 +71,38 @@ pub struct ProductChange {
     pub current: Option<ProductFingerprint>,
 }
 
+/// Immutable native-catalog binding admitted by the session's canonical baseline.
+/// It carries no callable types or body evidence; source contract formation
+/// remains the owner of those facts.
+#[derive(Clone, Copy, Debug, Hash)]
+pub(super) struct SourceNativeCallableBinding {
+    native_id: telos_native_surface::NativeSurfaceId,
+    effects: telos_native_meta::EffectSpec,
+    raises: telos_native_meta::RaisesSpec,
+    flow: telos_native_meta::ReturnFlowSpec,
+    lifecycle: telos_native_meta::NativeLifecycleSpec,
+}
+
+impl SourceNativeCallableBinding {
+    pub(super) fn apply(self, contract: &mut crate::signature::CallableDeclarationContract) {
+        if contract.implementation == telos_common::modifier::ImplementationKind::Native
+            && contract.native_id.is_none()
+        {
+            contract.native_id = Some(self.native_id);
+            contract.effects = self.effects;
+            contract.raises = self.raises;
+            contract.flow = self.flow;
+            contract.lifecycle = self.lifecycle;
+        }
+    }
+}
+
 /// Compiler-owned staged semantic database for incremental analysis.
 #[derive(Debug)]
 pub struct SemanticDb {
     workspace: WorkspaceId,
     canonical: Option<crate::canonical_image::ImmutableSemanticQueryAuthority>,
+    source_native_callable_bindings: BTreeMap<CallableId, SourceNativeCallableBinding>,
     revision: SemanticRevision,
     query_states: BTreeMap<QueryKey, QueryState>,
     query_keys_by_module: BTreeMap<ModuleId, BTreeSet<QueryKey>>,
@@ -158,6 +185,7 @@ impl SemanticDb {
     pub fn new() -> Self {
         Self {
             canonical: None,
+            source_native_callable_bindings: BTreeMap::new(),
             workspace: WorkspaceId::from_raw(1),
             revision: SemanticRevision::from_raw(1),
             query_states: BTreeMap::new(),
@@ -183,6 +211,7 @@ impl SemanticDb {
         Self {
             workspace,
             canonical: None,
+            source_native_callable_bindings: BTreeMap::new(),
             revision: SemanticRevision::from_raw(1),
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
@@ -201,6 +230,37 @@ impl SemanticDb {
             query_recompute_started: BTreeMap::new(),
             incremental: None,
         }
+    }
+
+    /// Supplies the immutable native binding environment at session construction.
+    /// This is catalog metadata, not a second declaration-contract producer.
+    pub(crate) fn with_source_native_callable_bindings(
+        mut self,
+        signatures: &crate::signature::CallableSignatureTable,
+    ) -> Self {
+        self.source_native_callable_bindings = signatures
+            .iter()
+            .filter_map(|(callable, signature)| {
+                if signature.implementation != telos_common::modifier::ImplementationKind::Native {
+                    return None;
+                }
+                Some((
+                    callable.clone(),
+                    SourceNativeCallableBinding {
+                        native_id: signature.native_id?,
+                        effects: signature.effects,
+                        raises: signature.raises,
+                        flow: signature.flow,
+                        lifecycle: signature.lifecycle,
+                    },
+                ))
+            })
+            .collect();
+        self
+    }
+
+    pub(super) fn source_native_callable_binding(&self, callable: &CallableId) -> Option<SourceNativeCallableBinding> {
+        self.source_native_callable_bindings.get(callable).copied()
     }
 
     /// Restores validated persisted rows into an ordinary mutable database.
