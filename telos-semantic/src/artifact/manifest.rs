@@ -1187,7 +1187,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 52);
+        assert_eq!(QueryKind::ALL.len(), 53);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);
@@ -1199,7 +1199,12 @@ mod tests {
                 );
             }
         }
-        for kind in [QueryKind::ConformanceCandidateCatalog, QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
+        for kind in [
+            QueryKind::ConformanceCandidateCatalog,
+            QueryKind::CallableResultCycle,
+            QueryKind::ModuleBehaviorCatalog,
+            QueryKind::ModuleBehaviorRoute,
+        ] {
             let row = query_kind_disposition(kind);
             assert_eq!(row.in_memory_persistence, CanonicalQueryPersistence::Unsupported);
             assert_eq!(row.artifact_disposition, QueryArtifactDisposition::Unsupported);
