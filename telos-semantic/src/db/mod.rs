@@ -116,6 +116,8 @@ pub struct SemanticDb {
     metrics: Arc<QueryMetrics>,
     revision_recomputed: BTreeSet<QueryKey>,
     revision_revalidated: BTreeSet<QueryKey>,
+    // Counts only successful noncurrent-to-current reuse, not cache hits.
+    revision_validation_transitions: usize,
     product_changes: Vec<ProductChange>,
     pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
     // Retained products whose current-revision validation was revoked by a
@@ -131,6 +133,8 @@ struct SemanticDbUndoJournal {
     revision: SemanticRevision,
     revision_recomputed: BTreeSet<QueryKey>,
     revision_revalidated: BTreeSet<QueryKey>,
+    // Counts only successful noncurrent-to-current reuse, not cache hits.
+    revision_validation_transitions: usize,
     product_changes: Vec<ProductChange>,
     pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
     // Retained products whose current-revision validation was revoked by a
@@ -162,6 +166,7 @@ impl SemanticDbUndoJournal {
             revision: db.revision,
             revision_recomputed: std::mem::take(&mut db.revision_recomputed),
             revision_revalidated: std::mem::take(&mut db.revision_revalidated),
+            revision_validation_transitions: std::mem::take(&mut db.revision_validation_transitions),
             product_changes: std::mem::take(&mut db.product_changes),
             pending_replacements: std::mem::take(&mut db.pending_replacements),
             dirty_current: db.dirty_current.clone(),
@@ -198,6 +203,7 @@ impl SemanticDb {
             metrics: Arc::new(QueryMetrics::new()),
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
+            revision_validation_transitions: 0,
             product_changes: Vec::new(),
             pending_replacements: BTreeMap::new(),
             dirty_current: BTreeSet::new(),
@@ -223,6 +229,7 @@ impl SemanticDb {
             metrics: Arc::new(QueryMetrics::new()),
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
+            revision_validation_transitions: 0,
             product_changes: Vec::new(),
             pending_replacements: BTreeMap::new(),
             dirty_current: BTreeSet::new(),
@@ -450,6 +457,7 @@ impl SemanticDb {
         self.revision = undo.revision;
         self.revision_recomputed = undo.revision_recomputed;
         self.revision_revalidated = undo.revision_revalidated;
+        self.revision_validation_transitions = undo.revision_validation_transitions;
         self.product_changes = undo.product_changes;
         self.pending_replacements = undo.pending_replacements;
         self.dirty_current = undo.dirty_current;
@@ -520,6 +528,7 @@ impl SemanticDb {
         self.revision = self.revision.next();
         self.revision_recomputed.clear();
         self.revision_revalidated.clear();
+        self.revision_validation_transitions = 0;
         self.product_changes.clear();
         self.pending_replacements.clear();
         self.dirty_current.clear();
@@ -543,6 +552,13 @@ impl SemanticDb {
     /// Query products reused after dependency validation during the current revision.
     pub fn revision_revalidated_keys(&self) -> impl Iterator<Item = &QueryKey> {
         self.revision_revalidated.iter()
+    }
+
+    /// Number of successful currentness restorations by reuse this revision.
+    /// Unlike the revalidated-key metrics set, repeated direct hits do not
+    /// advance this cursor. It is a convergence signal, not a product change.
+    pub(crate) fn revision_validation_transitions(&self) -> usize {
+        self.revision_validation_transitions
     }
 
     /// Ordered semantic transitions, including a change back to an earlier
@@ -940,6 +956,9 @@ impl SemanticDb {
         *validated_revision = current_revision;
         self.dirty_current.remove(key);
         self.revision_revalidated.insert(key.clone());
+        if !was_current {
+            self.revision_validation_transitions += 1;
+        }
         self.record_query_event(
             key,
             if was_current {
@@ -985,6 +1004,9 @@ impl SemanticDb {
         *validated_revision = current_revision;
         self.dirty_current.remove(key);
         self.revision_revalidated.insert(key.clone());
+        if !was_current {
+            self.revision_validation_transitions += 1;
+        }
         self.record_query_event(
             key,
             if was_current {
