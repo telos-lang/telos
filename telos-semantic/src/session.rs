@@ -17253,7 +17253,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 // results must not re-enter the generic publication loop.
                 continue;
             }
-            let Some(signature) = callable_signatures.get_for_body(callable) else {
+            let Some(signature) = callable_signatures.get_for_body(callable).cloned() else {
                 continue;
             };
             let signature_id = signature.callable.clone();
