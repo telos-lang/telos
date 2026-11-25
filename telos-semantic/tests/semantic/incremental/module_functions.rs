@@ -233,7 +233,18 @@ fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWork
         .iter()
         .map(|(callable, signature)| (callable.clone(), project_signature(&cold.snapshot, signature)))
         .collect::<BTreeMap<_, _>>();
-    assert_eq!(incremental_signatures, cold_signatures, "incremental and cold callable signatures agree");
+    assert_eq!(
+        incremental_signatures.keys().collect::<Vec<_>>(),
+        cold_signatures.keys().collect::<Vec<_>>(),
+        "incremental and cold callable signature key sets agree"
+    );
+    for (callable, incremental_signature) in &incremental_signatures {
+        let cold_signature = cold_signatures.get(callable).expect("cold signature for incremental callable");
+        assert_eq!(
+            incremental_signature, cold_signature,
+            "incremental and cold callable signature differ for {callable:?}"
+        );
+    }
 
     let incremental_analyses = incremental
         .callable_analyses
@@ -247,9 +258,17 @@ fn assert_matches_cold(incremental: &SemanticSnapshot, final_input: SemanticWork
         .map(|(callable, analysis)| (callable.clone(), project_analysis(&cold.snapshot, analysis)))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(
-        incremental_analyses, cold_analyses,
-        "incremental and cold callable facts and source ranges agree"
+        incremental_analyses.keys().collect::<Vec<_>>(),
+        cold_analyses.keys().collect::<Vec<_>>(),
+        "incremental and cold callable-analysis key sets agree"
     );
+    for (callable, incremental_analysis) in &incremental_analyses {
+        let cold_analysis = cold_analyses.get(callable).expect("cold analysis for incremental callable");
+        assert_eq!(
+            incremental_analysis, cold_analysis,
+            "incremental and cold callable analysis differ for {callable:?}"
+        );
+    }
 }
 
 /// Builds a real linked multi-module `SemanticWorkspaceInput` using
