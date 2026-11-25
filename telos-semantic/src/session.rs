@@ -17820,7 +17820,7 @@ fn publish_conformance_witness_plans(
             }
         }
         let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
-        let plan = crate::impls::build_conformance_witness_plan(
+        let mut plan = crate::impls::build_conformance_witness_plan(
             contribution,
             store,
             declarations,
