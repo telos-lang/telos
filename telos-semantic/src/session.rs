@@ -9550,6 +9550,25 @@ impl SemanticWorkspaceSession {
                     module_values: None,
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
+                // A dependency candidate is not proof that its retained body is red.
+                let query_key = QueryKey::CallableBody(callable.clone());
+                if !contribution_delta.callable_bodies.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
+                    match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
+                        Ok(()) => {
+                            if self.db.validate_ready(&query_key) {
+                                callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
+                                deferred_pass1_bodies.remove(&callable);
+                                made_progress = true;
+                                continue;
+                            }
+                        }
+                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                            deferred_downstream.insert(callable);
+                            continue;
+                        }
+                        Err(other) => return Err(other),
+                    }
+                }
                 match revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
@@ -17219,6 +17238,17 @@ fn publish_effective_callable_state(
     return_validation: ReturnContractValidation,
     inferred_return: Option<crate::types::evidence::TypeKnowledge>,
 ) -> Result<Arc<CallableSemanticSignature>, QueryOutcome<()>> {
+    // The DB owns semantic state; the session table owns current source provenance.
+    let retained_provenance = if callable.is_module_function() {
+        signatures.get(callable).map(|signature| {
+            (
+                signature.source.clone(),
+                signature.parameters.iter().map(|parameter| parameter.source.clone()).collect::<Vec<_>>(),
+            )
+        })
+    } else {
+        None
+    };
     match crate::db::query::query_callable_effective_signature(
         db,
         store,
@@ -17227,8 +17257,16 @@ fn publish_effective_callable_state(
         inferred_return,
     ) {
         QueryOutcome::Ready(signature) => {
-            signatures.insert((*signature).clone());
-            Ok(signature)
+            let mut projected = (*signature).clone();
+            if let Some((source, parameter_sources)) = retained_provenance {
+                projected.source = source;
+                for (parameter, source) in projected.parameters.iter_mut().zip(parameter_sources) {
+                    parameter.source = source;
+                }
+            }
+            let projected = Arc::new(projected);
+            signatures.insert((*projected).clone());
+            Ok(projected)
         }
         QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
         QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
