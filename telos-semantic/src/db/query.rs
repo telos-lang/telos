@@ -5321,61 +5321,6 @@ pub fn query_linked_interface(db: &mut SemanticDb, module: ModuleId, linked_inte
     QueryOutcome::Ready(linked_interface)
 }
 
-/// Publishes one exact unresolved callable-result SCC and its diagnostic.
-///
-/// The SCC is a workspace-local semantic product. Its dependencies are the
-/// current body and effective-signature products of every member, so the owner
-/// is replaced or retired with the exact computation that established the
-/// cycle rather than with a module-level diagnostic sweep.
-pub fn query_callable_result_cycle(
-    db: &mut SemanticDb,
-    product: Arc<crate::db::product::CallableResultCycleProduct>,
-) -> QueryOutcome<Arc<crate::db::product::CallableResultCycleProduct>> {
-    let query_start = Instant::now();
-    let key = QueryKey::CallableResultCycle(product.anchor.clone());
-    let product_fingerprint =
-        crate::db::fingerprint::callable_result_cycle_product_fingerprint(&product);
-    let input_fingerprint = InputFingerprint::new(product_fingerprint.raw());
-
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
-        if let Some(current) = db.product(&key).and_then(|value| value.as_callable_result_cycle()) {
-            db.metrics().record_hit();
-            return QueryOutcome::Ready(current.clone());
-        }
-    }
-
-    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-    for callable in product.members.iter() {
-        for dependency in [
-            QueryKey::CallableBody(callable.clone()),
-            QueryKey::CallableSignature(callable.clone()),
-        ] {
-            if db.record_dependency(&mut recorder, dependency.clone()).is_err() {
-                return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
-                    dependency,
-                )));
-            }
-        }
-    }
-    let dependencies = recorder.finish();
-
-    if db.query_state(&key).is_some() {
-        db.discard_for_recompute(&key);
-    }
-    db.metrics().record_miss();
-    if let Err(error) = publish_current_product(
-        db,
-        key.clone(),
-        input_fingerprint,
-        product_fingerprint,
-        SemanticProduct::CallableResultCycle(product.clone()),
-        dependencies,
-    ) {
-        return query_failure(db, key, error);
-    }
-    QueryOutcome::Ready(product)
-}
-
 /// Evaluates or retrieves the cached `ModuleDiagnostics` for a module.
 pub fn query_module_diagnostics(db: &mut SemanticDb, module: ModuleId, diagnostics: Arc<[SemanticDiagnostic]>) -> QueryOutcome<Arc<[SemanticDiagnostic]>> {
     let query_start = Instant::now();

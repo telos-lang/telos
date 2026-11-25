@@ -47,7 +47,6 @@ pub const fn portable_query_kind(kind: QueryKind) -> Option<PortableQueryKindV1>
         QueryKind::CallableDeclarationContract => PortableQueryKindV1::CallableDeclarationContract,
         QueryKind::CallableSignature => PortableQueryKindV1::CallableSignature,
         QueryKind::CallableBody => PortableQueryKindV1::CallableBody,
-        QueryKind::CallableResultCycle => return None,
         QueryKind::CallableEffects => PortableQueryKindV1::CallableEffects,
         QueryKind::CallableControl => PortableQueryKindV1::CallableControl,
         QueryKind::CallableTermination => PortableQueryKindV1::CallableTermination,
@@ -202,7 +201,7 @@ mod tests {
     #[test]
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
         let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 53);
+        assert_eq!(QueryKind::count(), 52);
         assert_eq!(mapped.len(), 50);
         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
         assert!(QueryKind::ALL.iter().all(|kind| {
@@ -210,7 +209,6 @@ mod tests {
         }));
         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
         assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
-        assert_eq!(portable_query_kind(QueryKind::CallableResultCycle), None);
     }
 
     #[test]
@@ -221,8 +219,8 @@ mod tests {
     }
 
     #[test]
-    fn all_53_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 53);
+    fn all_52_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 52);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
@@ -236,7 +234,6 @@ mod tests {
         );
         for kind in [
             QueryKind::ConformanceCandidateCatalog,
-            QueryKind::CallableResultCycle,
             QueryKind::ModuleBehaviorCatalog,
             QueryKind::ModuleBehaviorRoute,
         ] {

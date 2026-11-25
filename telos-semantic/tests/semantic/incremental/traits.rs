@@ -754,7 +754,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     );
     let body_key = QueryKey::CallableBody(caller.clone());
     let dispatch_key = QueryKey::ConformanceDispatch(good_impl.clone());
-    let signature_key = QueryKey::CallableSignature(default_callable.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(default_callable.clone());
     let first_client_analysis = first.snapshot.callable_analyses.get(&caller).expect("initial client analysis").clone();
     let first_call = first_client_analysis
         .expressions
@@ -765,11 +765,11 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     let first_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("initial Good plan");
     let first_plan_state = session.db().query_state(&dispatch_key).expect("published plan query");
     assert_eq!(first_plan_state.product_fingerprint(), Some(first_plan.fingerprint));
-    let signature_fingerprint = telos_semantic::db::fingerprint::callable_signature_product_fingerprint(canonical_default, &first.snapshot.store);
+    let contract_fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("published requirement declaration contract");
     assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
         edges
             .iter()
-            .any(|edge| edge.dependency == signature_key && edge.observed_fingerprint == signature_fingerprint)
+            .any(|edge| edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint)
     }));
     let surface_key = QueryKey::TraitSurface(contract.clone());
     let surface_fingerprint = session.db().ready_product_fingerprint(&surface_key).expect("published trait surface");
@@ -784,7 +784,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
             .any(|edge| edge.dependency == dispatch_key && edge.observed_fingerprint == first_plan.fingerprint)
     }));
 
-    // A body edit with the same inferred result must not replace the plan or
+    // A body edit with the same declared result must not replace the plan or
     // force dispatch clients to observe a different semantic fingerprint.
     let second = session
         .update(workspace_input(&source_same_result, 2))

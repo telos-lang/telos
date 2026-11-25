@@ -3736,28 +3736,6 @@ pub fn resolved_imports_product_fingerprint(product: &crate::module_product::Res
     finish_product(hasher)
 }
 
-/// Computes the exact semantic identity of one unresolved callable-result SCC.
-///
-/// Member identity and diagnostic presentation both belong to the owner product:
-/// changing either replaces the cycle product without making snapshot-local
-/// allocator identities part of the fingerprint.
-pub fn callable_result_cycle_product_fingerprint(
-    product: &crate::db::product::CallableResultCycleProduct,
-) -> ProductFingerprint {
-    let mut hasher = StableHasher::new();
-    "CallableResultCycle/v1".hash(&mut hasher);
-    product.anchor.hash(&mut hasher);
-    product.members.len().hash(&mut hasher);
-    for callable in product.members.iter() {
-        callable.hash(&mut hasher);
-    }
-    product.diagnostics.len().hash(&mut hasher);
-    for diagnostic in product.diagnostics.iter() {
-        hash_semantic_diagnostic(diagnostic, &mut hasher);
-    }
-    finish_product(hasher)
-}
-
 /// Computes product fingerprint for module diagnostics.
 pub fn module_diagnostics_product_fingerprint(module: &ModuleId, diagnostics: &[SemanticDiagnostic]) -> ProductFingerprint {
     let mut hasher = StableHasher::new();

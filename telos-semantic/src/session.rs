@@ -7,7 +7,6 @@ use crate::advisory::{
     analyze_statements,
 };
 use crate::associated::AssociatedFamilyTable;
-use crate::checker::analysis::normal_return_summary;
 use crate::checker::context::CheckingContext;
 use crate::checker::declaration::check_class_field_initializers;
 use crate::checker::statement::check_statement;
@@ -5903,13 +5902,11 @@ impl SemanticWorkspaceSession {
         // the already-published trait surface signature. The body provider
         // publishes validation into the canonical effective signature, while
         // TraitSurface remains a declaration-contract projection.
-        let mut trait_default_callables = BTreeSet::new();
         for (_, surface) in trait_surfaces.iter() {
             for (_, member) in surface.iter() {
                 if !member.default_present {
                     continue;
                 }
-                trait_default_callables.insert(member.callable.clone());
                 let signature = callable_signatures
                     .get(&member.callable)
                     .cloned()
@@ -9632,151 +9629,8 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        // 7. Retract stale inferred results for current unseeded direct cycles
-        // before allowing the ordinary inferred-result refresh to consume
-        // them. The returned SCC set is withheld from that generic loop.
-        let (withheld_cycle_callables, cycle_reanalysis_roots) =
-            retract_stale_unseeded_callable_result_cycles(&mut self.db, &self.store, &callable_analyses, &mut callable_signatures, &mut dispatch)?;
-        if !cycle_reanalysis_roots.is_empty() {
-            // Retraction publishes exact CallableSignature transitions. Their
-            // downstream consumers are discovered by the shared convergence
-            // frontier; only the SCC roots themselves require an immediate,
-            // explicitly invalidated reanalysis at this barrier.
-            semantic_work_modules.extend(cycle_reanalysis_roots.iter().map(|callable| callable.module().clone()));
-            diagnostic_work_modules.extend(cycle_reanalysis_roots.iter().map(|callable| callable.module().clone()));
-
-            // The root bodies were already queried earlier in this session
-            // revision, while their old inferred signatures were still
-            // available. Invalidate only those body roots so their one
-            // authorized reanalysis consumes the retracted dispatch result.
-            // Incoming consumers remain cached and are refreshed by the
-            // ordinary inferred-result propagation below.
-            self.db.invalidate_roots(cycle_reanalysis_roots.iter().cloned().map(QueryKey::CallableBody));
-
-            let reanalysis_signature_snapshot = callable_signatures.clone();
-            let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-                trait_dispatch: &trait_dispatch_index,
-                conformance_index: &conformance_index,
-                witness_plans: &conformance_witness_plans,
-                trait_surfaces: &trait_surfaces,
-                derived_conformance_rules: &derived_conformance_rules,
-                callable_signatures: Some(&reanalysis_signature_snapshot),
-            };
-            let reanalysis_formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(module_behaviors.as_ref()),
-                static_values: &self.static_values,
-                imported_static_constants: imported_static_constants.as_deref(),
-                sources: &retained_sources,
-                source_resolution_input,
-                linked_component_product,
-                linked: &input.linked,
-                topology: semantic_topology.as_ref(),
-                import_products: &input.import_products,
-                hierarchy: &hierarchy,
-                base_resolver: &resolver,
-                declarations: &declarations,
-                type_aliases: &type_aliases,
-                field_signatures: Some(&field_signatures),
-                field_lifecycle: Some(&field_lifecycle),
-                constructor_initializations: Some(&constructor_initializations),
-                callable_signatures: Some(&reanalysis_signature_snapshot),
-                data_semantics: Some(&data_semantics),
-                enum_semantics: Some(&enum_semantics),
-                associated_families: Some(&associated_surfaces_table),
-                type_member_declarations: Some(&type_member_declarations_table),
-                conformance_semantics: Some(&reanalysis_conformance_semantics),
-                module_values: None,
-                semantic_linked: input.semantic_linked.as_deref(),
-            };
-            for callable in &cycle_reanalysis_roots {
-                let Some(unit) = retained_sources.get(callable.module()) else {
-                    continue;
-                };
-                revalidate_downstream_callable_body(
-                    &mut self.db,
-                    callable,
-                    unit,
-                    &reanalysis_formal_inputs,
-                    &default_field_lifecycle,
-                    DownstreamCallableBodyState {
-                        definitions: &callable_definitions,
-                        store: Arc::make_mut(&mut self.store),
-                        hierarchy: &hierarchy,
-                        dispatch: &mut dispatch,
-                        callable_signatures: &mut callable_signatures,
-                        callable_analyses: &mut callable_analyses,
-                        callable_dispositions: &mut callable_dispositions,
-                        budget,
-                        cancel,
-                    },
-                )?;
-            }
-        }
-
-        // Continue the same convergence observation interval through inferred
-        // result publication. Signature, plan, and proof transitions emitted
-        // below remain queued behind their semantic barriers rather than being
-        // hidden by resetting the revision cursor.
-        // 8. Refine Callable Return Interfaces and Reach Fixed Point
-        //
-        // Body inference publishes exact signature transitions, then the shared
-        // convergence router schedules only direct body consumers. The result
-        // barrier iterates until no omitted-result body remains on that frontier.
-        let inference_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-            trait_dispatch: &trait_dispatch_index,
-            conformance_index: &conformance_index,
-            witness_plans: &conformance_witness_plans,
-            trait_surfaces: &trait_surfaces,
-            derived_conformance_rules: &derived_conformance_rules,
-            callable_signatures: None,
-        };
-        let inference_formal_inputs = FormalQueryInputs {
-            module_behaviors: Some(module_behaviors.as_ref()),
-            static_values: &self.static_values,
-            imported_static_constants: imported_static_constants.as_deref(),
-            sources: &retained_sources,
-            source_resolution_input,
-            linked_component_product,
-            linked: &input.linked,
-            topology: semantic_topology.as_ref(),
-            import_products: &input.import_products,
-            hierarchy: &hierarchy,
-            base_resolver: &resolver,
-            declarations: &declarations,
-            type_aliases: &type_aliases,
-            field_signatures: Some(&field_signatures),
-            field_lifecycle: Some(&field_lifecycle),
-            constructor_initializations: Some(&constructor_initializations),
-            callable_signatures: None,
-            data_semantics: Some(&data_semantics),
-            enum_semantics: Some(&enum_semantics),
-            associated_families: Some(&associated_surfaces_table),
-            type_member_declarations: Some(&type_member_declarations_table),
-            conformance_semantics: Some(&inference_conformance_semantics),
-            module_values: None,
-            semantic_linked: input.semantic_linked.as_deref(),
-        };
-        refresh_inferred_callable_results(InferredCallableRefreshInputs {
-            db: &mut self.db,
-            sources: &retained_sources,
-            store: Arc::make_mut(&mut self.store),
-            hierarchy: &hierarchy,
-            dispatch: &mut dispatch,
-            callable_definitions: &callable_definitions,
-            callable_signatures: &mut callable_signatures,
-            callable_analyses: &mut callable_analyses,
-            formal_inputs: inference_formal_inputs,
-            default_field_lifecycle: &default_field_lifecycle,
-            callable_dispositions: &mut callable_dispositions,
-            semantic_work_modules: &mut semantic_work_modules,
-            conformance_semantics: &inference_conformance_semantics,
-            withheld_result_callables: &withheld_cycle_callables,
-            deferred_pass1_bodies: &mut deferred_pass1_bodies,
-            convergence_work: &mut convergence_work,
-            convergence_change_cursor: &mut convergence_change_cursor,
-            budget,
-            cancel,
-        })?;
+        // Keep the same convergence frontier for declaration-contract and body
+        // certification transitions; no separate result-inference barrier is needed.
 
         // The first witness plans are provisional for body analysis. Once
         // canonical callable results stabilize, replace their derived
@@ -9956,10 +9810,8 @@ impl SemanticWorkspaceSession {
                 }
             }
 
-            // Analyze body clients reached by this frontier as one batch, then
-            // publish their inferred results. Batch publication preserves order
-            // independence and lets signature transitions schedule exact plan
-            // consumers through the same router on the next iteration.
+            // Revalidate body clients reached by this frontier. Body validation
+            // publication schedules exact consumers through the same router.
             let body_work = std::mem::take(&mut convergence_work.callable_bodies)
                 .into_iter()
                 .filter(|callable| {
@@ -9979,7 +9831,6 @@ impl SemanticWorkspaceSession {
                 })
                 .collect::<BTreeSet<_>>();
             let mut deferred_bodies = BTreeSet::new();
-            let mut completed_bodies = Vec::new();
             for callable in &body_work {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
@@ -10053,7 +9904,6 @@ impl SemanticWorkspaceSession {
                                     .entry(callable.clone())
                                     .or_insert(CallableRevisionDisposition::Reused);
                                 deferred_pass1_bodies.remove(callable);
-                                completed_bodies.push(callable.clone());
                                 made_progress = true;
                                 continue;
                             }
@@ -10088,7 +9938,6 @@ impl SemanticWorkspaceSession {
                 ) {
                     Ok(()) => {
                         deferred_pass1_bodies.remove(callable);
-                        completed_bodies.push(callable.clone());
                         made_progress = true;
                     }
                     Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
@@ -10097,24 +9946,6 @@ impl SemanticWorkspaceSession {
                     Err(other) => return Err(other),
                 }
             }
-            for callable in &completed_bodies {
-                if withheld_cycle_callables.contains(callable) {
-                    continue;
-                }
-                let Some(analysis) = callable_analyses.get(callable) else {
-                    continue;
-                };
-                refresh_body_inferred_result(
-                    &mut self.db,
-                    Arc::make_mut(&mut self.store),
-                    callable,
-                    analysis,
-                    &mut callable_signatures,
-                    &mut dispatch,
-                    &trait_default_callables,
-                )?;
-            }
-
             convergence_work.absorb_db_frontier(
                 &self.db,
                 &mut convergence_change_cursor,
@@ -10655,17 +10486,6 @@ impl SemanticWorkspaceSession {
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
         }
-        // Publish unresolved result-cycle diagnostics after module-value-refined
-        // callable bodies and signatures settle so `CallableResultCycle` stays
-        // current when projected into `current_query_diagnostics()`.
-        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
-            &mut self.db,
-            &callable_analyses,
-            &callable_signatures,
-            &mut diags_by_module,
-        )?;
-        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
-        diagnostic_work_modules.extend(callable_result_cycle_modules);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -10676,9 +10496,9 @@ impl SemanticWorkspaceSession {
         };
 
         // Body diagnostics are published from the final analyses, once per
-        // rebuilt module. Intermediate inferred-result and conformance-plan
-        // refreshes may replace those analyses, so accumulating diagnostics
-        // during each pass can retain stale or duplicated diagnostics.
+        // rebuilt module. Intermediate conformance-plan and body refreshes
+        // may replace those analyses, so collecting diagnostics during each
+        // pass can retain stale or duplicated diagnostics.
         if let Some(previous) = previous_snapshot.as_ref() {
             for (callable, analysis) in previous.callable_analyses.iter() {
                 let module = callable.module();
@@ -15741,7 +15561,6 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::FieldSignature(field) => Some(&field.owner.module),
         QueryKey::CallableDefinition(callable)
         | QueryKey::CallableSignature(callable)
-        | QueryKey::CallableResultCycle(callable)
         | QueryKey::CallableDeclarationContract(callable)
         | QueryKey::CallableBody(callable)
         | QueryKey::CallableEffects(callable)
@@ -16909,9 +16728,7 @@ fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryPr
     }
 }
 
-/// Publishes body-derived return summaries into canonical callable signatures,
-/// then refreshes dispatch as a derived lookup projection. The fixed-point pass
-/// is required for calls such as `Probe.run -> Factory.of -> CellNum(...)`.
+/// Returns the source body and range for a behavior member.
 fn behavior_source_body(member: &telos_ast::ast::BehaviorMember) -> Option<(crate::checker::body::CallableBodyContent<'_>, SourceRange)> {
     let body = match member {
         telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body),
@@ -17317,7 +17134,7 @@ fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
     }
 }
 
-/// Publish body certification independently of the legacy inferred-result pass.
+/// Publish body certification at the successful body-demand boundary.
 /// Only the callable's own effective signature changes; its declaration contract
 /// and any existing inferred result remain untouched. A constructor initializer
 /// has a separate body identity and no source-authored result to certify.
@@ -17411,487 +17228,6 @@ fn refresh_cached_body_dependencies(
         None,
         None,
     ))
-}
-
-struct InferredCallableRefreshInputs<'a> {
-    db: &'a mut SemanticDb,
-    sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
-    store: &'a mut TypeStore,
-    hierarchy: &'a MapTypeHierarchy,
-    dispatch: &'a mut SurfaceDispatchResolver,
-    callable_definitions: &'a crate::parent_map::ParentMap<CallableId, crate::impls::EffectiveCallableDefinition>,
-    callable_signatures: &'a mut CallableSignatureTable,
-    callable_analyses: &'a mut HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
-    formal_inputs: FormalQueryInputs<'a>,
-    default_field_lifecycle: &'a crate::checker::field_lifecycle::FieldLifecycleTable,
-    callable_dispositions: &'a mut BTreeMap<CallableId, CallableRevisionDisposition>,
-    semantic_work_modules: &'a mut BTreeSet<ModuleId>,
-    conformance_semantics: &'a crate::trait_dispatch::ConformanceSemanticView<'a>,
-    withheld_result_callables: &'a BTreeSet<CallableId>,
-    deferred_pass1_bodies: &'a mut BTreeSet<CallableId>,
-    convergence_work: &'a mut SemanticConvergenceWork,
-    convergence_change_cursor: &'a mut usize,
-    budget: QueryBudget,
-    cancel: &'a CancellationToken,
-}
-
-fn publishable_inferred_return(
-    status: crate::checker::analysis::CallableAnalysisStatus,
-    summary: crate::types::evidence::TypeKnowledge,
-) -> Option<crate::types::evidence::TypeKnowledge> {
-    match status {
-        crate::checker::analysis::CallableAnalysisStatus::Complete if summary.is_known() || summary.is_dynamic() => Some(summary),
-        _ => None,
-    }
-}
-
-/// Publish the inferred result of a body rechecked after the main inferred
-/// result pass. The caller excludes withheld direct-result SCC members.
-fn refresh_body_inferred_result(
-    db: &mut SemanticDb,
-    store: &mut TypeStore,
-    callable: &CallableId,
-    analysis: &crate::checker::analysis::CallableAnalysis,
-    signatures: &mut CallableSignatureTable,
-    dispatch: &mut SurfaceDispatchResolver,
-    _trait_defaults: &BTreeSet<CallableId>,
-) -> Result<(), QueryOutcome<()>> {
-    let Some(signature) = signatures.get_for_body(callable).cloned() else { return Ok(()) };
-    if signature.callable.try_declaration_owner().is_none() || !signature.declared_return.is_unknown() {
-        return Ok(());
-    }
-    let signature_id = signature.callable.clone();
-    let summary = normal_return_summary(store, &analysis.exits.normal_returns);
-    let inferred = publishable_inferred_return(analysis.status, summary);
-    if signature.inferred_return == inferred {
-        return Ok(());
-    }
-    let updated = publish_effective_callable_state(
-        db,
-        store,
-        signatures,
-        &signature_id,
-        signature.return_validation,
-        inferred,
-    )?;
-    dispatch.update_callable_return_type(&signature_id, updated.published_return_knowledge());
-    Ok(())
-}
-
-/// Finds current direct-result SCCs that are not grounded by a declared result
-/// and retracts any prior inferred-only signature products they contain.
-///
-/// The returned first set must be withheld from the generic result refresh for
-/// this session pass. The second set contains roots that require one body
-/// reanalysis after their stale signature products are retracted.
-fn retract_stale_unseeded_callable_result_cycles(
-    db: &mut SemanticDb,
-    store: &TypeStore,
-    callable_analyses: &HashMap<CallableId, Arc<crate::checker::analysis::CallableAnalysis>>,
-    callable_signatures: &mut crate::signature::CallableSignatureTable,
-    dispatch: &mut SurfaceDispatchResolver,
-) -> Result<(BTreeSet<CallableId>, BTreeSet<CallableId>), QueryOutcome<()>> {
-    let components = callable_result_components(callable_analyses, callable_signatures);
-    let unseeded = components
-        .into_iter()
-        .filter(|component| {
-            component.iter().all(|callable| {
-                callable_signatures
-                    .get_for_body(callable)
-                    .is_some_and(|signature| signature.declared_return.is_unknown())
-            })
-        })
-        .collect::<Vec<_>>();
-    let withheld = unseeded.iter().flatten().cloned().collect::<BTreeSet<_>>();
-    let reanalysis_roots = unseeded
-        .into_iter()
-        .filter(|component| {
-            component.iter().any(|callable| {
-                callable_signatures
-                    .get_for_body(callable)
-                    .is_some_and(|signature| signature.inferred_return.is_some())
-            })
-        })
-        .flatten()
-        .collect::<BTreeSet<_>>();
-
-    for callable in &reanalysis_roots {
-        let Some(signature) = callable_signatures.get_for_body(callable).cloned() else {
-            continue;
-        };
-        // These are omitted-result signatures by construction. Explicit
-        // declaration-owned results never enter this retraction path.
-        let signature = publish_effective_callable_state(
-            db,
-            store,
-            callable_signatures,
-            &signature.callable,
-            signature.return_validation,
-            None,
-        )?;
-        let _ = dispatch.update_callable_return_type(callable, signature.published_return_knowledge());
-    }
-
-    Ok((withheld, reanalysis_roots))
-}
-
-fn callable_result_components(
-    callable_analyses: &HashMap<CallableId, Arc<crate::checker::analysis::CallableAnalysis>>,
-    callable_signatures: &crate::signature::CallableSignatureTable,
-) -> Vec<BTreeSet<CallableId>> {
-    let nodes = callable_analyses
-        .keys()
-        .filter(|callable| callable_signatures.get_for_body(callable).is_some())
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    let graph = nodes
-        .iter()
-        .map(|callable| {
-            let dependencies = callable_analyses
-                .get(callable)
-                .into_iter()
-                .flat_map(|analysis| &analysis.exits.normal_returns)
-                .filter_map(|fact| fact.direct_result_dependency.as_ref())
-                .filter(|dependency| nodes.contains(*dependency))
-                .cloned()
-                .collect::<BTreeSet<_>>();
-            (callable.clone(), dependencies)
-        })
-        .collect::<BTreeMap<_, _>>();
-    callable_result_cycle_components(&graph)
-}
-
-fn publish_unresolved_callable_result_cycle_diagnostics(
-    db: &mut SemanticDb,
-    callable_analyses: &HashMap<CallableId, Arc<crate::checker::analysis::CallableAnalysis>>,
-    callable_signatures: &crate::signature::CallableSignatureTable,
-    diagnostics_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
-) -> Result<BTreeSet<ModuleId>, QueryOutcome<()>> {
-    // Module diagnostics are only a projection. Remove the previous projected
-    // cycle diagnostics before current product-owned diagnostics are projected
-    // later in the update.
-    for diagnostics in diagnostics_by_module.values_mut() {
-        diagnostics.retain(|diagnostic| diagnostic.code != DiagnosticCode::CallableResultCycle);
-    }
-
-    let previous_keys = db
-        .query_keys()
-        .filter(|key| matches!(key, QueryKey::CallableResultCycle(_)))
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    let mut current_keys = BTreeSet::new();
-    let mut affected_modules = previous_keys
-        .iter()
-        .filter_map(|key| match key {
-            QueryKey::CallableResultCycle(anchor) => Some(anchor.module().clone()),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>();
-
-    for component in callable_result_components(callable_analyses, callable_signatures) {
-        let component_is_unseeded = component.iter().all(|callable| {
-            callable_signatures
-                .get_for_body(callable)
-                .is_some_and(|signature| signature.declared_return.is_unknown() && signature.published_return_knowledge().is_unknown())
-        });
-        if !component_is_unseeded {
-            continue;
-        }
-
-        let identity_members = component.iter().cloned().collect::<Vec<_>>();
-        let Some(anchor) = identity_members.first().cloned() else {
-            continue;
-        };
-
-        let mut presentation_members = identity_members.iter().collect::<Vec<_>>();
-        presentation_members.sort_by_key(|callable| {
-            let analysis = &callable_analyses[*callable];
-            (callable.module(), analysis.body_range.start, analysis.body_range.end, *callable)
-        });
-        let presentation_anchor = *presentation_members
-            .first()
-            .expect("non-empty callable result component has a presentation anchor");
-        let anchor_module = presentation_anchor.module().clone();
-        let anchor_range = callable_analyses[presentation_anchor].body_range;
-        let mut diagnostic = SemanticDiagnostic::error_in(
-            anchor_module.clone(),
-            DiagnosticCode::CallableResultCycle,
-            "omitted-result callable participates in a direct result cycle without an explicit result seed",
-            anchor_range,
-        );
-        for member in presentation_members.iter().skip(1) {
-            let module = member.module();
-            let range = callable_analyses[*member].body_range;
-            diagnostic = diagnostic.with_label_in(module.clone(), range, "participates in the unresolved result cycle");
-        }
-        diagnostic = diagnostic.with_note("declare a result type on one callable to provide an authoritative result seed");
-
-        let key = QueryKey::CallableResultCycle(anchor.clone());
-        let product = Arc::new(crate::db::product::CallableResultCycleProduct {
-            anchor,
-            members: identity_members.into_boxed_slice(),
-            diagnostics: Arc::from([diagnostic]),
-        });
-        match crate::db::query::query_callable_result_cycle(db, product) {
-            QueryOutcome::Ready(_) => {}
-            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-        }
-        affected_modules.insert(anchor_module);
-        current_keys.insert(key);
-    }
-
-    for stale in previous_keys.difference(&current_keys) {
-        db.retire_query(stale);
-    }
-
-    Ok(affected_modules)
-}
-
-fn callable_result_cycle_components(graph: &BTreeMap<CallableId, BTreeSet<CallableId>>) -> Vec<BTreeSet<CallableId>> {
-    struct Tarjan<'a> {
-        graph: &'a BTreeMap<CallableId, BTreeSet<CallableId>>,
-        next: usize,
-        indices: HashMap<CallableId, usize>,
-        lowlinks: HashMap<CallableId, usize>,
-        stack: Vec<CallableId>,
-        on_stack: BTreeSet<CallableId>,
-        components: Vec<BTreeSet<CallableId>>,
-    }
-
-    fn visit(node: CallableId, state: &mut Tarjan<'_>) {
-        let index = state.next;
-        state.next += 1;
-        state.indices.insert(node.clone(), index);
-        state.lowlinks.insert(node.clone(), index);
-        state.stack.push(node.clone());
-        state.on_stack.insert(node.clone());
-
-        if let Some(dependencies) = state.graph.get(&node) {
-            for dependency in dependencies {
-                if !state.indices.contains_key(dependency) {
-                    visit(dependency.clone(), state);
-                    let lowlink = state.lowlinks[&node].min(state.lowlinks[dependency]);
-                    state.lowlinks.insert(node.clone(), lowlink);
-                } else if state.on_stack.contains(dependency) {
-                    let lowlink = state.lowlinks[&node].min(state.indices[dependency]);
-                    state.lowlinks.insert(node.clone(), lowlink);
-                }
-            }
-        }
-
-        if state.lowlinks[&node] == state.indices[&node] {
-            let mut component = BTreeSet::new();
-            while let Some(member) = state.stack.pop() {
-                state.on_stack.remove(&member);
-                component.insert(member.clone());
-                if member == node {
-                    break;
-                }
-            }
-            if component.len() > 1 || state.graph.get(&node).is_some_and(|dependencies| dependencies.contains(&node)) {
-                state.components.push(component);
-            }
-        }
-    }
-
-    let mut state = Tarjan {
-        graph,
-        next: 0,
-        indices: HashMap::new(),
-        lowlinks: HashMap::new(),
-        stack: Vec::new(),
-        on_stack: BTreeSet::new(),
-        components: Vec::new(),
-    };
-    for node in graph.keys() {
-        if !state.indices.contains_key(node) {
-            visit(node.clone(), &mut state);
-        }
-    }
-    state.components.sort_by(|left, right| left.first().cmp(&right.first()));
-    state.components
-}
-
-fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) -> Result<(), QueryOutcome<()>> {
-    let InferredCallableRefreshInputs {
-        db,
-        sources,
-        store,
-        hierarchy,
-        dispatch,
-        callable_definitions,
-        callable_signatures,
-        callable_analyses,
-        formal_inputs,
-        default_field_lifecycle,
-        callable_dispositions,
-        semantic_work_modules,
-        conformance_semantics,
-        withheld_result_callables,
-        deferred_pass1_bodies,
-        convergence_work,
-        convergence_change_cursor,
-        budget,
-        cancel,
-    } = inputs;
-    let mut convergence_budget = budget;
-    convergence_budget.begin_scc_round();
-
-    loop {
-        if cancel.is_cancelled() {
-            return Err(QueryOutcome::Cancelled);
-        }
-        let changes_before = db.revision_product_changes().len();
-        let mut made_progress = false;
-
-        // Body certification is published at each successful body demand.
-        // This legacy barrier settles only omitted-result inference. Exact
-        // signature transitions drive the downstream DB reverse frontier.
-        for (callable, analysis) in callable_analyses.iter() {
-            if withheld_result_callables.contains(callable) {
-                // Unseeded direct-result SCC members were reanalyzed once
-                // after inferred-only signatures were retracted. Their
-                // results must not re-enter inferred-result settlement.
-                continue;
-            }
-            let Some(signature) = callable_signatures.get_for_body(callable).cloned() else {
-                continue;
-            };
-            let signature_id = signature.callable.clone();
-            if signature_id.try_declaration_owner().is_none() {
-                // Conformance witnesses have no inherent dispatch surface;
-                // their body proof must not update target-owned return data.
-                continue;
-            }
-
-            if !signature.declared_return.is_unknown() {
-                continue;
-            }
-            let summary = normal_return_summary(store, &analysis.exits.normal_returns);
-            let inferred_return = publishable_inferred_return(analysis.status, summary);
-            if signature.inferred_return != inferred_return {
-                let published = publish_effective_callable_state(
-                    db,
-                    store,
-                    callable_signatures,
-                    &signature_id,
-                    signature.return_validation,
-                    inferred_return,
-                )?;
-                dispatch.update_callable_return_type(&signature_id, published.published_return_knowledge());
-            }
-        }
-
-        convergence_work.absorb_db_frontier(db, convergence_change_cursor);
-
-        // This barrier settles only omitted-result bodies whose effective
-        // result can participate in the current result fixed point. Other
-        // provider domains and declared-result bodies remain queued for the
-        // later settled convergence pass.
-        let routed_bodies = std::mem::take(&mut convergence_work.callable_bodies);
-        let mut body_work = BTreeSet::new();
-        let mut deferred_bodies = BTreeSet::new();
-        for callable in routed_bodies {
-            let eligible = !withheld_result_callables.contains(&callable)
-                && (callable_analyses.contains_key(&callable) || deferred_pass1_bodies.contains(&callable))
-                && callable_signatures
-                    .get_for_body(&callable)
-                    .is_some_and(|signature| signature.declared_return.is_unknown())
-                && sources
-                    .get(callable.module())
-                    .is_some_and(|unit| {
-                        source_body_for_callable(
-                            &callable,
-                            callable_definitions.get(&callable),
-                            unit,
-                        )
-                        .is_some()
-                    });
-            if eligible {
-                semantic_work_modules.insert(callable.module().clone());
-                body_work.insert(callable);
-            } else {
-                deferred_bodies.insert(callable);
-            }
-        }
-        convergence_work.callable_bodies.extend(deferred_bodies);
-
-        if body_work.is_empty() {
-            break;
-        }
-
-        convergence_budget
-            .charge_scc_iteration()
-            .map_err(QueryOutcome::BudgetExceeded)?;
-
-        // Freeze the current signature projection for this body batch so body
-        // queries observe one coherent result interface while publication of
-        // the next round remains mutable.
-        let signature_snapshot = callable_signatures.clone();
-        let refreshed_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-            trait_dispatch: conformance_semantics.trait_dispatch,
-            conformance_index: conformance_semantics.conformance_index,
-            witness_plans: conformance_semantics.witness_plans,
-            trait_surfaces: conformance_semantics.trait_surfaces,
-            derived_conformance_rules: conformance_semantics.derived_conformance_rules,
-            callable_signatures: Some(&signature_snapshot),
-        };
-        let body_formal_inputs = FormalQueryInputs {
-            callable_signatures: Some(&signature_snapshot),
-            conformance_semantics: Some(&refreshed_conformance_semantics),
-            ..formal_inputs
-        };
-
-        let mut blocked_bodies = BTreeSet::new();
-        for callable in body_work {
-            let Some(unit) = sources.get(callable.module()) else {
-                continue;
-            };
-            match revalidate_downstream_callable_body(
-                db,
-                &callable,
-                unit,
-                &body_formal_inputs,
-                default_field_lifecycle,
-                DownstreamCallableBodyState {
-                    definitions: callable_definitions,
-                    store,
-                    hierarchy,
-                    dispatch,
-                    callable_signatures,
-                    callable_analyses,
-                    callable_dispositions,
-                    budget,
-                    cancel,
-                },
-            ) {
-                Ok(()) => {
-                    deferred_pass1_bodies.remove(&callable);
-                    made_progress = true;
-                }
-                Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
-                    blocked_bodies.insert(callable);
-                }
-                Err(other) => return Err(other),
-            }
-        }
-        convergence_work.callable_bodies.extend(blocked_bodies.iter().cloned());
-        if !blocked_bodies.is_empty() && !made_progress && db.revision_product_changes().len() == changes_before {
-            break;
-        }
-    }
-
-    // SCC roots manually consumed the retraction state before this barrier.
-    // Remove only work already routed through the current cursor; later exact
-    // transitions can schedule these bodies again normally.
-    convergence_work
-        .callable_bodies
-        .retain(|callable| !withheld_result_callables.contains(callable));
-
-    Ok(())
 }
 
 fn witness_specialization_terminal(error: crate::types::specialization::ReceiverSpecializationFailure, context: &str) -> crate::impls::ConformanceCompleteness {

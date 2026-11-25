@@ -161,19 +161,6 @@ impl CallableSignatureProduct {
     }
 }
 
-/// Exact unresolved callable-result strongly connected component.
-///
-/// The query key uses `anchor`, the deterministic minimum callable identity,
-/// while `members` retains the complete sorted semantic component. Diagnostics
-/// belong to this product so retirement/replacement follows SCC lifetime rather
-/// than module-aggregate cleanup.
-#[derive(Clone, Debug)]
-pub struct CallableResultCycleProduct {
-    pub anchor: crate::identity::CallableId,
-    pub members: Box<[crate::identity::CallableId]>,
-    pub diagnostics: Arc<[SemanticDiagnostic]>,
-}
-
 /// Canonical field-signature query result and diagnostics produced while
 /// forming its source annotation. The signature remains the semantic product;
 /// diagnostics are retained as owner-local publication data.
@@ -316,7 +303,6 @@ pub enum SemanticProduct {
     FieldSignature(Arc<FieldSignatureProduct>),
     ConstructorInitialization(Arc<ConstructorInitializationOwnerProduct>),
     CallableBody(Arc<CallableAnalysis>),
-    CallableResultCycle(Arc<CallableResultCycleProduct>),
     AttributeArgument(Arc<AttributeArgumentAnalysis>),
     AttributePublication(Arc<crate::attribute_publication::AttributePublicationProduct>),
     SourceStructure(Arc<ModuleSourceIndex>),
@@ -510,13 +496,6 @@ impl SemanticProduct {
     pub fn as_callable_body(&self) -> Option<&Arc<CallableAnalysis>> {
         match self {
             Self::CallableBody(body) => Some(body),
-            _ => None,
-        }
-    }
-
-    pub fn as_callable_result_cycle(&self) -> Option<&Arc<CallableResultCycleProduct>> {
-        match self {
-            Self::CallableResultCycle(product) => Some(product),
             _ => None,
         }
     }
@@ -718,7 +697,6 @@ impl SemanticProduct {
             Self::CallableSignature(product) => product.diagnostics.as_ref(),
             Self::FieldSignature(product) => product.diagnostics.as_ref(),
             Self::CallableBody(analysis) => analysis.diagnostics.as_ref(),
-            Self::CallableResultCycle(product) => product.diagnostics.as_ref(),
             Self::AttributeArgument(argument) => argument.analysis.diagnostics.as_ref(),
             Self::DataDeclaration(product) => product.diagnostics.as_ref(),
             Self::EnumDeclaration(product) => product.diagnostics.as_ref(),
@@ -751,7 +729,6 @@ impl SemanticProduct {
             Self::FieldSignature(_) => b"field-signature".as_slice(),
             Self::ConstructorInitialization(_) => b"constructor-initialization".as_slice(),
             Self::CallableBody(_) => b"callable-body".as_slice(),
-            Self::CallableResultCycle(_) => b"callable-result-cycle".as_slice(),
             Self::AttributeArgument(_) => b"attribute-argument".as_slice(),
             Self::AttributePublication(_) => b"attribute-publication".as_slice(),
             Self::SourceStructure(_) => b"source-structure".as_slice(),
