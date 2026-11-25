@@ -4525,6 +4525,14 @@ pub fn query_callable_declaration_contract_with_inputs(
     }
 
     let uses_effective_definition = effective_definition.is_some();
+    // Admitted definitions already carry their own native binding. Ordinary
+    // source-owned contracts must consume the baseline catalog binding before
+    // publication, not acquire it later in the session's signature projection.
+    let native_binding = if uses_effective_definition {
+        None
+    } else {
+        db.source_native_callable_binding(&callable)
+    };
     let source_input_fingerprint = {
         let source_function = if callable.is_module_function() {
             unit.program.statements.iter().find_map(|stmt| {
@@ -4566,6 +4574,15 @@ pub fn query_callable_declaration_contract_with_inputs(
             )
         }
     };
+    let source_input_fingerprint = if let Some(binding) = native_binding {
+        let mut hasher = StableHasher::new();
+        "SourceCallableNativeBinding/v1".hash(&mut hasher);
+        source_input_fingerprint.hash(&mut hasher);
+        binding.hash(&mut hasher);
+        InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    } else {
+        source_input_fingerprint
+    };
     // Definition product fingerprints intentionally omit source ranges.
     // Inherent contracts still need to refresh their typed provenance when
     // admission republishes a range-only definition change. Preserve the
@@ -4591,7 +4608,7 @@ pub fn query_callable_declaration_contract_with_inputs(
     db.metrics().record_miss();
 
     let mut uses_generated_surface = false;
-    let (contract, mut captured_dependencies, contract_diagnostics) = if let Some(definition) = effective_definition {
+    let (mut contract, mut captured_dependencies, contract_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.contract.clone()), BTreeSet::new(), Arc::from([]))
     } else if callable.is_module_function() {
         let function = unit.program.statements.iter().find_map(|stmt| {
@@ -4643,6 +4660,12 @@ pub fn query_callable_declaration_contract_with_inputs(
     } else {
         return query_failure(db, key, format!("missing effective definition for callable {callable:?}"));
     };
+
+    if !uses_generated_surface {
+        if let Some(binding) = native_binding {
+            binding.apply(Arc::make_mut(&mut contract));
+        }
+    }
 
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
