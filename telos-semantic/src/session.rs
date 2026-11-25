@@ -761,6 +761,7 @@ struct SemanticConvergenceWork {
     deferred_proof_owners: BTreeMap<crate::generic_evidence::GenericConformanceKey, DeferredProofOwner>,
     deferred_plan_owners: BTreeMap<crate::identity::ConformanceHeadId, DeferredPlan>,
     deferred_body_owners: BTreeMap<CallableId, DeferredProofOwner>,
+    parked_body_reads: BTreeMap<CallableId, crate::db::query::TentativeBodyReads>,
 }
 
 /// A suppressed proof can reach a source head before it has published any
@@ -935,6 +936,36 @@ impl SemanticConvergenceWork {
         })
     }
 
+    /// Only fresh, fully attributed reads can suppress body replay. Cached
+    /// preflight and nested proof failures keep the conservative retry path.
+    fn park_body_reads(
+        &mut self,
+        callable: &CallableId,
+        reads: crate::db::query::TentativeBodyReads,
+    ) {
+        if self.deferred_body_owners.get(callable).is_some_and(|owner| {
+            reads.contains_dispatch(&owner.head)
+                && owner.admitted
+                && (owner.current.is_none() || owner.current != owner.projected)
+        }) {
+            self.parked_body_reads.insert(callable.clone(), reads);
+        }
+    }
+
+    fn parked_body_can_retry(
+        &self,
+        db: &SemanticDb,
+        callable: &CallableId,
+        index: &crate::impls::ConformanceIndex,
+        rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+        plans: &crate::impls::ConformanceWitnessPlans,
+    ) -> bool {
+        self.parked_body_reads.get(callable).is_none_or(|reads| {
+            self.body_owner_changed(db, callable, index, rules, plans)
+                || reads.changed(db, plans, rules)
+        })
+    }
+
     fn defer_plan_on_owner(
         &mut self,
         head: crate::identity::ConformanceHeadId,
@@ -1044,6 +1075,9 @@ impl SemanticConvergenceWork {
     fn route_inner(&mut self, key: QueryKey, wake_recursive: bool) {
         match key {
             QueryKey::CallableBody(callable) => {
+                if wake_recursive {
+                    self.parked_body_reads.remove(&callable);
+                }
                 self.callable_bodies.insert(callable);
             }
             QueryKey::EffectiveWitnessRoute(route) => {
@@ -10115,6 +10149,7 @@ impl SemanticWorkspaceSession {
                     &formal_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
+                        tentative_reads: None,
                         definitions: &callable_definitions,
                         store: Arc::make_mut(&mut self.store),
                         hierarchy: &hierarchy,
@@ -10363,6 +10398,11 @@ impl SemanticWorkspaceSession {
                 .collect::<BTreeSet<_>>();
             let mut deferred_bodies = BTreeSet::new();
             for callable in &body_work {
+                if !convergence_work.parked_body_can_retry(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans) {
+                    deferred_bodies.insert(callable.clone());
+                    continue;
+                }
+                convergence_work.parked_body_reads.remove(callable);
                 convergence_work.deferred_body_owners.remove(callable);
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
@@ -10452,6 +10492,7 @@ impl SemanticWorkspaceSession {
 
                 semantic_work_modules.insert(callable.module().clone());
                 diagnostic_work_modules.insert(callable.module().clone());
+                let mut tentative_reads = None;
                 match revalidate_downstream_callable_body(
                     &mut self.db,
                     callable,
@@ -10459,6 +10500,7 @@ impl SemanticWorkspaceSession {
                     &formal_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
+                        tentative_reads: Some(&mut tentative_reads),
                         definitions: &callable_definitions,
                         store: Arc::make_mut(&mut self.store),
                         hierarchy: &hierarchy,
@@ -10476,6 +10518,9 @@ impl SemanticWorkspaceSession {
                     }
                     Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
                         convergence_work.record_body_block(&callable, reason, &self.db, &conformance_index, &derived_conformance_rules, &conformance_witness_plans);
+                        if let Some(reads) = tentative_reads {
+                            convergence_work.park_body_reads(callable, reads);
+                        }
                         deferred_bodies.insert(callable.clone());
                     }
                     Err(other) => return Err(other),
@@ -10500,7 +10545,10 @@ impl SemanticWorkspaceSession {
             };
             made_progress |= convergence_work.has_retryable_deferred_proof(&self.db, &final_proof_view);
             made_progress |= convergence_work.has_retryable_deferred_plan(&self.db, &self.store, &callable_signatures, &trait_surfaces);
-            made_progress |= convergence_work.callable_bodies.iter().any(|callable| convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans));
+            made_progress |= convergence_work.callable_bodies.iter().any(|callable| {
+                convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans)
+                    || convergence_work.parked_body_reads.get(callable).is_some_and(|reads| reads.changed(&self.db, &conformance_witness_plans, &derived_conformance_rules))
+            });
             if convergence_work.is_stalled_since(
                 &frontier_before,
                 made_progress,
@@ -10936,6 +10984,7 @@ impl SemanticWorkspaceSession {
                             trait_surfaces: &trait_surfaces,
                         },
                         DownstreamCallableBodyState {
+                            tentative_reads: None,
                             definitions: &callable_definitions,
                             store: Arc::make_mut(&mut self.store),
                             hierarchy: &hierarchy,
@@ -10977,6 +11026,7 @@ impl SemanticWorkspaceSession {
                     &module_body_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
+                        tentative_reads: None,
                         definitions: &callable_definitions,
                         store: Arc::make_mut(&mut self.store),
                         hierarchy: &hierarchy,
@@ -17409,6 +17459,7 @@ fn body_content(body: &telos_ast::ast::MemberBody) -> Option<crate::checker::bod
 }
 
 struct DownstreamCallableBodyState<'a> {
+    tentative_reads: Option<&'a mut Option<crate::db::query::TentativeBodyReads>>,
     definitions: &'a crate::parent_map::ParentMap<CallableId, crate::impls::EffectiveCallableDefinition>,
     store: &'a mut TypeStore,
     hierarchy: &'a MapTypeHierarchy,
@@ -17443,6 +17494,7 @@ fn revalidate_downstream_callable_body(
         );
     }
     let DownstreamCallableBodyState {
+        tentative_reads,
         definitions,
         store,
         hierarchy,
@@ -17539,9 +17591,17 @@ fn revalidate_downstream_callable_body(
         cancel,
         formal_inputs: Some(&body_formal_inputs),
     };
-    let outcome = match body {
-        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
-        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+    let outcome = if let Some(tentative) = tentative_reads {
+        let expression = match body {
+            crate::checker::body::CallableBodyContent::Block(_) => None,
+            crate::checker::body::CallableBodyContent::Expression(expression) => Some(expression),
+        };
+        crate::db::query::query_callable_body_for_settlement(db, query, expression, tentative)
+    } else {
+        match body {
+            crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+            crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+        }
     };
     match outcome {
         QueryOutcome::Ready(analysis) => {
@@ -17590,6 +17650,7 @@ fn revalidate_conformance_witness_body(
     state: DownstreamCallableBodyState<'_>,
 ) -> Result<(), QueryOutcome<()>> {
     let DownstreamCallableBodyState {
+        tentative_reads: _,
         definitions,
         store,
         hierarchy,
