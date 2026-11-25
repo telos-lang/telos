@@ -14,7 +14,7 @@ use telos_modules::source::ModuleKind;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::checker::analysis::{AnalysisStatus, CallableAnalysisStatus};
 use telos_semantic::checker::causal::CausalInvalidity;
-use telos_semantic::db::{CancellationToken, QueryBudget, QueryKey};
+use telos_semantic::db::{CancellationToken, QueryBudget, QueryKey, QueryKind};
 use telos_semantic::declaration_type::DeclaredTypeState;
 use telos_semantic::diagnostic::{DiagnosticGuidance, SemanticDiagnostic};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
@@ -625,6 +625,33 @@ fn child_module(node: &SemanticNodeId) -> telos_modules::identity::ModuleId {
     }
 }
 
+// Mirror the session's dependent counter, but retain the query kind and
+// distinguish actual fingerprint transitions from provider executions.
+fn report_fanout_query_work(session: &SemanticWorkspaceSession, label: &str, expected_dependents: usize) {
+    let db = session.db();
+    let mut counts = BTreeMap::<QueryKind, (usize, usize, usize)>::new();
+    for key in db.revision_recomputed_keys() {
+        let entry = counts.entry(key.kind()).or_default();
+        entry.0 += 1;
+        if db.index().dependencies_of(key).is_some_and(|edges| !edges.is_empty()) {
+            entry.1 += 1;
+        }
+    }
+    let changed = db.revision_product_changes().iter().map(|change| &change.key).collect::<std::collections::BTreeSet<_>>();
+    for key in changed {
+        counts.entry(key.kind()).or_default().2 += 1;
+    }
+    eprintln!("{label}: query kind => (recomputed, dependent, fingerprint-transition keys)");
+    for (kind, counts) in &counts {
+        eprintln!("  {kind:?}: {counts:?}");
+    }
+    assert_eq!(
+        counts.values().map(|counts| counts.1).sum::<usize>(),
+        expected_dependents,
+        "query-kind census must account for the published dependent counter"
+    );
+}
+
 #[test]
 fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
     let mut session = SemanticWorkspaceSession::new();
@@ -640,6 +667,7 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
         ))
         .expect("semantic test update should succeed");
     assert!(updated.snapshot.has_errors(), "the exact consumers should now reject the changed return type");
+    report_fanout_query_work(&session, "large signature edit", updated.stats.semantic_dependents_recomputed);
 
     // The bound is derived from the fixture: one provider signature root,
     // 100 consumer body products, up to two exact semantic products per
@@ -933,8 +961,22 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     let initial_signature = revision(&session, &provider_signature);
     let initial_stable = revision(&session, &stable_body);
     let initial_readers = exact_bodies.iter().map(|key| revision(&session, key)).collect::<Vec<_>>();
+    let reader_contracts = exact_bodies.iter().map(|key| {
+        let QueryKey::CallableBody(callable) = key else { unreachable!("reader body key") };
+        QueryKey::CallableDeclarationContract(callable.clone())
+    }).collect::<Vec<_>>();
+    let reader_signatures = exact_bodies.iter().map(|key| {
+        let QueryKey::CallableBody(callable) = key else { unreachable!("reader body key") };
+        QueryKey::CallableSignature(callable.clone())
+    }).collect::<Vec<_>>();
+    let fingerprint = |session: &SemanticWorkspaceSession, key: &QueryKey| {
+        session.db().ready_product_fingerprint(key).expect("published fingerprint")
+    };
+    let initial_contracts = reader_contracts.iter().map(|key| fingerprint(&session, key)).collect::<Vec<_>>();
+    let initial_signatures = reader_signatures.iter().map(|key| fingerprint(&session, key)).collect::<Vec<_>>();
 
     let updated = session.update(input(body_edit, 2)).expect("provider body edit");
+    report_fanout_query_work(&session, "small body-only edit", updated.stats.semantic_dependents_recomputed);
     assert!(!updated.snapshot.has_errors());
     assert_eq!(updated.stats.callable_bodies_recomputed, 1);
     assert_ne!(revision(&session, &provider_body), initial_provider_body);
@@ -945,18 +987,32 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     }
 
     let invalid = session.update(input(signature_edit, 3)).expect("provider contract edit");
+    report_fanout_query_work(&session, "small signature edit", invalid.stats.semantic_dependents_recomputed);
     assert!(invalid.snapshot.has_errors(), "exact consumers must reject the new result contract");
     assert_eq!(invalid.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
     assert_ne!(revision(&session, &provider_signature), initial_signature);
     assert_eq!(revision(&session, &stable_body), initial_stable);
     let invalid_readers = exact_bodies.iter().map(|key| revision(&session, key)).collect::<Vec<_>>();
+    for (key, original) in reader_contracts.iter().zip(&initial_contracts) {
+        assert_eq!(fingerprint(&session, key), *original, "consumer declaration contract must not change: {key:?}");
+    }
+    for (key, original) in reader_signatures.iter().zip(&initial_signatures) {
+        assert_ne!(fingerprint(&session, key), *original, "consumer effective signature must reflect failed return validation: {key:?}");
+    }
     for (key, (original, invalid)) in exact_bodies.iter().zip(initial_readers.iter().zip(&invalid_readers)) {
         assert_ne!(original, invalid, "contract edit must recompute {key:?}");
     }
 
     let repaired = session.update(input(body_edit, 4)).expect("provider contract repair");
+    report_fanout_query_work(&session, "small signature repair", repaired.stats.semantic_dependents_recomputed);
     assert!(!repaired.snapshot.has_errors(), "repair must retire the exact consumer diagnostics");
     assert_eq!(repaired.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
+    for (key, original) in reader_contracts.iter().zip(&initial_contracts) {
+        assert_eq!(fingerprint(&session, key), *original, "consumer declaration contract must remain stable after repair: {key:?}");
+    }
+    for (key, original) in reader_signatures.iter().zip(&initial_signatures) {
+        assert_eq!(fingerprint(&session, key), *original, "consumer effective signature must recover: {key:?}");
+    }
     assert_eq!(revision(&session, &stable_body), initial_stable);
     for (key, invalid) in exact_bodies.iter().zip(&invalid_readers) {
         assert_ne!(revision(&session, key), *invalid, "contract repair must recompute {key:?}");
