@@ -965,10 +965,49 @@ fn associated_data_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
 
 #[test]
 fn associated_data_value_parameter_is_not_a_payload_type() {
+    use telos_common::selector::SelectorSlot;
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::identity::VariantId;
+
     let module = module();
-    let source = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: S) } }\n";
+    let owner = DeclarationId::new(module.clone(), "Container".into());
+    let state = DeclarationId::new(module.clone(), "Container::State".into());
+    let shape = DeclarationId::new(module.clone(), "Shape".into());
+    let case = VariantId::new(state.clone(), Selector::method("Box", [SelectorSlot::Positional]).unwrap());
+    let invalid = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: S) } }\n";
+    let repaired = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: Shape) } }\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session.update(single_module_input(module.clone(), invalid, 1)).expect("invalid analysis");
+    assert!(initial.snapshot.all_diagnostics().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::KindExpectedType
+            && diagnostic.message.contains("static value parameter")
+    }), "a value classified by Shape cannot be used as a proper payload type: {:?}", initial.snapshot.diagnostics);
+    let updated = session.update(single_module_input(module.clone(), repaired, 2)).expect("repaired analysis");
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, repaired, 1)).expect("cold analysis");
+
+    for snapshot in [&updated.snapshot, &cold.snapshot] {
+        assert!(!snapshot.has_errors(), "the value binder itself is legal: {:?}", snapshot.diagnostics);
+        let shape_form = snapshot.declarations.form(&shape).expect("Shape form");
+        let signature = snapshot.declarations.generic_signature(&owner).expect("owner signature");
+        assert_eq!(snapshot.store.type_parameter(signature.parameters[0]).value_classifier, Some(shape_form));
+        let variant = snapshot.enum_semantics.variant_info(&case).expect("Box case");
+        let constructor = variant.constructor.as_ref().expect("Box constructor");
+        assert_eq!(constructor.parameters[0].declared_type.canonical_type(), Some(shape_form));
+    }
+    assert!(initial.snapshot.has_errors(), "retained snapshot preserves the invalid revision");
+}
+
+#[test]
+fn associated_data_value_parameter_is_not_a_tuple_element_type() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let module = module();
+    let source = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: (S, Int)) } }\n";
     let result = SemanticWorkspaceSession::new().update(single_module_input(module, source, 1)).expect("semantic analysis");
-    assert!(result.snapshot.has_errors(), "a value classified by Shape cannot be used as a proper payload type");
+    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::KindExpectedType
+            && diagnostic.message.contains("tuple element must be a proper type")
+    }), "structural type construction must not conceal a value parameter: {:?}", result.snapshot.diagnostics);
 }
 
 #[test]
