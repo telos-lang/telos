@@ -134,14 +134,15 @@ fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
         attachment.expression_sites.iter().any(|site| source_b.get(site.range.start..site.range.end) == Some("Api.preserve({name: \"n\", age: 1})")),
         "reused consumer must project current call range"
     );
-    assert!(Arc::ptr_eq(
+    super::support::assert_relocated_body(
         &consumer_a,
         update_b
             .snapshot
             .callable_analyses
             .get(&consumer_callable(&module))
-            .expect("reused dependent analysis")
-    ));
+            .expect("reused dependent analysis"),
+        &update_a.snapshot, &update_b.snapshot,
+    );
     assert_eq!(
         record_tail(&session, &module),
         Some(RecordRowTail::Parameter(record_tail_parameter(&session, &module)))
