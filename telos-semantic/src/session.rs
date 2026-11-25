@@ -17833,14 +17833,13 @@ fn publish_conformance_witness_plans(
             }
         };
         let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
-            let mut requirement_views = crate::impls::instantiate_conformance_requirements_with_signatures(
+            let mut requirement_views = crate::impls::instantiate_conformance_requirements(
                 store,
                 Some(declarations),
                 surface,
                 &contribution.trait_ref,
                 contribution.target_head,
                 &HashMap::new(),
-                callable_signatures,
             );
             if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
                 crate::impls::normalize_source_requirement_views(
@@ -17890,8 +17889,8 @@ fn publish_conformance_witness_plans(
 
                 match &route_product.fact {
                     crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
-                        let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
-                            trace_blocked("candidate signature absent from session", &QueryKey::CallableSignature(route_candidate.callable.clone()), db);
+                        let Some(signature) = callable_signatures.get(&route_candidate.callable).map(|signature| signature.declaration_contract().to_initial_effective_signature()) else {
+                            trace_blocked("candidate signature absent from session", &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()), db);
                             return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                         };
                         let candidate = route_candidate.with_signature(signature);
@@ -17906,7 +17905,7 @@ fn publish_conformance_witness_plans(
                             while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
                                 arms.push(crate::impls::EffectiveInherentWitness {
                                     callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
-                                    signature: signature.clone(),
+                                    signature: signature.declaration_contract().to_initial_effective_signature(),
                                     ..candidate.clone()
                                 });
                                 local += 1;
@@ -17959,8 +17958,8 @@ fn publish_conformance_witness_plans(
                         }
                     }
                     crate::impls::EffectiveWitnessRouteFact::Deferred { candidate: route_candidate, state } => {
-                        let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
-                            trace_blocked("candidate signature absent from session", &QueryKey::CallableSignature(route_candidate.callable.clone()), db);
+                        let Some(signature) = callable_signatures.get(&route_candidate.callable).map(|signature| signature.declaration_contract().to_initial_effective_signature()) else {
+                            trace_blocked("candidate signature absent from session", &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()), db);
                             return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                         };
                         let candidate = route_candidate.with_signature(signature);
@@ -18147,10 +18146,8 @@ fn publish_conformance_witness_plans(
                     observed_fingerprint: observation.observed_fingerprint,
                 });
             }
-            // Use the body-independent admitted definition authority here.
-            // Publishing inferred return evidence must not revoke a provisional
-            // plan in the middle of a body round; signature-result changes are
-            // handled by the explicit settlement frontier.
+            // Observe admission and the declaration contracts actually consumed
+            // by compatibility, not body certification in effective signatures.
             for callable in observed_definitions {
                 let definition_key = QueryKey::CallableDefinition(callable.clone());
                 if db.dependency_fingerprint(&definition_key).is_none()
@@ -18166,38 +18163,30 @@ fn publish_conformance_witness_plans(
                     });
                 }
 
-                // Witness compatibility can depend on the candidate's settled
-                // effective result. Preserve that exact semantic read separately
-                // from body-independent declaration/route authority.
-                if let Some(signature) = callable_signatures.get(&callable) {
-                    let signature_key = QueryKey::CallableSignature(callable.clone());
-                    let contract_key = QueryKey::CallableDeclarationContract(callable);
-                    let expected = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
-                    // The compatibility pass consumes effective state; do not
-                    // re-publish a matching current callable merely to obtain
-                    // its fingerprint. The bootstrap fallback still services
-                    // legacy candidate families without a dedicated producer.
-                    if !(db.validate_ready(&contract_key)
-                        && db.validate_ready(&signature_key)
-                        && db.dependency_fingerprint(&signature_key) == Some(expected))
-                    {
-                        if let Err(outcome) = ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone()))) {
-                            trace_blocked("candidate effective signature", &signature_key, db);
-                            trace_blocked("candidate declaration contract", &contract_key, db);
-                            if trace {
-                                let expected_contract = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), store);
-                                eprintln!("  expected signature fingerprint={expected:?}; expected contract fingerprint={expected_contract:?}");
-                            }
-                            return Err(outcome);
+                let Some(signature) = callable_signatures.get(&callable) else {
+                    trace_blocked("candidate contract absent from session", &QueryKey::CallableDeclarationContract(callable), db);
+                    return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                };
+                let contract = Arc::new(signature.declaration_contract());
+                let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
+                    if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
+                        trace_blocked("candidate declaration contract", &contract_key, db);
+                        if trace {
+                            eprintln!("  expected contract fingerprint={expected:?}");
                         }
+                        return Err(outcome);
                     }
-                    let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
-                        trace_blocked("candidate signature observation", &signature_key, db);
-                        return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
-                    };
+                }
+                let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
+                    trace_blocked("candidate contract observation", &contract_key, db);
+                    return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                };
+                if seen_contracts.insert(callable) {
                     dependencies.push(crate::db::DependencyEdge {
                         dependent: plan_key.clone(),
-                        dependency: signature_key,
+                        dependency: contract_key,
                         observed_fingerprint,
                     });
                 }
