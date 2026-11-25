@@ -833,6 +833,30 @@ struct SemanticContributionDelta {
     module_behavior_provenance: BTreeSet<(ModuleId, telos_common::selector::Selector)>,
 }
 
+/// Source-only discriminators for early constant worklist discovery. The
+/// checked constant provider still owns its type-aware direct fingerprint.
+fn static_constant_source_fingerprints(
+    shard: Option<&Arc<ModuleSemanticStructureShard>>,
+    store: &TypeStore,
+) -> BTreeMap<crate::static_constant::StaticConstantId, crate::db::InputFingerprint> {
+    let mut fingerprints = BTreeMap::new();
+    let Some(shard) = shard else { return fingerprints };
+    for statement in &shard.source.program.statements {
+        let Statement::Let(binding) = statement else { continue };
+        if binding.kind != telos_ast::ast::BindingKind::Const {
+            continue;
+        }
+        let telos_ast::ast::Pattern::Name { name, .. } = &binding.pattern else { continue };
+        let Some(initializer) = binding.value.as_ref() else { continue };
+        let id = crate::static_constant::StaticConstantId::new(shard.source.id.clone(), name.as_str());
+        let fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(
+            &id, initializer, binding.annotation.as_ref(), None, store,
+        );
+        fingerprints.entry(id).or_insert(fingerprint);
+    }
+    fingerprints
+}
+
 fn changed_fingerprinted_keys<K: Clone + Ord>(current: Option<&BTreeMap<K, u64>>, previous: Option<&BTreeMap<K, u64>>) -> BTreeSet<K> {
     let mut changed = BTreeSet::new();
     if let Some(current) = current {
@@ -2565,6 +2589,21 @@ impl SemanticWorkspaceSession {
             .collect::<BTreeSet<_>>();
         generic_header_work.extend(signature_header_work.iter().cloned());
 
+        // Static constant initializers are direct semantic inputs, not part of
+        // callable syntax. Compare their source-only identities before any
+        // computed-key signature owner can replay a retained constant.
+        let mut static_constant_source_roots = BTreeSet::new();
+        for module in &changed_modules {
+            let current = static_constant_source_fingerprints(self.semantic_structure_shards.get(module), &self.store);
+            let previous = static_constant_source_fingerprints(previous_structure_shards.get(module), &self.store);
+            static_constant_source_roots.extend(
+                current.keys().chain(previous.keys()).filter(|id| current.get(*id) != previous.get(*id)).cloned().map(QueryKey::StaticConstant),
+            );
+        }
+        // Preserve incoming observations so consumers can be scheduled and
+        // revalidated against the replacement value, including same-result edits.
+        invalidated_keys.extend(self.db.invalidate_roots(static_constant_source_roots.iter().cloned()));
+
         // Convert source contribution deltas into typed query roots. The
         // dependency index then propagates those roots through exact reverse
         // edges; a changed module no longer seeds every cached query owned by
@@ -2619,6 +2658,7 @@ impl SemanticWorkspaceSession {
         } else {
             let mut roots = BTreeSet::new();
             roots.extend(exact_route_roots.iter().cloned());
+            roots.extend(static_constant_source_roots.iter().cloned());
             for declaration in &generic_header_work {
                 roots.insert(QueryKey::DeclarationShell(declaration.clone()));
             }

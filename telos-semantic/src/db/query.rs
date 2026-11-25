@@ -4359,10 +4359,20 @@ pub fn query_callable_declaration_contract_with_inputs(
         .product(&QueryKey::CallableDefinition(callable.clone()))
         .and_then(|product| product.as_callable_definition())
         .cloned();
-    if !db.is_dependency_current(&key)
-        && record_key_projections.is_none()
+    if unit.id != *callable.module() {
+        return query_failure(db, key, format!("source unit does not own callable {callable:?}"));
+    }
+    if record_key_projections.is_none()
         && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref())
     {
+        // A consumer without projection evidence may read the current owner,
+        // but must not re-form it with a different direct input fingerprint or
+        // overwrite its exact static dependencies using an unprojected resolver.
+        if db.is_dependency_current(&key) {
+            if let Some(contract) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+                return QueryOutcome::Ready(contract.clone());
+            }
+        }
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
     }
     let projected_resolver = match signature_projection_resolver(resolver, record_key_projections, &key) {
@@ -4379,9 +4389,6 @@ pub fn query_callable_declaration_contract_with_inputs(
         }
     }
     let resolver = projected_resolver.as_ref().map_or(resolver, |projected| projected as &dyn TypeResolver);
-    if unit.id != *callable.module() {
-        return query_failure(db, key, format!("source unit does not own callable {callable:?}"));
-    }
 
     if !callable.is_module_function() {
         let Some(declaration_info) = declarations.get(callable.declaration_owner()).cloned() else {
