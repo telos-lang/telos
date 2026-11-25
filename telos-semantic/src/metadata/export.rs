@@ -3081,11 +3081,11 @@ impl<'a> MetadataExporter<'a> {
             let mut rows = aliases.iter().filter(|(id, _)| self.owns_module(&id.module)).collect::<Vec<_>>();
             rows.sort_by_cached_key(|(id, _)| self.stable_declaration(id));
             for (decl_id, info) in rows {
-                let target = match self.export_type_form(info.form) {
-                    Ok(target) => target,
-                    Err(MetadataExportError::NonExportableForm(_)) => continue,
-                    Err(err) => return Err(err),
-                };
+                // An owned alias is semantic interface authority. Once it
+                // is selected for publication, an invalid target must fail
+                // closed rather than silently deleting the declaration from
+                // the emitted interface.
+                let target = self.export_type_form(info.form)?;
                 let generic_signature = if let Some(ref sig) = info.generic_signature {
                     Some(self.export_generic_signature(sig)?)
                 } else {
