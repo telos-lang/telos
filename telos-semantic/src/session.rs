@@ -9528,7 +9528,14 @@ impl SemanticWorkspaceSession {
             cancel,
         })?;
 
-        refresh_unresolved_callable_result_cycle_diagnostics(&callable_analyses, &callable_signatures, &mut diags_by_module);
+        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
+            &mut self.db,
+            &callable_analyses,
+            &callable_signatures,
+            &mut diags_by_module,
+        )?;
+        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
+        diagnostic_work_modules.extend(callable_result_cycle_modules);
 
         // The first witness plans are provisional for body analysis. Once
         // canonical callable results stabilize, replace their derived
@@ -17081,14 +17088,32 @@ fn callable_result_components(
     callable_result_cycle_components(&graph)
 }
 
-fn refresh_unresolved_callable_result_cycle_diagnostics(
+fn publish_unresolved_callable_result_cycle_diagnostics(
+    db: &mut SemanticDb,
     callable_analyses: &HashMap<CallableId, Arc<crate::checker::analysis::CallableAnalysis>>,
     callable_signatures: &crate::signature::CallableSignatureTable,
     diagnostics_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
-) {
+) -> Result<BTreeSet<ModuleId>, QueryOutcome<()>> {
+    // Module diagnostics are only a projection. Remove the previous projected
+    // cycle diagnostics before current product-owned diagnostics are projected
+    // later in the update.
     for diagnostics in diagnostics_by_module.values_mut() {
         diagnostics.retain(|diagnostic| diagnostic.code != DiagnosticCode::CallableResultCycle);
     }
+
+    let previous_keys = db
+        .query_keys()
+        .filter(|key| matches!(key, QueryKey::CallableResultCycle(_)))
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let mut current_keys = BTreeSet::new();
+    let mut affected_modules = previous_keys
+        .iter()
+        .filter_map(|key| match key {
+            QueryKey::CallableResultCycle(anchor) => Some(anchor.module().clone()),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
 
     for component in callable_result_components(callable_analyses, callable_signatures) {
         let component_is_unseeded = component.iter().all(|callable| {
@@ -17099,28 +17124,57 @@ fn refresh_unresolved_callable_result_cycle_diagnostics(
         if !component_is_unseeded {
             continue;
         }
-        let mut members = component.iter().collect::<Vec<_>>();
-        members.sort_by_key(|callable| {
+
+        let identity_members = component.iter().cloned().collect::<Vec<_>>();
+        let Some(anchor) = identity_members.first().cloned() else {
+            continue;
+        };
+
+        let mut presentation_members = identity_members.iter().collect::<Vec<_>>();
+        presentation_members.sort_by_key(|callable| {
             let analysis = &callable_analyses[*callable];
             (callable.module(), analysis.body_range.start, analysis.body_range.end, *callable)
         });
-        let Some(anchor) = members.first().copied() else { continue };
-        let anchor_module = anchor.module();
-        let anchor_range = callable_analyses[anchor].body_range;
+        let presentation_anchor = *presentation_members
+            .first()
+            .expect("non-empty callable result component has a presentation anchor");
+        let anchor_module = presentation_anchor.module();
+        let anchor_range = callable_analyses[presentation_anchor].body_range;
         let mut diagnostic = SemanticDiagnostic::error_in(
             anchor_module.clone(),
             DiagnosticCode::CallableResultCycle,
             "omitted-result callable participates in a direct result cycle without an explicit result seed",
             anchor_range,
         );
-        for member in members.iter().skip(1) {
+        for member in presentation_members.iter().skip(1) {
             let module = member.module();
             let range = callable_analyses[*member].body_range;
             diagnostic = diagnostic.with_label_in(module.clone(), range, "participates in the unresolved result cycle");
         }
         diagnostic = diagnostic.with_note("declare a result type on one callable to provide an authoritative result seed");
-        diagnostics_by_module.entry(anchor_module.clone()).or_default().push(diagnostic);
+
+        let key = QueryKey::CallableResultCycle(anchor.clone());
+        let product = Arc::new(crate::db::product::CallableResultCycleProduct {
+            anchor,
+            members: identity_members.into_boxed_slice(),
+            diagnostics: Arc::from([diagnostic]),
+        });
+        match crate::db::query::query_callable_result_cycle(db, product) {
+            QueryOutcome::Ready(_) => {}
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+        }
+        affected_modules.insert(anchor_module.clone());
+        current_keys.insert(key);
     }
+
+    for stale in previous_keys.difference(&current_keys) {
+        db.retire_query(stale);
+    }
+
+    Ok(affected_modules)
 }
 
 fn callable_result_cycle_components(graph: &BTreeMap<CallableId, BTreeSet<CallableId>>) -> Vec<BTreeSet<CallableId>> {
