@@ -8837,17 +8837,18 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get_mut(&callable_id) {
-                                            if sig.return_validation != analysis.return_validation {
-                                                sig.return_validation = analysis.return_validation;
-                                                dispatch.update_callable_return_type(&callable_id, sig.published_return_knowledge());
-                                                let updated_signature = Arc::new(sig.clone());
-                                                ready_or_error(crate::db::query::refresh_callable_signature_in_db(
-                                                    &mut self.db,
-                                                    &self.store,
-                                                    updated_signature,
-                                                ))?;
-                                            }
+                                        if let Some(sig) = callable_signatures.get(&callable_id).cloned()
+                                            && sig.return_validation != analysis.return_validation
+                                        {
+                                            let published = publish_effective_callable_state(
+                                                &mut self.db,
+                                                &self.store,
+                                                &mut callable_signatures,
+                                                &callable_id,
+                                                analysis.return_validation,
+                                                sig.inferred_return.clone(),
+                                            )?;
+                                            dispatch.update_callable_return_type(&callable_id, published.published_return_knowledge());
                                         }
                                         callable_analyses.insert(callable_id.clone(), analysis);
                                         if is_constructor {
@@ -9025,12 +9026,17 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get_mut(&callable)
+                                        if let Some(sig) = callable_signatures.get(&callable).cloned()
                                             && sig.return_validation != analysis.return_validation
                                         {
-                                            sig.return_validation = analysis.return_validation;
-                                            let updated_signature = Arc::new(sig.clone());
-                                            ready_or_error(crate::db::query::refresh_callable_signature_in_db(&mut self.db, &self.store, updated_signature))?;
+                                            publish_effective_callable_state(
+                                                &mut self.db,
+                                                &self.store,
+                                                &mut callable_signatures,
+                                                &callable,
+                                                analysis.return_validation,
+                                                sig.inferred_return.clone(),
+                                            )?;
                                         }
                                         callable_analyses.insert(callable, analysis);
                                     }
@@ -9259,17 +9265,18 @@ impl SemanticWorkspaceSession {
                                         } else {
                                             callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
                                         }
-                                        if let Some(sig) = callable_signatures.get_mut(&callable_id) {
-                                            if sig.return_validation != analysis.return_validation {
-                                                sig.return_validation = analysis.return_validation;
-                                                dispatch.update_callable_return_type(&callable_id, sig.published_return_knowledge());
-                                                let updated_signature = Arc::new(sig.clone());
-                                                ready_or_error(crate::db::query::refresh_callable_signature_in_db(
-                                                    &mut self.db,
-                                                    &self.store,
-                                                    updated_signature,
-                                                ))?;
-                                            }
+                                        if let Some(sig) = callable_signatures.get(&callable_id).cloned()
+                                            && sig.return_validation != analysis.return_validation
+                                        {
+                                            let published = publish_effective_callable_state(
+                                                &mut self.db,
+                                                &self.store,
+                                                &mut callable_signatures,
+                                                &callable_id,
+                                                analysis.return_validation,
+                                                sig.inferred_return.clone(),
+                                            )?;
+                                            dispatch.update_callable_return_type(&callable_id, published.published_return_knowledge());
                                         }
                                         callable_analyses.insert(callable_id.clone(), analysis);
                                     }
@@ -16715,13 +16722,18 @@ fn revalidate_downstream_callable_body(
                     CallableRevisionDisposition::Reused
                 },
             );
-            if let Some(sig) = callable_signatures.get_mut(callable) {
-                if sig.return_validation != analysis.return_validation {
-                    sig.return_validation = analysis.return_validation;
-                    dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
-                    let updated_signature = Arc::new(sig.clone());
-                    ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
-                }
+            if let Some(sig) = callable_signatures.get(callable).cloned()
+                && sig.return_validation != analysis.return_validation
+            {
+                let published = publish_effective_callable_state(
+                    db,
+                    store,
+                    callable_signatures,
+                    callable,
+                    analysis.return_validation,
+                    sig.inferred_return.clone(),
+                )?;
+                dispatch.update_callable_return_type(callable, published.published_return_knowledge());
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
@@ -16856,13 +16868,18 @@ fn revalidate_conformance_witness_body(
                     CallableRevisionDisposition::Reused
                 },
             );
-            if let Some(sig) = callable_signatures.get_mut(callable)
+            if let Some(sig) = callable_signatures.get(callable).cloned()
                 && sig.return_validation != analysis.return_validation
             {
-                sig.return_validation = analysis.return_validation;
-                dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
-                let updated_signature = Arc::new(sig.clone());
-                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
+                let published = publish_effective_callable_state(
+                    db,
+                    store,
+                    callable_signatures,
+                    callable,
+                    analysis.return_validation,
+                    sig.inferred_return.clone(),
+                )?;
+                dispatch.update_callable_return_type(callable, published.published_return_knowledge());
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())
