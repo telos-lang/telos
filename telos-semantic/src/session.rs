@@ -5952,11 +5952,14 @@ impl SemanticWorkspaceSession {
         // TraitSurface remains a declaration-contract projection.
         for (_, surface) in trait_surfaces.iter() {
             for (_, member) in surface.iter() {
-                if !member.default_present {
+                // The original trait owns default-body contracts, never a
+                // specialized inherited requirement view in a child trait.
+                if !member.default_present || member.requirement.owner != surface.declaration {
                     continue;
                 }
                 let signature = callable_signatures
                     .get(&member.callable)
+                    .filter(|signature| signature.declaration_contract() == member.signature.declaration_contract())
                     .cloned()
                     .unwrap_or_else(|| member.signature.clone());
                 let published = match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature)) {
@@ -17860,13 +17863,23 @@ fn publish_conformance_witness_plans(
                 if !seen_contracts.insert(member.callable.clone()) {
                     continue;
                 }
-                let contract = Arc::new(member.signature.declaration_contract());
-                ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(
-                    db,
-                    store,
-                    contract,
-                ))?;
+                // Inherited requirement views are specialized to the child
+                // trait application. They are not the declaration contract
+                // of the original callable identity.
+                let Some(declared_member) = trait_surfaces
+                    .get(&member.requirement.owner)
+                    .and_then(|owner_surface| owner_surface.get(&member.requirement))
+                else {
+                    return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                };
+                let contract = Arc::new(declared_member.signature.declaration_contract());
                 let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
+                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                // Observe matching typed authority rather than requesting a
+                // bootstrap input identity from a source/canonical product.
+                if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
+                    ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract))?;
+                }
                 let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
                     return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                 };
@@ -17911,8 +17924,19 @@ fn publish_conformance_witness_plans(
                 // effective result. Preserve that exact semantic read separately
                 // from body-independent declaration/route authority.
                 if let Some(signature) = callable_signatures.get(&callable) {
-                    ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
-                    let signature_key = QueryKey::CallableSignature(callable);
+                    let signature_key = QueryKey::CallableSignature(callable.clone());
+                    let contract_key = QueryKey::CallableDeclarationContract(callable);
+                    let expected = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
+                    // The compatibility pass consumes effective state; do not
+                    // re-publish a matching current callable merely to obtain
+                    // its fingerprint. The bootstrap fallback still services
+                    // legacy candidate families without a dedicated producer.
+                    if !(db.validate_ready(&contract_key)
+                        && db.validate_ready(&signature_key)
+                        && db.dependency_fingerprint(&signature_key) == Some(expected))
+                    {
+                        ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
+                    }
                     let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
                         return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                     };

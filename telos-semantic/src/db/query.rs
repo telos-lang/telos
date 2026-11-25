@@ -4238,9 +4238,12 @@ pub(crate) fn query_callable_effective_signature(
         db.query_state(&key),
         Some(QueryState::Ready {
             validated_revision,
+            input_fingerprint: current_input,
             product_fingerprint: current,
             ..
-        }) if *validated_revision == db.revision() && *current == product_fingerprint
+        }) if *validated_revision == db.revision()
+            && *current_input == input_fingerprint
+            && *current == product_fingerprint
     ) && db.is_dependency_current(&key)
     {
         if let Some(current) = db.product(&key).and_then(|product| product.as_callable_signature()) {
