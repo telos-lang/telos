@@ -781,10 +781,10 @@ fn declared_callable_return_authority_dominates_cached_inference() {
         .build_bundle(&[])
         .expect("callable metadata");
     let record = bundle.callables.first().expect("callable record");
-    let PublishedTypeSlot::Known { form, authority } = record.return_type else {
+    let PublishedTypeSlot::Known { form, authority } = &record.return_type else {
         panic!("declared return must remain publishable")
     };
-    assert_eq!(authority, PublishedTypeAuthority::DeclaredAnnotation);
+    assert_eq!(*authority, PublishedTypeAuthority::DeclaredAnnotation);
     assert!(matches!(
         &bundle.types[form.0 as usize].form,
         TypeNode::Nominal { declaration }
@@ -793,7 +793,7 @@ fn declared_callable_return_authority_dominates_cached_inference() {
     assert_eq!(
         record.declared_return_type,
         Some(PublishedTypeSlot::Known {
-            form,
+            form: *form,
             authority: PublishedTypeAuthority::DeclaredAnnotation,
         })
     );
@@ -857,7 +857,7 @@ fn compiler_inferred_callable_result_round_trips_when_declaration_is_unknown() {
             if declaration.path.last().is_some_and(|name| name.as_ref() == "InferredResult")
     ));
     assert!(matches!(
-        record.declared_return_type,
+        &record.declared_return_type,
         Some(PublishedTypeSlot::Unknown { .. })
     ));
 
