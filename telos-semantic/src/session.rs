@@ -4177,6 +4177,36 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
+        // Nested declarations are not top-level declaration blueprints. Their
+        // removal follows the associated namespace's current admission result.
+        if let Some(previous) = previous_snapshot.as_ref() {
+            for (member, product) in previous.type_member_declarations.iter() {
+                let Some(nested) = product.signature.associated_data.as_ref() else { continue };
+                if nested.module != member.owner.module
+                    || !structural_recomputed_modules.contains(&nested.module)
+                    || previous.declarations.kind(nested) != Some(KindId::TYPE)
+                    || associated_surface_admits(
+                        &associated_surfaces_table,
+                        &member.owner,
+                        &crate::associated::AssociatedMemberId::TypeMember(member.clone()),
+                    )
+                {
+                    continue;
+                }
+                type_member_declarations_table.remove(member);
+                declarations.remove(nested);
+                associated_surfaces_table.remove(nested);
+                for key in [
+                    QueryKey::TypeMemberDeclaration(member.clone()),
+                    QueryKey::DeclarationShell(nested.clone()),
+                    QueryKey::AssociatedSurface(nested.clone()),
+                    QueryKey::DataDeclaration(nested.clone()),
+                    QueryKey::EnumDeclaration(nested.clone()),
+                ] {
+                    self.db.retire_aggregate_root(&key);
+                }
+            }
+        }
         publish_associated_nested_data_type_members(
             &mut self.db,
             Arc::make_mut(&mut self.store),
@@ -7286,6 +7316,24 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+
+        // Ordinary associated data has a nominal type-member shell, but the
+        // shell is not constructor authority. Publish its checked algebraic
+        // declaration and associated family before consumers can use either.
+        publish_associated_nested_algebraic_declarations(
+            &mut self.db,
+            Arc::make_mut(&mut self.store),
+            &declarations,
+            &resolver,
+            &type_member_declarations_table,
+            &mut associated_surfaces_table,
+            &mut data_semantics,
+            &mut enum_semantics,
+            &mut dispatch,
+            &mut diags_by_module,
+            &self.semantic_structure_shards,
+            &structural_work_modules,
+        )?;
 
         // Initializer inference runs only after every source data/enum product
         // and its associated constructor family is current. Discover field
@@ -15636,7 +15684,7 @@ fn publish_associated_nested_data_type_member(
     let nested_decl = DeclarationId::new(module_id.clone(), nested_name);
     let form = store.nominal_form(nested_decl.clone(), nested_kind);
     let class_object_type = store.class_object_type(nested_decl.clone());
-    declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
+    let info = crate::declarations::DeclarationTypeInfo {
         declaration: nested_decl.clone(),
         form,
         class_object_type: Some(class_object_type),
@@ -15645,7 +15693,17 @@ fn publish_associated_nested_data_type_member(
         generic_binder_header: None,
         generic_signature: None,
         supertype_template: None,
-    });
+    };
+    declarations.refresh_shell_preserving_registered_projections(info.clone());
+    if nested_kind == KindId::TYPE && &owner.module == module_id {
+        match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)), store) {
+            QueryOutcome::Ready(_) => {}
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+        }
+    }
     let product = Arc::new(crate::db::product::TypeMemberDeclarationProduct {
         id: member_id.clone(),
         signature: crate::types::type_member::TypeMemberSignature {
@@ -15668,6 +15726,135 @@ fn publish_associated_nested_data_type_member(
         QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
         QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
     }
+}
+
+/// Completes the nominal algebraic authority of admitted, non-generic
+/// same-module associated data. Owner-generic declarations require a checked
+/// inherited binder environment before they can enter this publication path.
+#[allow(clippy::too_many_arguments)]
+fn publish_associated_nested_algebraic_declarations(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &LinkedTypeResolver,
+    members: &crate::parent_map::ParentMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
+    surfaces: &mut AssociatedFamilyTable,
+    data_semantics: &mut DataSemanticTable,
+    enum_semantics: &mut EnumSemanticTable,
+    dispatch: &mut SurfaceDispatchResolver,
+    diagnostics: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
+    shards: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    work_modules: &BTreeSet<ModuleId>,
+) -> Result<(), QueryOutcome<()>> {
+    let mut published = BTreeSet::new();
+    for module in work_modules {
+        let Some(shard) = shards.get(module) else { continue };
+        for statement in &shard.source.program.statements {
+            let (owner, definitions) = match statement {
+                Statement::Class(class_def) if class_def.generic_parameters.is_empty() => (
+                    DeclarationId::new(module.clone(), class_def.name.clone().into()),
+                    &class_def.associated_type_data,
+                ),
+                Statement::Impl(implementation)
+                    if matches!(implementation.kind, telos_ast::ast::ImplKind::Inherent)
+                        && implementation.generic_parameters.is_empty()
+                        && implementation.where_clause.as_ref().is_none_or(|clause| clause.constraints.is_empty()) =>
+                {
+                    let Some(owner) = implementation_owner(module, implementation, resolver, declarations, store) else {
+                        continue;
+                    };
+                    if &owner.module != module || declarations.generic_binder_header(&owner).is_some() {
+                        continue;
+                    }
+                    (owner, &implementation.associated_type_data)
+                }
+                _ => continue,
+            };
+            for definition in definitions {
+                if definition.domain_facade || definition.is_intrinsic_facade() || !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
+                    continue;
+                }
+                let member = crate::types::type_member::TypeMemberDeclarationId::new(
+                    owner.clone(),
+                    crate::types::type_member::TypeMemberSelector::named(definition.name.as_str()),
+                );
+                if !associated_surface_admits(surfaces, &owner, &crate::associated::AssociatedMemberId::TypeMember(member.clone())) {
+                    continue;
+                }
+                let Some(nested) = members.get(&member).and_then(|product| product.signature.associated_data.as_ref()) else {
+                    continue;
+                };
+                if &nested.module != module || declarations.kind(nested) != Some(KindId::TYPE) || !published.insert(nested.clone()) {
+                    continue;
+                }
+                let (surface, surface_diagnostics) = if definition.is_sum() {
+                    let Some(product) = crate::checker::enum_declaration::build_enum_semantics(nested, definition, store, declarations, resolver, module) else {
+                        return Err(QueryOutcome::Failed(format!("admitted associated data {nested:?} has no enum declaration product")));
+                    };
+                    diagnostics.entry(module.clone()).or_default().extend(product.diagnostics.iter().cloned());
+                    let (surface, surface_diagnostics) = crate::associated::build_associated_surface(
+                        nested,
+                        Some(&product.info.variants),
+                        &HashSet::new(),
+                        &HashSet::new(),
+                        module,
+                        Some(SemanticSourceSpan::new(module.clone(), definition.range)),
+                    );
+                    let product = Arc::new(product);
+                    match query_enum_declaration(db, product.clone()) {
+                        QueryOutcome::Ready(_) => {}
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                    }
+                    enum_semantics.insert_enum(product.info.clone());
+                    for variant in product.variants.iter() {
+                        enum_semantics.insert_variant(variant.clone());
+                    }
+                    if db.product(&QueryKey::DataDeclaration(nested.clone())).is_some() {
+                        db.retire_aggregate_root(&QueryKey::DataDeclaration(nested.clone()));
+                    }
+                    (surface, surface_diagnostics)
+                } else {
+                    let Some(product) = crate::checker::data_declaration::build_data_semantics(nested, definition, store, declarations, resolver, module) else {
+                        return Err(QueryOutcome::Failed(format!("admitted associated data {nested:?} has no data declaration product")));
+                    };
+                    diagnostics.entry(module.clone()).or_default().extend(product.diagnostics.iter().cloned());
+                    let product = Arc::new(product);
+                    match query_data_declaration(db, product.clone()) {
+                        QueryOutcome::Ready(_) => {}
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                    }
+                    data_semantics.insert_data(product.info.clone());
+                    if db.product(&QueryKey::EnumDeclaration(nested.clone())).is_some() {
+                        db.retire_aggregate_root(&QueryKey::EnumDeclaration(nested.clone()));
+                    }
+                    (crate::associated::build_data_associated_surface(nested), Arc::from([]))
+                };
+                diagnostics.entry(module.clone()).or_default().extend(surface_diagnostics.iter().cloned());
+                match query_associated_surface(db, surface) {
+                    QueryOutcome::Ready(surface) => surfaces.insert(nested.clone(), surface),
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+                let surface = dispatch.surface(nested).cloned().unwrap_or_default();
+                dispatch.register_surface(nested.clone(), surface);
+                if let Some(ty) = declarations.form(nested) {
+                    dispatch.register_type(ty, nested.clone());
+                }
+            }
+        }
+    }
+    if !published.is_empty() {
+        resolver.update_associated_type_members(surfaces, members);
+    }
+    Ok(())
 }
 
 enum TypeMemberDemandService {
