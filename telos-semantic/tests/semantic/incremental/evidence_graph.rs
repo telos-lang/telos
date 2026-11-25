@@ -186,6 +186,7 @@ fn s4_persistence_policy_table() {
     for kind in [
         QueryKind::CallableBody,
         QueryKind::ConformanceDispatch,
+        QueryKind::ConformanceCandidateCatalog,
         QueryKind::AdvisoryCallable,
         QueryKind::AdvisoryModule,
     ] {
@@ -225,4 +226,12 @@ fn s4_evidence_only_families_persist_without_canonical_roots() {
         assert!(incremental_query_persistence(kind).persists_evidence());
         assert_ne!(canonical_query_persistence(kind), CanonicalQueryPersistence::EligibleStructural, "{kind:?}");
     }
+    assert_eq!(
+        incremental_query_persistence(QueryKind::ConformanceCandidateCatalog),
+        telos_semantic::incremental::IncrementalQueryPersistence::SessionOnly
+    );
+    assert_eq!(
+        canonical_query_persistence(QueryKind::ConformanceCandidateCatalog),
+        CanonicalQueryPersistence::Unsupported
+    );
 }
