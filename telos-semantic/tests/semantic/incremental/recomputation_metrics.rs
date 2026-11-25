@@ -890,13 +890,93 @@ fn pa9_large_hierarchy_edit_isolates_unrelated_formal_products() {
     }
 }
 
+// Keep the small fixture independent of the stress gate: it checks exact product
+// ownership and retraction, while the 5,000-importer tests check scalability.
+#[test]
+fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
+    const IMPORTERS: usize = 12;
+    const EXACT_CONSUMERS: usize = 3;
+    let before = "base class Provider { Self.value() -> Int { 1 } }\nexport Provider\n";
+    let body_edit = "base class Provider { Self.value() -> Int { 2 } }\nexport Provider\n";
+    let signature_edit = "base class Provider { Self.value() -> String { \"changed\" } }\nexport Provider\n";
+    let input = |source, generation| fanout_input(source, generation, IMPORTERS, EXACT_CONSUMERS, true);
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session.update(input(before, 1)).expect("initial fanout");
+    assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
+
+    let provider = CallableId::new(
+        DeclarationId::new(module("fanout_provider"), "Provider".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    );
+    let provider_body = QueryKey::CallableBody(provider.clone());
+    let provider_signature = QueryKey::CallableSignature(provider);
+    let stable_body = QueryKey::CallableBody(CallableId::new(
+        DeclarationId::new(module("fanout_consumer0011"), "Consumer0011".into()),
+        Selector::method("stable", []).unwrap(),
+        DispatchSide::Class,
+    ));
+    let exact_bodies = (0..EXACT_CONSUMERS)
+        .map(|index| {
+            QueryKey::CallableBody(CallableId::new(
+                DeclarationId::new(module(&format!("fanout_consumer{index:04}")), format!("Consumer{index:04}").into()),
+                Selector::method("read", []).unwrap(),
+                DispatchSide::Class,
+            ))
+        })
+        .collect::<Vec<_>>();
+    let revision = |session: &SemanticWorkspaceSession, key: &QueryKey| {
+        session.db().query_state(key).and_then(|state| state.revision()).expect("published product")
+    };
+
+    let initial_provider_body = revision(&session, &provider_body);
+    let initial_signature = revision(&session, &provider_signature);
+    let initial_stable = revision(&session, &stable_body);
+    let initial_readers = exact_bodies.iter().map(|key| revision(&session, key)).collect::<Vec<_>>();
+
+    let updated = session.update(input(body_edit, 2)).expect("provider body edit");
+    assert!(!updated.snapshot.has_errors());
+    assert_eq!(updated.stats.callable_bodies_recomputed, 1);
+    assert_ne!(revision(&session, &provider_body), initial_provider_body);
+    assert_eq!(revision(&session, &provider_signature), initial_signature);
+    assert_eq!(revision(&session, &stable_body), initial_stable);
+    for (key, original) in exact_bodies.iter().zip(&initial_readers) {
+        assert_eq!(revision(&session, key), *original, "body-only edit must retain {key:?}");
+    }
+
+    let invalid = session.update(input(signature_edit, 3)).expect("provider contract edit");
+    assert!(invalid.snapshot.has_errors(), "exact consumers must reject the new result contract");
+    assert_eq!(invalid.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
+    assert_ne!(revision(&session, &provider_signature), initial_signature);
+    assert_eq!(revision(&session, &stable_body), initial_stable);
+    let invalid_readers = exact_bodies.iter().map(|key| revision(&session, key)).collect::<Vec<_>>();
+    for (key, (original, invalid)) in exact_bodies.iter().zip(initial_readers.iter().zip(&invalid_readers)) {
+        assert_ne!(original, invalid, "contract edit must recompute {key:?}");
+    }
+
+    let repaired = session.update(input(body_edit, 4)).expect("provider contract repair");
+    assert!(!repaired.snapshot.has_errors(), "repair must retire the exact consumer diagnostics");
+    assert_eq!(repaired.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
+    assert_eq!(revision(&session, &stable_body), initial_stable);
+    for (key, invalid) in exact_bodies.iter().zip(&invalid_readers) {
+        assert_ne!(revision(&session, key), *invalid, "contract repair must recompute {key:?}");
+    }
+}
+
 fn high_fanout_input(provider_source: &str, generation: u64) -> SemanticWorkspaceInput {
-    const IMPORTER_COUNT: usize = 5_000;
-    const EXACT_CONSUMER_COUNT: usize = 100;
+    fanout_input(provider_source, generation, 5_000, 100, provider_source.contains("class BaseA"))
+}
+
+fn fanout_input(
+    provider_source: &str,
+    generation: u64,
+    importer_count: usize,
+    exact_consumer_count: usize,
+    include_stable_body: bool,
+) -> SemanticWorkspaceInput {
     let provider = module("fanout_provider");
     let mut sources = BTreeMap::new();
     let provider_source: Arc<str> = Arc::from(provider_source.to_owned());
-    let include_stable_body = provider_source.contains("class BaseA");
     let provider_program = Arc::new(telos_ast::parse(&provider_source, 0).program);
     sources.insert(
         provider.clone(),
@@ -938,14 +1018,14 @@ fn high_fanout_input(provider_source: &str, generation: u64) -> SemanticWorkspac
 
     let mut linked_modules = BTreeMap::from([(provider.clone(), provider_module)]);
     let mut initialization_order = vec![provider.clone()];
-    for index in 0..IMPORTER_COUNT {
+    for index in 0..importer_count {
         let consumer = module(&format!("fanout_consumer{index:04}"));
-        let reads_provider = index < EXACT_CONSUMER_COUNT;
+        let reads_provider = index < exact_consumer_count;
         let source: Arc<str> = if reads_provider {
             Arc::from(format!(
                 "import fanout_provider.Provider\nclass Consumer{index:04} {{ Self.read() -> Int {{ Provider.value() }} }}\n"
             ))
-        } else if index == IMPORTER_COUNT - 1 && include_stable_body {
+        } else if index == importer_count - 1 && include_stable_body {
             Arc::from(format!(
                 "import fanout_provider.Provider\nclass Consumer{index:04} {{ Self.stable() -> Int {{ 9 }} }}\n"
             ))
