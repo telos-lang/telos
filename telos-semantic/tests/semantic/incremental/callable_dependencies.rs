@@ -11,10 +11,77 @@ use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
 use telos_semantic::advisory::ValueShape;
 use telos_semantic::db::QueryKey;
+use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
+
+#[test]
+fn callable_result_cycle_diagnostic_owner_retires_when_a_seed_breaks_the_unresolved_cycle() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(700),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("result_cycle_owner").unwrap()]),
+    );
+    let mut session = SemanticWorkspaceSession::new();
+
+    let source_unseeded = r#"
+class Cycle {
+  Self.left() { Cycle.right() }
+  Self.right() { Cycle.left() }
+}
+"#;
+    let first = session
+        .update(single_module_input(module.clone(), source_unseeded, 1))
+        .expect("unseeded result cycle update should succeed");
+    assert!(
+        first
+            .snapshot
+            .diagnostics
+            .get(&module)
+            .is_some_and(|diagnostics| diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::CallableResultCycle)),
+        "the unresolved cycle must project its product-owned diagnostic"
+    );
+
+    let cycle_keys = session
+        .db()
+        .query_keys()
+        .filter(|key| matches!(key, QueryKey::CallableResultCycle(_)))
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(cycle_keys.len(), 1, "one SCC must publish one exact diagnostic owner");
+    let owned = session.db().current_query_diagnostics();
+    assert!(
+        owned.get(&cycle_keys[0]).is_some_and(|diagnostics| {
+            diagnostics.len() == 1 && diagnostics[0].code == DiagnosticCode::CallableResultCycle
+        }),
+        "the exact SCC query, not ModuleDiagnostics, must own the cycle diagnostic"
+    );
+
+    let source_seeded = r#"
+class Cycle {
+  Self.left() -> Int { Cycle.right() }
+  Self.right() { Cycle.left() }
+}
+"#;
+    let second = session
+        .update(single_module_input(module.clone(), source_seeded, 2))
+        .expect("seeded result cycle update should succeed");
+    assert!(
+        !second
+            .snapshot
+            .diagnostics
+            .get(&module)
+            .is_some_and(|diagnostics| diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::CallableResultCycle)),
+        "adding an authoritative result seed must retire the projected cycle diagnostic"
+    );
+    for key in cycle_keys {
+        assert!(
+            session.db().query_state(&key).is_none(),
+            "retiring the SCC must retire its exact diagnostic owner query"
+        );
+    }
+}
 
 #[test]
 fn case_a_unchanged_caller_changed_callee_signature_recomputes() {
