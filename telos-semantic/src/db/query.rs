@@ -4429,13 +4429,18 @@ pub fn query_callable_declaration_contract_with_inputs(
         trait_surfaces,
     } = inputs;
     let key = QueryKey::CallableDeclarationContract(callable.clone());
+    if unit.id != *callable.module() {
+        return query_failure(db, key, format!("source unit does not own callable {callable:?}"));
+    }
+    // A conformance callable is owned by an ImplId, not by the target
+    // declaration. Its admitted definition is the only contract producer.
+    if callable.conformance_owner().is_some() {
+        return query_admitted_callable_declaration_contract(db, store, &callable);
+    }
     let effective_definition = db
         .product(&QueryKey::CallableDefinition(callable.clone()))
         .and_then(|product| product.as_callable_definition())
         .cloned();
-    if unit.id != *callable.module() {
-        return query_failure(db, key, format!("source unit does not own callable {callable:?}"));
-    }
     if record_key_projections.is_none()
         && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref())
     {
@@ -5336,7 +5341,7 @@ pub(crate) fn declaration_signature_id_for_body(
     unit: &ParsedModuleUnit,
     constructor_initializations: Option<&crate::signature::ConstructorInitializationTable>,
 ) -> Option<CallableId> {
-    if callable.is_module_function() {
+    if callable.is_module_function() || callable.conformance_owner().is_some() {
         return Some(callable.clone());
     }
     // Initializer bodies have a distinct hidden instance identity. Their
@@ -7178,6 +7183,18 @@ mod callable_effective_signature_query_tests {
         let edges = db.index().dependencies_of(&contract_key).expect("admission observation survives bootstrap access");
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].dependency, definition_key);
+
+        let mut conflicting = definition.contract.clone();
+        conflicting.is_final = !conflicting.is_final;
+        assert!(matches!(
+            query_bootstrap_callable_declaration_contract(&mut db, &store, Arc::new(conflicting)),
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+        ));
+        assert_eq!(
+            db.product(&contract_key).and_then(|product| product.as_callable_declaration_contract()).map(AsRef::as_ref),
+            Some(&definition.contract)
+        );
+        assert_eq!(db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency, definition_key);
 
         db.begin_revision();
         assert!(matches!(
