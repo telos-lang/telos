@@ -3619,6 +3619,17 @@ pub(crate) enum CachedFormalDependencyReplay {
     RequiresRecomputation,
 }
 
+/// Body replay has a dedicated scheduler for admitted conformance heads.
+fn attribute_body_dispatch_block(reason: BlockReason, dependency: &QueryKey) -> BlockReason {
+    if matches!(reason, BlockReason::SuppressedDependency)
+        && matches!(dependency, QueryKey::ConformanceDispatch(_))
+    {
+        BlockReason::UnavailableSemanticOwner(Box::new(dependency.clone()))
+    } else {
+        reason
+    }
+}
+
 /// Replays retained dependencies without discarding the old graph. A retired
 /// exact conformance head cannot become Ready in this admission universe.
 /// Leave its stale observation installed so normal validation rejects reuse
@@ -3672,6 +3683,11 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
                 if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
                     eprintln!("cached formal replay blocked: {key:?} -> {:?}: {reason:?}", edge.dependency);
                 }
+                let reason = if matches!(key, QueryKey::CallableBody(_)) {
+                    attribute_body_dispatch_block(reason, &edge.dependency)
+                } else {
+                    reason
+                };
                 return QueryOutcome::Blocked(reason);
             }
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
@@ -6643,7 +6659,7 @@ fn query_callable_body_with_requirement(
                             QueryOutcome::Ready(()) => {}
                             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
-                            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(attribute_body_dispatch_block(reason, &dependency)),
                             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                         }
                     }
@@ -6657,7 +6673,12 @@ fn query_callable_body_with_requirement(
                         | crate::checker::analysis::SemanticDependency::GenericConformance(_)
                 ) && db.local_query_state(&dependency).is_some()
                 {
-                    return query_blocked(db, key, BlockReason::SuppressedDependency);
+                    let reason = if formal_inputs.is_some() {
+                        attribute_body_dispatch_block(BlockReason::SuppressedDependency, &dependency)
+                    } else {
+                        BlockReason::SuppressedDependency
+                    };
+                    return query_blocked(db, key, reason);
                 }
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel))
@@ -6668,7 +6689,14 @@ fn query_callable_body_with_requirement(
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
-                    QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason.clone()),
+                    QueryOutcome::Blocked(reason) => {
+                        let reason = if formal_inputs.is_some() {
+                            attribute_body_dispatch_block(reason.clone(), &dependency)
+                        } else {
+                            reason.clone()
+                        };
+                        return QueryOutcome::Blocked(reason);
+                    }
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure.clone()),
                 }
                 if let Err(error) = db.record_dependency(&mut recorder, dependency) {
@@ -6695,6 +6723,11 @@ fn query_callable_body_with_requirement(
                         db.remember_published_callable_body_source(&key, source);
                     }
                     QueryOutcome::Ready(arc_analysis)
+                }
+                Err(crate::db::LivePublicationError::StaleObservation { dependency, current: None, .. })
+                    if formal_inputs.is_some() && matches!(&dependency, QueryKey::ConformanceDispatch(_)) =>
+                {
+                    query_blocked(db, key, BlockReason::UnavailableSemanticOwner(Box::new(dependency)))
                 }
                 Err(
                     crate::db::LivePublicationError::StaleObservation { .. }
