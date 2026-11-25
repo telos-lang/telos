@@ -3577,11 +3577,19 @@ pub(crate) fn refresh_generic_conformance_root(
     QueryOutcome::Ready(())
 }
 
-/// Replays every semantic dependency recorded by a cached formal query without
-/// destroying the cached owner when one dependency is only temporarily
-/// unavailable. Session-level convergence uses this as a preflight boundary:
-/// `Blocked(SuppressedDependency)` means "defer until the dependency owner is
-/// published", not "the cached body is semantically invalid".
+/// The cached replay boundary distinguishes valid observations from a frontier
+/// that must be reconstructed. Temporary unavailability remains a Blocked
+/// outcome, not evidence that an admitted conformance has disappeared.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CachedFormalDependencyReplay {
+    Replayed,
+    RequiresRecomputation,
+}
+
+/// Replays retained dependencies without discarding the old graph. A retired
+/// exact conformance head cannot become Ready in this admission universe.
+/// Leave its stale observation installed so normal validation rejects reuse
+/// and the provider can replace the frontier from current semantic facts.
 pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
     db: &mut SemanticDb,
     key: &QueryKey,
@@ -3589,8 +3597,29 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
     store: &mut TypeStore,
     proof_budget: Option<QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
-) -> QueryOutcome<()> {
+) -> QueryOutcome<CachedFormalDependencyReplay> {
     let dependencies = db.index().dependencies_of(key).map(|edges| edges.to_vec()).unwrap_or_default();
+    if let Some(view) = inputs.conformance_semantics {
+        for edge in &dependencies {
+            let QueryKey::ConformanceDispatch(head) = &edge.dependency else {
+                continue;
+            };
+            if db.local_query_state(&edge.dependency).is_none()
+                && !db.is_dependency_current(&edge.dependency)
+                && view.conformance_index.get(head).is_none()
+                && view.witness_plans.get(head).is_none()
+                && view.derived_conformance_rules.get_rule(head).is_none()
+            {
+                // Retirement retains incoming observations. Waiting for the
+                // removed positive root would strand its consumer forever.
+                // Do not replay other edges from this obsolete frontier.
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("cached formal replay requires recomputation: {key:?} -> {:?}", edge.dependency);
+                }
+                return QueryOutcome::Ready(CachedFormalDependencyReplay::RequiresRecomputation);
+            }
+        }
+    }
     for edge in dependencies {
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
@@ -3606,18 +3635,22 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+            QueryOutcome::Blocked(reason) => {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("cached formal replay blocked: {key:?} -> {:?}: {reason:?}", edge.dependency);
+                }
+                return QueryOutcome::Blocked(reason);
+            }
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
     }
-    QueryOutcome::Ready(())
+    QueryOutcome::Ready(CachedFormalDependencyReplay::Replayed)
 }
 
 /// Replays every semantic dependency recorded by a cached formal query.
-///
-/// Query execution is destructive on a genuinely unavailable retained
-/// dependency: once preflight has failed inside the provider request, discard
-/// the cached owner so the provider can compute against the live workspace.
+/// A retired observation is left installed to force a normal cache miss.
+/// Other suppressed dependencies retain the existing provider-level recovery
+/// behavior; session preflight still defers them until their owner is ready.
 pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
     db: &mut SemanticDb,
     key: &QueryKey,
@@ -3634,11 +3667,15 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
         proof_budget,
         proof_cancel,
     ) {
+        QueryOutcome::Ready(_) => QueryOutcome::Ready(()),
         QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
             db.discard_for_recompute(key);
             QueryOutcome::Ready(())
         }
-        other => other,
+        QueryOutcome::Blocked(reason) => QueryOutcome::Blocked(reason),
+        QueryOutcome::Cancelled => QueryOutcome::Cancelled,
+        QueryOutcome::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
+        QueryOutcome::Failed(failure) => QueryOutcome::Failed(failure),
     }
 }
 

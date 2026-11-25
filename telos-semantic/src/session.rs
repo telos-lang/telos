@@ -9966,6 +9966,9 @@ impl SemanticWorkspaceSession {
                 && self.db.revision_product_changes().len() == changes_before
                 && convergence_work.has_provider_work()
             {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("semantic convergence made no progress: {convergence_work:?}");
+                }
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
         }
