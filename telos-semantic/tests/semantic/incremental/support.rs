@@ -17,12 +17,14 @@ pub(crate) fn single_module_input(module: ModuleId, source: &str, generation: u6
 }
 
 /// Build minimal linked input for several source modules.
+/// All ordinary semantic fixtures must parse without recovery.
 pub(crate) fn multi_module_input(modules: Vec<(ModuleId, String)>, generation: u64) -> SemanticWorkspaceInput {
     let mut linked_modules = BTreeMap::new();
     let mut sources = BTreeMap::new();
     for (module, source) in modules {
-        let parsed = telos_ast::parse(&source, 0);
-        let program = Arc::new(parsed.program);
+        let program = Arc::new(telos_ast::parse_source(&source, 0).unwrap_or_else(|error| {
+            panic!("incremental semantic fixture for {module:?} must parse cleanly: {error}")
+        }));
         let local_globals = InterfaceBuilder::build(module.clone(), ModuleKind::Module, &program)
             .map(|interface| {
                 interface

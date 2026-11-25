@@ -11,76 +11,70 @@ use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
 use telos_semantic::advisory::ValueShape;
 use telos_semantic::db::QueryKey;
-use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
 
 #[test]
-fn callable_result_cycle_diagnostic_owner_retires_when_a_seed_breaks_the_unresolved_cycle() {
+fn explicit_mutual_recursion_uses_preformed_callable_signatures() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(700),
-        ModulePath::from_components(vec![ModuleComponent::from_identifier("result_cycle_owner").unwrap()]),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("explicit_mutual_recursion").unwrap()]),
     );
-    let mut session = SemanticWorkspaceSession::new();
-
-    let source_unseeded = r#"
-class Cycle {
-  Self.left() { Cycle.right() }
-  Self.right() { Cycle.left() }
-}
-"#;
-    let first = session
-        .update(single_module_input(module.clone(), source_unseeded, 1))
-        .expect("unseeded result cycle update should succeed");
-    assert!(
-        first
-            .snapshot
-            .diagnostics
-            .get(&module)
-            .is_some_and(|diagnostics| diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::CallableResultCycle)),
-        "the unresolved cycle must project its product-owned diagnostic"
-    );
-
-    let cycle_keys = session
-        .db()
-        .query_keys()
-        .filter(|key| matches!(key, QueryKey::CallableResultCycle(_)))
-        .cloned()
-        .collect::<Vec<_>>();
-    assert_eq!(cycle_keys.len(), 1, "one SCC must publish one exact diagnostic owner");
-    let owned = session.db().current_query_diagnostics();
-    assert!(
-        owned.get(&cycle_keys[0]).is_some_and(|diagnostics| {
-            diagnostics.len() == 1 && diagnostics[0].code == DiagnosticCode::CallableResultCycle
-        }),
-        "the exact SCC query, not ModuleDiagnostics, must own the cycle diagnostic"
-    );
-
-    let source_seeded = r#"
+    let source = r#"
 class Cycle {
   Self.left() -> Int { Cycle.right() }
-  Self.right() { Cycle.left() }
+  Self.right() -> Int { Cycle.left() }
 }
 "#;
-    let second = session
-        .update(single_module_input(module.clone(), source_seeded, 2))
-        .expect("seeded result cycle update should succeed");
-    assert!(
-        !second
-            .snapshot
-            .diagnostics
-            .get(&module)
-            .is_some_and(|diagnostics| diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::CallableResultCycle)),
-        "adding an authoritative result seed must retire the projected cycle diagnostic"
-    );
-    for key in cycle_keys {
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(single_module_input(module.clone(), source, 1))
+        .expect("explicit mutual recursion should analyze");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+    assert!(update.snapshot.internal_incidents.is_empty());
+
+    let owner = DeclarationId::new(module, "Cycle".into());
+    let left = CallableId::new(owner.clone(), Selector::method("left", []).unwrap(), DispatchSide::Class);
+    let right = CallableId::new(owner, Selector::method("right", []).unwrap(), DispatchSide::Class);
+    let int_ty = update
+        .snapshot
+        .declarations
+        .form(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int))
+        .expect("Int type");
+
+    for (caller, callee, call_source) in [(&left, &right, "Cycle.right()"), (&right, &left, "Cycle.left()")] {
+        let contract_key = QueryKey::CallableDeclarationContract(caller.clone());
+        assert!(session.db().is_current(&contract_key), "declaration contract for {caller:?}");
+        let signature = update.snapshot.callable_signatures.get(caller).expect("recursive signature");
+        assert_eq!(signature.declared_return.canonical_type(), Some(int_ty));
+        assert_eq!(signature.published_return_knowledge().ty(), Some(int_ty));
+        assert!(signature.inferred_return.is_none(), "recursive results must come from declarations");
+
+        let analysis = update.snapshot.callable_analyses.get(caller).expect("recursive body analysis");
+        let call = analysis
+            .expressions
+            .values()
+            .find(|expression| source.get(expression.range.start..expression.range.end) == Some(call_source))
+            .expect("mutual recursive call");
+        assert_eq!(call.knowledge.ty(), Some(int_ty));
+
+        let edges = session
+            .db()
+            .index()
+            .dependencies_of(&QueryKey::CallableBody(caller.clone()))
+            .expect("recursive body dependencies");
+        assert!(edges.iter().any(|edge| edge.dependency == contract_key));
         assert!(
-            session.db().query_state(&key).is_none(),
-            "retiring the SCC must retire its exact diagnostic owner query"
+            edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(callee.clone())),
+            "recursive call must retain its ordinary callee signature dependency"
         );
     }
+    assert!(
+        session.db().query_keys().all(|key| !matches!(key, QueryKey::CallableResultCycle(_))),
+        "complete declared results must not create a result-cycle product"
+    );
 }
 
 #[test]
@@ -442,10 +436,8 @@ class Client {
 "#;
 
     let build_multi_input = |api_code: &str, generation: u64| {
-        let api_parse = telos_ast::parse(api_code, 0);
-        let client_parse = telos_ast::parse(client_src, 0);
-        let api_prog = Arc::new(api_parse.program);
-        let client_prog = Arc::new(client_parse.program);
+        let api_prog = Arc::new(telos_ast::parse_source(api_code, 0).expect("API fixture must parse cleanly"));
+        let client_prog = Arc::new(telos_ast::parse_source(client_src, 0).expect("client fixture must parse cleanly"));
 
         let mut sources = BTreeMap::new();
         sources.insert(

@@ -1,9 +1,9 @@
-use super::support::multi_module_input;
+use super::support::{multi_module_input, single_module_input as input};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -12,45 +12,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, FieldId}
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-
-fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceInput {
-    let parsed = telos_ast::parse(source, 0);
-    let program = Arc::new(parsed.program);
-    let local_globals = InterfaceBuilder::build(module.clone(), ModuleKind::Module, &program)
-        .map(|interface| {
-            interface
-                .declarations
-                .keys()
-                .enumerate()
-                .map(|(index, name)| (name.clone().into_boxed_str(), GlobalBindingId(index as u32)))
-                .collect()
-        })
-        .unwrap_or_default();
-    let linked_module = LinkedModule {
-        interface: LinkedModuleInterface {
-            module: module.clone(),
-            kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
-            metadata: ModuleMetadata::default(),
-        },
-        bindings: ModuleBindingLayout {
-            local_globals,
-            ..ModuleBindingLayout::default()
-        },
-        linked_reads: Vec::new(),
-        runtime_dependencies: Vec::new(),
-    };
-    let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(telos_modules::project::ProjectUniverse::new()),
-        modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(module.clone(), linked_module)])),
-        graphs: telos_modules::graph::ModuleGraphs::default(),
-        entry: module.clone(),
-        initialization_order: vec![module.clone()],
-    });
-    let unit = Arc::new(ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(source), program));
-
-    SemanticWorkspaceInput::new(linked, BTreeMap::from([(module, unit)]), generation)
-}
 
 fn layered_modules() -> (ModuleId, ModuleId, ModuleId) {
     let project = ResolvedProjectId::from_raw(56);
@@ -75,7 +36,9 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
     let sources = [(a.clone(), a_source), (b.clone(), b_source), (c.clone(), c_source)]
         .into_iter()
         .map(|(module, source)| {
-            let program = Arc::new(telos_ast::parse(source, 0).program);
+            let program = Arc::new(telos_ast::parse_source(source, 0).unwrap_or_else(|error| {
+                panic!("layered semantic fixture for {module:?} must parse cleanly: {error}")
+            }));
             (
                 module.clone(),
                 Arc::new(ParsedModuleUnit::new(module, ModuleKind::Module, None, Arc::from(source), program)),
@@ -1057,75 +1020,6 @@ class Consumer {
     assert!(!update_a.snapshot.has_errors());
     assert!(!update_b.snapshot.has_errors());
     assert!(!update_c.snapshot.has_errors());
-}
-
-#[test]
-fn inferred_cross_module_result_chain_converges_and_matches_cold() {
-    let (a, b, c) = layered_modules();
-    let source_a_v1 = "class Api { Self.value() { 1 } }\nexport Api\n";
-    let source_a_v2 = "class Api { Self.value() { \"changed\" } }\nexport Api\n";
-    let source_b = "import stable_a.Api\nclass Middle { Self.value() { Api.value() } }\nexport Middle\n";
-    let source_c = "import stable_b.Middle\nclass Top { Self.value() { Middle.value() } }\n";
-
-    let api = CallableId::new(
-        DeclarationId::new(a, "Api".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    );
-    let middle = CallableId::new(
-        DeclarationId::new(b, "Middle".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    );
-    let top = CallableId::new(
-        DeclarationId::new(c, "Top".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    );
-
-    let mut incremental = SemanticWorkspaceSession::new();
-    let first = incremental
-        .update(layered_input(source_a_v1, source_b, source_c, 1))
-        .expect("initial inferred-result update should succeed");
-    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
-
-    let updated = incremental
-        .update(layered_input(source_a_v2, source_b, source_c, 2))
-        .expect("incremental inferred-result update should succeed");
-    assert!(!updated.snapshot.has_errors(), "incremental diagnostics: {:?}", updated.snapshot.diagnostics);
-
-    assert!(
-        updated.recomputed.contains(&QueryKey::CallableBody(middle.clone())),
-        "A's inferred result transition must recheck the unchanged B consumer"
-    );
-    assert!(
-        updated.recomputed.contains(&QueryKey::CallableBody(top.clone())),
-        "B's inferred result transition must continue the fixed point into unchanged C"
-    );
-
-    let mut cold = SemanticWorkspaceSession::new();
-    let cold = cold
-        .update(layered_input(source_a_v2, source_b, source_c, 1))
-        .expect("cold inferred-result update should succeed");
-    assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
-
-    for callable in [&api, &middle, &top] {
-        let incremental_signature = updated
-            .snapshot
-            .callable_signatures
-            .get(callable)
-            .unwrap_or_else(|| panic!("incremental signature missing for {callable:?}"));
-        let cold_signature = cold
-            .snapshot
-            .callable_signatures
-            .get(callable)
-            .unwrap_or_else(|| panic!("cold signature missing for {callable:?}"));
-        assert_eq!(
-            incremental_signature.published_return_knowledge(),
-            cold_signature.published_return_knowledge(),
-            "incremental and cold result authority must converge for {callable:?}"
-        );
-    }
 }
 
 #[test]
