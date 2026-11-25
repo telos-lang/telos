@@ -8566,20 +8566,10 @@ impl SemanticWorkspaceSession {
             ))?;
         }
 
-        // Generic proofs retain exact source/dispatch wake-up edges, including
-        // negative and recursively suspended roots. Consume only the product
-        // transition frontier instead of rescanning every cached proposition.
-        let mut generic_conformance_change_cursor = 0;
-        let mut changed_generic_conformance_roots = refresh_pending_generic_conformance_roots(
-            &mut self.db,
-            &conformance_semantics,
-            &declarations,
-            &hierarchy,
-            Arc::make_mut(&mut self.store),
-            budget,
-            cancel,
-            &mut generic_conformance_change_cursor,
-        )?;
+        // Generic proof revalidation is owned by the late transition router.
+        // Exact candidate/dispatch observations keep stale negative and
+        // recursively suspended proofs visible through the DB revalidation
+        // frontier; do not consume that frontier in a phase-specific loop.
 
         // Trait defaults are checked once against the complete abstract
         // contract. They receive the trait header directly instead of
@@ -9544,28 +9534,9 @@ impl SemanticWorkspaceSession {
             false,
             &diagnostic_work_modules,
         )?;
-        // Proof rows can have been created or validated against the provisional
-        // plan view in this very revision. Refresh the complete observed set
-        // against settled plans before scheduling their body clients. Include
-        // negative proofs: they may have no selected dispatch edge.
-        let settled_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
-            trait_dispatch: &trait_dispatch_index,
-            conformance_index: &conformance_index,
-            witness_plans: &conformance_witness_plans,
-            trait_surfaces: &trait_surfaces,
-            derived_conformance_rules: &derived_conformance_rules,
-            callable_signatures: Some(&callable_signatures),
-        };
-        changed_generic_conformance_roots.extend(refresh_pending_generic_conformance_roots(
-            &mut self.db,
-            &settled_conformance_semantics,
-            &declarations,
-            &hierarchy,
-            Arc::make_mut(&mut self.store),
-            budget,
-            cancel,
-            &mut generic_conformance_change_cursor,
-        )?);
+        // Generic proofs that observed provisional plans remain dirty/current-
+        // revalidation candidates until the central convergence driver refreshes
+        // them against the settled plan view below.
 
         // Compare the settled plans to the prior published snapshot, not to
         // the provisional plans used to analyze bodies earlier in this pass.
@@ -9593,7 +9564,6 @@ impl SemanticWorkspaceSession {
             .map(QueryKey::ConformanceDispatch)
             .chain(changed_bucket_keys)
             .chain(changed_guarded_dispatch_roots)
-            .chain(changed_generic_conformance_roots)
             .collect::<BTreeSet<_>>();
         let changed_plan_clients = self
             .db
@@ -17448,65 +17418,6 @@ fn publish_rebuilt_conformance_signature(
             unreachable!("non-ready signature publication")
         }
     }
-}
-
-/// Refreshes only generic-conformance providers reached by exact product
-/// transitions since `change_cursor`, plus current validation-only candidates.
-/// Suspended roots retain outgoing authority edges, so they re-enter this
-/// frontier only after a dependency transition can change their result.
-fn refresh_pending_generic_conformance_roots(
-    db: &mut SemanticDb,
-    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
-    declarations: &DeclarationTypeTable,
-    hierarchy: &dyn crate::types::relation::TypeHierarchy,
-    store: &mut TypeStore,
-    budget: QueryBudget,
-    cancel: &CancellationToken,
-    change_cursor: &mut usize,
-) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
-    let mut changed = BTreeSet::new();
-    loop {
-        let roots = db
-            .changed_direct_consumers_since(change_cursor)
-            .into_iter()
-            .chain(db.current_revalidation_candidates().cloned())
-            .filter_map(|key| match key {
-                QueryKey::GenericConformance(conformance_key) => Some(conformance_key),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        if roots.is_empty() {
-            break;
-        }
-
-        for conformance_key in roots {
-            let query_key = QueryKey::GenericConformance(conformance_key.clone());
-            let previous = db.ready_product_fingerprint(&query_key);
-            match crate::db::query::refresh_generic_conformance_root(
-                db,
-                &conformance_key,
-                view,
-                declarations,
-                hierarchy,
-                store,
-                budget,
-                cancel,
-            ) {
-                QueryOutcome::Ready(()) => {}
-                QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                    // Exact wake-up observations remain installed on the row.
-                }
-                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-            }
-            if previous != db.ready_product_fingerprint(&query_key) {
-                changed.insert(query_key);
-            }
-        }
-    }
-    Ok(changed)
 }
 
 /// Emit the diagnostic from a settled plan, never from a provisional round.
