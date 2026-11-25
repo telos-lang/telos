@@ -9716,7 +9716,7 @@ impl SemanticWorkspaceSession {
             // `return_validation` transitions dirtied `ConformanceDispatch`) before
             // draining downstream bodies so dependents do not hit stale conformance plans.
             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
-            let changes_before = self.db.revision_product_changes().len();
+            let progress_before = ConvergenceProgress::capture(&self.db);
             let mut made_progress = false;
             if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
                 let settled = settle_conformance_heads_and_routes(
@@ -9799,6 +9799,7 @@ impl SemanticWorkspaceSession {
                 };
                 // A dependency candidate is not proof that its retained body is red.
                 let query_key = QueryKey::CallableBody(callable.clone());
+                let was_current = self.db.is_current(&query_key);
                 if !contribution_delta.callable_bodies.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
                     match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
                         Ok(()) => {
@@ -9813,8 +9814,8 @@ impl SemanticWorkspaceSession {
                                     )?;
                                 }
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
-                                deferred_pass1_bodies.remove(&callable);
-                                made_progress = true;
+                                made_progress |= deferred_pass1_bodies.remove(&callable);
+                                made_progress |= !was_current && self.db.is_current(&query_key);
                                 continue;
                             }
                         }
@@ -9844,8 +9845,8 @@ impl SemanticWorkspaceSession {
                     },
                 ) {
                     Ok(()) => {
-                        deferred_pass1_bodies.remove(&callable);
-                        made_progress = true;
+                        made_progress |= deferred_pass1_bodies.remove(&callable);
+                        made_progress |= !was_current && self.db.is_current(&query_key);
                     }
                     Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
                         deferred_downstream.insert(callable);
@@ -9854,7 +9855,7 @@ impl SemanticWorkspaceSession {
                 }
             }
             convergence_work.callable_bodies.extend(deferred_downstream.iter().cloned());
-            if !deferred_downstream.is_empty() && !made_progress && self.db.revision_product_changes().len() == changes_before {
+            if !deferred_downstream.is_empty() && !made_progress && !progress_before.changed(&self.db) {
                 // Leave bodies blocked on unsettled conformance plans/proofs in
                 // `convergence_work.callable_bodies` so they run after lines
                 // 9539 (`publish_conformance_witness_plans`) and 9569
@@ -9968,7 +9969,7 @@ impl SemanticWorkspaceSession {
                 .charge_scc_iteration()
                 .map_err(QueryOutcome::BudgetExceeded)?;
             let frontier_before = convergence_work.clone();
-            let changes_before = self.db.revision_product_changes().len();
+            let progress_before = ConvergenceProgress::capture(&self.db);
             let mut made_progress = false;
 
             let settled = settle_conformance_heads_and_routes(
@@ -10010,6 +10011,7 @@ impl SemanticWorkspaceSession {
                 };
                 for proof in proof_work {
                     let proof_key = QueryKey::GenericConformance(proof.clone());
+                    let was_current = self.db.is_current(&proof_key);
                     match crate::db::query::refresh_generic_conformance_root(
                         &mut self.db,
                         &proof,
@@ -10021,12 +10023,11 @@ impl SemanticWorkspaceSession {
                         cancel,
                     ) {
                         QueryOutcome::Ready(()) => {
-                            convergence_work.suspended_recursive.remove(&proof_key);
-                            made_progress = true;
+                            made_progress |= convergence_work.suspended_recursive.remove(&proof_key);
+                            made_progress |= !was_current && self.db.is_current(&proof_key);
                         }
                         QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                            convergence_work.suspended_recursive.insert(proof_key);
-                            made_progress = true;
+                            made_progress |= convergence_work.suspended_recursive.insert(proof_key);
                         }
                         QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                             deferred_proofs.insert(proof);
@@ -10114,6 +10115,7 @@ impl SemanticWorkspaceSession {
                 // route refreshes and selector-exact public-export changes into
                 // spurious body recomputation.
                 let query_key = QueryKey::CallableBody(callable.clone());
+                let was_current = self.db.is_current(&query_key);
                 if !contribution_delta.callable_bodies.contains(callable)
                     && previous_snapshot.is_some()
                     && callable_analyses.contains_key(callable)
@@ -10138,8 +10140,8 @@ impl SemanticWorkspaceSession {
                                 callable_dispositions
                                     .entry(callable.clone())
                                     .or_insert(CallableRevisionDisposition::Reused);
-                                deferred_pass1_bodies.remove(callable);
-                                made_progress = true;
+                                made_progress |= deferred_pass1_bodies.remove(callable);
+                                made_progress |= !was_current && self.db.is_current(&query_key);
                                 continue;
                             }
                         }
@@ -10172,8 +10174,8 @@ impl SemanticWorkspaceSession {
                     },
                 ) {
                     Ok(()) => {
-                        deferred_pass1_bodies.remove(callable);
-                        made_progress = true;
+                        made_progress |= deferred_pass1_bodies.remove(callable);
+                        made_progress |= !was_current && self.db.is_current(&query_key);
                     }
                     Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
                         deferred_bodies.insert(callable.clone());
@@ -10190,7 +10192,7 @@ impl SemanticWorkspaceSession {
             if convergence_work.is_stalled_since(
                 &frontier_before,
                 made_progress,
-                self.db.revision_product_changes().len() != changes_before,
+                progress_before.changed(&self.db),
             ) {
                 if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
                     eprintln!("semantic convergence made no progress: {convergence_work:?}");
@@ -10478,7 +10480,7 @@ impl SemanticWorkspaceSession {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            let changes_before = self.db.revision_product_changes().len();
+            let progress_before = ConvergenceProgress::capture(&self.db);
             let mut made_progress = false;
             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
             if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
@@ -10520,6 +10522,8 @@ impl SemanticWorkspaceSession {
             module_body_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             first_module_body_pass = false;
             for callable in pass_callables {
+                let body_key = QueryKey::CallableBody(callable.clone());
+                let was_current = self.db.is_current(&body_key);
                 // A previous body may have published a newer callable contract.
                 // Capture the signature view for this provider, not the entire pass.
                 let module_body_signature_snapshot = callable_signatures.clone();
@@ -10590,8 +10594,8 @@ impl SemanticWorkspaceSession {
                                     )?;
                                 }
                                 callable_dispositions.entry(callable.clone()).or_insert(CallableRevisionDisposition::Reused);
-                                participating_bodies.insert(callable);
-                                made_progress = true;
+                                made_progress |= participating_bodies.insert(callable);
+                                made_progress |= !was_current && self.db.is_current(&body_key);
                                 continue;
                             }
                         }
@@ -10630,7 +10634,7 @@ impl SemanticWorkspaceSession {
                         },
                     ) {
                         Ok(()) => {
-                            made_progress = true;
+                            made_progress |= !was_current && self.db.is_current(&body_key);
                         }
                         Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
                             deferred_module_bodies.insert(callable);
@@ -10639,7 +10643,7 @@ impl SemanticWorkspaceSession {
                         Err(other) => return Err(other),
                     }
                     if callable_analyses.contains_key(&callable) {
-                        participating_bodies.insert(callable.clone());
+                        made_progress |= participating_bodies.insert(callable.clone());
                     }
                     if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
                         semantic_work_modules.insert(callable.module().clone());
@@ -10670,7 +10674,7 @@ impl SemanticWorkspaceSession {
                     },
                 ) {
                     Ok(()) => {
-                        made_progress = true;
+                        made_progress |= !was_current && self.db.is_current(&body_key);
                     }
                     Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
                         deferred_module_bodies.insert(callable);
@@ -10678,7 +10682,7 @@ impl SemanticWorkspaceSession {
                     }
                     Err(other) => return Err(other),
                 }
-                participating_bodies.insert(callable.clone());
+                made_progress |= participating_bodies.insert(callable.clone());
                 // Only a body that actually recomputed under the module value
                 // environment makes its module semantic/diagnostic work; a
                 // revalidated body keeps its retained diagnostics untouched.
@@ -10713,7 +10717,7 @@ impl SemanticWorkspaceSession {
                 made_progress |= settled.made_progress;
             }
             if !made_progress
-                && self.db.revision_product_changes().len() == changes_before
+                && !progress_before.changed(&self.db)
                 && !deferred_module_bodies.is_empty()
             {
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
@@ -17543,6 +17547,28 @@ fn publish_rebuilt_conformance_signature(
     }
 }
 
+/// Snapshot of actual database progress. Direct cache hits are not progress;
+/// an unchanged product made current can still unblock an exact consumer.
+#[derive(Clone, Copy)]
+struct ConvergenceProgress {
+    products: usize,
+    validations: usize,
+}
+
+impl ConvergenceProgress {
+    fn capture(db: &SemanticDb) -> Self {
+        Self {
+            products: db.revision_product_changes().len(),
+            validations: db.revision_validation_transitions(),
+        }
+    }
+
+    fn changed(self, db: &SemanticDb) -> bool {
+        self.products != db.revision_product_changes().len()
+            || self.validations != db.revision_validation_transitions()
+    }
+}
+
 /// Settles generic-conformance work already routed through the shared
 /// convergence frontier while preserving the current semantic barrier.
 ///
@@ -17561,19 +17587,27 @@ fn settle_generic_conformance_barrier(
     change_cursor: &mut usize,
 ) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
     let mut changed = BTreeSet::new();
+    let mut barrier_budget = budget;
+    barrier_budget.begin_scc_round();
     loop {
+        if cancel.is_cancelled() {
+            return Err(QueryOutcome::Cancelled);
+        }
         work.absorb_db_frontier(db, change_cursor);
         let roots = std::mem::take(&mut work.generic_proofs);
         if roots.is_empty() {
             break;
         }
-        let changes_before = db.revision_product_changes().len();
+        barrier_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+        let roots_before = roots.clone();
+        let progress_before = ConvergenceProgress::capture(db);
         let mut made_progress = false;
         let mut deferred_proofs = BTreeSet::new();
 
         for conformance_key in roots {
             let query_key = QueryKey::GenericConformance(conformance_key.clone());
             let previous = db.ready_product_fingerprint(&query_key);
+            let was_current = db.is_current(&query_key);
             match crate::db::query::refresh_generic_conformance_root(
                 db,
                 &conformance_key,
@@ -17585,12 +17619,11 @@ fn settle_generic_conformance_barrier(
                 cancel,
             ) {
                 QueryOutcome::Ready(()) => {
-                    work.suspended_recursive.remove(&query_key);
-                    made_progress = true;
+                    made_progress |= work.suspended_recursive.remove(&query_key);
+                    made_progress |= !was_current && db.is_current(&query_key);
                 }
                 QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                    work.suspended_recursive.insert(query_key.clone());
-                    made_progress = true;
+                    made_progress |= work.suspended_recursive.insert(query_key.clone());
                 }
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                     deferred_proofs.insert(conformance_key);
@@ -17606,8 +17639,17 @@ fn settle_generic_conformance_barrier(
                 changed.insert(query_key);
             }
         }
-        work.generic_proofs.extend(deferred_proofs.iter().cloned());
-        if !deferred_proofs.is_empty() && !made_progress && db.revision_product_changes().len() == changes_before {
+        // Fold exact transitions and dirty candidates back into the frontier
+        // before deciding whether the deferred proofs have a reason to retry.
+        work.generic_proofs.extend(deferred_proofs);
+        work.absorb_db_frontier(db, change_cursor);
+        if work.generic_proofs.is_empty()
+            || (!made_progress
+                && !progress_before.changed(db)
+                && work.generic_proofs.is_subset(&roots_before))
+        {
+            // Preserve blocked work for the unified settlement phase, where
+            // the other provider domains can restore its prerequisites.
             break;
         }
     }
@@ -17654,9 +17696,10 @@ fn settle_conformance_heads_and_routes(
     let route_work = std::mem::take(&mut convergence_work.witness_routes);
     let mut deferred_routes = BTreeSet::new();
     for route in route_work {
+        let route_key = QueryKey::EffectiveWitnessRoute(route.clone());
+        let was_current = db.is_current(&route_key);
         if conformance_index.get(&route.head).is_none() {
-            db.retire_query(&QueryKey::EffectiveWitnessRoute(route));
-            outcome.made_progress = true;
+            outcome.made_progress |= db.retire_query(&route_key) > 0;
             continue;
         }
         match crate::db::query::query_effective_witness_route(
@@ -17668,7 +17711,7 @@ fn settle_conformance_heads_and_routes(
             route.clone(),
         ) {
             QueryOutcome::Ready(_) => {
-                outcome.made_progress = true;
+                outcome.made_progress |= !was_current && db.is_current(&route_key);
             }
             QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                 deferred_routes.insert(route);
@@ -17693,9 +17736,11 @@ fn settle_conformance_heads_and_routes(
             continue;
         }
         if let Some(rule) = derived_conformance_rules.iter().find(|rule| rule.head_id == head) {
+            let head_key = QueryKey::ConformanceDispatch(head.clone());
+            let was_current = db.is_current(&head_key);
             match crate::db::query::refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
                 QueryOutcome::Ready(()) => {
-                    outcome.made_progress = true;
+                    outcome.made_progress |= !was_current && db.is_current(&head_key);
                 }
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
                     deferred_heads.insert(head);
@@ -17709,6 +17754,10 @@ fn settle_conformance_heads_and_routes(
     }
     if !source_heads.is_empty() {
         conformance_work.plan_reconsiderations.extend(source_heads.iter().cloned());
+        let noncurrent_heads = source_heads.iter()
+            .filter(|head| !db.is_current(&QueryKey::ConformanceDispatch((*head).clone())))
+            .cloned()
+            .collect::<BTreeSet<_>>();
         let pass = publish_conformance_witness_plans(
             db,
             store,
@@ -17727,9 +17776,8 @@ fn settle_conformance_heads_and_routes(
             data_semantics,
             trait_surfaces,
         )?;
-        if pass.deferred.len() < source_heads.len() || !pass.changed.is_empty() {
-            outcome.made_progress = true;
-        }
+        outcome.made_progress |= !pass.changed.is_empty()
+            || noncurrent_heads.iter().any(|head| db.is_current(&QueryKey::ConformanceDispatch(head.clone())));
         diagnostic_work_modules.extend(pass.changed.iter().map(|head| head.source_impl.module.clone()));
         deferred_heads.extend(pass.deferred);
     }
