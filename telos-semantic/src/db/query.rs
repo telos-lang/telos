@@ -3973,7 +3973,8 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
 
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
-        let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(signature, store);
+        let input_fingerprint =
+            callable_signature_from_contract_input_fingerprint(&signature.callable, contract_product);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
         let has_contract_edge = db
             .index()
@@ -4067,7 +4068,6 @@ pub fn query_bootstrap_callable_signature(
     store: &TypeStore,
     signature: Arc<CallableSemanticSignature>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
-    let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
     match query_bootstrap_callable_declaration_contract(
         db,
         store,
@@ -4080,44 +4080,35 @@ pub fn query_bootstrap_callable_signature(
         QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
     }
 
-    let query_start = Instant::now();
     let key = QueryKey::CallableSignature(signature.callable.clone());
-    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
-    let has_contract_edge = db
-        .index()
-        .dependencies_of(&key)
-        .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == contract_key));
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
-        && (db.is_canonical_query(&key) || has_contract_edge)
-    {
-        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            db.metrics().record_hit();
-            return QueryOutcome::Ready(product.clone());
+    if db.is_canonical_query(&key) {
+        // Canonical images freeze the complete effective signature. Preserve
+        // their stronger compatibility check even though workspace-owned
+        // signatures use declaration-contract input identity.
+        let input_fingerprint =
+            crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
+        if let Some(failure) =
+            canonical_query_reuse_failure(db, &key, input_fingerprint, "CallableSignature")
+        {
+            return failure;
         }
+        return db
+            .product(&key)
+            .and_then(|product| product.as_callable_signature())
+            .cloned()
+            .map(QueryOutcome::Ready)
+            .unwrap_or_else(|| {
+                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)))
+            });
     }
-    if let Some(failure) = canonical_query_reuse_failure(db, &key, input_fingerprint, "CallableSignature") {
-        return failure;
-    }
-    if db.query_state(&key).is_some() {
-        db.discard_for_recompute(&key);
-    }
-    db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
-    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-    if let Err(error) = db.record_dependency(&mut recorder, contract_key) {
-        return query_failure(db, key, error);
-    }
-    if let Err(error) = publish_current_product(
+
+    query_callable_effective_signature(
         db,
-        key.clone(),
-        input_fingerprint,
-        product_fingerprint,
-        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(signature.clone(), Arc::from([])))),
-        recorder.finish(),
-    ) {
-        return query_failure(db, key, error);
-    }
-    QueryOutcome::Ready(signature)
+        store,
+        &signature.callable,
+        signature.return_validation,
+        signature.inferred_return.clone(),
+    )
 }
 
 /// Composes and publishes the effective caller-facing signature from the current
