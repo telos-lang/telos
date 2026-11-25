@@ -815,6 +815,28 @@ impl SemanticConvergenceWork {
             || !self.conformance_heads.is_empty()
             || !self.generic_proofs.is_empty()
     }
+
+    /// Only a provider absent at the start of the round represents new work.
+    /// Deferred providers and persistent dirty candidates may re-enter the
+    /// frontier without any change in the authority that blocked them.
+    fn has_new_provider_work_since(&self, before: &Self) -> bool {
+        !self.callable_bodies.is_subset(&before.callable_bodies)
+            || !self.witness_routes.is_subset(&before.witness_routes)
+            || !self.conformance_heads.is_subset(&before.conformance_heads)
+            || !self.generic_proofs.is_subset(&before.generic_proofs)
+    }
+
+    fn is_stalled_since(
+        &self,
+        before: &Self,
+        made_progress: bool,
+        products_changed: bool,
+    ) -> bool {
+        self.has_provider_work()
+            && !made_progress
+            && !products_changed
+            && !self.has_new_provider_work_since(before)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -9967,6 +9989,7 @@ impl SemanticWorkspaceSession {
             convergence_budget
                 .charge_scc_iteration()
                 .map_err(QueryOutcome::BudgetExceeded)?;
+            let frontier_before = convergence_work.clone();
             let changes_before = self.db.revision_product_changes().len();
             let mut made_progress = false;
 
@@ -10184,14 +10207,13 @@ impl SemanticWorkspaceSession {
                 &self.db,
                 &mut convergence_change_cursor,
             );
-            let frontier_grew = convergence_work.has_provider_work();
             convergence_work.generic_proofs.extend(deferred_proofs);
             convergence_work.callable_bodies.extend(deferred_bodies);
-            if !made_progress
-                && !frontier_grew
-                && self.db.revision_product_changes().len() == changes_before
-                && convergence_work.has_provider_work()
-            {
+            if convergence_work.is_stalled_since(
+                &frontier_before,
+                made_progress,
+                self.db.revision_product_changes().len() != changes_before,
+            ) {
                 if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
                     eprintln!("semantic convergence made no progress: {convergence_work:?}");
                 }
@@ -18293,6 +18315,74 @@ mod tests {
         assert_eq!(work.callable_bodies, BTreeSet::from([callable]));
         assert!(!work.suspended_recursive.contains(&suspended));
         assert!(work.has_provider_work());
+    }
+
+    #[test]
+    fn semantic_convergence_does_not_treat_deferred_work_as_frontier_growth() {
+        use super::SemanticConvergenceWork;
+        use crate::db::key::EffectiveWitnessRouteKey;
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::identity::{CallableOwnerId, ConformanceHeadId};
+        use crate::traits::{TraitRef, TraitRequirementId};
+
+        let module = ModuleId::universe_root();
+        let trait_decl = DeclarationId::new(module.clone(), "Contract".into());
+        let head = ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(3)), 0);
+        let other_head = ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(4)), 0);
+        let requirement = TraitRequirementId::new(
+            trait_decl.clone(),
+            Selector::getter("value").unwrap(),
+            DispatchSide::Instance,
+        );
+        let route = EffectiveWitnessRouteKey {
+            head: head.clone(),
+            requirement,
+        };
+        let callable = CallableId::new(
+            CallableOwnerId::Declaration(DeclarationId::new(module, "Subject".into())),
+            Selector::method("run", []).unwrap(),
+            DispatchSide::Instance,
+        );
+        let proof = GenericConformanceKey::new(
+            TypeTerm::Canonical(TypeId(7)),
+            TraitRef::new(trait_decl, Box::<[TypeId]>::default()),
+        );
+        let keys = [
+            QueryKey::ConformanceDispatch(head.clone()),
+            QueryKey::EffectiveWitnessRoute(route),
+            QueryKey::GenericConformance(proof),
+            QueryKey::CallableBody(callable),
+        ];
+
+        // Each provider domain can independently defer or be requeued by a
+        // persistent dirty candidate. None constitutes new frontier work.
+        for key in keys.iter().cloned() {
+            let mut before = SemanticConvergenceWork::default();
+            before.route(key.clone());
+
+            let mut after = SemanticConvergenceWork::default();
+            after.route_revalidation(key);
+            assert!(after.is_stalled_since(&before, false, false));
+            assert!(!after.is_stalled_since(&before, true, false));
+            assert!(!after.is_stalled_since(&before, false, true));
+            assert!(!SemanticConvergenceWork::default().is_stalled_since(&before, false, false));
+        }
+
+        // A genuinely new provider must keep the loop running, even when
+        // the frontier's cardinality is unchanged.
+        let mut before = SemanticConvergenceWork::default();
+        before.route(QueryKey::ConformanceDispatch(head));
+        let mut after = SemanticConvergenceWork::default();
+        after.route(QueryKey::ConformanceDispatch(other_head));
+        assert!(after.has_new_provider_work_since(&before));
+        assert!(!after.is_stalled_since(&before, false, false));
+
+        // New work in another domain must also count.
+        for key in keys.iter().skip(1).cloned() {
+            let mut after = before.clone();
+            after.route(key);
+            assert!(!after.is_stalled_since(&before, false, false));
+        }
     }
 
     #[test]
