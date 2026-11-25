@@ -2522,10 +2522,16 @@ fn scoped_record_row_type_fields_substitute_and_alpha_normalize() {
     let ScopedTypeNode::RecordRow(row) = &bundle.scoped_types[row_argument.0 as usize].form else {
         panic!("RecordFields argument must export as scoped RecordRow")
     };
-    assert!(matches!(
-        bundle.kinds[bundle.scoped_types[row_argument.0 as usize].kind.0 as usize].node,
-        KindNode::RecordRow
-    ));
+    // The current classifier schema exports RecordFields as Row(Type).
+    // RecordRow is the historical wire kind, not the canonical producer form.
+    let row_kind = &bundle.kinds[bundle.scoped_types[row_argument.0 as usize].kind.0 as usize].node;
+    let KindNode::Row { field } = row_kind else {
+        panic!("expected canonical Row(Type) kind, got {row_kind:?}");
+    };
+    let TypeNode::TypeForm(field_kind) = &bundle.types[field.0 as usize].form else {
+        panic!("row field classifier must be a type form");
+    };
+    assert_eq!(bundle.kinds[field_kind.0 as usize].node, KindNode::Type);
     assert_eq!(row.fields.len(), 1);
     assert_eq!(row.fields[0].key.as_symbol().unwrap(), "payload");
     assert!(matches!(
