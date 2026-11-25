@@ -816,7 +816,10 @@ class Unrelated {
         .expect("unrelated body query");
     assert_eq!(unrelated_state.revision(), Some(rev1));
     assert_eq!(unrelated_state.validated_revision(), Some(rev2));
-    assert!(Arc::ptr_eq(&unrelated_v1, update2.snapshot.callable_analyses.get(&unrelated_stable).unwrap()));
+    super::support::assert_relocated_body(
+        &unrelated_v1, update2.snapshot.callable_analyses.get(&unrelated_stable).unwrap(),
+        &update1.snapshot, &update2.snapshot,
+    );
 }
 
 #[test]
@@ -913,7 +916,10 @@ class Unrelated {
     assert!(!Arc::ptr_eq(&run_v1, update2.snapshot.callable_analyses.get(&run).unwrap()));
     assert_eq!(session.db().query_state(&stable_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&stable_key).unwrap().validated_revision(), Some(rev2));
-    assert!(Arc::ptr_eq(&stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap()));
+    super::support::assert_relocated_body(
+        &stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap(),
+        &update1.snapshot, &update2.snapshot,
+    );
 }
 
 #[test]
@@ -961,7 +967,10 @@ fn field_mutability_edit_invalidates_field_and_write_products() {
     let write_v2 = update2.snapshot.callable_analyses.get(&write).unwrap().clone();
     assert_eq!(session.db().query_state(&stable_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&stable_key).unwrap().validated_revision(), Some(rev2));
-    assert!(Arc::ptr_eq(&stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap()));
+    super::support::assert_relocated_body(
+        &stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap(),
+        &update1.snapshot, &update2.snapshot,
+    );
 
     let source_v3 = source(false);
     let update3 = session.update(input(module, &source_v3, 3)).expect("semantic test update should succeed");
