@@ -4304,6 +4304,59 @@ pub fn query_callable_definition(
     QueryOutcome::Ready(definition)
 }
 
+/// Publishes a declaration contract from the current conflict-admitted definition.
+/// Unlike a bootstrap contract, this product observes the definition that
+/// authorized it. A retained but unvalidated definition is not admission evidence.
+pub(crate) fn query_admitted_callable_declaration_contract(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    callable: &CallableId,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    let query_start = Instant::now();
+    let key = QueryKey::CallableDeclarationContract(callable.clone());
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
+    if !db.is_dependency_current(&definition_key) {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(definition_key)));
+    }
+    let Some(definition) = db.product(&definition_key).and_then(|product| product.as_callable_definition()) else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(definition_key)));
+    };
+    if definition.callable != *callable || definition.contract.callable != *callable {
+        return query_failure(db, key, "admitted definition and declaration contract disagree on callable identity");
+    }
+    let contract = Arc::new(definition.contract.clone());
+    let input_fingerprint = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+    let observes_definition = db.index().dependencies_of(&key).is_some_and(|edges| {
+        edges.len() == 1 && edges[0].dependency == definition_key
+    });
+    if observes_definition && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+        if let Some(current) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+            return QueryOutcome::Ready(current.clone());
+        }
+    }
+    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    if let Err(error) = db.record_dependency(&mut recorder, definition_key) {
+        return query_failure(db, key, error);
+    }
+    let product_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::CallableDeclarationContract(Arc::new(
+            crate::db::product::CallableDeclarationContractProduct::new(contract.clone(), Arc::from([])),
+        )),
+        recorder.finish(),
+    ) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(contract)
+}
+
 /// Evaluates or retrieves the canonical semantic signature for one source callable.
 ///
 /// Declaration syntax and declaration/type-resolution prerequisites are the
@@ -7064,6 +7117,48 @@ mod callable_effective_signature_query_tests {
             is_final: false,
             is_intrinsic: false,
         }
+    }
+
+    #[test]
+    fn admitted_contract_requires_current_definition_and_retains_exact_observation() {
+        let store = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "AdmittedOwner".into());
+        let callable = CallableId::new(owner, Selector::method("value", Vec::new()).expect("selector"), DispatchSide::Instance);
+        let definition = Arc::new(crate::impls::EffectiveCallableDefinition {
+            callable: callable.clone(),
+            origin: crate::impls::CallableDefinitionOrigin::PrimaryDeclaration,
+            source_member_index: 0,
+            contract: contract(callable.clone()),
+            body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
+            inherent_body_context: None,
+        });
+        let definition_key = QueryKey::CallableDefinition(callable.clone());
+        let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+        assert!(matches!(
+            query_admitted_callable_declaration_contract(&mut db, &store, &callable),
+            QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == definition_key
+        ));
+        assert!(matches!(query_callable_definition(&mut db, &store, definition.clone()), QueryOutcome::Ready(_)));
+        assert!(matches!(
+            query_admitted_callable_declaration_contract(&mut db, &store, &callable),
+            QueryOutcome::Ready(current) if current.as_ref() == &definition.contract
+        ));
+        let edges = db.index().dependencies_of(&contract_key).expect("admitted contract dependencies");
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].dependency, definition_key);
+        assert_eq!(Some(edges[0].observed_fingerprint), db.dependency_fingerprint(&definition_key));
+        db.begin_revision();
+        assert!(matches!(
+            query_admitted_callable_declaration_contract(&mut db, &store, &callable),
+            QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == definition_key
+        ));
+        assert!(matches!(query_callable_definition(&mut db, &store, definition), QueryOutcome::Ready(_)));
+        assert!(matches!(
+            query_admitted_callable_declaration_contract(&mut db, &store, &callable),
+            QueryOutcome::Ready(_)
+        ));
     }
 
     #[test]

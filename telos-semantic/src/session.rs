@@ -17309,38 +17309,25 @@ fn publish_rebuilt_conformance_signature(
         })
         .flatten();
 
-    if let Some((return_validation, inferred_return)) = retained_effective_state {
-        match crate::db::query::query_bootstrap_callable_declaration_contract(
-            db,
-            store,
-            Arc::new(signature.declaration_contract()),
-        ) {
-            QueryOutcome::Ready(_) => {}
-            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+    let contract = match crate::db::query::query_admitted_callable_declaration_contract(db, store, &signature.callable) {
+        QueryOutcome::Ready(contract) => contract,
+        outcome => {
+            ready_or_error(outcome)?;
+            unreachable!("non-ready admitted contract publication")
         }
-        return match crate::db::query::query_callable_effective_signature(
-            db,
-            store,
-            &signature.callable,
-            return_validation,
-            inferred_return,
-        ) {
-            QueryOutcome::Ready(published) => Ok((*published).clone()),
-            QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
-        };
+    };
+    if contract.as_ref() != &signature.declaration_contract() {
+        return Err(QueryOutcome::Failed(format!(
+            "admitted witness contract disagrees with rebuilt signature {:?}", signature.callable
+        )));
     }
-
-    match query_bootstrap_callable_signature(db, store, Arc::new(signature)) {
+    let (return_validation, inferred_return) =
+        retained_effective_state.unwrap_or((signature.return_validation, signature.inferred_return));
+    match crate::db::query::query_callable_effective_signature(db, store, &signature.callable, return_validation, inferred_return) {
         QueryOutcome::Ready(published) => Ok((*published).clone()),
         outcome => {
             ready_or_error(outcome)?;
-            unreachable!("non-ready signature publication")
+            unreachable!("non-ready effective witness signature publication")
         }
     }
 }
