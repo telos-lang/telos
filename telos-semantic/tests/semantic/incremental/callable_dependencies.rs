@@ -277,6 +277,7 @@ fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
     let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
     assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
     let fingerprint = session.db().ready_product_fingerprint(&key).expect("initial body fingerprint");
+    let revision = session.db().query_state(&key).and_then(|state| state.revision()).expect("initial computation revision");
     let first_body = first.snapshot.callable_analyses.get(&consumer).expect("initial consumer");
     let first_expression = first_body.expressions.values()
         .find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
@@ -292,11 +293,21 @@ fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
     assert_eq!(expression.knowledge.ty(), first_expression.knowledge.ty());
     assert_eq!(session.db().ready_product_fingerprint(&key), Some(fingerprint));
     assert!(session.db().is_current(&key));
+    assert!(!second.recomputed.contains(&key), "uniform relocation must not re-execute body semantics");
+    assert!(!second.recomputed_queries.contains(&key), "the DB must report actual provider execution");
+    assert_eq!(session.db().query_state(&key).and_then(|state| state.revision()), Some(revision));
+    assert_eq!(before.get(first_expression.range.start..first_expression.range.end), Some("Provider.value()"));
 
     let mut cold = SemanticWorkspaceSession::new();
     let cold_update = cold.update(single_module_input(module, &after, 1)).expect("cold publication");
     assert!(!cold_update.snapshot.has_errors());
     assert_eq!(cold.db().ready_product_fingerprint(&key), Some(fingerprint));
+    let cold_body = cold_update.snapshot.callable_analyses.get(&consumer).expect("cold body");
+    assert_eq!(cold_body.body_range, body.body_range);
+    let cold_expression = cold_body.expressions.values()
+        .find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
+        .expect("cold source expression");
+    assert_eq!(cold_expression.range, expression.range);
 }
 
 #[test]

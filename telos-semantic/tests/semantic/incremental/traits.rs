@@ -86,6 +86,14 @@ trait Display {
     let header_key = telos_semantic::db::QueryKey::TraitHeader(declaration.clone());
     let surface_key = telos_semantic::db::QueryKey::TraitSurface(declaration.clone());
     let body_key = telos_semantic::db::QueryKey::CallableBody(fallback.clone());
+    let unrelated_key = telos_semantic::db::QueryKey::CallableBody(unrelated.clone());
+    let unrelated_revision = session.db().query_state(&unrelated_key).and_then(|state| state.revision()).expect("initial default computation revision");
+    let unrelated_fingerprint = session.db().ready_product_fingerprint(&unrelated_key).expect("initial unrelated fingerprint");
+    let unrelated_before = first.snapshot.callable_analyses.get(&unrelated).expect("initial unrelated default");
+    let unrelated_expression = unrelated_before.expressions.values()
+        .find(|expression| source_a.get(expression.range.start..expression.range.end) == Some("1"))
+        .expect("initial unrelated expression");
+    let old_range = unrelated_expression.range;
     assert!(
         session
             .db()
@@ -125,6 +133,22 @@ trait Display {
             .contains(&telos_semantic::db::QueryKey::CallableBody(unrelated.clone())),
         "unrelated default must remain semantically reusable"
     );
+    assert!(!second.recomputed_queries.contains(&unrelated_key), "no body provider execution for a source-only relocation");
+    assert_eq!(session.db().query_state(&unrelated_key).and_then(|state| state.revision()), Some(unrelated_revision));
+    assert_eq!(session.db().ready_product_fingerprint(&unrelated_key), Some(unrelated_fingerprint));
+    assert!(session.db().is_current(&unrelated_key));
+    let unrelated_after = second.snapshot.callable_analyses.get(&unrelated).expect("current unrelated default");
+    let current_expression = unrelated_after.expressions.get(&unrelated_expression.id).expect("stable expression identity");
+    assert_eq!(current_expression.range.start + 4, old_range.start);
+    assert_eq!(current_expression.range.end + 4, old_range.end);
+    assert_eq!(source_b.get(current_expression.range.start..current_expression.range.end), Some("1"));
+    assert_eq!(unrelated_before.expressions.get(&unrelated_expression.id).unwrap().range, old_range, "old snapshot must remain immutable");
+
+    let third = session.update(input(module, source_a, 3)).expect("reverse source relocation");
+    assert!(!third.recomputed_queries.contains(&unrelated_key));
+    let restored = third.snapshot.callable_analyses.get(&unrelated).expect("restored default");
+    assert_eq!(restored.expressions.get(&unrelated_expression.id).unwrap().range, old_range);
+    assert_eq!(session.db().query_state(&unrelated_key).and_then(|state| state.revision()), Some(unrelated_revision));
 }
 
 #[test]
