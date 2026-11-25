@@ -429,7 +429,7 @@ fn metadata_publishes_stable_algebraic_phase_and_shape() {
     assert_eq!(
         record("MetaShape").algebraic,
         Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
-            phase: AlgebraicPhaseRef::TypeOnly,
+            phase: AlgebraicPhaseRef::Runtime,
             shape: AlgebraicShapeRef::Sum,
         })
     );
@@ -452,17 +452,21 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
         .enum_semantics
         .enum_info(&declaration)
         .expect("canonical algebraic semantic product");
-    assert!(semantic.static_data.is_some(), "fixture must be classified type-only by semantic authority");
+    assert!(
+        semantic.static_data.is_none(),
+        "ordinary data is runtime-capable; static eligibility is decided per value"
+    );
 
     // Deliberately create a metadata-only declaration-table view whose kind
-    // looks like an ordinary runtime type. The algebraic phase must still come
-    // from the declaration semantic product, not from reinterpreting this kind.
+    // looks like a pack-representation classifier. Algebraic phase must still
+    // come from the declaration semantic product rather than reinterpreting
+    // this divergent representation detail.
     let mut divergent_declarations = (*analysis.snapshot.declarations).clone();
     let mut declaration_info = divergent_declarations
         .get(&declaration)
         .expect("declaration metadata row")
         .clone();
-    declaration_info.kind = KindId::TYPE;
+    declaration_info.kind = KindId::COMPLETE_TYPE_PACK;
     divergent_declarations.replace_authoritative(declaration_info);
 
     let bundle = MetadataExporter::new(
@@ -484,7 +488,7 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
     assert_eq!(
         record.algebraic,
         Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
-            phase: AlgebraicPhaseRef::TypeOnly,
+            phase: AlgebraicPhaseRef::Runtime,
             shape: AlgebraicShapeRef::Sum,
         }),
         "semantic algebraic authority must dominate a divergent kind projection"
@@ -756,8 +760,8 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
 
     let api_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_api").unwrap()]));
     let client_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_client").unwrap()]));
-    let api_source = "class Api { Self.value() -> String { \"result\" } }\nexport Api\n";
-    let client_source = "import metadata_api.Api\nclass Client { Self.value() -> String { Api.value() } }\nexport Client\n";
+    let api_source = "class Api { Self.value() { \"result\" } }\nexport Api\n";
+    let client_source = "import metadata_api.Api\nclass Client { Self.value() { Api.value() } }\nexport Client\n";
     let parse_unit = |module: &ModuleId, source: &str| {
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -1378,16 +1382,23 @@ fn parameter_mode_and_kind_metadata_round_trip_independently() {
     let labeled_row = exported(KindId::RECORD_ROW, GenericParameterMode::LabeledPack);
     let single_row = exported(KindId::RECORD_ROW, GenericParameterMode::Single);
 
-    for (bundle, expected_kind, expected_mode) in [
-        (
-            &labeled_pack,
-            telos_type_meta::kind::KindNode::LabeledTypePack,
-            GenericParameterModeRef::LabeledPack,
-        ),
-        (&labeled_row, telos_type_meta::kind::KindNode::RecordRow, GenericParameterModeRef::LabeledPack),
-        (&single_row, telos_type_meta::kind::KindNode::RecordRow, GenericParameterModeRef::Single),
+    assert!(matches!(
+        labeled_pack.kinds[labeled_pack.parameters[0].kind.0 as usize].node,
+        telos_type_meta::kind::KindNode::PackRepr {
+            lane: telos_type_meta::kind::PackLaneRef::Labeled,
+            ..
+        }
+    ));
+    assert_eq!(labeled_pack.parameters[0].mode, GenericParameterModeRef::LabeledPack);
+
+    for (bundle, expected_mode) in [
+        (&labeled_row, GenericParameterModeRef::LabeledPack),
+        (&single_row, GenericParameterModeRef::Single),
     ] {
-        assert_eq!(bundle.kinds[bundle.parameters[0].kind.0 as usize].node, expected_kind);
+        assert!(matches!(
+            bundle.kinds[bundle.parameters[0].kind.0 as usize].node,
+            telos_type_meta::kind::KindNode::Row { .. }
+        ));
         assert_eq!(bundle.parameters[0].mode, expected_mode);
     }
 
@@ -1408,7 +1419,7 @@ fn scoped_record_row_lambda_keeps_kind_and_mode_separate_through_fingerprinting(
     use telos_type_meta::generic::GenericParameterModeRef;
     use telos_type_meta::scoped_type::ScopedTypeNode;
 
-    fn exported(mode: GenericParameterMode) -> telos_type_meta::bundle::SemanticMetadataBundle {
+    fn exported(mode: GenericParameterMode) -> (telos_type_meta::bundle::SemanticMetadataBundle, usize) {
         let mut store = TypeStore::new();
         let body = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
         let lambda = store
@@ -1417,25 +1428,29 @@ fn scoped_record_row_lambda_keeps_kind_and_mode_separate_through_fingerprinting(
         let kind = store.arrow_kind(Box::new([KindId::RECORD_ROW]), KindId::RECORD_ROW);
         let ty = store.intern_with_kind(telos_semantic::types::store::TypeData::Lambda(lambda), kind);
         let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
-        exporter.export_type_form(ty).unwrap();
+        let exported = exporter.export_type_form(ty).unwrap().0 as usize;
         let bundle = exporter.build_bundle(&[]).unwrap();
         validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap();
 
         let encoded = encode_metadata_json(&bundle).unwrap();
-        decode_metadata_json(&encoded, &ValidationLimits::default()).unwrap()
+        let decoded = decode_metadata_json(&encoded, &ValidationLimits::default()).unwrap();
+        (decoded, exported)
     }
 
-    let labeled = exported(GenericParameterMode::LabeledPack);
-    let single = exported(GenericParameterMode::Single);
-    for (bundle, expected_mode) in [(&labeled, GenericParameterModeRef::LabeledPack), (&single, GenericParameterModeRef::Single)] {
-        let telos_type_meta::type_node::TypeNode::TypeLambda(lambda) = &bundle.types[0].form else {
+    let (labeled, labeled_id) = exported(GenericParameterMode::LabeledPack);
+    let (single, single_id) = exported(GenericParameterMode::Single);
+    for (bundle, exported_id, expected_mode) in [
+        (&labeled, labeled_id, GenericParameterModeRef::LabeledPack),
+        (&single, single_id, GenericParameterModeRef::Single),
+    ] {
+        let telos_type_meta::type_node::TypeNode::TypeLambda(lambda) = &bundle.types[exported_id].form else {
             panic!("expected exported type lambda")
         };
         assert_eq!(lambda.parameter_modes, Some(vec![expected_mode].into_boxed_slice()));
-        assert_eq!(
+        assert!(matches!(
             bundle.kinds[lambda.parameter_kinds[0].0 as usize].node,
-            telos_type_meta::kind::KindNode::RecordRow
-        );
+            telos_type_meta::kind::KindNode::Row { .. }
+        ));
         assert!(
             bundle
                 .scoped_types
@@ -1444,8 +1459,9 @@ fn scoped_record_row_lambda_keeps_kind_and_mode_separate_through_fingerprinting(
         );
     }
     assert_ne!(
-        labeled.types[0].structural_fingerprint, single.types[0].structural_fingerprint,
-        "scoped lambda fingerprints must include mode independently of the shared RecordRow kind"
+        labeled.types[labeled_id].structural_fingerprint,
+        single.types[single_id].structural_fingerprint,
+        "scoped lambda fingerprints must include mode independently of the shared row kind"
     );
 }
 
