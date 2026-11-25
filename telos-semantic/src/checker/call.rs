@@ -4646,7 +4646,92 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                     }
                 }
-                GenericConstraint::Subtype { .. } => {}
+                GenericConstraint::Subtype { lower, upper } => {
+                    let materialize = |ctx: &mut CheckingContext<'_>, term: &TypeTerm| -> Option<TypeId> {
+                        let TypeTerm::Canonical(ty) = term else {
+                            ctx.publish_analysis_incident("subtype generic obligation retained a non-canonical term after inference");
+                            return None;
+                        };
+                        match crate::types::instantiation::materialize_type(
+                            ctx.store,
+                            *ty,
+                            instantiation,
+                            crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+                        ) {
+                            Ok(ty) => Some(ctx.normalize_static_type_applications_deep(ty)),
+                            Err(error) => {
+                                ctx.publish_analysis_incident(format!("subtype generic obligation instantiation failed: {error:?}"));
+                                None
+                            }
+                        }
+                    };
+                    let Some(lower) = materialize(ctx, lower) else {
+                        failed = true;
+                        continue;
+                    };
+                    let Some(upper) = materialize(ctx, upper) else {
+                        failed = true;
+                        continue;
+                    };
+
+                    let outcome = {
+                        let mut budget = ctx.control.budget.borrow_mut();
+                        crate::types::relation::check_subtype_bounded(
+                            ctx.store,
+                            ctx.hierarchy.inner(),
+                            lower,
+                            upper,
+                            &mut budget,
+                            &ctx.control.cancellation,
+                        )
+                    };
+                    match outcome {
+                        crate::types::outcome::RelationOutcome::Proven { .. } => {}
+                        crate::types::outcome::RelationOutcome::Refuted(_) => {
+                            failed = true;
+                            let diagnostic = SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::GenericConstraintUnsatisfied,
+                                format!(
+                                    "generic subtype constraint unsatisfied: `{}` is not a subtype of `{}`",
+                                    ctx.store.format_type(lower),
+                                    ctx.store.format_type(upper),
+                                ),
+                                call_range,
+                            );
+                            if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                                ctx.record_call_status(AnalysisStatus::Invalid(cause));
+                            }
+                        }
+                        crate::types::outcome::RelationOutcome::Blocked(reason) => {
+                            failed = true;
+                            ctx.record_call_status(AnalysisStatus::Blocked(reason));
+                        }
+                        crate::types::outcome::RelationOutcome::DynamicBoundary(_) => {
+                            failed = true;
+                            ctx.record_call_status(AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection));
+                        }
+                        crate::types::outcome::RelationOutcome::Cancelled => {
+                            failed = true;
+                            ctx.record_call_status(AnalysisStatus::Cancelled);
+                        }
+                        crate::types::outcome::RelationOutcome::BudgetExceeded(report) => {
+                            failed = true;
+                            ctx.record_call_status(AnalysisStatus::BudgetExceeded(report));
+                        }
+                        crate::types::outcome::RelationOutcome::InternalFailure(message) => {
+                            failed = true;
+                            let incident = ctx.record_internal_incident(
+                                InternalSemanticIncidentKind::RelationInvariantViolation,
+                                InternalSemanticIncidentDetails::Message {
+                                    message: message.into_boxed_str(),
+                                },
+                                Some(call_range),
+                            );
+                            ctx.record_call_status(AnalysisStatus::InternalFailure(incident));
+                        }
+                    }
+                }
             }
         }
     }
