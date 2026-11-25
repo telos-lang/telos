@@ -212,7 +212,7 @@ class Probe {
         let call_expr = probe_analysis
             .expressions
             .values()
-            .find(|expr| source.get(expr.range.start..expr.range.end) == Some("Box<Int>(1)"))
+            .find(|expr| src.get(expr.range.start..expr.range.end) == Some("Box<Int>(1)"))
             .expect("Box<Int>(1) call expression");
         let call_ty = call_expr.knowledge.ty().expect("specialized constructor result");
         assert!(
