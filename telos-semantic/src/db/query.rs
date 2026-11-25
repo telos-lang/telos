@@ -2978,6 +2978,52 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
     QueryOutcome::Ready(())
 }
 
+/// Publishes the source-owned, body-independent conformance-candidate
+/// catalog for one module. Negative generic-conformance proofs observe this
+/// root so adding/removing/changing a formal conformance contribution wakes
+/// the exact proof consumers without depending on the late editor source index.
+pub(crate) fn refresh_conformance_candidate_catalog_root(
+    db: &mut SemanticDb,
+    shard: &crate::semantic_shard::ModuleSemanticStructureShard,
+) -> QueryOutcome<()> {
+    let key = QueryKey::ConformanceCandidateCatalog(shard.module.clone());
+
+    let mut input_hasher = StableHasher::new();
+    "conformance-candidate-catalog-input-v1".hash(&mut input_hasher);
+    shard.module.hash(&mut input_hasher);
+    shard.conformance_formal_fingerprints.len().hash(&mut input_hasher);
+    for (implementation, fingerprint) in shard.conformance_formal_fingerprints.iter() {
+        implementation.hash(&mut input_hasher);
+        fingerprint.hash(&mut input_hasher);
+    }
+    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(input_hasher.finish128()));
+
+    let mut product_hasher = StableHasher::new();
+    "conformance-candidate-catalog-product-v1".hash(&mut product_hasher);
+    shard.module.hash(&mut product_hasher);
+    shard.conformance_formal_fingerprints.len().hash(&mut product_hasher);
+    for (implementation, fingerprint) in shard.conformance_formal_fingerprints.iter() {
+        implementation.hash(&mut product_hasher);
+        fingerprint.hash(&mut product_hasher);
+    }
+    let product = ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(product_hasher.finish128()));
+
+    if db.ready_product_fingerprint(&key) == Some(product) && db.validate_reuse(&key, input) {
+        return QueryOutcome::Ready(());
+    }
+    if let Err(error) = db.publish_observed_ready(
+        key.clone(),
+        db.revision(),
+        input,
+        product,
+        crate::db::state::QueryValue::from_bytes([]),
+        Vec::<crate::db::SemanticObservation>::new(),
+    ) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(())
+}
+
 /// Publishes the exact fingerprint of an already-formed guarded rule. Rule
 /// formation remains owned by the conformance phase; consumers own no copy of
 /// its proof and must not invent a different fingerprint.
@@ -3110,12 +3156,13 @@ fn generic_conformance_direct_dependency_edges(
         crate::types::parameter::TypeTerm::SelfType(_) | crate::types::parameter::TypeTerm::Infer(_) => None,
     };
     for module in candidate_source_modules {
-        let source_key = QueryKey::SourceStructure(module);
-        // SourceStructure is a live emergence root when this workspace owns it.
-        // Imported/canonical semantic authority may intentionally have no source
-        // product in the current DB and is immutable for this session.
-        if db.query_state(&source_key).is_some() || db.is_canonical_query(&source_key) {
-            if let Err(error) = db.record_dependency(&mut recorder, source_key) {
+        let catalog_key = QueryKey::ConformanceCandidateCatalog(module);
+        // Local source modules publish this body-independent root before any
+        // conformance proof runs. Imported/canonical modules intentionally have
+        // no mutable catalog root because their candidate universe is immutable
+        // for the lifetime of this workspace session.
+        if db.local_query_state(&catalog_key).is_some() {
+            if let Err(error) = db.record_dependency(&mut recorder, catalog_key) {
                 return Err(query_failure(db, dependent.clone(), error));
             }
         }
@@ -3137,7 +3184,7 @@ fn generic_conformance_direct_dependency_edges(
 
     // Guarded generic-target rules are trait-owned. Existing rules have exact
     // dispatch roots; a newly introduced rule is caught by the trait module's
-    // SourceStructure edge above.
+    // ConformanceCandidateCatalog edge above.
     for rule in view.derived_conformance_rules.rules_for_trait(&key.trait_ref.declaration) {
         match refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
             QueryOutcome::Ready(()) => {}
