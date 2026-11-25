@@ -16884,6 +16884,32 @@ fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
     }
 }
 
+fn publish_effective_callable_state(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signatures: &mut CallableSignatureTable,
+    callable: &CallableId,
+    return_validation: ReturnContractValidation,
+    inferred_return: Option<crate::types::evidence::TypeKnowledge>,
+) -> Result<Arc<CallableSemanticSignature>, QueryOutcome<()>> {
+    match crate::db::query::query_callable_effective_signature(
+        db,
+        store,
+        callable,
+        return_validation,
+        inferred_return,
+    ) {
+        QueryOutcome::Ready(signature) => {
+            signatures.insert((*signature).clone());
+            Ok(signature)
+        }
+        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+    }
+}
+
 fn refresh_cached_body_dependencies(
     db: &mut SemanticDb,
     body_key: &QueryKey,
@@ -16941,9 +16967,9 @@ fn refresh_body_inferred_result(
     analysis: &crate::checker::analysis::CallableAnalysis,
     signatures: &mut CallableSignatureTable,
     dispatch: &mut SurfaceDispatchResolver,
-    trait_defaults: &BTreeSet<CallableId>,
+    _trait_defaults: &BTreeSet<CallableId>,
 ) -> Result<(), QueryOutcome<()>> {
-    let Some(signature) = signatures.get_for_body(callable) else { return Ok(()) };
+    let Some(signature) = signatures.get_for_body(callable).cloned() else { return Ok(()) };
     if signature.callable.try_declaration_owner().is_none() || !signature.declared_return.is_unknown() {
         return Ok(());
     }
@@ -16953,16 +16979,15 @@ fn refresh_body_inferred_result(
     if signature.inferred_return == inferred {
         return Ok(());
     }
-    let Some(signature) = signatures.get_mut(&signature_id) else { return Ok(()) };
-    signature.inferred_return = inferred;
-    let published = signature.published_return_knowledge();
-    let updated = Arc::new(signature.clone());
-    if trait_defaults.contains(&signature_id) {
-        ready_or_error(query_bootstrap_callable_signature(db, store, updated))?;
-    } else {
-        ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated))?;
-    }
-    dispatch.update_callable_return_type(&signature_id, published);
+    let updated = publish_effective_callable_state(
+        db,
+        store,
+        signatures,
+        &signature_id,
+        signature.return_validation,
+        inferred,
+    )?;
+    dispatch.update_callable_return_type(&signature_id, updated.published_return_knowledge());
     Ok(())
 }
 
@@ -17004,20 +17029,19 @@ fn retract_stale_unseeded_callable_result_cycles(
         .collect::<BTreeSet<_>>();
 
     for callable in &reanalysis_roots {
-        let Some(signature) = callable_signatures.get_mut(callable) else {
+        let Some(signature) = callable_signatures.get_for_body(callable).cloned() else {
             continue;
         };
         // These are omitted-result signatures by construction. Explicit
         // declaration-owned results never enter this retraction path.
-        signature.inferred_return = None;
-        let signature = Arc::new(signature.clone());
-        match crate::db::query::query_bootstrap_callable_signature(db, store, signature.clone()) {
-            QueryOutcome::Ready(_) => {}
-            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-        }
+        let signature = publish_effective_callable_state(
+            db,
+            store,
+            callable_signatures,
+            &signature.callable,
+            signature.return_validation,
+            None,
+        )?;
         let _ = dispatch.update_callable_return_type(callable, signature.published_return_knowledge());
     }
 
@@ -17184,7 +17208,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         callable_dispositions,
         semantic_work_modules,
         previous_callable_signatures,
-        trait_default_callables,
+        trait_default_callables: _,
         conformance_semantics,
         withheld_result_callables,
         budget,
@@ -17248,39 +17272,36 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 signature.published_return_knowledge()
             };
 
-            let Some(signature_mut) = callable_signatures.get_mut(&signature_id) else {
-                continue;
-            };
-
-            let mut signature_mutated = false;
-            if signature_mut.return_validation != analysis.return_validation {
-                signature_mut.return_validation = analysis.return_validation;
-                signature_mutated = true;
+            let mut next_return_validation = signature.return_validation;
+            let mut next_inferred_return = signature.inferred_return.clone();
+            let mut signature_changed = false;
+            if next_return_validation != analysis.return_validation {
+                next_return_validation = analysis.return_validation;
+                signature_changed = true;
             }
 
-            if signature_mut.declared_return.is_unknown() {
+            if signature.declared_return.is_unknown() {
                 let summary = normal_return_summary(store, &analysis.exits.normal_returns);
                 let next_inferred = publishable_inferred_return(analysis.status, summary);
-                if signature_mut.inferred_return != next_inferred {
-                    signature_mut.inferred_return = next_inferred;
-                    signature_mutated = true;
+                if next_inferred_return != next_inferred {
+                    next_inferred_return = next_inferred;
+                    signature_changed = true;
                 }
             }
 
-            let new_public = signature_mut.published_return_knowledge();
-            if trait_default_callables.contains(&signature_id) {
-                let updated_signature = Arc::new(signature_mut.clone());
-                match query_bootstrap_callable_signature(db, store, updated_signature) {
-                    QueryOutcome::Ready(_) => {}
-                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                }
-            } else if signature_mutated {
-                let updated_signature = Arc::new(signature_mut.clone());
-                ready_or_error(crate::db::query::refresh_callable_signature_in_db(db, store, updated_signature))?;
-            }
+            let new_public = if signature_changed {
+                publish_effective_callable_state(
+                    db,
+                    store,
+                    callable_signatures,
+                    &signature_id,
+                    next_return_validation,
+                    next_inferred_return,
+                )?
+                .published_return_knowledge()
+            } else {
+                signature.published_return_knowledge()
+            };
             let _ = dispatch.update_callable_return_type(&signature_id, new_public.clone());
 
             if !same_published_return_contract(&old_public, &new_public) {
