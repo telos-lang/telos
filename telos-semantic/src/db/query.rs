@@ -4077,6 +4077,24 @@ pub fn query_bootstrap_callable_declaration_contract(
     let query_start = Instant::now();
     let key = QueryKey::CallableDeclarationContract(contract.callable.clone());
     let input_fingerprint = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+    // Bootstrap is not a second producer for an owner-tracked contract.
+    // A compatibility caller may observe matching semantic authority, but it
+    // must never replace a source/admission/generated dependency frontier with
+    // a dependency-free row. Only the original owner can rebuild that row.
+    if !db.is_canonical_query(&key)
+        && db.index().dependencies_of(&key).is_some_and(|edges| !edges.is_empty())
+    {
+        if db.validate_ready(&key) {
+            if let Some(current) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                let actual = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(current, store);
+                if expected == actual {
+                    return QueryOutcome::Ready(current.clone());
+                }
+            }
+        }
+        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+    }
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db
             .product(&key)
@@ -7149,7 +7167,21 @@ mod callable_effective_signature_query_tests {
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].dependency, definition_key);
         assert_eq!(Some(edges[0].observed_fingerprint), db.dependency_fingerprint(&definition_key));
+        // A compatibility bootstrap caller must not strip admission ownership.
+        assert!(matches!(
+            query_bootstrap_callable_declaration_contract(&mut db, &store, Arc::new(definition.contract.clone())),
+            QueryOutcome::Ready(_)
+        ));
+        let edges = db.index().dependencies_of(&contract_key).expect("admission observation survives bootstrap access");
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].dependency, definition_key);
+
         db.begin_revision();
+        assert!(matches!(
+            query_bootstrap_callable_declaration_contract(&mut db, &store, Arc::new(definition.contract.clone())),
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+        ));
+        assert_eq!(db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency, definition_key);
         assert!(matches!(
             query_admitted_callable_declaration_contract(&mut db, &store, &callable),
             QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == definition_key

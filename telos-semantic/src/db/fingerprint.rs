@@ -2209,12 +2209,15 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
         ^ body_provenance_tag.rotate_left(23)
 }
 
-/// Computes the input identity of one complete accepted callable definition.
-/// The same semantic fields define the product identity because incidental
-/// source ranges live in the embedded signature's product hash, which is
-/// digested portably through `store`.
+/// Computes source-sensitive input identity of an accepted callable definition.
+/// Provenance refreshes the typed product without changing the semantic
+/// fingerprint consumed by downstream declaration contracts and bodies.
 pub fn callable_definition_input_fingerprint(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> InputFingerprint {
-    InputFingerprint::new(callable_definition_fingerprint_value(definition, store))
+    let mut hasher = StableHasher::new();
+    "CallableDefinitionInput/v2".hash(&mut hasher);
+    callable_definition_fingerprint_value(definition, store).hash(&mut hasher);
+    callable_declaration_contract_input_fingerprint(&definition.contract, store).hash(&mut hasher);
+    finish_input(hasher)
 }
 
 /// Computes the product identity of one complete callable definition; the
