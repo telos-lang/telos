@@ -8121,6 +8121,10 @@ impl SemanticWorkspaceSession {
                             && self.db.is_dependency_current(&QueryKey::CallableDeclarationContract(callable_id.clone()))
                             && self.db.is_dependency_current(&QueryKey::CallableSignature(callable_id.clone()))
                         {
+                            // Admission rebuilt the dispatch projection from the
+                            // declaration contract, not retained body validation.
+                            let signature = callable_signatures.get(&callable_id).expect("checked retained signature");
+                            dispatch.update_callable_return_type(&callable_id, signature.published_return_knowledge());
                             continue;
                         }
                         let (impl_id, source_member_index) = match &definition.origin {
@@ -8184,6 +8188,9 @@ impl SemanticWorkspaceSession {
                                     )?)
                                     .clone();
                                 }
+                                // Restore the effective result before conformance
+                                // plans and callers consume this rebuilt surface.
+                                dispatch.update_callable_return_type(&callable_id, signature.published_return_knowledge());
                                 callable_signatures.insert(signature);
                             }
                             QueryOutcome::Blocked(reason) => {
@@ -17337,6 +17344,10 @@ fn publish_callable_body_validation(
         return Ok(());
     };
     if signature.return_validation == analysis.return_validation {
+        // The signature and analysis can be retained while the dispatch
+        // surface has been reconstructed from source-formal evidence.
+        // Repair the projection without republishing the signature.
+        dispatch.update_callable_return_type(&signature.callable, signature.published_return_knowledge());
         return Ok(());
     }
     let callable = signature.callable.clone();

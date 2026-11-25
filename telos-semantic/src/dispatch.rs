@@ -659,8 +659,8 @@ impl SurfaceDispatchResolver {
         Arc::make_mut(&mut self.surfaces).get_mut(decl)
     }
 
-    /// Replaces an inferred return type on an existing source callable while
-    /// retaining its parameters, selector, and declaration identity.
+    /// Synchronizes the effective return knowledge of an exact source callable
+    /// while retaining its parameters, selector, and declaration identity.
     pub fn update_callable_return_type(&mut self, callable: &CallableId, return_type: TypeKnowledge) -> bool {
         if callable.try_declaration_owner().is_none() {
             // Conformance-local witnesses are semantic proof products, not
@@ -671,6 +671,11 @@ impl SurfaceDispatchResolver {
             return false;
         };
         let member_surface = surface.surface_mut(callable.side);
+        // A case-local or conditional callable must not change a different
+        // declaration's ordinary selector row. Require the exact entry.
+        if member_surface.callables_by_selector.get(&callable.selector) != Some(callable) {
+            return false;
+        }
         let Some(signature) = member_surface.callable_signatures.get_mut(&callable.selector) else {
             return false;
         };
