@@ -4068,7 +4068,10 @@ fn export_static_semantic_dependency(
         Dependency::TraitHeader(owner) => Portable::TraitHeader {
             owner: to_stable_declaration_with_context(owner, types.identity_context()),
         },
-        Dependency::CallableSignature(callable) | Dependency::CallableDeclarationContract(callable) => Portable::CallableSignature {
+        Dependency::CallableSignature(callable) => Portable::CallableSignature {
+            callable: to_stable_callable_with_context(callable, types.identity_context()),
+        },
+        Dependency::CallableDeclarationContract(callable) => Portable::CallableDeclarationContract {
             callable: to_stable_callable_with_context(callable, types.identity_context()),
         },
         Dependency::FieldSignature(field) => Portable::FieldSignature {
