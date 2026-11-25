@@ -7599,7 +7599,11 @@ mod callable_analysis_status_tests {
         source.explanations = Arc::new(arena);
         source.return_explanation = Some(last);
         source.dependencies = Arc::from([callable.clone()]);
-        source.semantic_dependencies = Arc::from([SemanticDependency::DeclarationShell(owner)]);
+        source.semantic_dependencies = Arc::from([
+            SemanticDependency::DeclarationShell(owner),
+            SemanticDependency::CallableDeclarationContract(callable.clone()),
+            SemanticDependency::CallableSignature(callable.clone()),
+        ]);
         source.diagnostics = Arc::from([SemanticDiagnostic::error_in(
             callable.module().clone(),
             DiagnosticCode::TypeMismatch,
