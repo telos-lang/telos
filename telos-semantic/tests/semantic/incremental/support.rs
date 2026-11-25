@@ -69,3 +69,39 @@ pub(crate) fn multi_module_input(modules: Vec<(ModuleId, String)>, generation: u
 
     SemanticWorkspaceInput::new(linked, sources, generation)
 }
+
+/// A semantic body can remain reusable while its absolute source coordinates
+/// move. A fresh provenance-bearing Arc must preserve the old snapshot, all
+/// semantic fingerprints, and exact expression/source correspondence.
+pub(crate) fn assert_relocated_body(
+    before: &Arc<telos_semantic::checker::CallableAnalysis>,
+    after: &Arc<telos_semantic::checker::CallableAnalysis>,
+    previous: &telos_semantic::snapshot::SemanticSnapshot,
+    current: &telos_semantic::snapshot::SemanticSnapshot,
+) {
+    assert_eq!(before.callable, after.callable);
+    assert_eq!(before.dependency_fingerprint, after.dependency_fingerprint);
+    assert_ne!(before.body_range, after.body_range, "fixture must actually move the body");
+    assert!(!Arc::ptr_eq(before, after), "a moved body needs current absolute provenance");
+    let old_source = &previous.sources.get(before.callable.module()).expect("previous source").text;
+    let new_source = &current.sources.get(after.callable.module()).expect("current source").text;
+    let old_body = old_source.get(before.body_range.start..before.body_range.end).expect("previous body source");
+    let new_body = new_source.get(after.body_range.start..after.body_range.end).expect("current body source");
+    assert_eq!(old_body, new_body, "relocation must not change the source body");
+    assert_eq!(before.expressions.len(), after.expressions.len());
+    for (id, expression) in before.expressions.iter() {
+        let relocated = after.expressions.get(id).expect("stable expression identity");
+        assert_eq!(
+            expression.range.start.checked_sub(before.body_range.start),
+            relocated.range.start.checked_sub(after.body_range.start),
+        );
+        assert_eq!(
+            expression.range.end.checked_sub(before.body_range.start),
+            relocated.range.end.checked_sub(after.body_range.start),
+        );
+        assert_eq!(
+            old_source.get(expression.range.start..expression.range.end).expect("previous expression source"),
+            new_source.get(relocated.range.start..relocated.range.end).expect("current expression source"),
+        );
+    }
+}
