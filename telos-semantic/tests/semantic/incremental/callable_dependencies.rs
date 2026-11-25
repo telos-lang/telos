@@ -565,7 +565,7 @@ class Unrelated {
 }
 
 #[test]
-fn case_g_constructor_body_depends_on_class_side_constructor_signature() {
+fn case_g_constructor_body_depends_on_class_side_constructor_contract() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
@@ -590,7 +590,7 @@ class Base {
     let constructor_product_owner = body_callable.declaration_owner().clone();
     let signature_callable = CallableId::new(owner, factory_selector, DispatchSide::Class);
     let body_key = QueryKey::CallableBody(body_callable.clone());
-    let expected_signature_key = QueryKey::CallableSignature(signature_callable);
+    let expected_contract_key = QueryKey::CallableDeclarationContract(signature_callable);
     let wrong_instance_signature_key = QueryKey::CallableSignature(body_callable);
     let constructor_product_key = QueryKey::ConstructorInitialization(constructor_product_owner);
 
@@ -601,8 +601,8 @@ class Base {
         .expect("constructor body query must retain semantic dependency edges");
 
     assert!(
-        dependencies.iter().any(|edge| edge.dependency == expected_signature_key),
-        "constructor body must depend on the class-side constructor signature it consumes"
+        dependencies.iter().any(|edge| edge.dependency == expected_contract_key),
+        "constructor body must depend on the class-side constructor declaration contract it consumes"
     );
     assert!(
         dependencies.iter().all(|edge| edge.dependency != wrong_instance_signature_key),
@@ -798,7 +798,7 @@ class Worker {
     );
     let factory_id = CallableId::new(
         worker_decl.clone(),
-        Selector::method("init", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        Selector::method("call", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
         DispatchSide::Class,
     );
     let init_body_id = update
