@@ -5,7 +5,9 @@
 //! the provider falls back to the ordinary checker. No type or proof is
 //! recomputed here.
 
-use super::analysis::{CallableAnalysis, CallableBindingOrigin, ExpressionAnalysis, FlowStateSummary};
+use super::analysis::{CallableAnalysis, CallableBindingOrigin, ExpressionAnalysis, FlowStateSummary, SequenceConstructionPlan};
+use crate::diagnostic::{DiagnosticGuidance, SemanticDiagnostic};
+use crate::match_semantics::{PatternBindingResolution, PatternResolution, PatternSiteKey};
 use super::analysis_map::AnalysisMap;
 use crate::explain::{EvidenceRef, ExplanationArena, ExplanationStep};
 use crate::identity::ModuleId;
@@ -94,6 +96,88 @@ impl Relocation {
         Some(())
     }
 
+    fn pattern<R, S, K>(self, pattern: &mut PatternResolution<R, S, K>) -> Option<()> {
+        use PatternResolution::*;
+        match pattern {
+            Wildcard | Char(_) => {}
+            Binding { knowledge, .. } => self.knowledge(knowledge)?,
+            Variant(variant) => {
+                for candidate in variant.candidates.iter_mut() {
+                    for field in candidate.fields.iter_mut() {
+                        self.knowledge(&mut field.field_type)?;
+                        self.pattern(&mut field.child)?;
+                    }
+                }
+            }
+            Or(or) => {
+                for alternative in or.alternatives.iter_mut() {
+                    self.pattern(alternative)?;
+                }
+            }
+            Tuple(entries) => {
+                for entry in entries.iter_mut() {
+                    self.pattern(&mut entry.child)?;
+                }
+            }
+            List(list) => {
+                for entry in list.prefix.iter_mut() {
+                    self.pattern(entry)?;
+                }
+                if let Some(rest) = &mut list.rest {
+                    self.pattern(rest)?;
+                }
+            }
+            Record(fields) => {
+                for field in fields.iter_mut() {
+                    self.pattern(&mut field.child)?;
+                }
+            }
+            Map(entries) => {
+                for entry in entries.iter_mut() {
+                    self.pattern(&mut entry.child)?;
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn pattern_binding<R, K>(self, binding: &mut PatternBindingResolution<R, K>) -> Option<()> {
+        binding.source = self.range(binding.source)?;
+        self.knowledge(&mut binding.knowledge)
+    }
+
+    fn diagnostic(self, diagnostic: &mut SemanticDiagnostic, module: &ModuleId) -> Option<()> {
+        // Cross-owner labels and fixes need independent source correspondence.
+        // Reject the whole candidate if any attachment cannot be authenticated.
+        if &diagnostic.primary.module != module || diagnostic.primary.range != diagnostic.primary_range {
+            return None;
+        }
+        diagnostic.primary_range = self.range(diagnostic.primary_range)?;
+        diagnostic.primary.range = diagnostic.primary_range;
+        for label in &mut diagnostic.labels {
+            if &label.span.module != module || label.span.range != label.range {
+                return None;
+            }
+            label.range = self.range(label.range)?;
+            label.span.range = label.range;
+        }
+        for fix in &mut diagnostic.fixes {
+            if let Some((range, _)) = &mut fix.replacement {
+                *range = self.range(*range)?;
+            }
+        }
+        for guidance in &mut diagnostic.guidance {
+            match guidance {
+                DiagnosticGuidance::ChangeAnnotation { range, .. } | DiagnosticGuidance::EstablishTypeEvidence { range, .. } => {
+                    *range = self.range(*range)?;
+                }
+                DiagnosticGuidance::SupplyAssignableValue { .. } | DiagnosticGuidance::UseCallableShape { .. }
+                | DiagnosticGuidance::ResolveGenericParameter { .. } => {}
+            }
+        }
+        Some(())
+    }
+
     fn explanation(self, step: &mut ExplanationStep, module: &ModuleId) -> Option<()> {
         use ExplanationStep::*;
         match step {
@@ -153,7 +237,24 @@ impl Relocation {
 
 fn source_independent_denotation(denotation: Option<&crate::types::denotation::SemanticDenotation>) -> bool {
     use crate::types::denotation::SemanticDenotation::*;
-    matches!(denotation, None | Some(TypeForm(_) | Kind(_) | StaticDomain(_) | StaticTerm(_) | ModuleDescriptor(_)))
+    matches!(denotation, None | Some(TypeForm(_) | Kind(_) | StaticDomain(_) | StaticTerm(_) | ModuleDescriptor(_) | AssociatedValue(_) | BehavioralFamily(_)))
+}
+
+fn map_index<K: Ord + Clone, V: Clone>(
+    index: &AnalysisMap<K, V>,
+    mut transform: impl FnMut(K, V) -> Option<(K, V)>,
+) -> Option<AnalysisMap<K, V>> {
+    if index.is_frozen() {
+        return None;
+    }
+    let mut updated = AnalysisMap::new();
+    for (key, value) in index {
+        let (key, value) = transform(key.clone(), value.clone())?;
+        if updated.insert_source(key, value).ok()?.is_some() {
+            return None;
+        }
+    }
+    Some(updated)
 }
 
 /// Rebuild a source-local analysis after the caller has established identical
@@ -169,22 +270,24 @@ pub(crate) fn relocate_callable_analysis(
         callable, body_range, body_source_owner, expressions, bindings, binding_origins,
         for_iteration_lanes, positional_expansions, known_invalid_positional_expansions,
         sequence_literals, type_tests, existential_coercions, unreachable_statements,
-        proof_predicates, associated_resolutions, callable_reference_resolutions,
-        family_applications, match_resolutions, pattern_site_resolutions, local_proof_graph,
+        proof_predicates, associated_resolutions: _, callable_reference_resolutions,
+        family_applications: _, match_resolutions, pattern_site_resolutions, local_proof_graph: _,
         flow_graph, entry_flow, exits, return_validation: _, diagnostics, internal_incidents,
         explanations, return_explanation: _, dependencies: _, semantic_dependencies: _,
         constructor_super_initializer, dependency_fingerprint: _, status, observed_import_phases,
     } = &mut refreshed;
     if body_source_owner.is_some() || !status.is_complete()
-        || !diagnostics.is_empty() || !internal_incidents.is_empty()
+        || !internal_incidents.is_empty()
         || !for_iteration_lanes.is_empty() || !positional_expansions.is_empty()
-        || !known_invalid_positional_expansions.is_empty() || !sequence_literals.is_empty()
-        || !type_tests.is_empty() || !existential_coercions.is_empty()
-        || !proof_predicates.is_empty() || !associated_resolutions.is_empty()
-        || !callable_reference_resolutions.is_empty() || !family_applications.is_empty()
-        || !match_resolutions.is_empty() || !pattern_site_resolutions.is_empty()
-        || !local_proof_graph.rigids().is_empty()
-        || constructor_super_initializer.is_some()
+        || callable_reference_resolutions.values().any(|resolution| {
+            use crate::checker::associated::CallableReferenceResolutionKind;
+            match &resolution.kind {
+                CallableReferenceResolutionKind::Associated(_) => false,
+                CallableReferenceResolutionKind::BoundFamily { members, .. } => members.iter().any(|member| {
+                    member.conditional_capability.is_some() || member.trait_dispatch.is_some()
+                }),
+            }
+        })
         || !observed_import_phases.is_empty()
         || expressions.is_frozen() || bindings.is_frozen() || binding_origins.is_frozen()
         || explanations.is_frozen()
@@ -215,6 +318,71 @@ pub(crate) fn relocate_callable_analysis(
         current_bindings.insert_source(*id, binding).ok()?;
     }
     *bindings = current_bindings;
+
+    *known_invalid_positional_expansions = Arc::new(map_index(known_invalid_positional_expansions, |id, mut expansion| {
+        expansion.source_range = relocation.range(expansion.source_range)?;
+        Some((id, expansion))
+    })?);
+    *type_tests = Arc::new(map_index(type_tests, |id, mut test| {
+        test.source_range = relocation.range(test.source_range)?;
+        Some((id, test))
+    })?);
+    *existential_coercions = Arc::new(map_index(existential_coercions, |range, mut coercion| {
+        if range != coercion.source_range {
+            return None;
+        }
+        coercion.source_range = relocation.range(coercion.source_range)?;
+        Some((coercion.source_range, coercion))
+    })?);
+    *sequence_literals = Arc::new(map_index(sequence_literals, |id, mut literal| {
+        literal.source_range = relocation.range(literal.source_range)?;
+        if let SequenceConstructionPlan::VectorIdentitySpread { source_range, .. } = &mut literal.construction {
+            *source_range = relocation.range(*source_range)?;
+        }
+        literal.exact_expansions = map_index(&literal.exact_expansions, |range, expansion| {
+            Some((relocation.range(range)?, expansion))
+        })?;
+        Some((id, literal))
+    })?);
+    let mut predicates = proof_predicates.as_ref().clone();
+    for predicate in predicates.values_mut() {
+        predicate.range = relocation.range(predicate.range)?;
+    }
+    *proof_predicates = Arc::new(predicates);
+
+    *match_resolutions = Arc::new(map_index(match_resolutions, |id, mut resolution| {
+        relocation.knowledge(&mut resolution.scrutinee)?;
+        relocation.knowledge(&mut resolution.result)?;
+        for arm in resolution.arms.iter_mut() {
+            relocation.pattern(&mut arm.pattern)?;
+            relocation.knowledge(&mut arm.branch_result)?;
+            for binding in arm.bindings.iter_mut() {
+                relocation.pattern_binding(binding)?;
+            }
+        }
+        Some((id, resolution))
+    })?);
+    *pattern_site_resolutions = Arc::new(map_index(pattern_site_resolutions, |key, mut resolution| {
+        if key.range != resolution.range || key.kind != resolution.kind {
+            return None;
+        }
+        resolution.range = relocation.range(resolution.range)?;
+        relocation.knowledge(&mut resolution.subject)?;
+        relocation.pattern(&mut resolution.pattern)?;
+        for binding in resolution.bindings.iter_mut() {
+            relocation.pattern_binding(binding)?;
+        }
+        Some((PatternSiteKey::new(key.kind, resolution.range), resolution))
+    })?);
+    if let Some(initializer) = constructor_super_initializer {
+        initializer.call_range = relocation.range(initializer.call_range)?;
+    }
+
+    let mut current_diagnostics = diagnostics.to_vec();
+    for diagnostic in &mut current_diagnostics {
+        relocation.diagnostic(diagnostic, callable.module())?;
+    }
+    *diagnostics = Arc::from(current_diagnostics.into_boxed_slice());
 
     let mut graph = flow_graph.as_ref().clone();
     let node_ids: Vec<_> = graph.node_ids().copied().collect();

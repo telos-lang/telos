@@ -6388,6 +6388,7 @@ fn query_callable_body_with_requirement(
     // *current* formal semantic context at the previous source anchor.
     // Do this before recording an ordinary reuse failure/recompute start.
     if retained_definition_observation == current_definition_observation
+        && !cancel.is_cancelled()
         && !db.is_reusable(&key, input_fingerprint)
         && let Some(inputs) = formal_inputs
         && let Some(source) = current_source
@@ -6410,9 +6411,11 @@ fn query_callable_body_with_requirement(
         if db.is_reusable(&key, previous_input)
             && let Some(refreshed) = crate::checker::provenance::relocate_callable_analysis(&cached, body_range)
             && crate::db::fingerprint::callable_body_product_fingerprint(&refreshed, store) == cached.dependency_fingerprint
+            && !cancel.is_cancelled()
         {
             let refreshed = Arc::new(refreshed);
             if db.refresh_callable_body_provenance(&key, previous_input, current_input, refreshed.clone(), source) {
+                db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
                 db.metrics().record_hit();
                 return QueryOutcome::Ready(refreshed);
             }

@@ -64,6 +64,40 @@ pub(crate) fn hash_range(range: SourceRange, hasher: &mut impl Hasher) {
     range.end.hash(hasher);
 }
 
+/// Callable-local range keys remain distinct, but their absolute file
+/// position is not semantic authority. Checked static bodies deliberately
+/// retain absolute ranges for evaluator continuation lookup.
+#[derive(Clone, Copy)]
+enum BodyCoordinateFingerprint {
+    Absolute,
+    CallableRelative(SourceRange),
+}
+
+impl BodyCoordinateFingerprint {
+    fn hash(self, range: SourceRange, hasher: &mut impl Hasher) {
+        match self {
+            Self::Absolute => hash_range(range, hasher),
+            Self::CallableRelative(anchor) => {
+                if range.start >= anchor.start && range.end <= anchor.end && range.start <= range.end {
+                    0u8.hash(hasher);
+                    hash_range(SourceRange { start: range.start - anchor.start, end: range.end - anchor.start }, hasher);
+                } else {
+                    // Out-of-owner or synthetic sites must not alias a valid
+                    // relative coordinate; retain their exact representation.
+                    1u8.hash(hasher);
+                    hash_range(range, hasher);
+                }
+            }
+        }
+    }
+
+    fn redundant_range(self, range: SourceRange, hasher: &mut impl Hasher) {
+        if matches!(self, Self::Absolute) {
+            hash_range(range, hasher);
+        }
+    }
+}
+
 /// Hashes the parser-owned structural syntax encoding without source positions.
 fn hash_ast_structure<T: telos_ast::StructuralHash + ?Sized>(value: &T, hasher: &mut impl Hasher) {
     value.hash_structure(hasher);
@@ -1556,25 +1590,26 @@ fn hash_positional_expansions(
 fn hash_known_invalid_positional_expansions(
     expansions: &crate::checker::analysis::KnownInvalidPositionalExpansionIndex,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     expansions.len().hash(hasher);
     for (expression, expansion) in expansions {
         expression.hash(hasher);
         expansion.source_expression.hash(hasher);
-        expansion.source_range.hash(hasher);
+        coordinates.redundant_range(expansion.source_range, hasher);
         identity.ty(expansion.source_type).hash(hasher);
     }
 }
 
-fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, identity: &PortableIdentity<'_>, coordinates: BodyCoordinateFingerprint, hasher: &mut impl Hasher) {
     use crate::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
 
     tests.len().hash(hasher);
     for (expression, test) in tests {
         expression.hash(hasher);
         test.expression.hash(hasher);
-        test.source_range.hash(hasher);
+        coordinates.redundant_range(test.source_range, hasher);
         test.subject_type.map(|ty| identity.ty(ty)).hash(hasher);
         identity.ty(test.target_type).hash(hasher);
         test.negated.hash(hasher);
@@ -1606,19 +1641,20 @@ fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, ide
 fn hash_existential_coercions(
     coercions: &crate::checker::existential_coercion::ExistentialCoercionIndex,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     coercions.len().hash(hasher);
     for (range, coercion) in coercions {
-        range.hash(hasher);
-        coercion.source_range.hash(hasher);
+        coordinates.hash(*range, hasher);
+        coordinates.hash(coercion.source_range, hasher);
         identity.ty(coercion.subject_type).hash(hasher);
         identity.ty(coercion.target_type).hash(hasher);
         coercion.kind.hash(hasher);
     }
 }
 
-fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralResolutionIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralResolutionIndex, identity: &PortableIdentity<'_>, coordinates: BodyCoordinateFingerprint, hasher: &mut impl Hasher) {
     literals.len().hash(hasher);
     for (expression, literal) in literals {
         expression.hash(hasher);
@@ -1635,13 +1671,13 @@ fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralRe
             crate::checker::analysis::SequenceConstructionPlan::Expanded => 1u8.hash(hasher),
             crate::checker::analysis::SequenceConstructionPlan::VectorIdentitySpread { source_range, extent } => {
                 2u8.hash(hasher);
-                source_range.hash(hasher);
+                coordinates.hash(*source_range, hasher);
                 identity.ty(*extent).hash(hasher);
             }
         }
         literal.exact_expansions.len().hash(hasher);
         for (range, expansion) in &literal.exact_expansions {
-            range.hash(hasher);
+            coordinates.hash(*range, hasher);
             match expansion {
                 crate::checker::analysis::SequenceExpansionResolution::TuplePositionals { extent } => {
                     0u8.hash(hasher);
@@ -2767,12 +2803,13 @@ pub(crate) fn callable_body_product_fingerprint_uncached(analysis: &CallableAnal
 
 fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
+    let coordinates = BodyCoordinateFingerprint::CallableRelative(analysis.body_range);
     analysis.callable.hash(&mut hasher);
     analysis.body_source_owner.hash(&mut hasher);
 
     analysis.expressions.len().hash(&mut hasher);
     for (expression_id, expression) in &analysis.expressions {
-        hash_expression_analysis(expression_id, expression, &analysis.internal_incidents, identity, &mut hasher);
+        hash_expression_analysis(expression_id, expression, &analysis.internal_incidents, identity, coordinates, &mut hasher);
     }
 
     hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut hasher);
@@ -2795,16 +2832,16 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
         }
     }
 
-    hash_match_resolutions(&analysis.match_resolutions, identity, &mut hasher);
-    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, &mut hasher);
+    hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut hasher);
+    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut hasher);
     hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut hasher);
     hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut hasher);
     hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
-    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
-    hash_type_tests(&analysis.type_tests, identity, &mut hasher);
-    hash_existential_coercions(&analysis.existential_coercions, identity, &mut hasher);
-    hash_callable_proof_predicates(&analysis.proof_predicates, identity, &mut hasher);
-    hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
+    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, coordinates, &mut hasher);
+    hash_type_tests(&analysis.type_tests, identity, coordinates, &mut hasher);
+    hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut hasher);
+    hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut hasher);
+    hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
     hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);
     hash_flow_graph_semantics(&analysis.flow_graph, &mut hasher);
@@ -2822,7 +2859,13 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     // contract gained or lost prerequisites (e.g. a widened parameter type
     // adding hierarchy evidence) publish a new product and recompute every
     // consumer even though its observable analysis is identical.
-    analysis.constructor_super_initializer.hash(&mut hasher);
+    if let Some(resolution) = &analysis.constructor_super_initializer {
+        std::mem::discriminant(&analysis.constructor_super_initializer).hash(&mut hasher);
+        coordinates.hash(resolution.call_range, &mut hasher);
+        resolution.initializer.hash(&mut hasher);
+    } else {
+        analysis.constructor_super_initializer.hash(&mut hasher);
+    }
     hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);
     // `dependency_fingerprint` is assigned from this fingerprint after
@@ -2833,13 +2876,14 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
 fn hash_callable_proof_predicates(
     predicates: &crate::checker::proof_predicate::ProofPredicateResolutionIndex,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     predicates.len().hash(hasher);
     for (expression, predicate) in predicates {
         expression.hash(hasher);
         predicate.expression.hash(hasher);
-        hash_range(predicate.range, hasher);
+        coordinates.redundant_range(predicate.range, hasher);
         match &predicate.goal {
             crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
                 0u8.hash(hasher);
@@ -2869,6 +2913,7 @@ fn hash_expression_analysis(
     expression: &crate::checker::analysis::ExpressionAnalysis,
     incidents: &[InternalSemanticIncident],
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     let crate::checker::analysis::ExpressionAnalysis {
@@ -2915,7 +2960,7 @@ fn hash_expression_analysis(
     hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
     hash_conditional_selected_call_capability(alternate_conditional_capability.as_ref(), identity, hasher);
     hash_trait_dispatch_site(trait_dispatch.as_ref(), identity, hasher);
-    hash_contextual_realization(contextual_realization.as_deref(), identity, hasher);
+    hash_contextual_realization(contextual_realization.as_deref(), identity, coordinates, hasher);
     match trait_dispatch_candidates.as_deref() {
         None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), hasher),
         Some(candidates) => hash_option_u64_sequence(
@@ -3265,14 +3310,14 @@ fn hash_callable_reference_resolutions(
     }
 }
 
-fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRealization>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRealization>, identity: &PortableIdentity<'_>, coordinates: BodyCoordinateFingerprint, hasher: &mut impl Hasher) {
     let Some(realization) = realization else {
         0u8.hash(hasher);
         return;
     };
     1u8.hash(hasher);
     realization.source_expression.hash(hasher);
-    realization.source_range.hash(hasher);
+    coordinates.redundant_range(realization.source_range, hasher);
     identity.ty(realization.source_type).hash(hasher);
     identity.ty(realization.target_type).hash(hasher);
     match &realization.operation {
@@ -3408,18 +3453,20 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
 fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(
     resolutions: &crate::match_semantics::MatchResolutionIndex<R, S, K>,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     resolutions.len().hash(hasher);
     for (expr_id, resolution) in resolutions.iter() {
         expr_id.hash(hasher);
-        hash_match_resolution(resolution, identity, hasher);
+        hash_match_resolution(resolution, identity, coordinates, hasher);
     }
 }
 
 fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(
     res: &crate::match_semantics::MatchResolution<R, S, K>,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     res.expression.hash(hasher);
@@ -3427,7 +3474,7 @@ fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(
     hash_pattern_space_summary(&res.initial_space, identity, hasher);
     res.arms.len().hash(hasher);
     for arm in res.arms.iter() {
-        hash_match_arm_resolution(arm, identity, hasher);
+        hash_match_arm_resolution(arm, identity, coordinates, hasher);
     }
     hash_type_knowledge(&res.result, false, identity, hasher);
     hash_exhaustiveness_result(&res.exhaustiveness, identity, hasher);
@@ -3436,6 +3483,7 @@ fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(
 fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(
     arm: &crate::match_semantics::MatchArmResolution<R, S, K>,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     arm.arm_index.hash(hasher);
@@ -3450,7 +3498,7 @@ fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(
         // Frozen local types name rigids by proof ordinal, so this stays
         // alpha-invariant while distinguishing independent from shared rigids.
         b.local_type.as_ref().map(|local| identity.local_type(local)).hash(hasher);
-        hash_range(b.source, hasher);
+        coordinates.redundant_range(b.source, hasher);
     }
     hash_branch_proof_environment(&arm.proof, identity, hasher);
     match arm.usefulness {
@@ -3464,6 +3512,7 @@ fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(
 fn hash_pattern_site_resolutions<R: Hash, S: Hash, K: Hash>(
     resolutions: &crate::match_semantics::PatternSiteResolutionIndex<R, S, K>,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     resolutions.len().hash(hasher);
@@ -3473,14 +3522,15 @@ fn hash_pattern_site_resolutions<R: Hash, S: Hash, K: Hash>(
             crate::match_semantics::PatternSiteKind::WhileLet => 1u8.hash(hasher),
             crate::match_semantics::PatternSiteKind::ForLane => 2u8.hash(hasher),
         }
-        hash_range(key.range, hasher);
-        hash_pattern_site_resolution(resolution, identity, hasher);
+        coordinates.hash(key.range, hasher);
+        hash_pattern_site_resolution(resolution, identity, coordinates, hasher);
     }
 }
 
 fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(
     res: &crate::match_semantics::PatternSiteResolution<R, S, K>,
     identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
     hasher: &mut impl Hasher,
 ) {
     match res.kind {
@@ -3488,7 +3538,7 @@ fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(
         crate::match_semantics::PatternSiteKind::WhileLet => 1u8.hash(hasher),
         crate::match_semantics::PatternSiteKind::ForLane => 2u8.hash(hasher),
     }
-    hash_range(res.range, hasher);
+    coordinates.hash(res.range, hasher);
     hash_type_knowledge(&res.subject, false, identity, hasher);
     hash_pattern_resolution(&res.pattern, identity, hasher);
     res.bindings.len().hash(hasher);
@@ -3499,7 +3549,7 @@ fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(
         // Frozen local types name rigids by proof ordinal, so this stays
         // alpha-invariant while distinguishing independent from shared rigids.
         b.local_type.as_ref().map(|local| identity.local_type(local)).hash(hasher);
-        hash_range(b.source, hasher);
+        coordinates.redundant_range(b.source, hasher);
     }
     match res.usefulness {
         crate::match_semantics::PatternUsefulness::Useful => 0u8.hash(hasher),
@@ -4811,7 +4861,7 @@ pub fn checked_static_body_product_fingerprint(
         // Ordinary callable fingerprints treat ranges as incidental; the
         // static evaluator and its diagnostics read them, so keep them here.
         hash_range(expression.range, hasher);
-        hash_expression_analysis(expression_id, expression, &[], &identity, hasher);
+        hash_expression_analysis(expression_id, expression, &[], &identity, BodyCoordinateFingerprint::Absolute, hasher);
     }
     bindings.len().hash(hasher);
     for (binding_id, binding) in bindings.iter() {
@@ -4875,9 +4925,9 @@ pub fn checked_static_body_product_fingerprint(
         hash_member_projection(projection, &identity, hasher);
     }
     hash_associated_resolutions(associated_resolutions, &identity, hasher);
-    hash_sequence_literals(sequence_literals, &identity, hasher);
-    hash_match_resolutions(match_resolutions, &identity, hasher);
-    hash_pattern_site_resolutions(pattern_site_resolutions, &identity, hasher);
+    hash_sequence_literals(sequence_literals, &identity, BodyCoordinateFingerprint::Absolute, hasher);
+    hash_match_resolutions(match_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
+    hash_pattern_site_resolutions(pattern_site_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     static_iteration_lanes.len().hash(hasher);
     for (expression, lane) in static_iteration_lanes.iter() {
         expression.hash(hasher);
@@ -4961,7 +5011,7 @@ pub fn checked_static_body_product_fingerprint(
         products.expressions.len().hash(hasher);
         for (expression_id, expression) in &products.expressions {
             hash_range(expression.range, hasher);
-            hash_expression_analysis(expression_id, expression, &[], &identity, hasher);
+            hash_expression_analysis(expression_id, expression, &[], &identity, BodyCoordinateFingerprint::Absolute, hasher);
         }
         products.lanes.len().hash(hasher);
         for (expression, lane) in &products.lanes {
