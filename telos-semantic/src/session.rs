@@ -18321,6 +18321,7 @@ mod tests {
     fn semantic_convergence_does_not_treat_deferred_work_as_frontier_growth() {
         use super::SemanticConvergenceWork;
         use crate::db::key::EffectiveWitnessRouteKey;
+        use crate::db::QueryKey;
         use crate::generic_evidence::GenericConformanceKey;
         use crate::identity::{CallableOwnerId, ConformanceHeadId};
         use crate::traits::{TraitRef, TraitRequirementId};
