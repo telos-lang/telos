@@ -132,6 +132,64 @@ fn static_definition_kind_parameter_retains_type_parameter_id() {
 }
 
 #[test]
+fn static_definition_kinded_capture_domain_agrees_with_generic_parameter() {
+    use telos_ast::ast::ExpansionMode;
+    let mut env = setup();
+    for (name, mode, aggregate, expected) in [
+        ("Positional", ExpansionMode::Positional, None, KindId::TYPE_PACK),
+        ("Labeled", ExpansionMode::Labeled, Some("LabeledTypePack"), KindId::LABELED_TYPE_PACK),
+        ("Complete", ExpansionMode::Complete, None, KindId::COMPLETE_TYPE_PACK),
+        ("Row", ExpansionMode::Labeled, Some("RecordFields"), KindId::RECORD_ROW),
+    ] {
+        let mut parameter = static_param("Ps", "Type");
+        parameter.mode = Some(mode);
+        parameter.mode_range = Some(RANGE);
+        let where_clause = aggregate.map(|kind| WhereClauseSyntax {
+            constraints: vec![GenericConstraintSyntax::KindFact {
+                subject: "Ps".into(),
+                subject_range: RANGE,
+                kind: domain_syntax(kind),
+                range: RANGE,
+            }],
+            range: RANGE,
+        });
+        // A constant type body isolates binder formation from expansion and
+        // evaluation. In particular a phantom row still has row semantics.
+        let def = TypeDefinitionDef {
+            name: name.into(),
+            export_range: None,
+            name_range: RANGE,
+            parameters: vec![parameter],
+            where_clause,
+            result_domain: Some(domain_syntax("Type")),
+            body: type_form_body("Int"),
+            implementation: ImplementationKind::Telos,
+            implementation_range: None,
+            range: RANGE,
+        };
+        let mut diagnostics = Vec::new();
+        let product = resolve_static_definition(
+            &mut env.store,
+            &env.declarations,
+            &env.resolver,
+            &env.site,
+            &def,
+            &env.module,
+            Box::new([]),
+            &mut diagnostics,
+        ).expect("static definition");
+        assert!(diagnostics.is_empty(), "{name}: {diagnostics:?}");
+        let signature = &product.definition.signature;
+        let parameter = &signature.parameters[0];
+        let id = parameter.type_parameter_id.expect("kinded capture");
+        assert_eq!(signature.generic_signature.as_ref().unwrap().parameters[0], id);
+        assert_eq!(parameter.domain, StaticValueDomain::Kind(expected));
+        assert_eq!(env.store.type_parameter(id).kind, expected);
+        assert_eq!(env.store.type_parameter(id).mode, parameter.mode);
+    }
+}
+
+#[test]
 fn static_definition_value_parameter_has_no_fake_type_parameter_id() {
     let mut env = setup();
     let mut diagnostics = Vec::new();

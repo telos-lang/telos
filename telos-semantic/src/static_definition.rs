@@ -23,6 +23,9 @@ use telos_common::range::SourceRange;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StaticParameter {
     pub name: String,
+    /// For kinded parameters, the resolved aggregate kind of the formal argument.
+    /// For value parameters, the declared element value type; variadic value
+    /// capture is handled separately by the static body/application machinery.
     pub domain: StaticValueDomain,
     pub mode: crate::types::parameter::GenericParameterMode,
     pub index: u32,
@@ -519,12 +522,7 @@ pub fn resolve_static_definition(
             value_param_names.insert(param.name.clone());
         }
 
-        let mode = match param.mode {
-            None => crate::types::parameter::GenericParameterMode::Single,
-            Some(telos_ast::ast::ExpansionMode::Positional) => crate::types::parameter::GenericParameterMode::PositionalPack,
-            Some(telos_ast::ast::ExpansionMode::Labeled) => crate::types::parameter::GenericParameterMode::LabeledPack,
-            Some(telos_ast::ast::ExpansionMode::Complete) => crate::types::parameter::GenericParameterMode::CompletePack,
-        };
+        let mode = crate::types::parameter::GenericParameterMode::from_expansion(param.mode);
 
         parameters.push(StaticParameter {
             name: param.name.clone(),
@@ -635,6 +633,11 @@ pub fn resolve_static_definition(
         match outcome {
             TypeFormationOutcome::Ready(sig) => {
                 for (&idx, &param_id) in kinded_indices.iter().zip(sig.parameters.iter()) {
+                    let resolved = store.type_parameter(param_id);
+                    // The initial domain was resolved from the inline element
+                    // annotation. Kinded formal arguments use the finalized
+                    // aggregate kind (including explicit where kind facts).
+                    parameters[idx].domain = StaticValueDomain::Kind(resolved.kind);
                     parameters[idx].type_parameter_id = Some(param_id);
                 }
                 Some(sig)

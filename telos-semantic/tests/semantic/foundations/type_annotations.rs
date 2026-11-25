@@ -1455,7 +1455,7 @@ fn partially_applied_map_has_residual_constructor_kind() {
 #[test]
 fn canonical_record_bootstrap_and_contextual_binder_select_same_parameter() {
     let mut env = setup();
-    let record = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record;
+    let record = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record.clone();
     let header = env.declarations.get(&record).expect("Record declaration")
         .generic_binder_header.as_ref().expect("Record binder header").clone();
     assert_eq!(header.parameter_kinds.as_ref(), &[KindId::RECORD_ROW]);
