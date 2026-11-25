@@ -419,7 +419,7 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
     assert!(
         second
             .recomputed
-            .contains(&QueryKey::CallableBody(caller.clone())),
+            .contains(&telos_semantic::db::QueryKey::CallableBody(caller.clone())),
         "witness retirement must execute dependent client analysis"
     );
 
