@@ -17521,11 +17521,14 @@ fn publish_rebuilt_conformance_signature(
     }
 }
 
-/// Refreshes only generic-conformance providers reached by exact product
-/// transitions since `change_cursor`, plus current validation-only candidates.
-/// Suspended roots retain outgoing authority edges, so they re-enter this
-/// frontier only after a dependency transition can change their result.
-fn refresh_pending_generic_conformance_roots(
+/// Settles generic-conformance work already routed through the shared
+/// convergence frontier while preserving the current semantic barrier.
+///
+/// Product transitions are discovered only through `SemanticConvergenceWork`.
+/// Other provider domains remain queued. Recursive proofs remain suspended
+/// until `absorb_db_frontier` observes a new exact transition for them.
+fn settle_generic_conformance_barrier(
+    work: &mut SemanticConvergenceWork,
     db: &mut SemanticDb,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     declarations: &DeclarationTypeTable,
@@ -17537,15 +17540,8 @@ fn refresh_pending_generic_conformance_roots(
 ) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
     let mut changed = BTreeSet::new();
     loop {
-        let roots = db
-            .changed_direct_consumers_since(change_cursor)
-            .into_iter()
-            .chain(db.current_revalidation_candidates().cloned())
-            .filter_map(|key| match key {
-                QueryKey::GenericConformance(conformance_key) => Some(conformance_key),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
+        work.absorb_db_frontier(db, change_cursor);
+        let roots = std::mem::take(&mut work.generic_proofs);
         if roots.is_empty() {
             break;
         }
@@ -17563,12 +17559,16 @@ fn refresh_pending_generic_conformance_roots(
                 budget,
                 cancel,
             ) {
-                QueryOutcome::Ready(()) => {}
+                QueryOutcome::Ready(()) => {
+                    work.suspended_recursive.remove(&query_key);
+                }
                 QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                    // Exact wake-up observations remain installed on the row.
+                    work.suspended_recursive.insert(query_key.clone());
                 }
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::BudgetExceeded(report) => {
+                    return Err(QueryOutcome::BudgetExceeded(report));
+                }
                 QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
