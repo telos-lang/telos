@@ -4158,10 +4158,10 @@ pub(crate) fn query_callable_effective_signature(
     };
 
     let signature = Arc::new(contract.to_effective_signature(return_validation, inferred_return));
-    let input_fingerprint = match db.query_state(&key) {
-        Some(QueryState::Ready { input_fingerprint, .. }) => *input_fingerprint,
-        _ => crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store),
+    let Some(contract_fingerprint) = db.ready_product_fingerprint(&contract_key) else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
+    let input_fingerprint = callable_signature_from_contract_input_fingerprint(callable, contract_fingerprint);
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
     if matches!(
         db.query_state(&key),
@@ -4177,21 +4177,28 @@ pub(crate) fn query_callable_effective_signature(
         }
     }
 
-    // Preserve every exact observation made by the provider that formed the
-    // current signature. A missing contract edge is repaired explicitly from
-    // current declaration authority; existing observations are never advanced.
-    let mut dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
-    if !dependencies.iter().any(|edge| edge.dependency == contract_key) {
-        let observation = match db.observe_dependency(&contract_key) {
-            Ok(observation) => observation,
-            Err(_) => return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))),
-        };
-        dependencies.push(DependencyEdge {
-            dependent: key.clone(),
-            dependency: observation.dependency,
-            observed_fingerprint: observation.observed_fingerprint,
-        });
-    }
+    // Retain unrelated exact observations made by the provider that formed
+    // the current signature, but replace the declaration-contract edge with
+    // the current observation consumed above. This provider has actually read
+    // the current contract, so retaining an older contract fingerprint would
+    // make the new product unreplayable by construction.
+    let mut dependencies = db
+        .index()
+        .dependencies_of(&key)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|edge| edge.dependency != contract_key)
+        .cloned()
+        .collect::<Vec<_>>();
+    let observation = match db.observe_dependency(&contract_key) {
+        Ok(observation) => observation,
+        Err(_) => return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))),
+    };
+    dependencies.push(DependencyEdge {
+        dependent: key.clone(),
+        dependency: observation.dependency,
+        observed_fingerprint: observation.observed_fingerprint,
+    });
 
     let diagnostics = db
         .product(&key)
@@ -4543,6 +4550,17 @@ pub fn query_callable_declaration_contract_with_inputs(
     QueryOutcome::Ready(contract)
 }
 
+fn callable_signature_from_contract_input_fingerprint(
+    callable: &CallableId,
+    contract_fingerprint: ProductFingerprint,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "CallableSignatureFromContract/v1".hash(&mut hasher);
+    callable.hash(&mut hasher);
+    contract_fingerprint.hash(&mut hasher);
+    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+}
+
 pub fn query_callable_signature_with_inputs(
     db: &mut SemanticDb,
     callable: CallableId,
@@ -4568,13 +4586,10 @@ pub fn query_callable_signature_with_inputs(
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     };
 
-    let input_fingerprint = {
-        let mut hasher = StableHasher::new();
-        "CallableSignatureFromContract/v1".hash(&mut hasher);
-        callable.hash(&mut hasher);
-        db.ready_product_fingerprint(&contract_key).hash(&mut hasher);
-        InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    let Some(contract_fingerprint) = db.ready_product_fingerprint(&contract_key) else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
+    let input_fingerprint = callable_signature_from_contract_input_fingerprint(&callable, contract_fingerprint);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
