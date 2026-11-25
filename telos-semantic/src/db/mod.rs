@@ -1459,6 +1459,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::CallableDeclarationContract(callable)
         | QueryKey::CallableSignature(callable)
         | QueryKey::CallableBody(callable)
+        | QueryKey::CallableResultCycle(callable)
         | QueryKey::CallableEffects(callable)
         | QueryKey::CallableControl(callable)
         | QueryKey::CallableTermination(callable)
