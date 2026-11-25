@@ -2493,17 +2493,31 @@ impl User {
     assert_accepted_key(signature.parameters[0].declared_type.to_knowledge().ty().expect("parameter Record type"));
     assert_accepted_key(signature.declared_return.to_knowledge().ty().expect("return Record type"));
 
-    let dependencies = session.db().index().dependencies_of(&QueryKey::CallableSignature(callable));
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let definition_key = QueryKey::CallableDefinition(callable);
+    let signature_dependencies = session.db().index().dependencies_of(&signature_key);
+    assert!(signature_dependencies.is_some_and(|edges| {
+        edges.len() == 1 && edges[0].dependency == contract_key
+            && Some(edges[0].observed_fingerprint) == session.db().ready_product_fingerprint(&contract_key)
+    }), "the effective signature must observe the canonical declaration contract: {signature_dependencies:?}");
+
+    let dependencies = session.db().index().dependencies_of(&contract_key);
     assert!(
         dependencies.is_some_and(|dependencies| {
-            dependencies
-                .iter()
-                .any(|edge| edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "AcceptedKey")))
+            dependencies.iter().any(|edge| {
+                edge.dependency == definition_key
+                    && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key)
+            })
+                && dependencies.iter().any(|edge| {
+                    edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "AcceptedKey"))
+                        && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&edge.dependency)
+                })
                 && !dependencies.iter().any(|edge| {
                     edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "RejectedKey"))
                 })
         }),
-        "the canonical owner must depend on the accepted source only: {dependencies:?}"
+        "the declaration contract must depend on the accepted source only: {dependencies:?}"
     );
 }
 

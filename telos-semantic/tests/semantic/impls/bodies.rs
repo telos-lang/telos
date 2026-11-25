@@ -356,10 +356,11 @@ class Table {
         refreshed.snapshot.diagnostics
     );
     assert_eq!(
-        session.db().query_state(&query_key).and_then(|state| state.revision()),
+        session.db().query_state(&query_key).and_then(|state| state.validated_revision()),
         Some(refreshed.snapshot.id.revision()),
-        "the indexer body should be selected for source-body replay"
+        "the indexer body must be current after the unrelated declaration addition"
     );
+    assert!(session.db().is_current(&query_key));
     assert!(
         refreshed.snapshot.callable_analyses.get(&callable).is_some_and(|analysis| {
             analysis
