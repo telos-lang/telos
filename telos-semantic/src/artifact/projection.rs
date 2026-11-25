@@ -205,6 +205,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         Q::CallableDefinition(callable)
         | Q::CallableSignature(callable)
         | Q::CallableBody(callable)
+        | Q::CallableResultCycle(callable)
         | Q::CallableEffects(callable)
         | Q::CallableControl(callable)
         | Q::CallableTermination(callable)
