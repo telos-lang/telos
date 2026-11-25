@@ -1418,6 +1418,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::ResolvedImports(module)
         | QueryKey::LinkedInterface(module)
         | QueryKey::SemanticComponent(module)
+        | QueryKey::ConformanceCandidateCatalog(module)
         | QueryKey::SourceStructure(module)
         | QueryKey::AdvisoryModule(module)
         | QueryKey::ModuleDiagnostics(module)
