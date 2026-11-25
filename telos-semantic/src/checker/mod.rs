@@ -32,6 +32,7 @@ pub(crate) mod iteration;
 pub(crate) mod loop_analysis;
 pub mod pattern;
 pub mod proof_predicate;
+pub(crate) mod provenance;
 pub mod result;
 pub(crate) mod route_formation;
 pub mod row_inference;

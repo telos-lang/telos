@@ -165,6 +165,17 @@ impl TypeKnowledge {
         self.ty().and_then(|id| store.proper_type(id).ok())
     }
 
+    /// Remaps evidence presentation without changing its type, status or
+    /// origin. Failure discards the caller's candidate, never the live fact.
+    pub(crate) fn try_map_source_ranges(&mut self, mut map: impl FnMut(SourceRange) -> Option<SourceRange>) -> Option<()> {
+        if let Self::Known(evidence) = self {
+            for range in &mut evidence.provenance.ranges {
+                *range = map(*range)?;
+            }
+        }
+        Some(())
+    }
+
     pub fn with_range(mut self, range: SourceRange) -> Self {
         if let Self::Known(ref mut ev) = self {
             ev.provenance.ranges.push(range);

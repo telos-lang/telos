@@ -2626,6 +2626,21 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
     store: &TypeStore,
     inputs: CallableBodyFormalInputFingerprint<'_>,
 ) -> InputFingerprint {
+    callable_body_input_fingerprint_at_source_anchor(callable, body, body_range, body_range, store, inputs)
+}
+
+/// Computes the same formal input using a previous absolute source anchor.
+/// Only the ordinary body provider may use this to validate a relocation
+/// after proving exact source-slice correspondence. Attribute inputs retain
+/// their ordinary current-source identity.
+pub(crate) fn callable_body_input_fingerprint_at_source_anchor(
+    callable: &CallableId,
+    body: &[Statement],
+    body_range: SourceRange,
+    source_anchor: SourceRange,
+    store: &TypeStore,
+    inputs: CallableBodyFormalInputFingerprint<'_>,
+) -> InputFingerprint {
     let CallableBodyFormalInputFingerprint {
         sources,
         source_resolution_input: _source_resolution_input,
@@ -2649,7 +2664,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
     if let Some(source_text) = source_provenance {
         "callable-body-source-provenance-v1".hash(&mut hasher);
-        hash_range(body_range, &mut hasher);
+        hash_range(source_anchor, &mut hasher);
         source_text.hash(&mut hasher);
     }
     let conformance_source = match (&callable.owner, conformance_semantics) {

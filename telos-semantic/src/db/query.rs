@@ -6316,11 +6316,12 @@ fn query_callable_body_with_requirement(
     };
 
     let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
-    let input_fingerprint = match formal_inputs {
-        Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
+    let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, has_module_value_environment: bool| {
+        crate::db::fingerprint::callable_body_input_fingerprint_at_source_anchor(
             &callable,
             body,
             body_range,
+            anchor,
             store,
             crate::db::fingerprint::CallableBodyFormalInputFingerprint {
                 sources: inputs.sources,
@@ -6331,10 +6332,13 @@ fn query_callable_body_with_requirement(
                 declared_contract: declared_contract_for_fingerprint,
                 instance_self_override,
                 trait_surface,
-                conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
-                has_module_value_environment: formal_inputs.is_some_and(|inputs| inputs.module_values.is_some()),
+                conformance_semantics: inputs.conformance_semantics,
+                has_module_value_environment,
             },
-        ),
+        )
+    };
+    let input_fingerprint = match formal_inputs {
+        Some(inputs) => formal_input_at(inputs, body_range, inputs.module_values.is_some()),
         None => {
             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
             if let Some(contract) = declared_contract_for_fingerprint {
@@ -6348,32 +6352,12 @@ fn query_callable_body_with_requirement(
         }
     };
 
-    // A provisional request (no module value environment) is satisfied by a
-    // product the module-body pass computed under that environment: it is the
-    // refined final analysis for the same body, and module-value reads are
-    // validated through its recorded dependencies. Without this, the two
-    // passes overwrite each other's input fingerprint and no body is ever
-    // reused across revisions.
-    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none()).map(|inputs| {
-        crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
-            &callable,
-            body,
-            body_range,
-            store,
-            crate::db::fingerprint::CallableBodyFormalInputFingerprint {
-                sources: inputs.sources,
-                source_resolution_input: inputs.source_resolution_input,
-                linked_component_product: inputs.linked_component_product,
-                lifecycle: inputs.field_lifecycle,
-                owner_generic_signature,
-                declared_contract: declared_contract_for_fingerprint,
-                instance_self_override,
-                trait_surface,
-                conformance_semantics: inputs.conformance_semantics,
-                has_module_value_environment: true,
-            },
-        )
-    });
+    // Provisional requests may reuse the final module-environment product.
+    // Relocation must test the same context modes at the retained anchor.
+    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none())
+        .map(|inputs| formal_input_at(inputs, body_range, true));
+    let current_source = formal_inputs.and_then(|inputs| inputs.sources.get(callable.module()))
+        .and_then(|unit| unit.text.get(body_range.start..body_range.end));
     let complete_input = |base: InputFingerprint| {
         if let Some(expression) = expression_body {
             let mut hasher = StableHasher::new();
@@ -6398,6 +6382,43 @@ fn query_callable_body_with_requirement(
         .map(|edge| edge.observed_fingerprint);
     let current_definition_observation = callable_definition_observation.as_ref()
         .map(|observation| observation.observed_fingerprint);
+    // A relocated source product retains the original semantic computation,
+    // but must publish its current absolute ranges. Authenticate the exact
+    // bytes against the attachment owned by this Ready row, then compare the
+    // *current* formal semantic context at the previous source anchor.
+    // Do this before recording an ordinary reuse failure/recompute start.
+    if retained_definition_observation == current_definition_observation
+        && !db.is_reusable(&key, input_fingerprint)
+        && let Some(inputs) = formal_inputs
+        && let Some(source) = current_source
+        && db.callable_body_source(&key) == Some(source)
+        && let Some(cached) = db.product(&key).and_then(|product| product.as_callable_body()).cloned()
+        && cached.body_range != body_range
+    {
+        let retained_anchor = cached.body_range;
+        let refined = inputs.module_values.is_none().then(|| {
+            (
+                complete_input(formal_input_at(inputs, retained_anchor, true)),
+                complete_input(formal_input_at(inputs, body_range, true)),
+            )
+        });
+        let ordinary = (
+            complete_input(formal_input_at(inputs, retained_anchor, inputs.module_values.is_some())),
+            complete_input(formal_input_at(inputs, body_range, inputs.module_values.is_some())),
+        );
+        let (previous_input, current_input) = refined.filter(|(previous, _)| db.is_reusable(&key, *previous)).unwrap_or(ordinary);
+        if db.is_reusable(&key, previous_input)
+            && let Some(refreshed) = crate::checker::provenance::relocate_callable_analysis(&cached, body_range)
+            && crate::db::fingerprint::callable_body_product_fingerprint(&refreshed, store) == cached.dependency_fingerprint
+        {
+            let refreshed = Arc::new(refreshed);
+            if db.refresh_callable_body_provenance(&key, previous_input, current_input, refreshed.clone(), source) {
+                db.metrics().record_hit();
+                return QueryOutcome::Ready(refreshed);
+            }
+        }
+    }
+
     // 1. Check if already computed and ready for the same callable input and dependency products.
     if retained_definition_observation == current_definition_observation
         && validate_reuse_timed(db, &key, input_fingerprint, query_start)
@@ -6596,7 +6617,12 @@ fn query_callable_body_with_requirement(
                 SemanticProduct::CallableBody(arc_analysis.clone()),
                 observations,
             ) {
-                Ok(()) => QueryOutcome::Ready(arc_analysis),
+                Ok(()) => {
+                    if let Some(source) = current_source {
+                        db.remember_published_callable_body_source(&key, source);
+                    }
+                    QueryOutcome::Ready(arc_analysis)
+                }
                 Err(
                     crate::db::LivePublicationError::StaleObservation { .. }
                     | crate::db::LivePublicationError::StaleRevision { .. },

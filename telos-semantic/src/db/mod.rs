@@ -80,6 +80,9 @@ pub struct SemanticDb {
     query_states: BTreeMap<QueryKey, QueryState>,
     query_keys_by_module: BTreeMap<ModuleId, BTreeSet<QueryKey>>,
     products: BTreeMap<QueryKey, Arc<SemanticProduct>>,
+    // Exact bytes associated with the currently materialized local body, not
+    // with a source shard from an arbitrary previous workspace revision.
+    callable_body_sources: BTreeMap<QueryKey, Arc<str>>,
     last_known_good: BTreeMap<QueryKey, Arc<SemanticProduct>>,
     index: DependencyIndex,
     scheduler: QueryScheduler,
@@ -109,6 +112,7 @@ struct SemanticDbUndoJournal {
     query_states: BTreeMap<QueryKey, Option<QueryState>>,
     query_keys_by_module: BTreeMap<ModuleId, Option<BTreeSet<QueryKey>>>,
     products: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
+    callable_body_sources: BTreeMap<QueryKey, Option<Arc<str>>>,
     last_known_good: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
     scheduler: QueryScheduler,
 }
@@ -137,6 +141,7 @@ impl SemanticDbUndoJournal {
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
+            callable_body_sources: BTreeMap::new(),
             last_known_good: BTreeMap::new(),
             scheduler,
         }
@@ -158,6 +163,7 @@ impl SemanticDb {
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
+            callable_body_sources: BTreeMap::new(),
             last_known_good: BTreeMap::new(),
             index: DependencyIndex::new(),
             scheduler: QueryScheduler::new(),
@@ -181,6 +187,7 @@ impl SemanticDb {
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
+            callable_body_sources: BTreeMap::new(),
             last_known_good: BTreeMap::new(),
             index: DependencyIndex::new(),
             scheduler: QueryScheduler::new(),
@@ -373,6 +380,12 @@ impl SemanticDb {
             }
         }
         restore_query_products(&mut self.products, undo.products);
+        for (key, source) in undo.callable_body_sources {
+            match source {
+                Some(source) => { self.callable_body_sources.insert(key, source); }
+                None => { self.callable_body_sources.remove(&key); }
+            }
+        }
         restore_query_products(&mut self.last_known_good, undo.last_known_good);
         self.revision = undo.revision;
         self.revision_recomputed = undo.revision_recomputed;
@@ -394,6 +407,14 @@ impl SemanticDb {
     }
 
     fn remember_query_products(&mut self, key: &QueryKey) {
+        // All replacement/retirement paths pass through this boundary.
+        // Never let an old source attachment authenticate a new body.
+        if matches!(key, QueryKey::CallableBody(_)) {
+            let old = self.callable_body_sources.remove(key);
+            if let Some(transaction) = self.transaction.as_mut() {
+                transaction.callable_body_sources.entry(key.clone()).or_insert(old);
+            }
+        }
         if self.transaction.as_ref().is_none_or(|transaction| transaction.products.contains_key(key)) {
             return;
         }
@@ -1193,6 +1214,62 @@ impl SemanticDb {
             self.last_known_good.insert(key, product.clone());
         }
         Ok(())
+    }
+
+    /// Exact source slice retained by the ordinary source-backed provider.
+    /// Imported or externally replaced bodies deliberately have no attachment.
+    pub(crate) fn callable_body_source(&self, key: &QueryKey) -> Option<&str> {
+        self.callable_body_sources.get(key).map(AsRef::as_ref)
+    }
+
+    pub(crate) fn remember_published_callable_body_source(&mut self, key: &QueryKey, source: &str) {
+        debug_assert!(matches!(key, QueryKey::CallableBody(_)));
+        debug_assert!(self.is_current(key));
+        if let Some(transaction) = self.transaction.as_mut() {
+            transaction.callable_body_sources.entry(key.clone()).or_insert_with(|| self.callable_body_sources.get(key).cloned());
+        }
+        self.callable_body_sources.insert(key.clone(), Arc::from(source));
+    }
+
+    /// Replace only the materialized source attachment of a validated local
+    /// body. The provider has proved exact source correspondence and checked
+    /// the newly materialized product fingerprint. Preserve computation
+    /// revision, dependency edges and semantic change frontier.
+    pub(crate) fn refresh_callable_body_provenance(
+        &mut self,
+        key: &QueryKey,
+        previous_input: InputFingerprint,
+        current_input: InputFingerprint,
+        analysis: Arc<crate::checker::CallableAnalysis>,
+        current_source: &str,
+    ) -> bool {
+        let QueryKey::CallableBody(callable) = key else { return false };
+        if self.canonical_entry(key).is_some()
+            || &analysis.callable != callable
+            || self.callable_body_source(key) != Some(current_source)
+            || !matches!(self.query_states.get(key), Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. })
+                if *input_fingerprint == previous_input && *product_fingerprint == analysis.dependency_fingerprint)
+            || self.products.get(key).and_then(|p| p.as_callable_body()).is_none()
+            || !self.is_reusable(key, previous_input)
+        {
+            return false;
+        }
+        if !self.validate_reuse(key, previous_input) {
+            return false;
+        }
+        self.remember_query_state(key);
+        self.remember_query_products(key);
+        self.remember_last_known_good(key);
+        let product = Arc::new(SemanticProduct::CallableBody(analysis));
+        let Some(QueryState::Ready { input_fingerprint, value, .. }) = self.query_states.get_mut(key) else {
+            unreachable!("validated local body must remain ready");
+        };
+        *input_fingerprint = current_input;
+        *value = product.to_query_value();
+        self.products.insert(key.clone(), product.clone());
+        self.last_known_good.insert(key.clone(), product);
+        self.remember_published_callable_body_source(key, current_source);
+        true
     }
 
     pub fn update_callable_body_product(
