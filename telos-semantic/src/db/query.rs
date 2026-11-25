@@ -2604,11 +2604,23 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             );
             match sig_outcome {
                 QueryOutcome::Ready(signature) => {
-                    if let Some(table_sig) = inputs.callable_signatures.and_then(|table| table.get(callable))
-                        && table_sig.declaration_contract() == signature.declaration_contract()
-                        && (table_sig.return_validation != signature.return_validation || table_sig.inferred_return != signature.inferred_return)
-                    {
-                        refresh_callable_signature_in_db(db, store, Arc::new(table_sig.clone()))
+                    let effective_state = inputs
+                        .callable_signatures
+                        .and_then(|table| table.get(callable))
+                        .filter(|table_sig| table_sig.declaration_contract() == signature.declaration_contract())
+                        .filter(|table_sig| {
+                            table_sig.return_validation != signature.return_validation
+                                || table_sig.inferred_return != signature.inferred_return
+                        })
+                        .map(|table_sig| (table_sig.return_validation, table_sig.inferred_return.clone()));
+                    if let Some((return_validation, inferred_return)) = effective_state {
+                        unit_outcome(query_callable_effective_signature(
+                            db,
+                            store,
+                            callable,
+                            return_validation,
+                            inferred_return,
+                        ))
                     } else {
                         QueryOutcome::Ready(())
                     }
@@ -4208,38 +4220,6 @@ pub(crate) fn query_callable_effective_signature(
         return query_failure(db, key, error);
     }
     QueryOutcome::Ready(signature)
-}
-
-/// Transitional full-signature refresh used by callers that have not yet moved
-/// to the effective-state provider. The declaration portion must match the
-/// current contract; only body-derived state is accepted from the caller.
-pub(crate) fn refresh_callable_signature_in_db(
-    db: &mut SemanticDb,
-    store: &TypeStore,
-    signature: Arc<CallableSemanticSignature>,
-) -> QueryOutcome<()> {
-    let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
-    let Some(contract) = db
-        .product(&contract_key)
-        .and_then(|product| product.as_callable_declaration_contract())
-    else {
-        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
-    };
-    let supplied_contract = signature.declaration_contract();
-    if contract.as_ref() != &supplied_contract {
-        return query_failure(
-            db,
-            QueryKey::CallableSignature(signature.callable.clone()),
-            "effective signature refresh attempted to replace declaration-owned callable contract",
-        );
-    }
-    unit_outcome(query_callable_effective_signature(
-        db,
-        store,
-        &signature.callable,
-        signature.return_validation,
-        signature.inferred_return.clone(),
-    ))
 }
 
 /// Publishes the single conflict-admitted source definition for a callable.
