@@ -200,6 +200,9 @@ class Consumer {
 
 #[test]
 fn static_parameter_mode_edit_invalidates_definition_and_application() {
+    use telos_semantic::types::parameter::GenericParameterMode;
+    use telos_semantic::types::store::{PackTypeElement, TypeData};
+
     let module = module(403);
     let mut session = SemanticWorkspaceSession::new();
 
@@ -222,6 +225,8 @@ class Unrelated {
 
     let worker_id = DeclarationId::new(module.clone(), "Worker".into());
     let def_a = update_a.snapshot.static_definition(&worker_id).expect("worker def A");
+    assert_eq!(def_a.definition.signature.parameters[0].mode, GenericParameterMode::PositionalPack);
+    assert!(def_a.alias_info.is_some(), "the positional definition must lower as a transparent alias");
     let def_fp_a = static_definition_product_fingerprint(
         def_a,
         &update_a.snapshot.store,
@@ -238,12 +243,14 @@ class Unrelated {
     let sig_unrelated_a = update_a.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig A");
     let unrelated_fp_a = callable_signature_product_fingerprint(sig_unrelated_a, &update_a.snapshot.store);
 
-    // Edit mode of Ts from * (positional pack) to ** (labeled pack) and update application
+    // Switch from positional capture to complete capture. Bare `**Ts`
+    // currently denotes a RecordFields binder, not an ordered labeled pack.
+    // Complete capture exercises both pack lanes without that ambiguity.
     let source_b = r#"
-type Worker<**Ts> = Pack<**Ts>
+type Worker<***Ts> = Pack<***Ts>
 
 class Consumer {
-  Self.use(_ p: Worker<**(x: Int, y: String)>) -> Int { 1 }
+  Self.use(_ p: Worker<***(Int, y: String)>) -> Int { 1 }
 }
 
 class Unrelated {
@@ -261,6 +268,8 @@ class Unrelated {
     );
 
     let def_b = update_b.snapshot.static_definition(&worker_id).expect("worker def B");
+    assert_eq!(def_b.definition.signature.parameters[0].mode, GenericParameterMode::CompletePack);
+    assert!(def_b.alias_info.is_some(), "the complete definition must lower as a transparent alias");
     let def_fp_b = static_definition_product_fingerprint(
         def_b,
         &update_b.snapshot.store,
@@ -278,6 +287,30 @@ class Unrelated {
     assert_ne!(def_fp_a, def_fp_b, "StaticParameter mode edit must invalidate definition product");
     assert_ne!(consumer_fp_a, consumer_fp_b, "StaticParameter mode edit must invalidate application product");
     assert_eq!(unrelated_fp_a, unrelated_fp_b, "unrelated declaration must remain reused");
+
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module.clone(), source_b, 1))
+        .expect("cold analysis");
+    assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
+    let payload = |snapshot: &SemanticSnapshot| {
+        let signature = snapshot.callable_signatures.get(&consumer_id).expect("consumer signature");
+        let form = signature.parameters[0].declared_type.canonical_type().expect("checked Pack parameter");
+        let TypeData::Pack(_) = snapshot.store.get(form) else {
+            panic!("expected a concrete Pack, got {:?}", snapshot.store.get(form));
+        };
+        let mut store = snapshot.store.as_ref().clone();
+        let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+        let expected = store.pack(vec![
+            PackTypeElement { label: None, ty: int },
+            PackTypeElement { label: Some("y".into()), ty: string },
+        ].into_boxed_slice()).expect("concrete mixed-lane Pack");
+        assert_eq!(form, expected, "complete capture preserves both positional and labeled entries");
+        snapshot.store.format_type(form)
+    };
+    assert_eq!(payload(&update_b.snapshot), payload(&cold.snapshot));
+    assert_eq!(def_a.definition.signature.parameters[0].mode, GenericParameterMode::PositionalPack,
+        "retained snapshot must preserve the previous capture mode");
 }
 
 #[test]
