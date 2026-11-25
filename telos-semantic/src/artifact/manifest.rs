@@ -774,6 +774,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::CallableBody
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
         QueryKind::SemanticComponent
+        | QueryKind::CallableResultCycle
         | QueryKind::ConformanceCandidateCatalog
         | QueryKind::ConstructorInitialization
         | QueryKind::CallableEffects
@@ -810,7 +811,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 53] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -832,6 +833,7 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
     query_kind_disposition(QueryKind::CallableDeclarationContract),
     query_kind_disposition(QueryKind::CallableSignature),
     query_kind_disposition(QueryKind::CallableBody),
+    query_kind_disposition(QueryKind::CallableResultCycle),
     query_kind_disposition(QueryKind::CallableEffects),
     query_kind_disposition(QueryKind::CallableControl),
     query_kind_disposition(QueryKind::CallableTermination),
