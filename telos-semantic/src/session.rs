@@ -759,7 +759,7 @@ struct SemanticConvergenceWork {
     generic_proofs: BTreeSet<crate::generic_evidence::GenericConformanceKey>,
     suspended_recursive: BTreeSet<QueryKey>,
     deferred_proof_owners: BTreeMap<crate::generic_evidence::GenericConformanceKey, DeferredProofOwner>,
-    deferred_plan_owners: BTreeMap<crate::identity::ConformanceHeadId, DeferredPlanOwner>,
+    deferred_plan_owners: BTreeMap<crate::identity::ConformanceHeadId, DeferredPlan>,
 }
 
 /// A suppressed proof can reach a source head before it has published any
@@ -834,18 +834,42 @@ impl DeferredPlanOwner {
     }
 }
 
+/// A plan can stop after reading a route but before publishing any edges.
+/// Remember those tentative inputs as wake-up conditions as well: a route
+/// replacement may make the unavailable candidate contract irrelevant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DeferredPlan {
+    blocker: DeferredPlanOwner,
+    tentative_inputs: Vec<DeferredPlanOwner>,
+}
+
+impl DeferredPlan {
+    fn can_retry(
+        &self,
+        db: &SemanticDb,
+        store: &TypeStore,
+        signatures: &CallableSignatureTable,
+        surfaces: &TraitSurfaceTable,
+    ) -> bool {
+        std::iter::once(&self.blocker).chain(self.tentative_inputs.iter()).any(|owner| {
+            *owner != DeferredPlanOwner::capture(db, owner.key.clone(), store, signatures, surfaces)
+        })
+    }
+}
+
 impl SemanticConvergenceWork {
     fn defer_plan_on_owner(
         &mut self,
         head: crate::identity::ConformanceHeadId,
         blocker: DeferredPlanOwner,
+        tentative_inputs: Vec<DeferredPlanOwner>,
     ) {
         // Routes have a dedicated late provider. Declaration contracts and
         // trait surfaces must be restored by their original owners instead.
         if let QueryKey::EffectiveWitnessRoute(route) = &blocker.key {
             self.witness_routes.insert(route.clone());
         }
-        self.deferred_plan_owners.insert(head.clone(), blocker);
+        self.deferred_plan_owners.insert(head.clone(), DeferredPlan { blocker, tentative_inputs });
         self.conformance_heads.insert(head);
     }
 
@@ -860,7 +884,7 @@ impl SemanticConvergenceWork {
         let Some(blocker) = self.deferred_plan_owners.get(head) else {
             return true;
         };
-        if *blocker == DeferredPlanOwner::capture(db, blocker.key.clone(), store, signatures, surfaces) {
+        if !blocker.can_retry(db, store, signatures, surfaces) {
             return false;
         }
         self.deferred_plan_owners.remove(head);
@@ -876,7 +900,7 @@ impl SemanticConvergenceWork {
     ) -> bool {
         self.deferred_plan_owners.iter().any(|(head, blocker)| {
             self.conformance_heads.contains(head)
-                && *blocker != DeferredPlanOwner::capture(db, blocker.key.clone(), store, signatures, surfaces)
+                && blocker.can_retry(db, store, signatures, surfaces)
         })
     }
 
@@ -18095,7 +18119,10 @@ fn publish_conformance_witness_plans(
                 }
             }
         };
+        let mut tentative_inputs = BTreeMap::new();
         let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
+            let surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
+            tentative_inputs.insert(surface_key.clone(), DeferredPlanOwner::capture(db, surface_key, store, callable_signatures, trait_surfaces));
             let mut requirement_views = crate::impls::instantiate_conformance_requirements(
                 store,
                 Some(declarations),
@@ -18150,6 +18177,7 @@ fn publish_conformance_witness_plans(
                     }
                 };
                 observed_routes.insert(route_key.clone(), route_observation);
+                tentative_inputs.insert(route_key.clone(), DeferredPlanOwner::capture(db, route_key.clone(), store, callable_signatures, trait_surfaces));
                 let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
                     trace_blocked("route product", &route_key, db);
                     return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
@@ -18183,6 +18211,8 @@ fn publish_conformance_witness_plans(
                         let mut first_failure = None;
                         for arm in arms {
                             observed_definitions.insert(arm.callable.clone());
+                            let key = QueryKey::CallableDeclarationContract(arm.callable.clone());
+                            tentative_inputs.insert(key.clone(), DeferredPlanOwner::capture(db, key, store, callable_signatures, trait_surfaces));
                             let outcome = crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
                                 .map(|signature| {
                                     // A conditional impl's own parameters bind
@@ -18232,6 +18262,8 @@ fn publish_conformance_witness_plans(
                         };
                         let candidate = route_candidate.with_signature(signature);
                         observed_definitions.insert(candidate.callable.clone());
+                        let key = QueryKey::CallableDeclarationContract(candidate.callable.clone());
+                        tentative_inputs.insert(key.clone(), DeferredPlanOwner::capture(db, key, store, callable_signatures, trait_surfaces));
                         let Some(required) = requirement_views.get(requirement) else { continue };
                         let candidate_signature = match crate::impls::specialize_witness_signature(
                             store,
@@ -18380,6 +18412,8 @@ fn publish_conformance_witness_plans(
                         QueryKey::TraitSurface(member.requirement.owner.clone()),
                     ))));
                 };
+                let owner_key = QueryKey::TraitSurface(member.requirement.owner.clone());
+                tentative_inputs.insert(owner_key.clone(), DeferredPlanOwner::capture(db, owner_key, store, callable_signatures, trait_surfaces));
                 let contract = Arc::new(declared_member.signature.declaration_contract());
                 let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
                 let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
@@ -18542,7 +18576,10 @@ fn publish_conformance_witness_plans(
                 if trace {
                     eprintln!("conformance plan parked: {head_id:?}; owner={blocker:?}");
                 }
-                convergence_work.defer_plan_on_owner(head_id.clone(), blocker);
+                // A blocker is captured at the point of failure; tentative inputs
+                // retain their earlier observation, not a later replacement.
+                tentative_inputs.remove(&blocker.key);
+                convergence_work.defer_plan_on_owner(head_id.clone(), blocker, tentative_inputs.into_values().collect());
                 result.deferred.insert(head_id.clone());
             }
             Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
@@ -18789,7 +18826,7 @@ mod tests {
         let mut work = SemanticConvergenceWork::default();
 
         let blocker = DeferredPlanOwner::capture(&db, route_key.clone(), &store, &signatures, &surfaces);
-        work.defer_plan_on_owner(head.clone(), blocker);
+        work.defer_plan_on_owner(head.clone(), blocker, Vec::new());
         assert_eq!(work.witness_routes, BTreeSet::from([route]));
         assert_eq!(work.conformance_heads, BTreeSet::from([head.clone()]));
         assert!(db.index().dependencies_of(&head_key).is_none());
@@ -18812,15 +18849,68 @@ mod tests {
 
         db.begin_revision();
         let blocker = DeferredPlanOwner::capture(&db, route_key.clone(), &store, &signatures, &surfaces);
-        work.defer_plan_on_owner(head.clone(), blocker);
+        work.defer_plan_on_owner(head.clone(), blocker, Vec::new());
         assert!(!work.plan_can_retry(&head, &db, &store, &signatures, &surfaces));
         assert!(db.validate_ready(&route_key));
         assert!(db.revision_product_changes().is_empty());
         assert!(work.plan_can_retry(&head, &db, &store, &signatures, &surfaces));
 
         let blocker = DeferredPlanOwner::capture(&db, route_key, &store, &signatures, &surfaces);
-        work.defer_plan_on_owner(head.clone(), blocker);
+        work.defer_plan_on_owner(head.clone(), blocker, Vec::new());
         work.route(head_key);
+        assert!(work.plan_can_retry(&head, &db, &store, &signatures, &surfaces));
+        assert!(work.deferred_plan_owners.is_empty());
+    }
+
+    #[test]
+    fn semantic_convergence_deferred_plan_reconsiders_replaced_tentative_route() {
+        use super::{DeferredPlanOwner, SemanticConvergenceWork};
+        use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, QueryValue, SemanticDb};
+        use crate::db::key::EffectiveWitnessRouteKey;
+        use crate::identity::{CallableOwnerId, ConformanceHeadId};
+        use crate::signature::CallableSignatureTable;
+        use crate::traits::{TraitRequirementId, TraitSurfaceTable};
+        use crate::types::store::TypeStore;
+
+        let module = ModuleId::universe_root();
+        let head = ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(3)), 0);
+        let route_key = QueryKey::EffectiveWitnessRoute(EffectiveWitnessRouteKey {
+            head: head.clone(),
+            requirement: TraitRequirementId::new(
+                DeclarationId::new(module.clone(), "Contract".into()),
+                Selector::getter("value").unwrap(),
+                DispatchSide::Instance,
+            ),
+        });
+        let contract_key = QueryKey::CallableDeclarationContract(CallableId::new(
+            CallableOwnerId::Declaration(DeclarationId::new(module, "Subject".into())),
+            Selector::getter("value").unwrap(),
+            DispatchSide::Instance,
+        ));
+        let head_key = QueryKey::ConformanceDispatch(head.clone());
+        let store = TypeStore::new();
+        let signatures = CallableSignatureTable::new();
+        let surfaces = TraitSurfaceTable::new();
+        let mut db = SemanticDb::new();
+        let mut work = SemanticConvergenceWork::default();
+
+        db.publish_ready(
+            route_key.clone(), db.revision(), InputFingerprint::new(1), ProductFingerprint::new(21),
+            QueryValue::from_bytes([]), [],
+        ).expect("candidate route publication");
+        let blocker = DeferredPlanOwner::capture(&db, contract_key.clone(), &store, &signatures, &surfaces);
+        let tentative_route = DeferredPlanOwner::capture(&db, route_key.clone(), &store, &signatures, &surfaces);
+        work.defer_plan_on_owner(head.clone(), blocker, vec![tentative_route]);
+        assert!(work.witness_routes.is_empty(), "a contract blocker must not request a route provider");
+        assert!(db.index().dependencies_of(&head_key).is_none());
+        assert!(!work.plan_can_retry(&head, &db, &store, &signatures, &surfaces));
+
+        db.publish_ready(
+            route_key, db.revision(), InputFingerprint::new(2), ProductFingerprint::new(22),
+            QueryValue::from_bytes([]), [],
+        ).expect("replacement route publication");
+        assert!(db.dependency_fingerprint(&contract_key).is_none());
+        assert!(work.has_retryable_deferred_plan(&db, &store, &signatures, &surfaces));
         assert!(work.plan_can_retry(&head, &db, &store, &signatures, &surfaces));
         assert!(work.deferred_plan_owners.is_empty());
     }
