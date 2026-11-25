@@ -1359,11 +1359,24 @@ impl TypeStore {
                     });
                 }
                 for (i, (&arg, param)) in arguments.iter().zip(parameters.iter()).enumerate() {
+                    // This API consumes already-collected kinded arguments.
+                    // The compatibility arrow uses a Single classifier for a
+                    // pack aggregate, expressed as an open Pack of Type. Do not
+                    // confuse its proper-type classifier kind with the kind
+                    // of the argument that inhabits it.
                     let expected_kind = match self.get(param.element) {
                         TypeData::TypeForm(k) => *k,
+                        TypeData::Pack(pack) if pack.elements.is_empty() => {
+                            let typed = AnonymousTupleRemainder::Typed(self.type_classifier());
+                            match (pack.positional_remainder, pack.labeled_remainder) {
+                                (p, AnonymousTupleRemainder::None) if p == typed => KindId::TYPE_PACK,
+                                (AnonymousTupleRemainder::None, l) if l == typed => KindId::LABELED_TYPE_PACK,
+                                (p, l) if p == typed && l == typed => KindId::COMPLETE_TYPE_PACK,
+                                _ => KindId::TYPE,
+                            }
+                        }
                         _ => KindId::TYPE,
                     };
-                    // A pack-kinded binder is classified by the open pack type `classifier_of_kind` builds, not by `TypeForm`.
                     let classified_by_pack = matches!(self.get_kind(arg), KindData::PackRepr { .. }) && self.classifier_of_kind(arg) == param.element;
                     if arg != expected_kind && !classified_by_pack {
                         return Err(KindApplicationError::ArgumentKindMismatch {

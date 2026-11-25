@@ -1922,6 +1922,100 @@ fn variadic_nominal_application_is_binder_aligned_and_empty_specializes() {
 }
 
 #[test]
+fn labeled_pack_application_preserves_order_through_partial_and_scoped_application() {
+    use telos_semantic::metadata::MetadataExporter;
+    use telos_semantic::types::store::LabeledTypePackElement;
+    use telos_type_meta::header::MetadataProfile;
+    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
+
+    let mut env = setup();
+    let declaration = DeclarationId::new(env.module.clone(), "OrderedFamily".into());
+    let owner = TypeParameterOwner::Declaration(declaration.clone());
+    let fixed = env.store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+    let labeled = env.store.intern_type_parameter(
+        TypeParameterData::new(owner.clone(), 1, "Ps", KindId::LABELED_TYPE_PACK).with_mode(GenericParameterMode::LabeledPack),
+    );
+    let signature = GenericSignature::new(owner, vec![fixed, labeled].into_boxed_slice())
+        .with_parameter_modes(vec![GenericParameterMode::Single, GenericParameterMode::LabeledPack].into_boxed_slice());
+    let kind = env.store.arrow_kind_for_parameters(&[fixed, labeled], KindId::TYPE);
+    let form = env.store.nominal_form(declaration.clone(), kind);
+    let class_object_type = env.store.class_object_type(declaration.clone());
+    env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
+        declaration: declaration.clone(),
+        form,
+        class_object_type: Some(class_object_type),
+        kind,
+        binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
+        generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
+        generic_signature: Some(signature),
+        supertype_template: None,
+    });
+    env.resolver.insert("OrderedFamily", declaration);
+
+    let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
+    let string = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
+    let pack = env.store.labeled_type_pack(vec![
+        LabeledTypePackElement { label: "z".into(), element: int },
+        LabeledTypePackElement { label: "a".into(), element: string },
+    ].into_boxed_slice()).unwrap();
+    let reversed = env.store.labeled_type_pack(vec![
+        LabeledTypePackElement { label: "a".into(), element: string },
+        LabeledTypePackElement { label: "z".into(), element: int },
+    ].into_boxed_slice()).unwrap();
+
+    assert_ne!(pack, reversed, "labeled packs are ordered");
+    let partial = env.store.apply_type_form(form, &[int]).unwrap();
+    let residual_kind = env.store.kind_of(partial);
+    assert_eq!(env.store.apply_kind(residual_kind, &[KindId::LABELED_TYPE_PACK]), Ok(KindId::TYPE));
+    for wrong in [KindId::TYPE, KindId::RECORD_ROW, KindId::TYPE_PACK, KindId::COMPLETE_TYPE_PACK] {
+        assert!(env.store.apply_kind(residual_kind, &[wrong]).is_err(), "accepted wrong kind {wrong:?}");
+    }
+    let applied = env.store.apply_type_form(partial, &[pack]).unwrap();
+    assert_eq!(applied, env.store.apply_type_form(form, &[int, pack]).unwrap());
+    assert!(env.store.apply_type_form(partial, &[int]).is_err());
+    assert_ne!(applied, env.store.apply_type_form(partial, &[reversed]).unwrap());
+
+    let application = TypeAnnotation {
+        expr: TypeAnnotationExpr::Application {
+            origin: Box::new(reference("OrderedFamily")),
+            arguments: vec![
+                telos_ast::ast::GenericArgumentSyntax::Single(reference("T")),
+                telos_ast::ast::GenericArgumentSyntax::Expansion(telos_ast::ast::TypePackExpansionSyntax {
+                    mode: telos_ast::ast::ExpansionMode::Labeled,
+                    operator_range: RANGE,
+                    operand: TypeAnnotation {
+                        expr: TypeAnnotationExpr::Tuple {
+                            elements: vec![
+                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement { label: Some("z".into()), ty: reference("T"), range: RANGE }),
+                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement { label: Some("a".into()), ty: reference("String"), range: RANGE }),
+                            ],
+                            range: RANGE,
+                        },
+                        range: RANGE,
+                    },
+                    range: RANGE,
+                }),
+            ],
+            range: RANGE,
+        },
+        range: RANGE,
+    };
+    let mut diagnostics = Vec::new();
+    let TypeFormResolution::Ready(lambda) = telos_semantic::types::annotation::resolve_type_form(
+        &mut env.store, &env.declarations, &env.resolver, &env.site,
+        &type_lambda(&["T"], application), &mut diagnostics,
+    ) else {
+        panic!("expected scoped labeled pack application: {diagnostics:?}");
+    };
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(env.store.apply_type_form(lambda, &[int]).unwrap(), applied);
+    let mut exporter = MetadataExporter::new(&env.store, Some(&env.declarations), None, None, MetadataProfile::RuntimePublic);
+    exporter.export_type_form(lambda).expect("export scoped labeled pack application");
+    let bundle = exporter.build_bundle(&[]).expect("build scoped pack metadata");
+    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("validate scoped labeled pack metadata");
+}
+
+#[test]
 fn fixed_generic_prefix_accepts_explicit_complete_pack_expansion_only() {
     let mut env = setup();
     let declaration = DeclarationId::new(env.module.clone(), "Product".into());

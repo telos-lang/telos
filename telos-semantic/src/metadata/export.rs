@@ -1189,11 +1189,42 @@ impl<'a> MetadataExporter<'a> {
             return Err(MetadataExportError::InvalidKindApplication("too many arguments"));
         }
         for (arg, param) in arguments.iter().zip(parameters.iter()) {
-            let expected_kind = match &self.types[param.element.0 as usize].form {
-                TypeNode::TypeForm(k) => *k,
-                _ => KindNodeId(0),
+            let classifier = &self.types[param.element.0 as usize];
+            // Scoped application arguments have already been collected into
+            // aggregates. An open Pack<Type> classifier has kind Type, but
+            // its type-level inhabitants carry a lane-specific PackRepr kind.
+            let canonical_pack_lane = match &classifier.form {
+                TypeNode::Pack(pack) if pack.elements.is_empty() => {
+                    let type_element = |remainder| match remainder {
+                        AnonymousTupleRemainderRef::Typed(element) => matches!(
+                            &self.types[element.0 as usize].form,
+                            TypeNode::TypeForm(kind) if matches!(self.kinds[kind.0 as usize].node, KindNode::Type)
+                        ).then_some(element),
+                        _ => None,
+                    };
+                    use telos_type_meta::kind::PackLaneRef;
+                    match (pack.positional_remainder, pack.labeled_remainder) {
+                        (p, AnonymousTupleRemainderRef::None) => type_element(p).map(|e| (PackLaneRef::Positional, e)),
+                        (AnonymousTupleRemainderRef::None, l) => type_element(l).map(|e| (PackLaneRef::Labeled, e)),
+                        (p, l) => type_element(p).zip(type_element(l))
+                            .and_then(|(p, l)| (p == l).then_some((PackLaneRef::Complete, p))),
+                    }
+                }
+                _ => None,
             };
-            if *arg != expected_kind {
+            let fits = if let Some((expected_lane, expected_element)) = canonical_pack_lane {
+                matches!(
+                    self.kinds[arg.0 as usize].node,
+                    KindNode::PackRepr { lane, element } if lane == expected_lane && element == expected_element
+                )
+            } else {
+                let expected_kind = match &classifier.form {
+                    TypeNode::TypeForm(k) => *k,
+                    _ => classifier.kind,
+                };
+                *arg == expected_kind
+            };
+            if !fits {
                 return Err(MetadataExportError::InvalidKindApplication("argument kind mismatch"));
             }
         }
