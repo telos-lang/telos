@@ -6544,8 +6544,8 @@ fn query_callable_body_with_requirement(
     };
 
     let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
-    let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, has_module_value_environment: bool| {
-        crate::db::fingerprint::callable_body_input_fingerprint_at_source_anchor(
+    let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, has_module_value_environment: bool, retained_source: Option<&str>| {
+        crate::db::fingerprint::callable_body_input_fingerprint_with_source(
             &callable,
             body,
             body_range,
@@ -6563,10 +6563,11 @@ fn query_callable_body_with_requirement(
                 conformance_semantics: inputs.conformance_semantics,
                 has_module_value_environment,
             },
+            retained_source,
         )
     };
     let input_fingerprint = match formal_inputs {
-        Some(inputs) => formal_input_at(inputs, body_range, inputs.module_values.is_some()),
+        Some(inputs) => formal_input_at(inputs, body_range, inputs.module_values.is_some(), None),
         None => {
             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
             if let Some(contract) = declared_contract_for_fingerprint {
@@ -6583,7 +6584,7 @@ fn query_callable_body_with_requirement(
     // Provisional requests may reuse the final module-environment product.
     // Relocation must test the same context modes at the retained anchor.
     let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none())
-        .map(|inputs| formal_input_at(inputs, body_range, true));
+        .map(|inputs| formal_input_at(inputs, body_range, true, None));
     let current_source = formal_inputs.and_then(|inputs| inputs.sources.get(callable.module()))
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
     let complete_input = |base: InputFingerprint| {
@@ -6611,38 +6612,42 @@ fn query_callable_body_with_requirement(
     let current_definition_observation = callable_definition_observation.as_ref()
         .map(|observation| observation.observed_fingerprint);
     // A relocated source product retains the original semantic computation,
-    // but must publish its current absolute ranges. Authenticate the exact
-    // bytes against the attachment owned by this Ready row, then compare the
-    // *current* formal semantic context at the previous source anchor.
+    // but must publish its current absolute ranges. Reconstruct the previous
+    // input from the retained bytes and current structural syntax/context.
+    // The relocation visitor independently authenticates token correspondence
+    // and refuses any ambiguous retained coordinate.
     // Do this before recording an ordinary reuse failure/recompute start.
     if retained_definition_observation == current_definition_observation
         && !cancel.is_cancelled()
         && !db.is_reusable(&key, input_fingerprint)
         && let Some(inputs) = formal_inputs
         && let Some(source) = current_source
-        && db.callable_body_source(&key) == Some(source)
+        && let Some(previous_source) = db.callable_body_source(&key)
         && let Some(cached) = db.product(&key).and_then(|product| product.as_callable_body()).cloned()
-        && cached.body_range != body_range
+        && (cached.body_range != body_range || previous_source != source)
     {
         let retained_anchor = cached.body_range;
         let refined = inputs.module_values.is_none().then(|| {
             (
-                complete_input(formal_input_at(inputs, retained_anchor, true)),
-                complete_input(formal_input_at(inputs, body_range, true)),
+                complete_input(formal_input_at(inputs, retained_anchor, true, Some(previous_source))),
+                complete_input(formal_input_at(inputs, body_range, true, None)),
             )
         });
         let ordinary = (
-            complete_input(formal_input_at(inputs, retained_anchor, inputs.module_values.is_some())),
-            complete_input(formal_input_at(inputs, body_range, inputs.module_values.is_some())),
+            complete_input(formal_input_at(inputs, retained_anchor, inputs.module_values.is_some(), Some(previous_source))),
+            complete_input(formal_input_at(inputs, body_range, inputs.module_values.is_some(), None)),
         );
         let (previous_input, current_input) = refined.filter(|(previous, _)| db.is_reusable(&key, *previous)).unwrap_or(ordinary);
         if db.is_reusable(&key, previous_input)
-            && let Some(refreshed) = crate::checker::provenance::relocate_callable_analysis(&cached, body_range)
+            && let Some(refreshed) = crate::checker::provenance::relocate_callable_analysis_with_source(&cached, body_range, previous_source, source)
             && crate::db::fingerprint::callable_body_product_fingerprint(&refreshed, store) == cached.dependency_fingerprint
             && !cancel.is_cancelled()
         {
             let refreshed = Arc::new(refreshed);
-            if db.refresh_callable_body_provenance(&key, previous_input, current_input, refreshed.clone(), source) {
+            let previous_source = previous_source.to_owned();
+            if db.refresh_callable_body_provenance_from_source(
+                &key, previous_input, current_input, refreshed.clone(), &previous_source, source,
+            ) {
                 db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
                 db.metrics().record_hit();
                 return QueryOutcome::Ready(refreshed);
