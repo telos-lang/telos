@@ -8587,11 +8587,14 @@ impl SemanticWorkspaceSession {
             ))?;
         }
 
-        // Generic proofs retain exact source/dispatch wake-up edges, including
-        // negative and recursively suspended roots. Consume only the product
-        // transition frontier instead of rescanning every cached proposition.
-        let mut generic_conformance_change_cursor = 0;
-        let mut changed_generic_conformance_roots = refresh_pending_generic_conformance_roots(
+        // One convergence router owns the revision transition frontier from
+        // this point onward. Barriers below consume only the provider domains
+        // that are semantically executable at that phase; unrelated work stays
+        // queued for the later settled convergence pass.
+        let mut convergence_work = SemanticConvergenceWork::default();
+        let mut convergence_change_cursor = 0;
+        let mut changed_generic_conformance_roots = settle_generic_conformance_barrier(
+            &mut convergence_work,
             &mut self.db,
             &conformance_semantics,
             &declarations,
@@ -8599,7 +8602,7 @@ impl SemanticWorkspaceSession {
             Arc::make_mut(&mut self.store),
             budget,
             cancel,
-            &mut generic_conformance_change_cursor,
+            &mut convergence_change_cursor,
         )?;
 
         // Trait defaults are checked once against the complete abstract
@@ -9313,27 +9316,21 @@ impl SemanticWorkspaceSession {
         // on cancellation or exhaustion.
         let mut downstream_budget = budget;
         downstream_budget.begin_scc_round();
-        let mut downstream_change_cursor = 0;
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            // Direct mismatched observations are provider candidates.
-            // Transitive validation dirtiness is independent: these bodies
-            // may simply reuse after their prerequisites become current.
-            let direct = self.db.changed_direct_consumers_since(&mut downstream_change_cursor);
-            let downstream_body_work = direct.into_iter()
-                .chain(self.db.current_revalidation_candidates().cloned())
-                .filter_map(|key| match key {
-                    QueryKey::CallableBody(callable)
-                        if current_modules.contains(callable.module())
-                            && retained_sources.get(callable.module()).is_some_and(|unit| {
-                                source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_some()
-                            }) =>
-                    {
-                        Some(callable)
-                    }
-                    _ => None,
+            // Preserve this body-revalidation barrier, but let the shared
+            // convergence router own transition discovery. Route/plan/proof
+            // work stays queued until its semantic prerequisites are settled.
+            convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+            let downstream_body_work = std::mem::take(&mut convergence_work.callable_bodies)
+                .into_iter()
+                .filter(|callable| {
+                    current_modules.contains(callable.module())
+                        && retained_sources.get(callable.module()).is_some_and(|unit| {
+                            source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some()
+                        })
                 })
                 .collect::<BTreeSet<_>>();
             if downstream_body_work.is_empty() {
@@ -9486,12 +9483,10 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        // Start the late convergence observation interval before inferred
+        // Continue the same convergence observation interval through inferred
         // result publication. Signature, plan, and proof transitions emitted
-        // by the settlement below must be routed through the exact-domain
-        // convergence queue rather than disappearing before its cursor exists.
-        let mut convergence_change_cursor = self.db.revision_product_changes().len();
-
+        // below remain queued behind their semantic barriers rather than being
+        // hidden by resetting the revision cursor.
         // 8. Refine Callable Return Interfaces and Reach Fixed Point
         //
         // This is a specialized session-level loop: body inference and
@@ -9584,7 +9579,8 @@ impl SemanticWorkspaceSession {
             derived_conformance_rules: &derived_conformance_rules,
             callable_signatures: Some(&callable_signatures),
         };
-        changed_generic_conformance_roots.extend(refresh_pending_generic_conformance_roots(
+        changed_generic_conformance_roots.extend(settle_generic_conformance_barrier(
+            &mut convergence_work,
             &mut self.db,
             &settled_conformance_semantics,
             &declarations,
@@ -9592,7 +9588,7 @@ impl SemanticWorkspaceSession {
             Arc::make_mut(&mut self.store),
             budget,
             cancel,
-            &mut generic_conformance_change_cursor,
+            &mut convergence_change_cursor,
         )?);
 
         // Compare the settled plans to the prior published snapshot, not to
@@ -9638,10 +9634,7 @@ impl SemanticWorkspaceSession {
             .chain(changed_plan_clients)
             .filter(|callable| current_modules.contains(callable.module()))
             .collect::<BTreeSet<_>>();
-        let mut convergence_work = SemanticConvergenceWork {
-            callable_bodies: initial_convergence_bodies,
-            ..SemanticConvergenceWork::default()
-        };
+        convergence_work.callable_bodies.extend(initial_convergence_bodies);
         let mut convergence_budget = budget;
         convergence_budget.begin_scc_round();
         convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
