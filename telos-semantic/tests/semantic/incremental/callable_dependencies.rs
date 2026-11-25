@@ -232,6 +232,12 @@ class Child is B {
 
     let child_test_v2 = update2.snapshot.callable_analyses.get(&child_test_id).cloned().expect("Child.test v2");
     assert!(
+        session
+            .db()
+            .is_current(&QueryKey::CallableDeclarationContract(child_test_id.clone())),
+        "surface/body publication must leave Child.test declaration contract current after hierarchy change"
+    );
+    assert!(
         !Arc::ptr_eq(&child_test_v1, &child_test_v2),
         "Child.test must recompute when superclass changes"
     );
