@@ -223,6 +223,9 @@ pub enum QueryKey {
     /// Exact inherent witness route, including proven absence.
     EffectiveWitnessRoute(EffectiveWitnessRouteKey),
     TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey),
+    /// Source-owned, body-independent catalog whose fingerprint changes when
+    /// this module can contribute a new/changed conformance candidate.
+    ConformanceCandidateCatalog(ModuleId),
     /// Context-independent canonical proof query for one exact generic
     /// conformance proposition. Lexical assumptions are never part of this
     /// cached product; callers retain contextual evidence on their owner.
@@ -300,6 +303,7 @@ pub enum QueryKind {
     ConformanceDispatch,
     EffectiveWitnessRoute,
     TraitDispatchBucket,
+    ConformanceCandidateCatalog,
     GenericConformance,
     CallableDefinition,
     HierarchyEdge,
@@ -347,7 +351,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 52] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -360,6 +364,7 @@ impl QueryKind {
         Self::ConformanceDispatch,
         Self::EffectiveWitnessRoute,
         Self::TraitDispatchBucket,
+        Self::ConformanceCandidateCatalog,
         Self::GenericConformance,
         Self::CallableDefinition,
         Self::HierarchyEdge,
@@ -419,6 +424,7 @@ impl QueryKind {
             Self::ConformanceDispatch => "conformance_dispatch",
             Self::EffectiveWitnessRoute => "effective_witness_route",
             Self::TraitDispatchBucket => "trait_dispatch_bucket",
+            Self::ConformanceCandidateCatalog => "conformance_candidate_catalog",
             Self::GenericConformance => "generic_conformance",
             Self::CallableDefinition => "callable_definition",
             Self::HierarchyEdge => "hierarchy_edge",
@@ -477,6 +483,7 @@ impl QueryKey {
             Self::ConformanceDispatch(_) => QueryKind::ConformanceDispatch,
             Self::EffectiveWitnessRoute(_) => QueryKind::EffectiveWitnessRoute,
             Self::TraitDispatchBucket(_) => QueryKind::TraitDispatchBucket,
+            Self::ConformanceCandidateCatalog(_) => QueryKind::ConformanceCandidateCatalog,
             Self::GenericConformance(_) => QueryKind::GenericConformance,
             Self::CallableDefinition(_) => QueryKind::CallableDefinition,
             Self::HierarchyEdge(_) => QueryKind::HierarchyEdge,
