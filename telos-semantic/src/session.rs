@@ -9524,19 +9524,18 @@ impl SemanticWorkspaceSession {
             sources: &retained_sources,
             store: Arc::make_mut(&mut self.store),
             hierarchy: &hierarchy,
-            resolver: &resolver,
-            declarations: &declarations,
             dispatch: &mut dispatch,
+            callable_definitions: &callable_definitions,
             callable_signatures: &mut callable_signatures,
             callable_analyses: &mut callable_analyses,
             formal_inputs: inference_formal_inputs,
             default_field_lifecycle: &default_field_lifecycle,
             callable_dispositions: &mut callable_dispositions,
             semantic_work_modules: &semantic_work_modules,
-            previous_callable_signatures: previous_snapshot.as_ref().map(|snapshot| snapshot.callable_signatures.as_ref()),
-            trait_default_callables: &trait_default_callables,
             conformance_semantics: &conformance_semantics,
             withheld_result_callables: &withheld_cycle_callables,
+            convergence_work: &mut convergence_work,
+            convergence_change_cursor: &mut convergence_change_cursor,
             budget,
             cancel,
         })?;
@@ -16952,19 +16951,18 @@ struct InferredCallableRefreshInputs<'a> {
     sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     store: &'a mut TypeStore,
     hierarchy: &'a MapTypeHierarchy,
-    resolver: &'a LinkedTypeResolver,
-    declarations: &'a DeclarationTypeTable,
     dispatch: &'a mut SurfaceDispatchResolver,
+    callable_definitions: &'a crate::parent_map::ParentMap<CallableId, crate::impls::EffectiveCallableDefinition>,
     callable_signatures: &'a mut CallableSignatureTable,
     callable_analyses: &'a mut HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
     formal_inputs: FormalQueryInputs<'a>,
     default_field_lifecycle: &'a crate::checker::field_lifecycle::FieldLifecycleTable,
     callable_dispositions: &'a mut BTreeMap<CallableId, CallableRevisionDisposition>,
     semantic_work_modules: &'a BTreeSet<ModuleId>,
-    previous_callable_signatures: Option<&'a CallableSignatureTable>,
-    trait_default_callables: &'a BTreeSet<CallableId>,
     conformance_semantics: &'a crate::trait_dispatch::ConformanceSemanticView<'a>,
     withheld_result_callables: &'a BTreeSet<CallableId>,
+    convergence_work: &'a mut SemanticConvergenceWork,
+    convergence_change_cursor: &'a mut usize,
     budget: QueryBudget,
     cancel: &'a CancellationToken,
 }
@@ -17202,76 +17200,44 @@ fn callable_result_cycle_components(graph: &BTreeMap<CallableId, BTreeSet<Callab
     state.components
 }
 
-fn same_published_return_contract(left: &crate::types::evidence::TypeKnowledge, right: &crate::types::evidence::TypeKnowledge) -> bool {
-    match (left, right) {
-        (crate::types::evidence::TypeKnowledge::Known(left), crate::types::evidence::TypeKnowledge::Known(right)) => {
-            left.ty() == right.ty() && left.status() == right.status() && left.origin() == right.origin()
-        }
-        (crate::types::evidence::TypeKnowledge::Unknown(left), crate::types::evidence::TypeKnowledge::Unknown(right)) => left == right,
-        (crate::types::evidence::TypeKnowledge::Dynamic(left), crate::types::evidence::TypeKnowledge::Dynamic(right)) => left == right,
-        _ => false,
-    }
-}
-
 fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) -> Result<(), QueryOutcome<()>> {
     let InferredCallableRefreshInputs {
         db,
         sources,
         store,
         hierarchy,
-        resolver,
-        declarations,
         dispatch,
+        callable_definitions,
         callable_signatures,
         callable_analyses,
         formal_inputs,
         default_field_lifecycle,
         callable_dispositions,
         semantic_work_modules,
-        previous_callable_signatures,
-        trait_default_callables: _,
         conformance_semantics,
         withheld_result_callables,
+        convergence_work,
+        convergence_change_cursor,
         budget,
         cancel,
     } = inputs;
     let mut convergence_budget = budget;
     convergence_budget.begin_scc_round();
-    let mut first_iteration = true;
 
     loop {
         if cancel.is_cancelled() {
             return Err(QueryOutcome::Cancelled);
         }
 
-        // Seed recomputed inferred-return callables whose published contract
-        // is new or differs from the previous revision. Withheld SCC members
-        // skip the comparison loop below, so their retraction must be seeded
-        // here; a same-result body edit seeds nothing and leaves consumers
-        // reusable.
-        let mut changed_callables = if first_iteration {
-            callable_dispositions
-                .iter()
-                .filter_map(|(callable, disposition)| {
-                    let signature = callable_signatures.get_for_body(callable)?;
-                    let contract_changed = previous_callable_signatures
-                        .and_then(|previous| previous.get(&signature.callable))
-                        .is_none_or(|previous| {
-                            !same_published_return_contract(&previous.published_return_knowledge(), &signature.published_return_knowledge())
-                        });
-                    (*disposition == CallableRevisionDisposition::Recomputed && signature.declared_return.is_unknown() && contract_changed)
-                        .then_some(callable.clone())
-                })
-                .collect()
-        } else {
-            HashSet::new()
-        };
-
+        // Publish body-derived effective state first. The signature provider
+        // records exact product transitions; downstream discovery below is
+        // therefore driven by the DB reverse graph rather than by rescanning
+        // analysis dependency lists.
         for (callable, analysis) in callable_analyses.iter() {
             if withheld_result_callables.contains(callable) {
                 // Unseeded direct-result SCC members were reanalyzed once
                 // after inferred-only signatures were retracted. Their
-                // results must not re-enter the generic publication loop.
+                // results must not re-enter inferred-result settlement.
                 continue;
             }
             let Some(signature) = callable_signatures.get_for_body(callable).cloned() else {
@@ -17283,15 +17249,6 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 // their body proof must not update target-owned return data.
                 continue;
             }
-
-            let old_public = if first_iteration {
-                previous_callable_signatures
-                    .and_then(|previous| previous.get(&signature_id))
-                    .map(CallableSemanticSignature::published_return_knowledge)
-                    .unwrap_or_else(|| signature.published_return_knowledge())
-            } else {
-                signature.published_return_knowledge()
-            };
 
             let mut next_return_validation = signature.return_validation;
             let mut next_inferred_return = signature.inferred_return.clone();
@@ -17310,147 +17267,104 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 }
             }
 
-            let new_public = if signature_changed {
-                publish_effective_callable_state(
+            if signature_changed {
+                let published = publish_effective_callable_state(
                     db,
                     store,
                     callable_signatures,
                     &signature_id,
                     next_return_validation,
                     next_inferred_return,
-                )?
-                .published_return_knowledge()
-            } else {
-                signature.published_return_knowledge()
-            };
-            let _ = dispatch.update_callable_return_type(&signature_id, new_public.clone());
-
-            if !same_published_return_contract(&old_public, &new_public) {
-                changed_callables.insert(callable.clone());
+                )?;
+                let _ = dispatch.update_callable_return_type(
+                    &signature_id,
+                    published.published_return_knowledge(),
+                );
             }
         }
 
-        if changed_callables.is_empty() {
+        convergence_work.absorb_db_frontier(db, convergence_change_cursor);
+
+        // This barrier settles only omitted-result bodies whose effective
+        // result can participate in the current result fixed point. Other
+        // provider domains and declared-result bodies remain queued for the
+        // later settled convergence pass.
+        let routed_bodies = std::mem::take(&mut convergence_work.callable_bodies);
+        let mut body_work = BTreeSet::new();
+        let mut deferred_bodies = BTreeSet::new();
+        for callable in routed_bodies {
+            let eligible = !withheld_result_callables.contains(&callable)
+                && semantic_work_modules.contains(callable.module())
+                && callable_analyses.contains_key(&callable)
+                && callable_signatures
+                    .get_for_body(&callable)
+                    .is_some_and(|signature| signature.declared_return.is_unknown())
+                && sources
+                    .get(callable.module())
+                    .is_some_and(|unit| {
+                        source_body_for_callable(
+                            &callable,
+                            callable_definitions.get(&callable),
+                            unit,
+                        )
+                        .is_some()
+                    });
+            if eligible {
+                body_work.insert(callable);
+            } else {
+                deferred_bodies.insert(callable);
+            }
+        }
+        convergence_work.callable_bodies.extend(deferred_bodies);
+
+        if body_work.is_empty() {
             break;
         }
 
-        convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
-        first_iteration = false;
+        convergence_budget
+            .charge_scc_iteration()
+            .map_err(QueryOutcome::BudgetExceeded)?;
+
+        // Freeze the current signature projection for this body batch so body
+        // queries observe one coherent result interface while publication of
+        // the next round remains mutable.
+        let signature_snapshot = callable_signatures.clone();
         let refreshed_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: conformance_semantics.trait_dispatch,
             conformance_index: conformance_semantics.conformance_index,
             witness_plans: conformance_semantics.witness_plans,
             trait_surfaces: conformance_semantics.trait_surfaces,
             derived_conformance_rules: conformance_semantics.derived_conformance_rules,
-            callable_signatures: Some(callable_signatures),
+            callable_signatures: Some(&signature_snapshot),
+        };
+        let body_formal_inputs = FormalQueryInputs {
+            callable_signatures: Some(&signature_snapshot),
+            conformance_semantics: Some(&refreshed_conformance_semantics),
+            ..formal_inputs
         };
 
-        // Recheck only bodies that consume a newly published return contract.
-        // Use the same canonical body provider as the other checking passes.
-        // It validates the observed dependencies and publishes both input and
-        // product identity instead of manufacturing an exceptional body state.
-        for (module_id, parsed_unit) in sources {
-            if !semantic_work_modules.contains(module_id) {
+        for callable in body_work {
+            let Some(unit) = sources.get(callable.module()) else {
                 continue;
-            }
-            for stmt in &parsed_unit.program.statements {
-                let Statement::Class(class_def) = stmt else {
-                    continue;
-                };
-                let decl_id = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
-                let type_params_map = if let Some(sig) = declarations.generic_signature(&decl_id) {
-                    let mut map = std::collections::HashMap::new();
-                    for &param_id in sig.parameters.iter() {
-                        let name = store.type_parameter(param_id).name.to_string();
-                        let binding = type_level_binding_for_parameter(store, param_id);
-                        map.insert(name, binding);
-                    }
-                    map
-                } else {
-                    std::collections::HashMap::new()
-                };
-                let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
-                    parent: resolver,
-                    type_parameters: type_params_map,
-                };
-
-                for member in &class_def.members {
-                    let callable = match member {
-                        ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
-                        _ => crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member),
-                    };
-                    let body = match member {
-                        ClassMember::Method(method) => body_content(&method.body),
-                        ClassMember::Initializer(initializer) => body_content(&initializer.body),
-                        ClassMember::Getter(getter) => body_content(&getter.body),
-                        ClassMember::Setter(setter) => body_content(&setter.body),
-                        _ => None,
-                    };
-                    let (Some(callable), Some(body)) = (callable, body) else { continue };
-                    let range = member.range();
-                    if withheld_result_callables.contains(&callable) {
-                        continue;
-                    }
-                    let affected = callable_analyses
-                        .get(&callable)
-                        .is_some_and(|analysis| analysis.dependencies.iter().any(|dependency| changed_callables.contains(dependency)));
-                    let inferred_return = callable_signatures
-                        .get_for_body(&callable)
-                        .is_some_and(|signature| signature.declared_return.is_unknown());
-                    if !affected || !inferred_return {
-                        continue;
-                    }
-                    let declared_contract = callable_signatures
-                        .get_for_body(&callable)
-                        .map(|signature| (signature.callable.clone(), signature.declaration_contract()));
-                    let mut body_inputs = FormalQueryInputs {
-                        callable_signatures: Some(&*callable_signatures),
-                        conformance_semantics: Some(&refreshed_conformance_semantics),
-                        ..formal_inputs
-                    };
-                    if callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor()) {
-                        body_inputs.field_lifecycle = Some(default_field_lifecycle);
-                    }
-                    let key = QueryKey::CallableBody(callable.clone());
-                    let query = CallableBodyQuery {
-                        callable: callable.clone(),
-                        body: match body {
-                            crate::checker::body::CallableBodyContent::Block(statements) => statements,
-                            crate::checker::body::CallableBodyContent::Expression(_) => &[],
-                        },
-                        body_range: range,
-                        owner_generic_signature: None,
-                        receiver_value_override: None,
-                        instance_self_override: None,
-                        declared_contract: declared_contract.as_ref().map(|(id, contract)| (id, contract)),
-                        trait_surface: None,
-                        store,
-                        hierarchy,
-                        resolver: &scoped_resolver,
-                        declarations,
-                        dispatch,
-                        module: module_id.clone(),
-                        budget,
-                        cancel,
-                        formal_inputs: Some(&body_inputs),
-                    };
-                    let outcome = match body {
-                        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
-                        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query::query_callable_expression_body(db, query, expression),
-                    };
-                    let analysis = match outcome {
-                        QueryOutcome::Ready(analysis) => analysis,
-                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                    };
-                    if db.recomputed_this_revision(&key) {
-                        callable_dispositions.insert(callable.clone(), CallableRevisionDisposition::Recomputed);
-                    }
-                    callable_analyses.insert(callable, analysis);
-                }
-            }
+            };
+            revalidate_downstream_callable_body(
+                db,
+                &callable,
+                unit,
+                &body_formal_inputs,
+                default_field_lifecycle,
+                DownstreamCallableBodyState {
+                    definitions: callable_definitions,
+                    store,
+                    hierarchy,
+                    dispatch,
+                    callable_signatures,
+                    callable_analyses,
+                    callable_dispositions,
+                    budget,
+                    cancel,
+                },
+            )?;
         }
     }
 
