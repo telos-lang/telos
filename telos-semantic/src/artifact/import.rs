@@ -4379,6 +4379,9 @@ fn import_static_semantic_dependency(
         Portable::DeclarationShell { owner } => Dependency::DeclarationShell(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         Portable::TraitHeader { owner } => Dependency::TraitHeader(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         Portable::CallableSignature { callable } => Dependency::CallableSignature(import_stable_callable_with_allocation_budget(callable, allocations)?),
+        Portable::CallableDeclarationContract { callable } => {
+            Dependency::CallableDeclarationContract(import_stable_callable_with_allocation_budget(callable, allocations)?)
+        }
         Portable::FieldSignature { field } => Dependency::FieldSignature(crate::identity::FieldId::new(
             import_stable_declaration_with_allocation_budget(&field.owner, allocations)?,
             allocations.boxed_str(&field.name).map_err(allocation_error)?,
