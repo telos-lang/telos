@@ -433,6 +433,63 @@ fn workspace_generic_kind_edit_versions_parameter_and_nominal_forms() {
 }
 
 #[test]
+fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity() {
+    use telos_semantic::KindId;
+    use telos_semantic::types::parameter::GenericParameterMode;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(95),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("aggregate_kind_history").unwrap()]),
+    );
+    let declaration = DeclarationId::new(module.clone(), "Holder".into());
+    let shell = QueryKey::DeclarationShell(declaration.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    // Keep the declaration body, parameter name, capture mode and owner fixed.
+    // The only semantic change is the explicitly declared aggregate domain.
+    let source_a = "class Holder<**Ps> where Ps: LabeledTypePack {}";
+    let source_b = "class Holder<**Ps> where Ps: RecordFields {}";
+    let mut observations = Vec::new();
+    let mut retained = Vec::new();
+
+    for (revision, source, expected_kind) in [
+        (1, source_a, KindId::LABELED_TYPE_PACK),
+        (2, source_b, KindId::RECORD_ROW),
+        (3, source_a, KindId::LABELED_TYPE_PACK),
+    ] {
+        let update = session.update(single_module_input(module.clone(), source, revision))
+            .expect("aggregate kind edit must complete");
+        assert!(!update.snapshot.has_errors(), "revision {revision}: {:?}", update.snapshot.diagnostics);
+        let signature = update.snapshot.declarations.generic_signature(&declaration).expect("generic signature");
+        let parameter = signature.parameters[0];
+        assert_eq!(signature.parameter_modes.as_ref(), &[GenericParameterMode::LabeledPack]);
+        assert_eq!(signature.parameter_kinds.as_ref(), &[expected_kind]);
+        assert_eq!(update.snapshot.store.type_parameter(parameter).kind, expected_kind);
+        let header = update.snapshot.declarations.generic_binder_header(&declaration).expect("generic binder header");
+        assert!(header.matches_signature(signature));
+        let form = update.snapshot.declarations.form(&declaration).expect("nominal form");
+        let fingerprint = session.db().ready_product_fingerprint(&shell).expect("shell fingerprint");
+        observations.push((parameter, form, fingerprint));
+        retained.push(update.snapshot.clone());
+
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, 1))
+            .expect("cold aggregate kind analysis");
+        assert!(!cold.snapshot.has_errors(), "cold revision {revision}: {:?}", cold.snapshot.diagnostics);
+        let cold_signature = cold.snapshot.declarations.generic_signature(&declaration).expect("cold signature");
+        assert_eq!(signature.parameter_modes, cold_signature.parameter_modes);
+        assert_eq!(signature.parameter_kind_shapes, cold_signature.parameter_kind_shapes);
+    }
+
+    assert_ne!(observations[0].0, observations[1].0, "kind change must version the binder");
+    assert_ne!(observations[0].1, observations[1].1, "kind change must version the constructor");
+    assert_ne!(observations[0].2, observations[1].2, "kind change must invalidate the shell contract");
+    assert_eq!(observations[0], observations[2], "restored kind must recover historical identity and shell semantics");
+    assert_eq!(retained[0].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
+    assert_eq!(retained[1].store.type_parameter(observations[1].0).kind, KindId::RECORD_ROW);
+    assert_eq!(retained[2].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
+}
+
+#[test]
 fn generic_kind_shell_change_recomputes_dependent_surface() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(94),
