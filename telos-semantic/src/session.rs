@@ -1421,7 +1421,8 @@ impl SemanticWorkspaceSession {
                 return Err(ResumeRejected(format!("query is not persistable: {key:?}")));
             }
         }
-        session.db = SemanticDb::from_prior_queries(workspace, image.query_image());
+        session.db = SemanticDb::from_prior_queries(workspace, image.query_image())
+            .with_source_native_callable_bindings(&session.base_callable_signatures);
         // The next update starts a new revision. Unrequested or deleted roots
         // never become current and therefore cannot enter the frozen image.
         for module in prior.sources.keys() {
@@ -1467,7 +1468,8 @@ impl SemanticWorkspaceSession {
             external_modules: Some(external_modules),
             external_seed: None,
             universe_source_provider: provider,
-            db: SemanticDb::with_canonical_image(workspace, image),
+            db: SemanticDb::with_canonical_image(workspace, image)
+                .with_source_native_callable_bindings(&snapshot.callable_signatures),
             store: snapshot.store.clone(),
             static_values: snapshot.static_values.clone(),
             base_declarations: (*snapshot.declarations).clone(),
@@ -1536,7 +1538,8 @@ impl SemanticWorkspaceSession {
             external_modules: Some(external_modules),
             external_seed: Some(Arc::clone(&seed)),
             universe_source_provider: provider,
-            db: SemanticDb::with_external_query_catalogue(workspace, Arc::clone(seed.queries())),
+            db: SemanticDb::with_external_query_catalogue(workspace, Arc::clone(seed.queries()))
+                .with_source_native_callable_bindings(&seed.callable_signatures),
             store: Arc::clone(seed.store()),
             static_values: Arc::clone(seed.static_values()),
             base_declarations: (*seed.declarations).clone(),
@@ -1604,7 +1607,8 @@ impl SemanticWorkspaceSession {
     }
 
     pub(crate) fn from_baseline(baseline: &crate::canonical_baseline::CanonicalUniverseSemanticBaseline, workspace: WorkspaceId) -> Self {
-        let db = SemanticDb::with_workspace(workspace);
+        let db = SemanticDb::with_workspace(workspace)
+            .with_source_native_callable_bindings(&baseline.base_callable_signatures);
         let store = Arc::new(baseline.store.fork_from_baseline());
         let static_values = Arc::new(crate::static_value::StaticValueStore::new());
         Self {
@@ -6079,18 +6083,6 @@ impl SemanticWorkspaceSession {
                 // body-only edits or range-only moves into signature work.
                 refresh_module_function_signature_provenance(&mut signature, module_id, function);
 
-                // Canonical universe/native baselines still supply runtime
-                // implementation metadata that source syntax does not encode.
-                // Preserve the existing overlay until that anchor is folded
-                // into declaration-contract publication itself.
-                if let Some(base_sig) = self.base_callable_signatures.get(&callable) {
-                    signature.native_id = base_sig.native_id;
-                    signature.effects = base_sig.effects;
-                    signature.raises = base_sig.raises;
-                    signature.flow = base_sig.flow;
-                    signature.lifecycle = base_sig.lifecycle;
-                }
-
                 callable_signatures.insert(signature.clone());
                 published_module_functions.push(signature);
             }
@@ -6477,20 +6469,6 @@ impl SemanticWorkspaceSession {
                                 previous.inferred_return.clone(),
                             )?)
                             .clone();
-                        }
-                        // Source-published native members carry no catalog
-                        // identity; the canonical baseline bound it (typed
-                        // arms included), as for module functions above.
-                        if signature.implementation == telos_common::modifier::ImplementationKind::Native && signature.native_id.is_none() {
-                            if let Some(base_sig) = self.base_callable_signatures.get(&callable_id) {
-                                if base_sig.native_id.is_some() {
-                                    signature.native_id = base_sig.native_id;
-                                    signature.effects = base_sig.effects;
-                                    signature.raises = base_sig.raises;
-                                    signature.flow = base_sig.flow;
-                                    signature.lifecycle = base_sig.lifecycle;
-                                }
-                            }
                         }
                         callable_signatures.insert(signature)
                     }
