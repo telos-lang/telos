@@ -4168,28 +4168,15 @@ pub(crate) fn query_callable_effective_signature(
         }
     }
 
-    // Retain unrelated exact observations made by the provider that formed
-    // the current signature, but replace the declaration-contract edge with
-    // the current observation consumed above. This provider has actually read
-    // the current contract, so retaining an older contract fingerprint would
-    // make the new product unreplayable by construction.
-    let mut dependencies = db
-        .index()
-        .dependencies_of(&key)
-        .unwrap_or(&[])
-        .iter()
-        .filter(|edge| edge.dependency != contract_key)
-        .cloned()
-        .collect::<Vec<_>>();
-    let observation = match db.observe_dependency(&contract_key) {
-        Ok(observation) => observation,
-        Err(_) => return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))),
-    };
-    dependencies.push(DependencyEdge {
-        dependent: key.clone(),
-        dependency: observation.dependency,
-        observed_fingerprint: observation.observed_fingerprint,
-    });
+    // Record only authority actually consumed by this provider. The
+    // declaration contract already carries transitive surface/type-resolution
+    // observations; retaining historical signature edges would make effective
+    // composition depend on owners it did not read.
+    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+    if let Err(error) = db.record_dependency(&mut recorder, contract_key.clone()) {
+        return query_failure(db, key, error);
+    }
+    let dependencies = recorder.finish();
 
     let diagnostics = db
         .product(&key)
