@@ -3577,13 +3577,12 @@ pub(crate) fn refresh_generic_conformance_root(
     QueryOutcome::Ready(())
 }
 
-/// Replays every semantic dependency recorded by a cached formal query.
-///
-/// If a previously recorded dependency is no longer available in the current
-/// workspace (`Blocked(SuppressedDependency)`), the cached product cannot be
-/// reused and is discarded so the caller recomputes fresh against the live
-/// workspace inputs.
-pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
+/// Replays every semantic dependency recorded by a cached formal query without
+/// destroying the cached owner when one dependency is only temporarily
+/// unavailable. Session-level convergence uses this as a preflight boundary:
+/// `Blocked(SuppressedDependency)` means "defer until the dependency owner is
+/// published", not "the cached body is semantically invalid".
+pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
     db: &mut SemanticDb,
     key: &QueryKey,
     inputs: &FormalQueryInputs<'_>,
@@ -3607,15 +3606,40 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                db.discard_for_recompute(key);
-                return QueryOutcome::Ready(());
-            }
             QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
     }
     QueryOutcome::Ready(())
+}
+
+/// Replays every semantic dependency recorded by a cached formal query.
+///
+/// Query execution is destructive on a genuinely unavailable retained
+/// dependency: once preflight has failed inside the provider request, discard
+/// the cached owner so the provider can compute against the live workspace.
+pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
+    db: &mut SemanticDb,
+    key: &QueryKey,
+    inputs: &FormalQueryInputs<'_>,
+    store: &mut TypeStore,
+    proof_budget: Option<QueryBudget>,
+    proof_cancel: Option<&CancellationToken>,
+) -> QueryOutcome<()> {
+    match try_revalidate_cached_formal_semantic_dependencies(
+        db,
+        key,
+        inputs,
+        store,
+        proof_budget,
+        proof_cancel,
+    ) {
+        QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+            db.discard_for_recompute(key);
+            QueryOutcome::Ready(())
+        }
+        other => other,
+    }
 }
 
 fn ensure_cached_semantic_dependencies_current(
