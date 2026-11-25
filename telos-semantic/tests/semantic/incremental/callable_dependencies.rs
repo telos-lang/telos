@@ -973,3 +973,57 @@ class Worker {
         "constructor instance body must depend on its class-side factory CallableDeclarationContract"
     );
 }
+
+#[test]
+fn inherent_admission_reconciles_primary_precedence_and_last_contribution_removal() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::impls::CallableDefinitionOrigin;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(702),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("inherent_admission").unwrap()]),
+    );
+    let owner = DeclarationId::new(module.clone(), "Admission".into());
+    let selector = Selector::method("value", []).unwrap();
+    let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
+    let definition_key = QueryKey::CallableDefinition(callable.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let body_key = QueryKey::CallableBody(callable.clone());
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = "class Admission {}\nimpl Admission { Self.value() -> Int { 1 } }";
+    let conflicting = "class Admission { Self.value() -> String { \"primary\" } }\nimpl Admission { Self.value() -> Int { 1 } }";
+
+    let first = session.update(single_module_input(module.clone(), initial, 1)).expect("initial admission");
+    let definition = first.snapshot.callable_definitions.get(&callable).expect("admitted inherent definition");
+    assert!(matches!(definition.origin, CallableDefinitionOrigin::InherentImpl(_)));
+    assert!(session.db().is_current(&definition_key));
+
+    let second = session.update(single_module_input(module.clone(), conflicting, 2)).expect("primary replacement");
+    assert!(second.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ImplMemberConflict));
+    assert!(second.snapshot.callable_definitions.get(&callable).is_none_or(|definition| {
+        matches!(definition.origin, CallableDefinitionOrigin::PrimaryDeclaration)
+    }));
+    assert!(session.db().product(&definition_key).is_none());
+    let string_ty = second.snapshot.declarations
+        .form(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String))
+        .expect("String type");
+    let signature = second.snapshot.callable_signatures.get(&callable).expect("primary signature");
+    assert_eq!(signature.declared_return.canonical_type(), Some(string_ty));
+    assert!(session.db().is_current(&contract_key));
+    assert!(session.db().is_current(&body_key));
+
+    let third = session.update(single_module_input(module.clone(), initial, 3)).expect("re-admission");
+    let definition = third.snapshot.callable_definitions.get(&callable).expect("re-admitted inherent definition");
+    assert!(matches!(definition.origin, CallableDefinitionOrigin::InherentImpl(_)));
+    assert!(session.db().is_current(&definition_key));
+    assert!(session.db().is_current(&body_key));
+
+    let fourth = session.update(single_module_input(module, "class Admission {}", 4)).expect("last contribution removed");
+    assert!(fourth.snapshot.callable_definitions.get(&callable).is_none());
+    assert!(fourth.snapshot.callable_signatures.get(&callable).is_none());
+    assert!(fourth.snapshot.callable_analyses.get(&callable).is_none());
+    assert!(fourth.snapshot.dispatch.get_surface(&owner).expect("primary surface").get_callable_id(DispatchSide::Class, &selector).is_none());
+    for key in [definition_key, contract_key, body_key] {
+        assert!(session.db().product(&key).is_none(), "obsolete product survived: {key:?}");
+    }
+}

@@ -605,9 +605,15 @@ impl SurfaceDispatchResolver {
         Arc::make_mut(&mut self.type_declarations).insert(ty, decl);
     }
 
+    /// Clears local impl domains before rebuilding their owning source module.
+    /// Canonical parent entries are immutable and remain untouched.
+    pub(crate) fn remove_inherent_impl_domains_for_module(&mut self, module: &telos_modules::identity::ModuleId) {
+        Arc::make_mut(&mut self.inherent_impl_domains).retain(|impl_id, _| &impl_id.module != module);
+    }
+
     /// Removes declaration-owned dispatch surfaces and type registrations.
     pub fn remove_module(&mut self, module: &telos_modules::identity::ModuleId) {
-        Arc::make_mut(&mut self.inherent_impl_domains).retain(|impl_id, _| &impl_id.module != module);
+        self.remove_inherent_impl_domains_for_module(module);
         let removed = self.module_surfaces.remove(module).unwrap_or_default();
         for declaration in removed {
             self.remove_surface(&declaration);

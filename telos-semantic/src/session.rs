@@ -2962,6 +2962,77 @@ impl SemanticWorkspaceSession {
             })
             .cloned()
             .collect::<BTreeSet<_>>();
+        // Admission scopes are reconstructed from both the previous accepted
+        // definitions and the current source candidates. A target that lost its
+        // final impl must still reconstruct its primary (not effective) surface.
+        let rebuilding_inherent_definitions = previous_snapshot
+            .as_ref()
+            .filter(|_| !previous_snapshot_is_immutable_base)
+            .into_iter()
+            .flat_map(|snapshot| snapshot.callable_definitions.iter_source_local())
+            .filter_map(|(callable, definition)| {
+                let crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) = &definition.origin else {
+                    return None;
+                };
+                (structural_work_modules.contains(&impl_id.module) || removed_modules.contains(&impl_id.module))
+                    .then(|| callable.clone())
+            })
+            .collect::<BTreeSet<_>>();
+        declaration_surface_work.extend(
+            rebuilding_inherent_definitions.iter()
+                .filter_map(|callable| callable.try_declaration_owner())
+                .filter(|owner| current_declarations.contains(*owner))
+                .cloned(),
+        );
+        if let Some(previous) = previous_snapshot.as_ref().filter(|_| !previous_snapshot_is_immutable_base) {
+            declaration_surface_work.extend(
+                previous.dispatch.conditional_members().iter_source_local()
+                    .map(|(target, _)| target.declaration())
+                    .filter(|owner| structural_work_modules.contains(&owner.module) && current_declarations.contains(*owner))
+                    .cloned(),
+            );
+        }
+        for module in &structural_work_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module) else { continue };
+            for statement in &shard.source.program.statements {
+                let Statement::Impl(implementation) = statement else { continue };
+                if !matches!(implementation.kind, telos_ast::ast::ImplKind::Inherent) {
+                    continue;
+                }
+                let reference = match &implementation.target.expr {
+                    telos_ast::ast::TypeAnnotationExpr::ExactEnumCase { enum_target, .. } => enum_target.origin_symbol_ref(),
+                    _ => implementation.target.origin_symbol_ref(),
+                };
+                let Some(reference) = reference else { continue };
+                if reference.members.is_empty() {
+                    let owner = DeclarationId::new(module.clone(), reference.root.clone().into());
+                    if current_declarations.contains(&owner) {
+                        declaration_surface_work.insert(owner);
+                    }
+                }
+            }
+        }
+        // The source shard's selector map may be occupied by the unchanged
+        // impl member even when a new primary class member takes precedence.
+        // Detect that producer transition explicitly rather than trusting the
+        // syntactic callable-signature delta.
+        let mut inherent_to_primary = BTreeSet::new();
+        for callable in &rebuilding_inherent_definitions {
+            let Some(owner) = callable.try_declaration_owner() else { continue };
+            let Some(shard) = self.semantic_structure_shards.get(&owner.module) else { continue };
+            let primary_present = shard.source.program.statements.iter().any(|statement| {
+                let Statement::Class(class_def) = statement else { return false };
+                DeclarationId::new(owner.module.clone(), class_def.name.clone().into()) == *owner
+                    && class_def.members.iter().any(|member| {
+                        crate::checker::declaration_signature::callable_id_for_member_in(owner, &class_def.members, member)
+                            .as_ref() == Some(callable)
+                    })
+            });
+            if primary_present {
+                inherent_to_primary.insert(callable.clone());
+                callable_signature_work.insert(callable.clone());
+            }
+        }
         let mut conformance_work = ConformanceWork::default();
         if let Some(previous) = previous_snapshot.as_ref() {
             conformance_work.admission_rebuilds.extend(
@@ -5778,8 +5849,29 @@ impl SemanticWorkspaceSession {
         }
         let previous_callable_formal_states = callable_signature_work
             .iter()
+            .filter(|callable| !inherent_to_primary.contains(*callable))
             .filter_map(|callable| callable_signatures.get(callable).cloned().map(|signature| (callable.clone(), signature)))
             .collect::<BTreeMap<_, _>>();
+        // The admission table is not a cache: detach all definitions in
+        // rebuilding scopes, then insert only the accepted replacements.
+        // Keep DB rows for still-possible admissions so equal semantic
+        // fingerprints can retain consumers without needless recomputation.
+        for callable in &rebuilding_inherent_definitions {
+            callable_definitions.remove(callable);
+            callable_signatures.remove(callable);
+        }
+        for callable in &inherent_to_primary {
+            // The primary provider must not read the retained impl definition
+            // or revalidate a contract that observed that definition.
+            for key in [
+                QueryKey::CallableDefinition(callable.clone()),
+                QueryKey::CallableDeclarationContract(callable.clone()),
+                QueryKey::CallableSignature(callable.clone()),
+                QueryKey::CallableBody(callable.clone()),
+            ] {
+                self.db.discard_for_recompute(&key);
+            }
+        }
         let mut retired_generated_callables = removed_generated_callables;
         for declaration in &declaration_surface_work {
             let key = QueryKey::DeclarationSurface(declaration.clone());
@@ -5818,6 +5910,9 @@ impl SemanticWorkspaceSession {
         }
         for field in &contribution_delta.field_signatures_removed {
             field_signatures.remove(field);
+        }
+        for module in &structural_work_modules {
+            dispatch.remove_inherent_impl_domains_for_module(module);
         }
         for module in &removed_modules {
             dispatch.remove_module(module);
@@ -7986,6 +8081,18 @@ impl SemanticWorkspaceSession {
                 }
 
                 for signature in effective.native_anchors.values() {
+                    if rebuilding_inherent_definitions.contains(&signature.callable) {
+                        // A native anchor replacing a source-body definition is
+                        // a producer transition, not bootstrap access to that
+                        // former tracked source contract.
+                        for key in [
+                            QueryKey::CallableDefinition(signature.callable.clone()),
+                            QueryKey::CallableDeclarationContract(signature.callable.clone()),
+                            QueryKey::CallableSignature(signature.callable.clone()),
+                        ] {
+                            self.db.discard_for_recompute(&key);
+                        }
+                    }
                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
                         QueryOutcome::Ready(signature) => {
                             callable_signatures.insert((*signature).clone());
@@ -8085,6 +8192,52 @@ impl SemanticWorkspaceSession {
                         }
                     }
                 }
+            }
+        }
+
+        // All inherent admissions are settled. A detached definition that
+        // was not reinserted is no longer authoritative, even when its source
+        // syntax still exists (e.g. a primary member now reserves its selector).
+        let retired_inherent_bodies = rebuilding_inherent_definitions
+            .iter()
+            .filter(|callable| callable_definitions.get(*callable).is_none())
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        for callable in &retired_inherent_bodies {
+            let mut roots = vec![
+                QueryKey::CallableDefinition(callable.clone()),
+                QueryKey::CallableBody(callable.clone()),
+                QueryKey::AdvisoryCallable(callable.clone()),
+                QueryKey::SourceFormalAttachment(callable.clone()),
+                QueryKey::CallableEffects(callable.clone()),
+                QueryKey::CallableControl(callable.clone()),
+                QueryKey::CallableTermination(callable.clone()),
+                QueryKey::CallableContracts(callable.clone()),
+                QueryKey::VerificationConditions(callable.clone()),
+            ];
+            // A replacement primary/native/generated signature may have the
+            // same CallableId. Retire only obsolete body authority in that case.
+            if callable_signatures.get(callable).is_none() {
+                roots.push(QueryKey::CallableDeclarationContract(callable.clone()));
+                roots.push(QueryKey::CallableSignature(callable.clone()));
+            }
+            // Capture exact clients before retirement purges reverse edges.
+            for dependent in self.db.index().reverse_closure(roots.iter().cloned()) {
+                match dependent {
+                    QueryKey::CallableBody(client) if client != *callable && current_modules.contains(client.module()) => {
+                        prior_conformance_clients.insert(client.clone());
+                        semantic_work_modules.insert(client.module().clone());
+                        diagnostic_work_modules.insert(client.module().clone());
+                    }
+                    QueryKey::ConformanceDispatch(head) => {
+                        diagnostic_work_modules.insert(head.source_impl.module.clone());
+                        conformance_work.plan_reconsiderations.insert(head);
+                    }
+                    _ => {}
+                }
+            }
+            for key in roots {
+                self.db.retire_query(&key);
             }
         }
 
@@ -8579,6 +8732,7 @@ impl SemanticWorkspaceSession {
                     current_modules.contains(callable.module())
                         && !contribution_delta.callable_bodies_removed.contains(*callable)
                         && !removed_callable_bodies.contains(*callable)
+                        && !retired_inherent_bodies.contains(*callable)
                         && (!retired_conformance_witnesses.contains(*callable)
                             || (retained_rebuild_witnesses.contains(*callable) && callable_definitions.get(*callable).is_some()))
                 })
@@ -9303,11 +9457,7 @@ impl SemanticWorkspaceSession {
 
                             if let (Some(selector), Some(body_content), Some(range)) = (selector_opt, body_content_opt, range_opt) {
                                 let callable_id = crate::identity::CallableId::new(target_owner.clone(), selector, side);
-                                let accepted_definition = self
-                                    .db
-                                    .product(&QueryKey::CallableDefinition(callable_id.clone()))
-                                    .and_then(|product| product.as_callable_definition())
-                                    .cloned();
+                                let accepted_definition = callable_definitions.get(&callable_id);
                                 if !accepted_definition.as_ref().is_some_and(|definition| {
                                     definition.source_member_index == member_index
                                         && definition.origin == crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id.clone())
@@ -10425,12 +10575,8 @@ impl SemanticWorkspaceSession {
                     }
                     continue;
                 }
-                let definition = self
-                    .db
-                    .product(&QueryKey::CallableDefinition(callable.clone()))
-                    .and_then(|product| product.as_callable_definition())
-                    .cloned();
-                if callable_signatures.get_for_body(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
+                let definition = callable_definitions.get(&callable);
+                if callable_signatures.get_for_body(&callable).is_none() || source_body_for_callable(&callable, definition, unit).is_none() {
                     continue;
                 }
                 match revalidate_downstream_callable_body(
