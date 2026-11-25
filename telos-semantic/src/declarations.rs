@@ -1260,6 +1260,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bootstrap_kind_fact_overrides_compatibility_default_before_interning() {
+        use telos_ast::ast::{ClassifierSyntax, VarianceSyntax};
+        use telos_common::range::SourceRange;
+
+        let mut store = TypeStore::new();
+        let mut table = DeclarationTypeTable::new();
+        let declaration = DeclarationId::new(ModuleId::universe_root(), "OrderedBootstrapProbe".into());
+        let range = SourceRange { start: 0, end: 1 };
+        let parameters = [GenericParameterSyntax {
+            mode: Some(ExpansionMode::Labeled),
+            mode_range: Some(range),
+            variance: VarianceSyntax::Invariant,
+            name: "Ps".into(),
+            name_range: range,
+            kind: Some(ClassifierSyntax::named("Type", range)),
+            bounds: Vec::new(),
+            range,
+        }];
+        let where_clause = WhereClauseSyntax {
+            constraints: vec![GenericConstraintSyntax::KindFact {
+                subject: "Ps".into(),
+                subject_range: range,
+                kind: ClassifierSyntax::named("LabeledTypePack", range),
+                range,
+            }],
+            range,
+        };
+
+        assert_eq!(
+            source_parameter_contracts(&mut store, &parameters, None),
+            vec![(GenericParameterMode::LabeledPack.default_aggregate_kind(), None, GenericParameterMode::LabeledPack)]
+        );
+        assert_eq!(
+            source_parameter_contracts(&mut store, &parameters, Some(&where_clause)),
+            vec![(KindId::LABELED_TYPE_PACK, None, GenericParameterMode::LabeledPack)]
+        );
+        insert_source_nominal(&mut table, &mut store, declaration.clone(), &parameters, Some(&where_clause));
+        let header = table.get(&declaration).unwrap().generic_binder_header.as_ref().unwrap();
+        assert_eq!(header.parameter_kinds.as_ref(), &[KindId::LABELED_TYPE_PACK]);
+        assert_eq!(header.parameter_modes.as_ref(), &[GenericParameterMode::LabeledPack]);
+        assert_eq!(store.type_parameter(header.parameters[0]).kind, KindId::LABELED_TYPE_PACK);
+    }
+
+    #[test]
     fn frozen_intrinsic_owner_conflict_is_rejected() {
         let mut table = DeclarationTypeTable::new();
         let mut allocations = AllocationBudget::new(64 * 1024);
