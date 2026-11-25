@@ -79,6 +79,16 @@ fn record_tail(session: &SemanticWorkspaceSession, module: &ModuleId) -> Option<
 
 #[test]
 fn row_body_only_edit_preserves_signature_semantics() {
+    // Add a non-tail expression without changing the returned row value.
+    row_body_edit_preserves_signature("1\n    value", true);
+}
+
+#[test]
+fn row_whitespace_only_edit_reuses_both_bodies() {
+    row_body_edit_preserves_signature("value ", false);
+}
+
+fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
     let module = module(301);
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
@@ -98,13 +108,32 @@ fn row_body_only_edit_preserves_signature_semantics() {
         .get(&api_callable(&module))
         .expect("initial row signature");
 
-    let source_b = row_api_source("value ", "String", "**R");
+    let api = api_callable(&module);
+    let consumer = consumer_callable(&module);
+    let provider_a = update_a.snapshot.callable_analyses.get(&api).expect("initial provider body");
+    let rev_a = update_a.snapshot.id.revision();
+    let source_b = row_api_source(edited_body, "String", "**R");
     let update_b = session
         .update(single_module_input(module.clone(), &source_b, 2))
         .expect("semantic test update should succeed");
     assert!(!update_b.snapshot.has_errors(), "body-only row edit must remain valid");
-    assert_eq!(update_b.stats.callables_recomputed, 1);
-    assert_eq!(update_b.stats.callables_reused, 1);
+    let rev_b = update_b.snapshot.id.revision();
+    assert_ne!(rev_a, rev_b);
+    let expected_recomputed = if structural_edit { 1 } else { 0 };
+    assert_eq!(update_b.stats.callables_recomputed, expected_recomputed);
+    assert_eq!(update_b.stats.callables_reused, 2 - expected_recomputed);
+    let provider_b = update_b.snapshot.callable_analyses.get(&api).expect("updated provider body");
+    assert_eq!(Arc::ptr_eq(provider_a, provider_b), !structural_edit);
+    for (callable, expected_revision) in [(&api, if structural_edit { rev_b } else { rev_a }), (&consumer, rev_a)] {
+        let state = session.db().query_state(&QueryKey::CallableBody(callable.clone())).expect("body query state");
+        assert_eq!(state.revision(), Some(expected_revision));
+        assert_eq!(state.validated_revision(), Some(rev_b));
+    }
+    let attachment = update_b.snapshot.source_index().formal_attachment(&consumer).expect("reused consumer source attachment");
+    assert!(
+        attachment.expression_sites.iter().any(|site| source_b.get(site.range.start..site.range.end) == Some("Api.preserve({name: \"n\", age: 1})")),
+        "reused consumer must project current call range"
+    );
     assert!(Arc::ptr_eq(
         &consumer_a,
         update_b

@@ -166,6 +166,8 @@ class Consumer {
         QueryKey::LinkedInterface(module.clone()),
         QueryKey::HierarchyEdge(api.clone()),
         QueryKey::DeclarationSurface(api.clone()),
+        QueryKey::CallableDeclarationContract(api_value.clone()),
+        QueryKey::CallableDeclarationContract(consumer_read.clone()),
         QueryKey::CallableSignature(api_value.clone()),
         QueryKey::CallableBody(consumer_read.clone()),
     ];
@@ -173,11 +175,21 @@ class Consumer {
         assert_eq!(session.db().query_state(key).unwrap().revision(), Some(rev1));
     }
     let consumer_v1 = update1.snapshot.callable_analyses.get(&consumer_read).unwrap().clone();
+    let own_contract = QueryKey::CallableDeclarationContract(consumer_read.clone());
     let own_signature = QueryKey::CallableSignature(consumer_read.clone());
     let consumer_body = QueryKey::CallableBody(consumer_read.clone());
+    let body_edges = session.db().index().dependencies_of(&consumer_body).unwrap();
     assert!(
-        session.db().index().dependencies_of(&consumer_body).unwrap().iter().any(|edge| edge.dependency == own_signature),
+        body_edges.iter().any(|edge| edge.dependency == own_contract),
         "body must retain its declaration prerequisite in the query graph"
+    );
+    assert!(
+        body_edges.iter().all(|edge| edge.dependency != own_signature),
+        "nonrecursive body must not depend on its own effective signature"
+    );
+    assert!(
+        body_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(api_value.clone())),
+        "caller must still observe its callee's effective signature"
     );
     assert!(
         !consumer_v1.semantic_dependencies.iter().any(|dependency| matches!(
@@ -235,7 +247,7 @@ class Consumer {
 }
 
 #[test]
-fn range_only_body_edit_reuses_semantic_callers() {
+fn range_only_body_edit_reuses_semantic_bodies_and_refreshes_attachments() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(6),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("range_only").unwrap()]),
@@ -256,15 +268,18 @@ class Consumer {
     let consumer = DeclarationId::new(module.clone(), "Consumer".into());
     let api_callable = CallableId::new(api, Selector::method("value", []).unwrap(), DispatchSide::Class);
     let consumer_callable = CallableId::new(consumer, Selector::method("read", []).unwrap(), DispatchSide::Class);
-    let api_body_key = QueryKey::CallableBody(api_callable);
+    let api_body_key = QueryKey::CallableBody(api_callable.clone());
     let consumer_body_key = QueryKey::CallableBody(consumer_callable.clone());
     let rev1 = update1.snapshot.id.revision();
-    assert_eq!(session.db().query_state(&consumer_body_key).unwrap().revision(), Some(rev1));
+    for key in [&api_body_key, &consumer_body_key] {
+        assert_eq!(session.db().query_state(key).unwrap().revision(), Some(rev1));
+    }
 
     let source2 = r#"
 class Api {
   Self.value() -> Int {
- 1}
+    1
+  }
 }
 
 class Consumer {
@@ -274,24 +289,34 @@ class Consumer {
     let update2 = session.update(input(module, source2, 2)).expect("semantic test update should succeed");
     assert!(!update2.snapshot.has_errors());
     let rev2 = update2.snapshot.id.revision();
-    assert_eq!(session.db().query_state(&api_body_key).unwrap().revision(), Some(rev2));
-    let consumer_state = session.db().query_state(&consumer_body_key).unwrap();
-    assert_eq!(consumer_state.revision(), Some(rev1));
-    assert_eq!(consumer_state.validated_revision(), Some(rev2));
-    assert_eq!(update2.stats.callables_recomputed, 1);
-    assert_eq!(update2.stats.callables_reused, 1);
-    let attachment = update2
-        .snapshot
-        .source_index()
-        .formal_attachment(&consumer_callable)
-        .expect("reused caller source attachment");
-    assert!(
-        attachment
+    assert_ne!(rev1, rev2);
+    for key in [&api_body_key, &consumer_body_key] {
+        let state = session.db().query_state(key).unwrap();
+        assert_eq!(state.revision(), Some(rev1), "range-only edit must reuse {key:?}");
+        assert_eq!(state.validated_revision(), Some(rev2));
+    }
+    assert_eq!(update2.stats.callables_recomputed, 0);
+    assert_eq!(update2.stats.callables_reused, 2);
+
+    for (callable, expression) in [(&api_callable, "1"), (&consumer_callable, "Api.value()")] {
+        assert!(Arc::ptr_eq(
+            update1.snapshot.callable_analyses.get(callable).unwrap(),
+            update2.snapshot.callable_analyses.get(callable).unwrap()
+        ));
+        let before = update1.snapshot.source_index().formal_attachment(callable).expect("original source attachment");
+        let after = update2.snapshot.source_index().formal_attachment(callable).expect("current source attachment");
+        let old_site = before
             .expression_sites
             .iter()
-            .any(|site| source2.get(site.range.start..site.range.end) == Some("Api.value()")),
-        "reused semantic product must project current expression ranges"
-    );
+            .find(|site| source1.get(site.range.start..site.range.end) == Some(expression))
+            .expect("original expression site");
+        let new_site = after
+            .expression_sites
+            .iter()
+            .find(|site| source2.get(site.range.start..site.range.end) == Some(expression))
+            .expect("current expression site");
+        assert_ne!(old_site.range, new_site.range, "expression provenance must move for {callable:?}");
+    }
 }
 
 #[test]

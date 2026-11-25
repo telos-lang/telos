@@ -32,8 +32,7 @@ fn module_id() -> ModuleId {
 }
 
 fn single_module_input(module: ModuleId, source_code: &str, generation: u64) -> SemanticWorkspaceInput {
-    let parse_res = telos_ast::parse(source_code, 0);
-    let program = Arc::new(parse_res.program);
+    let program = Arc::new(telos_ast::parse_source(source_code, 0).expect("query ownership fixture must parse cleanly"));
 
     let linked_module = LinkedModule {
         interface: LinkedModuleInterface {
@@ -211,11 +210,18 @@ fn generic_annotation_records_referenced_declaration_shell_dependency() {
     let holder = DeclarationId::new(module.clone(), "Holder".into());
     let consumer = DeclarationId::new(module, "Consumer".into());
     let callable = CallableId::new(consumer, Selector::method("use", [SelectorSlot::Positional]).unwrap(), DispatchSide::Class);
-    let dependencies = dependency_keys(&session, &QueryKey::CallableSignature(callable));
-
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable);
+    let contract_dependencies = dependency_keys(&session, &contract_key);
     assert!(
-        dependencies.contains(&QueryKey::DeclarationShell(holder)),
-        "generic annotation must depend on referenced declaration shell: {dependencies:?}"
+        contract_dependencies.contains(&QueryKey::DeclarationShell(holder.clone())),
+        "generic annotation contract must depend on referenced declaration shell: {contract_dependencies:?}"
+    );
+    let signature_dependencies = dependency_keys(&session, &signature_key);
+    assert!(signature_dependencies.contains(&contract_key));
+    assert!(
+        !signature_dependencies.contains(&QueryKey::DeclarationShell(holder)),
+        "effective signature must observe annotation authority through the declaration contract"
     );
 }
 
@@ -250,7 +256,7 @@ fn alias_body_semantic_edit_invalidates_consumer_signature() {
 }
 
 #[test]
-fn body_query_ensures_canonical_signature_without_signature_prewarm() {
+fn body_query_demands_declaration_contract_without_effective_signature_prewarm() {
     let module = module_id();
     let source = r#"
 class Owner {
@@ -284,12 +290,20 @@ class Owner {
         let _ = telos_semantic::db::query_declaration_shell(&mut db, Arc::new(telos_semantic::TypeDeclarationShell::Nominal(info.clone())), &store);
     }
 
-    let surface = match query_declaration_surface(
+    let selector = Selector::method("read", []).unwrap();
+    let callable = CallableId::new(owner.clone(), selector, DispatchSide::Class);
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let signature_key = QueryKey::CallableSignature(callable.clone());
+    let surface_key = QueryKey::DeclarationSurface(owner.clone());
+    let body_key = QueryKey::CallableBody(callable.clone());
+
+    // A surface is not allowed to synthesize an explicit member's contract.
+    let outcome = query_declaration_surface(
         &mut db,
         DeclarationSurfaceQuery {
             decl_id: owner.clone(),
             unit: unit.clone(),
-            linked_interface,
+            linked_interface: linked_interface.clone(),
             store: &mut store,
             hierarchy: &hierarchy,
             resolver: &resolver,
@@ -300,14 +314,20 @@ class Owner {
             linked: Some(&input.linked),
             import_products: Some(&input.import_products),
         },
-    ) {
-        telos_semantic::db::QueryOutcome::Ready(surface) => surface,
-        outcome => panic!("surface prerequisite must be ready, got {outcome:?}"),
-    };
-    let selector = Selector::method("read", []).unwrap();
-    let callable = CallableId::new(owner.clone(), selector, DispatchSide::Class);
-    let mut dispatch = telos_semantic::dispatch::SurfaceDispatchResolver::new();
-    dispatch.register_surface(owner.clone(), (*surface).clone());
+    );
+    assert!(matches!(
+        outcome,
+        telos_semantic::db::QueryOutcome::Blocked(
+            telos_semantic::types::outcome::BlockReason::UnavailableSemanticOwner(missing)
+        ) if *missing == contract_key
+    ));
+    assert!(db.product(&surface_key).is_none());
+    assert!(db.product(&contract_key).is_none());
+    assert!(db.product(&signature_key).is_none());
+
+    // The literal body has no dispatch prerequisite. Request it directly
+    // with neither a surface nor a contract nor an effective signature.
+    let dispatch = telos_semantic::dispatch::SurfaceDispatchResolver::new();
 
     let type_aliases = TypeAliasTable::new();
     let static_values = Default::default();
@@ -374,12 +394,50 @@ class Owner {
             formal_inputs: Some(&formal_inputs),
         },
     );
-    assert!(matches!(outcome, telos_semantic::db::QueryOutcome::Ready(_)), "body outcome: {outcome:?}");
-    assert!(db.product(&QueryKey::DeclarationShell(owner.clone())).is_some());
-    assert!(db.product(&QueryKey::LinkedInterface(module.clone())).is_some());
-    assert!(db.product(&QueryKey::DeclarationSurface(owner.clone())).is_some());
-    assert!(db.product(&QueryKey::CallableSignature(callable.clone())).is_some());
-    assert!(db.product(&QueryKey::CallableBody(callable)).is_some());
+    let analysis = match outcome {
+        telos_semantic::db::QueryOutcome::Ready(analysis) => analysis,
+        outcome => panic!("body outcome: {outcome:?}"),
+    };
+    assert_eq!(analysis.status, telos_semantic::checker::analysis::CallableAnalysisStatus::Complete);
+    assert!(db.is_current(&QueryKey::DeclarationShell(owner.clone())));
+    assert!(db.is_current(&QueryKey::LinkedInterface(module.clone())));
+    assert!(db.is_current(&contract_key));
+    assert!(db.is_current(&body_key));
+    assert!(db.product(&signature_key).is_none());
+    assert!(db.product(&surface_key).is_none());
+
+    let contract = db
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract())
+        .expect("body must demand its declaration contract");
+    let int_ty = declarations
+        .form(&telos_semantic::core_surface::universe_declaration(UniverseKey::Int))
+        .expect("canonical Int type");
+    assert_eq!(contract.declared_return.canonical_type(), Some(int_ty));
+    let edges = db.index().dependencies_of(&body_key).expect("body dependencies");
+    assert!(edges.iter().any(|edge| edge.dependency == contract_key));
+    assert!(edges.iter().all(|edge| edge.dependency != signature_key && edge.dependency != surface_key));
+
+    // Once the member contract is present, the surface can be constructed.
+    let outcome = query_declaration_surface(
+        &mut db,
+        DeclarationSurfaceQuery {
+            decl_id: owner,
+            unit,
+            linked_interface,
+            store: &mut store,
+            hierarchy: &hierarchy,
+            resolver: &resolver,
+            declarations: &declarations,
+            field_signatures: None,
+            callable_signatures: None,
+            type_aliases: Some(&type_aliases),
+            linked: Some(&input.linked),
+            import_products: Some(&input.import_products),
+        },
+    );
+    assert!(matches!(outcome, telos_semantic::db::QueryOutcome::Ready(_)), "surface outcome: {outcome:?}");
+    assert!(db.is_current(&surface_key));
 }
 
 #[test]
@@ -435,7 +493,7 @@ fn declaration_surface_reports_exact_missing_computed_signature_owner() {
 }
 
 #[test]
-fn source_signature_is_canonical_and_body_depends_on_it() {
+fn source_contract_is_canonical_and_body_depends_on_it() {
     let module = module_id();
     let source = r#"
 class Api {
@@ -451,6 +509,7 @@ class Api {
     let owner = DeclarationId::new(module.clone(), "Api".into());
     let selector = Selector::method("value", [SelectorSlot::Positional]).unwrap();
     let body_callable = CallableId::new(owner.clone(), selector, DispatchSide::Class);
+    let contract_key = QueryKey::CallableDeclarationContract(body_callable.clone());
     let signature_key = QueryKey::CallableSignature(body_callable.clone());
     let body_key = QueryKey::CallableBody(body_callable);
 
@@ -462,10 +521,21 @@ class Api {
     assert_eq!(signature.parameter_count(), 1);
     assert!(signature.parameters[0].declared_type.canonical_type().is_some());
 
+    let contract = session
+        .db()
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract())
+        .expect("declaration must publish a canonical callable contract");
+    assert_eq!(contract.parameters.len(), 1);
+    assert_eq!(contract.parameters[0].declared_type.canonical_type(), signature.parameters[0].declared_type.canonical_type());
+    assert_eq!(contract.declared_return.canonical_type(), signature.declared_return.canonical_type());
+    assert!(dependency_keys(&session, &signature_key).contains(&contract_key));
+
     let body_dependencies = dependency_keys(&session, &body_key);
-    assert!(body_dependencies.contains(&signature_key));
+    assert!(body_dependencies.contains(&contract_key));
+    assert!(!body_dependencies.contains(&signature_key), "nonrecursive body must not depend on its own effective signature");
     assert!(
         !body_dependencies.contains(&QueryKey::DeclarationSurface(owner)),
-        "body declaration constraints come from CallableSignature, not dispatch surface"
+        "body declaration constraints come from CallableDeclarationContract, not dispatch surface"
     );
 }

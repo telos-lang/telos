@@ -1,5 +1,5 @@
 use telos_modules::ModuleId;
-use telos_semantic::db::{DependencyRecorder, InputFingerprint, ProductFingerprint, QueryKey, QueryState, QueryValue, SemanticDb};
+use telos_semantic::db::{DependencyRecorder, InputFingerprint, ObservationError, ProductFingerprint, QueryKey, QueryState, QueryValue, SemanticDb};
 
 fn mod_a() -> ModuleId {
     ModuleId::universe_root()
@@ -197,10 +197,12 @@ fn record_dependency_rejects_ready_but_unvalidated_dependency() {
 
     let rev2 = db.begin_revision();
     let mut recorder = DependencyRecorder::new(dependent.clone());
-    let err = db
-        .record_dependency(&mut recorder, dependency.clone())
+    assert!(matches!(
+        db.observe_dependency(&dependency),
+        Err(ObservationError::Unavailable { dependency: missing }) if missing == dependency
+    ));
+    db.record_dependency(&mut recorder, dependency.clone())
         .expect_err("old Ready product is not current until revalidated");
-    assert!(err.contains("not validated for current revision"));
 
     assert!(db.validate_reuse(&dependency, InputFingerprint::new(10)));
     assert_eq!(db.query_state(&dependency).unwrap().revision(), Some(rev1));
