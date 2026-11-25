@@ -123,7 +123,18 @@ fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
     assert_eq!(update_b.stats.callables_recomputed, expected_recomputed);
     assert_eq!(update_b.stats.callables_reused, 2 - expected_recomputed);
     let provider_b = update_b.snapshot.callable_analyses.get(&api).expect("updated provider body");
-    assert_eq!(Arc::ptr_eq(provider_a, provider_b), !structural_edit);
+    assert!(!Arc::ptr_eq(provider_a, provider_b), "both edits require a fresh source attachment");
+    if !structural_edit {
+        assert_eq!(provider_a.dependency_fingerprint, provider_b.dependency_fingerprint);
+        assert!(!update_b.recomputed_queries.contains(&QueryKey::CallableBody(api.clone())));
+        for (id, expression) in provider_a.expressions.iter() {
+            let current = provider_b.expressions.get(id).expect("stable provider expression identity");
+            assert_eq!(
+                source_a.get(expression.range.start..expression.range.end).expect("original source expression"),
+                source_b.get(current.range.start..current.range.end).expect("current source expression"),
+            );
+        }
+    }
     for (callable, expected_revision) in [(&api, if structural_edit { rev_b } else { rev_a }), (&consumer, rev_a)] {
         let state = session.db().query_state(&QueryKey::CallableBody(callable.clone())).expect("body query state");
         assert_eq!(state.revision(), Some(expected_revision));
