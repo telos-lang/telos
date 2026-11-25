@@ -5743,29 +5743,21 @@ impl SemanticWorkspaceSession {
             field_signatures.remove_module(module);
         }
 
-        // P3.2: publish canonical signatures for accepted module functions.
-        // Their holder is the synthetic module-behavior owner, which is not a
-        // declaration, so the rows bypass the declaration-signature query. Each
-        // snapshot rebuilds a module's rows from its current table; that keeps
-        // type-resolution dependencies current without a per-function DB edge.
-        // Bodies stay unchecked, and aggregate products remain Partial.
+        // P3.2: publish accepted module functions through the same canonical
+        // declaration-contract -> effective-signature query chain as every
+        // other source callable. The reserved module-behavior holder is a
+        // declaration-shaped identity, but it deliberately has no source
+        // DeclarationShell; query_callable_declaration_contract_with_inputs
+        // already owns that distinction. Keeping the DB products current is
+        // required for retained CallableBody dependency replay across revisions.
         for module_id in &current_modules {
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
             };
-            let holder = crate::identity::CallableOwnerId::Declaration(crate::identity::module_behavior_declaration(module_id.clone()));
-            let stale = callable_signatures
-                .iter_module(module_id)
-                .filter(|(callable, _)| callable.owner == holder)
-                .map(|(callable, _)| callable.clone())
-                .collect::<Vec<_>>();
-            for callable in &stale {
-                callable_signatures.remove(callable);
-            }
             if shard.module_functions.is_empty() {
                 continue;
             }
-            let mut context = crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+
             let mut published_module_functions = Vec::<crate::signature::CallableSemanticSignature>::new();
             for statement in &shard.source.program.statements {
                 let Statement::Function(function) = statement else {
@@ -5781,22 +5773,50 @@ impl SemanticWorkspaceSession {
                 {
                     continue;
                 }
-                if let Some(mut signature) =
-                    crate::checker::declaration_signature::semantic_signature_for_module_function_as(&mut context, function, callable.clone())
-                {
-                    if let Some(base_sig) = self.base_callable_signatures.get(&callable) {
-                        signature.native_id = base_sig.native_id;
-                        signature.effects = base_sig.effects;
-                        signature.raises = base_sig.raises;
-                        signature.flow = base_sig.flow;
-                        signature.lifecycle = base_sig.lifecycle;
-                    }
-                    published_module_functions.push(signature.clone());
-                    callable_signatures.insert(signature);
+
+                let mut signature = match query_callable_signature_with_inputs(
+                    &mut self.db,
+                    callable.clone(),
+                    shard.source.clone(),
+                    SignatureQueryInputs {
+                        store: Arc::make_mut(&mut self.store),
+                        hierarchy: &hierarchy,
+                        resolver: &resolver,
+                        record_key_projections: None,
+                        declarations: &declarations,
+                        linked: Some(input.linked.as_ref()),
+                        type_aliases: Some(&type_aliases),
+                        import_products: Some(&input.import_products),
+                        trait_surfaces: Some(&trait_surfaces),
+                    },
+                ) {
+                    QueryOutcome::Ready(signature) => (*signature).clone(),
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                };
+
+                // Canonical universe/native baselines still supply runtime
+                // implementation metadata that source syntax does not encode.
+                // Preserve the existing overlay until that anchor is folded
+                // into declaration-contract publication itself.
+                if let Some(base_sig) = self.base_callable_signatures.get(&callable) {
+                    signature.native_id = base_sig.native_id;
+                    signature.effects = base_sig.effects;
+                    signature.raises = base_sig.raises;
+                    signature.flow = base_sig.flow;
+                    signature.lifecycle = base_sig.lifecycle;
                 }
+
+                callable_signatures.insert(signature.clone());
+                published_module_functions.push(signature);
             }
-            // Typed route formation for repeated module functions reports its
-            // diagnostics once per module, here.
+
+            // Route formation consumes the same canonical signatures published
+            // above; it must never reconstruct a parallel function signature.
+            let mut context =
+                crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
             let routes = crate::checker::route_formation::report_module_function_routes(&mut context, &published_module_functions);
             self.module_routes.insert(module_id.clone(), routes);
             if diagnostic_work_modules.contains(module_id) {
