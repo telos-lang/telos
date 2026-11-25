@@ -5696,26 +5696,13 @@ fn apply_resolved_callable_unnormalized_inner(
     result
 }
 
-fn union_status_priority(status: &AnalysisStatus) -> u8 {
-    match status {
-        AnalysisStatus::Ready => 0,
-        AnalysisStatus::DynamicBoundary(_) => 1,
-        AnalysisStatus::Suppressed(_) => 2,
-        AnalysisStatus::Blocked(_) => 3,
-        AnalysisStatus::BudgetExceeded(_) => 4,
-        AnalysisStatus::Cancelled => 5,
-        AnalysisStatus::InternalFailure(_) => 6,
-        AnalysisStatus::Invalid(_) => 7,
-    }
-}
-
 fn meet_union_status(status: &mut Option<AnalysisStatus>, candidate: AnalysisStatus) {
     if candidate.is_ready() {
         return;
     }
     if status
         .as_ref()
-        .is_none_or(|current| union_status_priority(&candidate) > union_status_priority(current))
+        .is_none_or(|current| candidate.precedence() > current.precedence())
     {
         *status = Some(candidate);
     }
