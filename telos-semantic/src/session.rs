@@ -9397,21 +9397,10 @@ impl SemanticWorkspaceSession {
         let (withheld_cycle_callables, cycle_reanalysis_roots) =
             retract_stale_unseeded_callable_result_cycles(&mut self.db, &self.store, &callable_analyses, &mut callable_signatures, &mut dispatch)?;
         if !cycle_reanalysis_roots.is_empty() {
-            let signature_roots = cycle_reanalysis_roots.iter().cloned().map(QueryKey::CallableSignature).collect::<BTreeSet<_>>();
-            let downstream_bodies = self
-                .db
-                .index()
-                .reverse_closure(signature_roots)
-                .into_iter()
-                .filter_map(|key| match key {
-                    QueryKey::CallableBody(callable) if retained_sources.contains_key(callable.module()) && callable_analyses.contains_key(&callable) => {
-                        Some(callable)
-                    }
-                    _ => None,
-                })
-                .collect::<BTreeSet<_>>();
-            semantic_work_modules.extend(downstream_bodies.iter().map(|callable| callable.module().clone()));
-            diagnostic_work_modules.extend(downstream_bodies.iter().map(|callable| callable.module().clone()));
+            // Retraction publishes exact CallableSignature transitions. Their
+            // downstream consumers are discovered by the shared convergence
+            // frontier; only the SCC roots themselves require an immediate,
+            // explicitly invalidated reanalysis at this barrier.
             semantic_work_modules.extend(cycle_reanalysis_roots.iter().map(|callable| callable.module().clone()));
             diagnostic_work_modules.extend(cycle_reanalysis_roots.iter().map(|callable| callable.module().clone()));
 
@@ -9489,10 +9478,9 @@ impl SemanticWorkspaceSession {
         // hidden by resetting the revision cursor.
         // 8. Refine Callable Return Interfaces and Reach Fixed Point
         //
-        // This is a specialized session-level loop: body inference and
-        // interface publication iterate until return contracts stabilize.
-        // During each iteration, changed return contracts re-enter the canonical
-        // body provider; stable results stop propagation.
+        // Body inference publishes exact signature transitions, then the shared
+        // convergence router schedules only direct body consumers. The result
+        // barrier iterates until no omitted-result body remains on that frontier.
         let inference_formal_inputs = FormalQueryInputs {
             module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &self.static_values,
@@ -17367,6 +17355,13 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             )?;
         }
     }
+
+    // SCC roots manually consumed the retraction state before this barrier.
+    // Remove only work already routed through the current cursor; later exact
+    // transitions can schedule these bodies again normally.
+    convergence_work
+        .callable_bodies
+        .retain(|callable| !withheld_result_callables.contains(callable));
 
     Ok(())
 }
