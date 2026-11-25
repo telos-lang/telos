@@ -3971,7 +3971,7 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
         let input_fingerprint =
-            callable_signature_from_contract_input_fingerprint(&signature.callable, contract_product);
+            callable_signature_from_contract_input_fingerprint(&signature.callable, contract_input, contract_product);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
         let has_contract_edge = db
             .index()
@@ -4149,7 +4149,11 @@ pub(crate) fn query_callable_effective_signature(
     let Some(contract_fingerprint) = db.ready_product_fingerprint(&contract_key) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint = callable_signature_from_contract_input_fingerprint(callable, contract_fingerprint);
+    let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
+    };
+    let input_fingerprint =
+        callable_signature_from_contract_input_fingerprint(callable, contract_input_fingerprint, contract_fingerprint);
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
     if matches!(
         db.query_state(&key),
@@ -4527,11 +4531,17 @@ pub fn query_callable_declaration_contract_with_inputs(
 
 fn callable_signature_from_contract_input_fingerprint(
     callable: &CallableId,
+    contract_input_fingerprint: InputFingerprint,
     contract_fingerprint: ProductFingerprint,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    "CallableSignatureFromContract/v1".hash(&mut hasher);
+    "CallableSignatureFromContract/v2".hash(&mut hasher);
     callable.hash(&mut hasher);
+    // The semantic product fingerprint deliberately excludes source ranges,
+    // while the declaration-contract input carries current source provenance.
+    // A signature must refresh its stored provenance when the contract moves
+    // without changing the semantic fingerprint observed by downstream users.
+    contract_input_fingerprint.hash(&mut hasher);
     contract_fingerprint.hash(&mut hasher);
     InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
@@ -4564,7 +4574,11 @@ pub fn query_callable_signature_with_inputs(
     let Some(contract_fingerprint) = db.ready_product_fingerprint(&contract_key) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint = callable_signature_from_contract_input_fingerprint(&callable, contract_fingerprint);
+    let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
+    };
+    let input_fingerprint =
+        callable_signature_from_contract_input_fingerprint(&callable, contract_input_fingerprint, contract_fingerprint);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
