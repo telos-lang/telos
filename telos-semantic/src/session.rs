@@ -4184,7 +4184,6 @@ impl SemanticWorkspaceSession {
                 let Some(nested) = product.signature.associated_data.as_ref() else { continue };
                 if nested.module != member.owner.module
                     || !structural_recomputed_modules.contains(&nested.module)
-                    || previous.declarations.kind(nested) != Some(KindId::TYPE)
                     || associated_surface_admits(
                         &associated_surfaces_table,
                         &member.owner,
@@ -5774,6 +5773,38 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+
+        // The early associated-data shell is sufficient for nominal type
+        // projection, but not for constructor checking. Complete captures
+        // only after the enclosing declaration's checked signature is ready.
+        for module_id in &structural_recomputed_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module_id) else { continue };
+            for statement in &shard.source.program.statements {
+                let Statement::Class(class_def) = statement else { continue };
+                if class_def.generic_parameters.is_empty() {
+                    continue;
+                }
+                let owner = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                if blocked_declarations.contains(&owner) || declarations.generic_signature(&owner).is_none() {
+                    continue;
+                }
+                for definition in &class_def.associated_type_data {
+                    publish_associated_nested_data_type_member(
+                        &mut self.db,
+                        Arc::make_mut(&mut self.store),
+                        &mut declarations,
+                        &associated_surfaces_table,
+                        &mut type_member_declarations_table,
+                        module_id,
+                        &shard.source,
+                        &owner,
+                        true,
+                        definition,
+                    )?;
+                }
+            }
+        }
+        resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
 
         // Trait surfaces are semantic contract products, not declaration
         // surfaces. Publish every member signature before any body-analysis
@@ -8689,6 +8720,18 @@ impl SemanticWorkspaceSession {
                                     &declaration,
                                     &crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
                                 ) {
+                                    continue;
+                                }
+                                // The early nominal/member publication and checked
+                                // binder completion already own same-module class data.
+                                if type_member_declarations_table.get(&member_id).is_some_and(|product| {
+                                    product.signature.associated_data.as_ref().is_some_and(|nested| declarations.get(nested).is_some())
+                                }) {
+                                    continue;
+                                }
+                                if !class_def.generic_parameters.is_empty() {
+                                    // Do not manufacture a non-generic shell for an
+                                    // owner whose checked binder was unavailable.
                                     continue;
                                 }
                                 // Register nested data as a nominal declaration.
@@ -15675,8 +15718,12 @@ fn publish_associated_nested_data_type_member(
     if !associated_surface_admits(surfaces, owner, &crate::associated::AssociatedMemberId::TypeMember(member_id.clone())) {
         return Ok(());
     }
-    let nested_kind = match declarations.generic_binder_header(owner) {
-        Some(header) => store.arrow_kind_from_kinds(&header.parameter_kinds, KindId::TYPE),
+    // A nested declaration captures the owner's binders, including their
+    // classifier, capture mode, identity and checked constraints.
+    let generic_binder_header = declarations.generic_binder_header(owner).cloned();
+    let generic_signature = declarations.generic_signature(owner).cloned();
+    let nested_kind = match &generic_binder_header {
+        Some(header) => store.arrow_kind_for_parameters(&header.parameters, KindId::TYPE),
         None if owner_is_generic => return Ok(()),
         None => KindId::TYPE,
     };
@@ -15690,12 +15737,12 @@ fn publish_associated_nested_data_type_member(
         class_object_type: Some(class_object_type),
         kind: nested_kind,
         binding: crate::declarations::DeclarationTypeBinding::ordinary(),
-        generic_binder_header: None,
-        generic_signature: None,
+        generic_binder_header,
+        generic_signature,
         supertype_template: None,
     };
     declarations.refresh_shell_preserving_registered_projections(info.clone());
-    if nested_kind == KindId::TYPE && &owner.module == module_id {
+    if &owner.module == module_id && (!owner_is_generic || info.generic_signature.is_some()) {
         match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)), store) {
             QueryOutcome::Ready(_) => {}
             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -15728,9 +15775,8 @@ fn publish_associated_nested_data_type_member(
     }
 }
 
-/// Completes the nominal algebraic authority of admitted, non-generic
-/// same-module associated data. Owner-generic declarations require a checked
-/// inherited binder environment before they can enter this publication path.
+/// Completes the nominal algebraic authority of admitted same-module
+/// associated data, including class members with checked captured binders.
 #[allow(clippy::too_many_arguments)]
 fn publish_associated_nested_algebraic_declarations(
     db: &mut SemanticDb,
@@ -15751,7 +15797,7 @@ fn publish_associated_nested_algebraic_declarations(
         let Some(shard) = shards.get(module) else { continue };
         for statement in &shard.source.program.statements {
             let (owner, definitions) = match statement {
-                Statement::Class(class_def) if class_def.generic_parameters.is_empty() => (
+                Statement::Class(class_def) => (
                     DeclarationId::new(module.clone(), class_def.name.clone().into()),
                     &class_def.associated_type_data,
                 ),
@@ -15784,7 +15830,11 @@ fn publish_associated_nested_algebraic_declarations(
                 let Some(nested) = members.get(&member).and_then(|product| product.signature.associated_data.as_ref()) else {
                     continue;
                 };
-                if &nested.module != module || declarations.kind(nested) != Some(KindId::TYPE) || !published.insert(nested.clone()) {
+                if &nested.module != module
+                    || declarations.kind(nested).is_none()
+                    || (declarations.generic_binder_header(&owner).is_some() && declarations.generic_signature(nested).is_none())
+                    || !published.insert(nested.clone())
+                {
                     continue;
                 }
                 let (surface, surface_diagnostics) = if definition.is_sum() {
