@@ -537,7 +537,7 @@ fn recursive_data_case_payload_resolves_its_owner() {
 }
 
 #[test]
-fn alias_and_static_case_signature_cycle_is_rejected_as_one_component() {
+fn legacy_constructor_as_type_is_rejected_without_signature_cycle() {
     use telos_semantic::diagnostic::DiagnosticCode;
     use telos_semantic::identity::StaticDomainDeclarationId;
 
@@ -546,55 +546,35 @@ fn alias_and_static_case_signature_cycle_is_rejected_as_one_component() {
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
-    let cycles = result
-        .snapshot
-        .all_diagnostics()
-        .filter(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        cycles.len(),
-        1,
-        "expected one mixed signature-cycle diagnostic: {:?}",
-        result.snapshot.diagnostics
-    );
+    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::AnnotationUnresolved
+            && diagnostic.message.contains("exact enum case syntax")
+    }), "legacy constructor syntax must be rejected: {:?}", result.snapshot.diagnostics);
+    assert!(!result.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle));
     let domain = StaticDomainDeclarationId::Nominal(DeclarationId::new(module.clone(), "Shape".into()));
-    let catalog = result
-        .snapshot
-        .static_case_catalogs
-        .get(&domain)
-        .expect("declaration catalog survives signature cycle");
-    let wrap = catalog
-        .cases
-        .iter()
-        .find(|case| case.id.selector.base == telos_common::selector::SelectorBase::Named("Wrap".into()))
-        .unwrap();
-    assert!(
-        !result.snapshot.static_case_signatures.contains_key(&wrap.id),
-        "cyclic checked signature must be withheld"
-    );
+    assert!(!result.snapshot.static_case_catalogs.contains_key(&domain));
     assert!(!result.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "Alias".into())));
 }
 
 #[test]
-fn associated_generic_static_case_signature_dependencies_join_the_cycle_graph() {
+fn legacy_associated_generic_constructor_as_type_is_rejected_without_signature_cycle() {
     use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
 
     let module = module();
     let source = "class Container<T: Type> { data State { Ready; Box(_ value: Alias) } }\ntype Alias: Container<Int>::State = Container<Int>::State::Box<Container<Int>::State::Ready>(_)\n";
     let result = SemanticWorkspaceSession::new()
-        .update(single_module_input(module, source, 1))
+        .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
-    let cycles = result
-        .snapshot
-        .all_diagnostics()
-        .filter(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        cycles.len(),
-        1,
-        "associated generic owner must select the same signature graph node: {:?}",
-        result.snapshot.diagnostics
-    );
+    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
+        diagnostic.code == DiagnosticCode::AnnotationUnresolved
+            && diagnostic.message.contains("exact enum case syntax")
+    }), "legacy constructor syntax must be rejected: {:?}", result.snapshot.diagnostics);
+    assert!(!result.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle));
+    let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(
+        DeclarationId::new(module.clone(), "Container".into()), "State"));
+    assert!(!result.snapshot.static_case_catalogs.contains_key(&domain));
+    assert!(!result.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "Alias".into())));
 }
 
 #[test]
@@ -625,37 +605,38 @@ fn data_case_rename_invalidates_constant_and_matches_cold_analysis() {
 }
 
 #[test]
-fn associated_static_case_alias_uses_domain_catalog() {
-    use telos_common::selector::Selector;
-    use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
+fn associated_data_type_alias_selects_nominal_not_case_value() {
+    use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId, VariantId};
 
     let module = module();
-    let source = "class Parser { data State { Start; Done } }\ntype Initial = Parser::State::Start\n";
-    let result = SemanticWorkspaceSession::new()
-        .update(single_module_input(module.clone(), source, 1))
-        .expect("semantic test update should succeed");
-    println!("parsed: {:?}", telos_ast::parse(source, 0).errors);
-    println!(
-        "statements: {:?}",
-        result.snapshot.sources.get(&module).map(|unit| unit.program.statements.len())
-    );
-    assert!(!result.snapshot.has_errors(), "diagnostics: {:?}", result.snapshot.diagnostics);
-    assert!(
-        result.snapshot.type_aliases.contains_key(&DeclarationId::new(module.clone(), "Initial".into())),
-        "aliases: {:?}; diagnostics: {:?}",
-        result.snapshot.type_aliases,
-        result.snapshot.diagnostics,
-    );
-    let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(DeclarationId::new(module, "Parser".into()), "State"));
-    assert!(
-        result
-            .snapshot
-            .static_case_catalogs
-            .get(&domain)
-            .unwrap()
-            .select(&Selector::getter("Start").unwrap())
-            .is_some()
-    );
+    let before = "class Parser { data State { Start; Done } }\ntype Initial = Parser::State\n";
+    let after = "class Parser { data State { Start; Done } }\ntype Initial = Parser::State::Start\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial analysis");
+    assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
+    let state = DeclarationId::new(module.clone(), "Parser::State".into());
+    let alias = DeclarationId::new(module.clone(), "Initial".into());
+    let start = VariantId::new(state.clone(), Selector::getter("Start").unwrap());
+    let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(
+        DeclarationId::new(module.clone(), "Parser".into()), "State"));
+    assert_eq!(first.snapshot.type_aliases.get(&alias).expect("nominal alias").form,
+        first.snapshot.declarations.form(&state).expect("associated nominal form"));
+    assert!(first.snapshot.enum_semantics.variant_info(&start).is_some());
+    assert!(!first.snapshot.static_case_catalogs.contains_key(&domain));
+
+    let updated = session.update(single_module_input(module.clone(), after, 2)).expect("updated analysis");
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, after, 1)).expect("cold analysis");
+    for snapshot in [&updated.snapshot, &cold.snapshot] {
+        assert!(snapshot.has_errors(), "a bare case value is not a proper type");
+        assert!(!snapshot.type_aliases.contains_key(&alias));
+        assert!(snapshot.enum_semantics.variant_info(&start).is_some());
+        assert!(!snapshot.static_case_catalogs.contains_key(&domain));
+    }
+    let codes = |snapshot: &telos_semantic::SemanticSnapshot| {
+        snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes(&updated.snapshot), codes(&cold.snapshot));
+    assert!(first.snapshot.type_aliases.contains_key(&alias), "old snapshot retains the valid nominal alias");
 }
 
 #[test]
@@ -934,60 +915,60 @@ fn assert_associated_data_payload_edit(owner: &str, before: &str, after: &str, h
 
 
 #[test]
-fn associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
-    use std::sync::Arc;
-    use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
-    use telos_semantic::static_case::StaticCaseShape;
+fn associated_data_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
+    use telos_common::selector::SelectorSlot;
+    use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId, VariantId};
     use telos_semantic::types::id::KindId;
-    use telos_semantic::types::kind::KindData;
 
     let module = module();
-    let source_type = "data Shape { Scalar }\nclass Container<T: Type> { data State { Box(_ value: T) } }\n";
-    let source_shape = "data Shape { Scalar }\nclass Container<T: Shape> { data State { Box(_ value: T) } }\n";
+    let before = "class Container<F: Type -> Type> { data State { Box(_ value: F<Int>) } }\n";
+    let after = "class Container<F: Type> { data State { Box(_ value: F) } }\n";
+    let owner = DeclarationId::new(module.clone(), "Container".into());
+    let state = DeclarationId::new(module.clone(), "Container::State".into());
+    let case = VariantId::new(state.clone(), Selector::method("Box", [SelectorSlot::Positional]).unwrap());
+    let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(owner.clone(), "State"));
+
     let mut incremental = SemanticWorkspaceSession::new();
-    let initial = incremental
-        .update(single_module_input(module.clone(), source_type, 1))
-        .expect("semantic test update should succeed");
-    assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
+    let initial = incremental.update(single_module_input(module.clone(), before, 1)).expect("initial analysis");
+    let updated = incremental.update(single_module_input(module.clone(), after, 2)).expect("updated analysis");
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, after, 1)).expect("cold analysis");
 
-    let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(
-        DeclarationId::new(module.clone(), "Container".into()),
-        "State",
-    ));
-    let case = initial.snapshot.static_case_catalogs[&domain]
-        .cases
-        .iter()
-        .find(|case| matches!(case.shape, StaticCaseShape::Constructor { .. }))
-        .expect("Box constructor case")
-        .id
-        .clone();
-    let first_signature = initial.snapshot.static_case_signatures.get(&case).expect("Type payload signature");
-    assert_eq!(first_signature.parameter_kinds.as_ref(), &[KindId::TYPE]);
+    let mut parameters = Vec::new();
+    let mut payloads = Vec::new();
+    for (snapshot, higher_kinded) in [(&initial.snapshot, true), (&updated.snapshot, false), (&cold.snapshot, false)] {
+        assert!(!snapshot.has_errors(), "diagnostics: {:?}", snapshot.diagnostics);
+        let outer = snapshot.declarations.generic_signature(&owner).expect("enclosing signature");
+        let nested = snapshot.declarations.generic_signature(&state).expect("captured signature");
+        assert_eq!(nested, outer, "the associated data captures the same checked binder identities");
+        let parameter = nested.parameters[0];
+        assert_eq!(snapshot.store.type_parameter(parameter).kind != KindId::TYPE, higher_kinded);
+        let info = snapshot.enum_semantics.enum_info(&state).expect("associated enum");
+        assert_eq!(info.generic_signature.as_ref(), Some(nested));
+        let constructor = snapshot.enum_semantics.variant_info(&case).expect("Box variant")
+            .constructor.as_ref().expect("Box constructor");
+        let payload = constructor.parameters[0].declared_type.canonical_type().expect("checked payload");
+        assert_eq!(snapshot.store.kind_of(payload), KindId::TYPE);
+        if !higher_kinded {
+            let mut store = (*snapshot.store).clone();
+            assert_eq!(payload, store.parameter_form(parameter));
+        }
+        assert!(!snapshot.static_case_catalogs.contains_key(&domain));
+        parameters.push(parameter);
+        payloads.push(snapshot.store.format_type(payload));
+    }
+    assert_ne!(parameters[0], parameters[1], "a binder kind edit versions its identity");
+    assert_ne!(initial.snapshot.declarations.form(&state), updated.snapshot.declarations.form(&state));
+    assert_ne!(payloads[0], payloads[1]);
+    assert_eq!(payloads[1], payloads[2], "incremental and cold payloads have the same denotation");
+    assert_eq!(initial.snapshot.declarations.generic_signature(&state).unwrap().parameters[0], parameters[0]);
+}
 
-    let updated = incremental
-        .update(single_module_input(module.clone(), source_shape, 2))
-        .expect("semantic test update should succeed");
-    assert!(!updated.snapshot.has_errors(), "updated diagnostics: {:?}", updated.snapshot.diagnostics);
-    let updated_signature = updated.snapshot.static_case_signatures.get(&case).expect("Shape payload signature");
-    assert!(
-        !Arc::ptr_eq(first_signature, updated_signature),
-        "owner header edit must rebuild the payload signature"
-    );
-    assert_ne!(updated_signature.parameter_kinds.as_ref(), &[KindId::TYPE]);
-    assert!(matches!(
-        updated.snapshot.store.get_kind(updated_signature.parameter_kinds[0]),
-        KindData::StaticDomain(_)
-    ));
-
-    let cold = SemanticWorkspaceSession::new()
-        .update(single_module_input(module, source_shape, 1))
-        .expect("semantic test update should succeed");
-    assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
-    let cold_signature = cold.snapshot.static_case_signatures.get(&case).expect("cold Shape payload signature");
-    assert_eq!(
-        updated_signature.parameter_kinds, cold_signature.parameter_kinds,
-        "incremental and cold owner-kind facts must agree"
-    );
+#[test]
+fn associated_data_value_parameter_is_not_a_payload_type() {
+    let module = module();
+    let source = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: S) } }\n";
+    let result = SemanticWorkspaceSession::new().update(single_module_input(module, source, 1)).expect("semantic analysis");
+    assert!(result.snapshot.has_errors(), "a value classified by Shape cannot be used as a proper payload type");
 }
 
 #[test]
