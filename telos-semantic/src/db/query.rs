@@ -4108,14 +4108,44 @@ pub fn query_bootstrap_callable_signature(
     QueryOutcome::Ready(signature)
 }
 
-/// Refreshes a published `QueryKey::CallableSignature` product and fingerprint after
-/// post-body `return_validation` or `inferred_return` updates, preserving existing
-/// dependencies and diagnostics.
-pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &TypeStore, signature: Arc<CallableSemanticSignature>) -> QueryOutcome<()> {
-    let key = QueryKey::CallableSignature(signature.callable.clone());
+/// Composes and publishes the effective caller-facing signature from the current
+/// declaration contract plus body-derived return state.
+///
+/// The session may compute convergence state, but it must not mutate declaration
+/// fields or manufacture a complete signature. This provider is the single
+/// composition boundary for post-body `return_validation` and `inferred_return`
+/// updates. Existing dependency observations are retained exactly so refreshing
+/// effective state cannot silently advance a stale observation.
+pub(crate) fn query_callable_effective_signature(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    callable: &CallableId,
+    return_validation: crate::signature::ReturnContractValidation,
+    inferred_return: Option<crate::types::evidence::TypeKnowledge>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    let key = QueryKey::CallableSignature(callable.clone());
     if db.canonical_query_product_fingerprint(&key).is_some() {
-        return QueryOutcome::Ready(());
+        return db
+            .product(&key)
+            .and_then(|product| product.as_callable_signature())
+            .cloned()
+            .map(QueryOutcome::Ready)
+            .unwrap_or_else(|| QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key))));
     }
+
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    if !db.is_dependency_current(&contract_key) {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
+    }
+    let Some(contract) = db
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract())
+        .cloned()
+    else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
+    };
+
+    let signature = Arc::new(contract.to_effective_signature(return_validation, inferred_return));
     let input_fingerprint = match db.query_state(&key) {
         Some(QueryState::Ready { input_fingerprint, .. }) => *input_fingerprint,
         _ => crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store),
@@ -4130,19 +4160,35 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
         }) if *validated_revision == db.revision() && *current == product_fingerprint
     ) && db.is_dependency_current(&key)
     {
-        return QueryOutcome::Ready(());
+        if let Some(current) = db.product(&key).and_then(|product| product.as_callable_signature()) {
+            return QueryOutcome::Ready(current.clone());
+        }
     }
 
-    // Preserve the exact observations made by the provider that produced the
-    // current effective signature. Refresh must never advance an observation
-    // merely because the dependency has since published a newer fingerprint.
-    let dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    // Preserve every exact observation made by the provider that formed the
+    // current signature. A missing contract edge is repaired explicitly from
+    // current declaration authority; existing observations are never advanced.
+    let mut dependencies = db.index().dependencies_of(&key).unwrap_or(&[]).to_vec();
+    if !dependencies.iter().any(|edge| edge.dependency == contract_key) {
+        let observation = match db.observe_dependency(&contract_key) {
+            Ok(observation) => observation,
+            Err(_) => return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))),
+        };
+        dependencies.push(DependencyEdge {
+            dependent: key.clone(),
+            dependency: observation.dependency,
+            observed_fingerprint: observation.observed_fingerprint,
+        });
+    }
 
     let diagnostics = db
         .product(&key)
-        .and_then(|product| match product.as_ref() {
-            SemanticProduct::CallableSignature(p) => Some(p.diagnostics.clone()),
-            _ => None,
+        .and_then(|product| product.as_callable_signature_diagnostics())
+        .cloned()
+        .or_else(|| {
+            db.product(&contract_key)
+                .and_then(|product| product.as_callable_declaration_contract_diagnostics())
+                .cloned()
         })
         .unwrap_or_else(|| Arc::from([]));
     if db.query_state(&key).is_some() {
@@ -4153,12 +4199,46 @@ pub(crate) fn refresh_callable_signature_in_db(db: &mut SemanticDb, store: &Type
         key.clone(),
         input_fingerprint,
         product_fingerprint,
-        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(signature, diagnostics))),
+        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
+            signature.clone(),
+            diagnostics,
+        ))),
         dependencies,
     ) {
         return query_failure(db, key, error);
     }
-    QueryOutcome::Ready(())
+    QueryOutcome::Ready(signature)
+}
+
+/// Transitional full-signature refresh used by callers that have not yet moved
+/// to the effective-state provider. The declaration portion must match the
+/// current contract; only body-derived state is accepted from the caller.
+pub(crate) fn refresh_callable_signature_in_db(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: Arc<CallableSemanticSignature>,
+) -> QueryOutcome<()> {
+    let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+    let Some(contract) = db
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract())
+    else {
+        return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
+    };
+    if *contract.as_ref() != signature.declaration_contract() {
+        return query_failure(
+            db,
+            QueryKey::CallableSignature(signature.callable.clone()),
+            "effective signature refresh attempted to replace declaration-owned callable contract",
+        );
+    }
+    unit_outcome(query_callable_effective_signature(
+        db,
+        store,
+        &signature.callable,
+        signature.return_validation,
+        signature.inferred_return.clone(),
+    ))
 }
 
 /// Publishes the single conflict-admitted source definition for a callable.
