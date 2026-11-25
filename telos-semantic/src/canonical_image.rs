@@ -3422,6 +3422,25 @@ mod negative_fact_tests {
     }
 
     #[test]
+    fn bootstrap_object_surface_observes_final_list_shell() {
+        let image = canonical_universe_formal_image().expect("formal bootstrap with mutually referring declarations");
+        let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
+        let list = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::List);
+        let shell_key = QueryKey::DeclarationShell(list.clone());
+        let list_info = image.snapshot().declarations.get(&list).expect("final List declaration");
+        assert!(list_info.generic_signature.is_some());
+        assert!(list_info.supertype_template.is_some(), "explicit Object superclass must survive shell publication");
+        let expected = crate::db::fingerprint::declaration_shell_product_fingerprint(
+            &crate::declarations::TypeDeclarationShell::Nominal(list_info.clone()),
+            &image.snapshot().store,
+        );
+        assert_eq!(image.dependency_fingerprint(&shell_key), Some(expected));
+        let surface = image.query_image().entry(&QueryKey::DeclarationSurface(object)).expect("Object surface query");
+        let edge = surface.dependencies.iter().find(|edge| edge.dependency == shell_key).expect("Object.rawAttributes observes the List shell");
+        assert_eq!(edge.observed_fingerprint, expected);
+    }
+
+    #[test]
     fn list_get_returns_declared_option_contract() {
         let image = canonical_universe_formal_image().unwrap();
         let snapshot = image.snapshot();

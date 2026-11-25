@@ -5320,7 +5320,18 @@ impl SemanticWorkspaceSession {
                 self.db.metrics().record_hit();
                 continue;
             }
-            if self.db.is_dependency_current(&key) {
+            // A mutable baseline is a predeclaration seed, not the authority
+            // for a source header that has just been completed above. In
+            // particular, an explicit superclass template can distinguish the
+            // finalized source shell from its seed even when both name the
+            // same nominal type. Publishing the seed here would let an earlier
+            // surface observe it, only for the source signature provider to
+            // replace it later in this same revision.
+            let info = declarations.get(declaration).unwrap_or(info);
+            if self.db.is_dependency_current(&key)
+                && previous_snapshot.is_some()
+                && !declaration_shell_work.contains(declaration)
+            {
                 self.db.metrics().record_hit();
                 continue;
             }
