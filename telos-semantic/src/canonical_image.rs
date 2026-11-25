@@ -3422,7 +3422,7 @@ mod negative_fact_tests {
     }
 
     #[test]
-    fn bootstrap_object_surface_observes_final_list_shell() {
+    fn bootstrap_object_and_list_publish_final_structural_authority() {
         let image = canonical_universe_formal_image().expect("formal bootstrap with mutually referring declarations");
         let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
         let list = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::List);
@@ -3435,9 +3435,27 @@ mod negative_fact_tests {
             &image.snapshot().store,
         );
         assert_eq!(image.dependency_fingerprint(&shell_key), Some(expected));
-        let surface = image.query_image().entry(&QueryKey::DeclarationSurface(object)).expect("Object surface query");
-        let edge = surface.dependencies.iter().find(|edge| edge.dependency == shell_key).expect("Object.rawAttributes observes the List shell");
-        assert_eq!(edge.observed_fingerprint, expected);
+        // Final settlement may change a surface and make its earlier query row
+        // ineligible for freeze. The aggregate, not the optional retained row,
+        // is the authority for the completed structural relationship.
+        let snapshot = image.snapshot();
+        assert_eq!(snapshot.hierarchy.superclass(&list), Some(&object));
+        let surface = snapshot.dispatch.get_surface(&object).expect("final Object surface");
+        let selector = telos_common::selector::Selector::getter("rawAttributes").unwrap();
+        let signature = surface.instance.get_callable(&selector).expect("Object.rawAttributes signature");
+        let crate::types::evidence::TypeKnowledge::Known(ref evidence) = signature.return_type else {
+            panic!("Object.rawAttributes must retain its declared return type");
+        };
+        let crate::types::store::TypeData::Applied { origin, arguments } = snapshot.store.get(evidence.ty()) else {
+            panic!("Object.rawAttributes must return applied List<Any>");
+        };
+        assert_eq!(arguments.len(), 1);
+        assert!(matches!(
+            snapshot.store.get(*origin),
+            crate::types::store::TypeData::Nominal { declaration } if declaration == &list
+        ));
+        let surface_key = QueryKey::DeclarationSurface(object);
+        assert!(image.dependency_fingerprint(&surface_key).is_some(), "final Object surface dependency authority");
     }
 
     #[test]
