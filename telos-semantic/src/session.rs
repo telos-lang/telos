@@ -6178,7 +6178,7 @@ impl SemanticWorkspaceSession {
                                 cancel,
                                 active_constants: Vec::new(),
                             };
-                            driver.project_annotations(QueryKey::CallableSignature(callable_id.clone()), module_id, annotations.iter().copied())
+                            driver.project_annotations(QueryKey::CallableDeclarationContract(callable_id.clone()), module_id, annotations.iter().copied())
                         };
                         match projection {
                             crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
@@ -7652,7 +7652,7 @@ impl SemanticWorkspaceSession {
                                         cancel,
                                         active_constants: Vec::new(),
                                     };
-                                    driver.project_annotations(QueryKey::CallableSignature(callable_id.clone()), module_id, annotations.iter().copied())
+                                    driver.project_annotations(QueryKey::CallableDeclarationContract(callable_id.clone()), module_id, annotations.iter().copied())
                                 };
                                 match projection {
                                     crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
