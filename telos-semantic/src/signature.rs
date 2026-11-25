@@ -387,8 +387,8 @@ impl CallableDeclarationContract {
 ///
 /// `declared_return` is the declaration-owned requirement (possibly unknown).
 /// `return_validation` indicates body certification state for source contracts.
-/// `inferred_return` is a body-derived published result and must never be fed
-/// back as the callable body's declaration constraint.
+/// `inferred_return` is retained body-derived evidence, not declaration
+/// authority. It must not substitute for an absent or invalid declared result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CallableSemanticSignature {
     pub callable: CallableId,
@@ -693,15 +693,7 @@ impl CallableSemanticSignature {
             return declared;
         }
 
-        if self.declared_return.is_dynamic() {
-            return self.declared_return.to_knowledge();
-        }
-
-        self.inferred_return
-            .as_ref()
-            .filter(|knowledge| knowledge.is_known() || knowledge.is_dynamic())
-            .cloned()
-            .unwrap_or_else(|| self.declared_return.to_knowledge())
+        self.declared_return.to_knowledge()
     }
 
     pub(crate) fn published_return_knowledge_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<TypeKnowledge, AllocationError> {
@@ -716,21 +708,11 @@ impl CallableSemanticSignature {
             return self.declared_return.to_knowledge_with_allocation_budget(allocations);
         }
 
-        if self.declared_return.is_dynamic() {
-            return self.declared_return.to_knowledge_with_allocation_budget(allocations);
-        }
-
-        if let Some(knowledge) = self.inferred_return.as_ref().filter(|knowledge| knowledge.is_known() || knowledge.is_dynamic()) {
-            return knowledge.clone_with_allocation_budget(allocations);
-        }
         self.declared_return.to_knowledge_with_allocation_budget(allocations)
     }
 
     pub fn published_return_term(&self) -> Option<TypeTerm> {
-        self.declared_return
-            .known_term()
-            .cloned()
-            .or_else(|| self.inferred_return.as_ref().and_then(TypeKnowledge::ty).map(TypeTerm::Canonical))
+        self.declared_return.known_term().cloned()
     }
 
     /// Whether this declaration is a constructor according to declaration-owned
@@ -741,7 +723,7 @@ impl CallableSemanticSignature {
 
     pub fn is_complete(&self) -> bool {
         self.parameters.iter().all(|parameter| parameter.declared_type.is_known())
-            && (self.declared_return.is_known() || self.inferred_return.as_ref().is_some_and(TypeKnowledge::is_known))
+            && self.declared_return.is_known()
     }
 
     /// Compares the declaration-owned callable contract while ignoring
@@ -1484,7 +1466,7 @@ mod tests {
         let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
         let declared = DeclaredTypeFact::known(TypeTerm::Canonical(TypeId(10)), DeclaredTypeBasis::SourceAnnotation);
 
-        let sig = CallableSemanticSignature {
+        let mut sig = CallableSemanticSignature {
             static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner,
@@ -1507,6 +1489,23 @@ mod tests {
         };
 
         assert_eq!(sig.published_return_term(), Some(TypeTerm::Canonical(TypeId(10))));
+        assert_eq!(sig.published_return_knowledge().ty(), Some(TypeId(10)));
+        assert!(sig.is_complete());
+
+        // Even established body evidence must not repair a missing or invalid
+        // named declaration contract, including during artifact reconstruction.
+        for reason in [UnknownReason::UnannotatedDeclaration, UnknownReason::SuppressedByInvalidCause] {
+            sig.declared_return = DeclaredTypeFact::unknown(reason);
+            sig.return_validation = ReturnContractValidation::NotApplicable;
+            let declared = sig.declared_return.to_knowledge();
+            assert_eq!(sig.published_return_knowledge(), declared);
+            assert_eq!(
+                sig.published_return_knowledge_with_allocation_budget(&mut AllocationBudget::new(1024)).unwrap(),
+                declared
+            );
+            assert_eq!(sig.published_return_term(), None);
+            assert!(!sig.is_complete());
+        }
     }
 
     fn native_contract_test_signature(parameter: TypeId, return_type: TypeId) -> CallableSemanticSignature {
