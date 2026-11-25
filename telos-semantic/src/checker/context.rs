@@ -2699,7 +2699,13 @@ impl<'a> CheckingContext<'a> {
             );
         }
         if let Some(frame) = self.call_dependency_frames.last_mut() {
-            frame.status = Some(status);
+            if frame
+                .status
+                .as_ref()
+                .is_none_or(|current| status.precedence() > current.precedence())
+            {
+                frame.status = Some(status);
+            }
         } else {
             self.record_terminal_status(status);
         }
