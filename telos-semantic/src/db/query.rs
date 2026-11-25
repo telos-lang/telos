@@ -6644,10 +6644,18 @@ fn query_callable_body_with_requirement(
             && !cancel.is_cancelled()
         {
             let refreshed = Arc::new(refreshed);
-            let previous_source = previous_source.to_owned();
-            if db.refresh_callable_body_provenance_from_source(
-                &key, previous_input, current_input, refreshed.clone(), &previous_source, source,
-            ) {
+            // Preserve the allocation-free retained-source comparison for
+            // the common uniform relocation case. Nonuniform relocation
+            // needs an owned prior slice across the mutable DB publication.
+            let published = if previous_source == source {
+                db.refresh_callable_body_provenance(&key, previous_input, current_input, refreshed.clone(), source)
+            } else {
+                let previous_source = previous_source.to_owned();
+                db.refresh_callable_body_provenance_from_source(
+                    &key, previous_input, current_input, refreshed.clone(), &previous_source, source,
+                )
+            };
+            if published {
                 db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
                 db.metrics().record_hit();
                 return QueryOutcome::Ready(refreshed);
