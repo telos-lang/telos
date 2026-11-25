@@ -407,7 +407,7 @@ export Consumer
 "#;
 
     let mut session = SemanticWorkspaceSession::new();
-    session
+    let out_a = session
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: provider_loc.clone(),
@@ -423,6 +423,22 @@ export Consumer
             },
         ])
         .expect("session 1");
+    assert!(!out_a.snapshot.has_errors(), "initial positive proof: {:?}", out_a.snapshot.diagnostics);
+    let provider_module = out_a.snapshot.module_for_display_path(&provider_path).expect("provider module");
+    let consumer_module = out_a.snapshot.module_for_display_path(&consumer_path).expect("consumer module");
+    let run = out_a.snapshot.callable_analyses.keys()
+        .find(|callable| callable.module() == consumer_module && callable.selector.encode() == "run(_)")
+        .expect("Consumer.run callable").clone();
+    let run_key = telos_semantic::db::QueryKey::CallableBody(run.clone());
+    let initial_body = out_a.snapshot.callable_analyses.get(&run).expect("initial Consumer.run").clone();
+    let retired_heads = session.db().query_keys().filter_map(|key| {
+        let telos_semantic::db::QueryKey::ConformanceDispatch(head) = key else { return None };
+        let contribution = out_a.snapshot.conformance_index.get(head)?;
+        (contribution.trait_ref.declaration.module == *provider_module
+            && contribution.trait_ref.declaration.name.as_ref() == "Stepper").then(|| key.clone())
+    }).collect::<Vec<_>>();
+    assert!(!retired_heads.is_empty(), "initial explicit Stepper dispatch must be published");
+
     // Remove `impl Stepper for Counter`
     let provider_src_b = r#"
 trait Stepper {
@@ -457,6 +473,28 @@ export Counter
         "consumer should fail when antecedent conformance is removed; diags: {:?}",
         out_b.snapshot.diagnostics
     );
+    assert!(session.db().is_current(&run_key), "negative consumer analysis must publish");
+    let negative_body = out_b.snapshot.callable_analyses.get(&run).expect("negative Consumer.run");
+    assert!(!Arc::ptr_eq(&initial_body, negative_body), "the positive body must not be reused");
+    let edges = session.db().index().dependencies_of(&run_key).expect("current body dependencies");
+    for retired in &retired_heads {
+        assert!(session.db().query_state(retired).is_none(), "removed dispatch must retire: {retired:?}");
+        assert!(!edges.iter().any(|edge| &edge.dependency == retired), "body must not retain a retired positive observation");
+    }
+
+    // The same session must recover from the negative result when the exact
+    // antecedent is reintroduced, rather than retaining a negative cache row.
+    let out_c = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source: provider_loc,
+            text: Arc::from(provider_src_a),
+            revision: SourceRevision(3),
+            recovered_program: None,
+        }])
+        .expect("session 3: re-add antecedent");
+    assert!(!out_c.snapshot.has_errors(), "readdition must restore positive proof: {:?}", out_c.snapshot.diagnostics);
+    assert!(session.db().is_current(&run_key));
+    assert!(!Arc::ptr_eq(negative_body, out_c.snapshot.callable_analyses.get(&run).expect("restored Consumer.run")));
 }
 
 #[test]
