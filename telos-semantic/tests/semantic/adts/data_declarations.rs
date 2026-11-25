@@ -73,7 +73,7 @@ fn data_record_materialization_rejects_duplicate_fixed_and_expanded_labels() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -131,7 +131,7 @@ fn data_record_materialization_preserves_symbolic_open_row_shape() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -185,7 +185,7 @@ fn expansion_field_projection_preserves_assumed_receiver_evidence() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     **Fs
 }
 
@@ -219,7 +219,7 @@ fn data_record_constructor_rejects_expected_row_repeating_fixed_label() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -776,9 +776,9 @@ fn record_row_constructor_result_matches_cold_analysis() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let initial_source = "data Envelope<**Fs> { id: Int, **Fs }\n";
+    let initial_source = "data Envelope<**Fs> where Fs: RecordFields { id: Int, **Fs }\n";
     let source = r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -906,7 +906,7 @@ fn record_row_constructor_infers_fixed_and_residual_fields_without_expected_resu
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -978,7 +978,7 @@ fn record_row_constructor_preserves_assumed_generic_field_evidence() {
         r#"
 class Number {}
 
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -1025,7 +1025,7 @@ fn record_row_constructor_meets_mixed_established_and_assumed_fields() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -1054,7 +1054,7 @@ fn record_row_constructor_publishes_exact_empty_row_as_established() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -1086,7 +1086,7 @@ fn record_row_constructor_preserves_dynamic_residual_field_evidence() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -1114,7 +1114,7 @@ fn record_row_constructor_preserves_unknown_residual_field_evidence() {
         r#"
 class Number {}
 
-data Envelope<**Fs> {
+data Envelope<**Fs> where Fs: RecordFields {
     id: Int,
     **Fs
 }
@@ -1173,7 +1173,7 @@ fn user_record_row_data_type_keeps_nominal_identity_distinct_from_record() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let source: Arc<str> = Arc::from("data MyRecord<**Fs> { **Fs }\n");
+    let source: Arc<str> = Arc::from("data MyRecord<**Fs> where Fs: RecordFields { **Fs }\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
@@ -1490,7 +1490,7 @@ fn phantom_data_constructor_does_not_default_row_without_context() {
 
     let fixture = Fixture::new(
         r#"
-data PhantomRow<**Fs>()
+data PhantomRow<**Fs>() where Fs: RecordFields
 
 class Probe {
     Self.run() -> Unit {
@@ -1517,7 +1517,7 @@ fn phantom_data_constructor_expected_row_is_context_selected() {
 
     let fixture = Fixture::new(
         r#"
-data PhantomRow<**Fs>()
+data PhantomRow<**Fs>() where Fs: RecordFields
 
 class Factory {
     Self.make<T>(value: T) -> PhantomRow<**{ payload: T }> {

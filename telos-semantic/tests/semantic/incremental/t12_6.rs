@@ -66,11 +66,11 @@ fn t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis() {
     let module = module("t12_6_pack_edits");
     let revisions = [
         "type Shape<*Ps> = (Int, *Ps)\n",
-        "type Shape<**Ps> = (id: Int, **Ps)\n",
+        "type Shape<**Ps> where Ps: LabeledTypePack = (id: Int, **Ps)\n",
         "type Shape<***Ps> = (Int, ***Ps)\n",
-        "type Shape<**Fs> = { id: Int, **Fs }\n",
-        "type Shape<**Fs> = { id: Int, tag: String, **Fs }\n",
-        "type Shape<**Fs> = { **Fs }\n",
+        "type Shape<**Fs> where Fs: RecordFields = { id: Int, **Fs }\n",
+        "type Shape<**Fs> where Fs: RecordFields = { id: Int, tag: String, **Fs }\n",
+        "type Shape<**Fs> where Fs: RecordFields = { **Fs }\n",
     ];
     let mut session = SemanticWorkspaceSession::new();
     for (index, source) in revisions.iter().enumerate() {
@@ -132,9 +132,9 @@ fn data_shape_summary(snapshot: &SemanticSnapshot, owner: &DeclarationId) -> Vec
 fn t12_6_data_fixed_components_around_expansion_match_cold_analysis() {
     let module = module("t12_6_data_shape");
     let revisions = [
-        "data Envelope<**Fs> { id: Int, **Fs }\n",
-        "data Envelope<**Fs> { id: Int, tag: String, **Fs }\n",
-        "data Envelope<**Fs> { **Fs }\n",
+        "data Envelope<**Fs> where Fs: RecordFields { id: Int, **Fs }\n",
+        "data Envelope<**Fs> where Fs: RecordFields { id: Int, tag: String, **Fs }\n",
+        "data Envelope<**Fs> where Fs: RecordFields { **Fs }\n",
     ];
     let owner = DeclarationId::new(module.clone(), "Envelope".into());
     let mut session = SemanticWorkspaceSession::new();
@@ -225,8 +225,8 @@ impl<***Es> Tuple<***Es> { intrinsic type Element: Type }
 
     let record_a = r#"
 intrinsic type data RecordFields
-intrinsic data Record<**Fs> { **Fs }
-impl<**Fs> Record<**Fs> { intrinsic type Value: Type }
+intrinsic data Record<**Fs> where Fs: RecordFields { **Fs }
+impl<**Fs> Record<**Fs> where Fs: RecordFields { intrinsic type Value: Type }
 "#;
     let record_b = record_a.replace("Value: Type", "Value: RecordFields");
     assert_universe_member_edit_parity(&["record"], "Record", record_a, &record_b, "Value");

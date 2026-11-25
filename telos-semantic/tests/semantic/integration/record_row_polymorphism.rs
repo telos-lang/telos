@@ -11,7 +11,7 @@ fn row_polymorphic_call_preserves_remainder_in_return() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
+  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } where R: RecordFields {
     value
   }
 
@@ -39,7 +39,7 @@ fn type_and_row_variables_infer_together() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.preserve<T, **R>(_ value: { item: T, **R }) -> { item: T, **R } {
+  Self.preserve<T, **R>(_ value: { item: T, **R }) -> { item: T, **R } where R: RecordFields {
     value
   }
 
@@ -73,7 +73,7 @@ fn repeated_row_parameter_conflict_is_rejected() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
+  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } where R: RecordFields {
     left
   }
 
@@ -95,7 +95,7 @@ fn expected_result_can_select_row() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.make<**R>() -> { item: Int, **R } {
+  Self.make<**R>() -> { item: Int, **R } where R: RecordFields {
     {item: 1}
   }
 
@@ -129,7 +129,7 @@ fn source_established_row_stays_established_under_compatible_expected_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
+  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } where R: RecordFields {
     value
   }
 
@@ -151,7 +151,7 @@ fn return_irrelevant_dynamic_row_does_not_weaken_exact_int_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.ignore<**S>(_ ignored: { tag: Int, **S }) -> Int {
+  Self.ignore<**S>(_ ignored: { tag: Int, **S }) -> Int where S: RecordFields {
     42
   }
 
@@ -175,7 +175,7 @@ fn row_only_return_is_underconstrained_without_context() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.make<**R>() -> { item: Int, **R } {
+  Self.make<**R>() -> { item: Int, **R } where R: RecordFields {
     {item: 1}
   }
 
@@ -197,7 +197,7 @@ fn open_record_pattern_binds_known_prefix_without_fabricating_tail_fields() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.inspect<**R>(_ value: { known: Int, **R }) -> Object {
+  Self.inspect<**R>(_ value: { known: Int, **R }) -> Object where R: RecordFields {
     match value {
       { known: item } => item
       { missing: other } => other
@@ -247,7 +247,7 @@ fn row_conflict_message_does_not_expose_solver_variables() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
+  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } where R: RecordFields {
     left
   }
 
@@ -274,7 +274,7 @@ fn return_record_prefix_contributes_lacks_constraint_to_row_inference() {
 class Probe {
   Self.tagged<**R>(
       _ value: { name: String, **R }
-  ) -> { name: String, tag: String, **R } {
+  ) -> { name: String, tag: String, **R } where R: RecordFields {
       { **value, tag: "entity" }
   }
 
@@ -317,7 +317,7 @@ class Mapping {
 }
 
 class Probe {
-  Self.annotate<A, B, **R>(_ record: { value: A, **R }, _ f: (A) -> B) -> { mapped: B, value: A, **R } {
+  Self.annotate<A, B, **R>(_ record: { value: A, **R }, _ f: (A) -> B) -> { mapped: B, value: A, **R } where R: RecordFields {
     { **record, mapped: f.call(record.value) }
   }
 
@@ -348,7 +348,7 @@ fn record_spread_preserves_symbolic_row_and_composes_closed_specialization() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.spread<**R>(_ source: { name: String, **R }) -> { id: Int, name: String, **R } {
+  Self.spread<**R>(_ source: { name: String, **R }) -> { id: Int, name: String, **R } where R: RecordFields {
     { id: 7, **source }
   }
 
@@ -485,7 +485,7 @@ class Probe {
     let open_row = Fixture::new(
         r#"
 class Probe {
-  Self.extend<**R>(_ source: { name: String, **R }) -> Unit {
+  Self.extend<**R>(_ source: { name: String, **R }) -> Unit where R: RecordFields {
     let result = { **source, tag: 1 }
   }
 
@@ -517,7 +517,7 @@ class Probe {
     let observed = rest
   }
 
-  Self.open<**R>(_ source: { name: String, age: Int, **R }) -> Unit {
+  Self.open<**R>(_ source: { name: String, age: Int, **R }) -> Unit where R: RecordFields {
     let { name, **rest } = source
     let observed = rest
   }
