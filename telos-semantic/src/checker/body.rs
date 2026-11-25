@@ -51,6 +51,7 @@ pub struct BodyAnalysisContext<'a> {
     pub dispatch: &'a SurfaceDispatchResolver,
     pub trait_surface: Option<&'a crate::traits::TraitSurface>,
     pub conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
+    pub observation_db: Option<&'a crate::db::SemanticDb>,
     pub module: ModuleId,
     pub caller_package: Option<ModuleId>,
     pub access_topology: Option<&'a telos_modules::topology::ModuleTopology>,
@@ -98,8 +99,53 @@ pub enum CallableBodyContent<'a> {
     Expression(&'a telos_ast::ast::Expr),
 }
 
+/// Analyzed callable body paired with the exact DB observations captured at consumption time.
+pub(crate) struct ObservedCallableAnalysis {
+    pub analysis: CallableAnalysis,
+    pub observations: std::collections::BTreeMap<crate::db::key::QueryKey, crate::db::ProductFingerprint>,
+}
+
+/// Merges a return-contract relation status into an expression's existing status,
+/// preserving higher-precedence invalidity (`Invalid`) over downstream `Blocked`
+/// or `DynamicBoundary` outcomes from the return-assignability check.
+pub(crate) fn merge_return_relation_status(
+    ctx: &mut CheckingContext<'_>,
+    current: &mut AnalysisStatus,
+    causal_invalidity: &mut CausalInvalidity,
+    relation: &crate::checker::context::RelationApplication,
+) {
+    if let Some(cause) = relation.cause {
+        let invalid = AnalysisStatus::Invalid(cause);
+        if current.is_ready() || invalid.precedence() > current.precedence() {
+            *current = invalid;
+        }
+        *causal_invalidity = causal_invalidity.join(CausalInvalidity::One(cause));
+        return;
+    }
+    let candidate = match &relation.outcome {
+        RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason.clone()),
+        RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
+        RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
+        RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+        RelationOutcome::DynamicBoundary(_) if matches!(current, AnalysisStatus::DynamicBoundary(_)) => current.clone(),
+        RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
+        _ => return,
+    };
+    if current.is_ready() || candidate.precedence() > current.precedence() {
+        *current = candidate;
+    }
+}
+
 /// Analyzes a single callable body and returns a complete [`CallableAnalysis`].
 pub fn analyze_callable_body(context: BodyAnalysisContext<'_>, request: CallableBodyRequest<'_>) -> CallableAnalysis {
+    analyze_callable_body_with_attribute_context(context, request, None, None).analysis
+}
+
+/// Analyzes a single callable body and returns its [`CallableAnalysis`] plus consumption-time observations.
+pub(crate) fn analyze_callable_body_with_observations(
+    context: BodyAnalysisContext<'_>,
+    request: CallableBodyRequest<'_>,
+) -> ObservedCallableAnalysis {
     analyze_callable_body_with_attribute_context(context, request, None, None)
 }
 
@@ -109,6 +155,15 @@ pub fn analyze_callable_expression_body(
     request: CallableBodyRequest<'_>,
     expression: &telos_ast::ast::Expr,
 ) -> CallableAnalysis {
+    analyze_callable_body_with_attribute_context(context, request, None, Some(expression)).analysis
+}
+
+/// Analyzes an expression-bodied callable and returns its [`CallableAnalysis`] plus consumption-time observations.
+pub(crate) fn analyze_callable_expression_body_with_observations(
+    context: BodyAnalysisContext<'_>,
+    request: CallableBodyRequest<'_>,
+    expression: &telos_ast::ast::Expr,
+) -> ObservedCallableAnalysis {
     analyze_callable_body_with_attribute_context(context, request, None, Some(expression))
 }
 
@@ -120,7 +175,7 @@ pub fn analyze_attribute_argument(
     request: CallableBodyRequest<'_>,
     attribute_context: crate::attribute_analysis::AttributeAnalysisContext,
 ) -> CallableAnalysis {
-    analyze_callable_body_with_attribute_context(context, request, Some(attribute_context), None)
+    analyze_callable_body_with_attribute_context(context, request, Some(attribute_context), None).analysis
 }
 
 fn analyze_callable_body_with_attribute_context(
@@ -128,7 +183,7 @@ fn analyze_callable_body_with_attribute_context(
     request: CallableBodyRequest<'_>,
     attribute_context: Option<crate::attribute_analysis::AttributeAnalysisContext>,
     expression_body: Option<&telos_ast::ast::Expr>,
-) -> CallableAnalysis {
+) -> ObservedCallableAnalysis {
     let BodyAnalysisContext {
         store,
         hierarchy,
@@ -137,6 +192,7 @@ fn analyze_callable_body_with_attribute_context(
         dispatch,
         trait_surface,
         conformance_semantics,
+        observation_db,
         module,
         caller_package,
         access_topology,
@@ -248,6 +304,9 @@ fn analyze_callable_body_with_attribute_context(
     if let Some(view) = conformance_semantics.or(request_conformance_semantics) {
         ctx.attach_conformance_semantics(view);
     }
+    if let Some(db) = observation_db {
+        ctx.attach_observation_db(db);
+    }
     ctx.trait_surface = trait_surface;
     if let Some(surface) = trait_surface {
         ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(surface.declaration.clone()));
@@ -302,7 +361,11 @@ fn analyze_callable_body_with_attribute_context(
     if let Err(error) = evidence_result {
         ctx.current_callable = Some(callable.clone());
         let incident = ctx.publish_analysis_incident(format!("generic evidence layout error: {error:?}"));
-        return ctx.finalize(callable, body_range, CallableAnalysisStatus::InternalFailure(incident));
+        let observations = ctx.semantic_observations_snapshot();
+        return ObservedCallableAnalysis {
+            analysis: ctx.finalize(callable, body_range, CallableAnalysisStatus::InternalFailure(incident)),
+            observations,
+        };
     }
     ctx.generic_evidence = generic_evidence;
     ctx.ambient_constraints = ctx.generic_evidence.constraints().to_vec();
@@ -552,21 +615,12 @@ fn analyze_callable_body_with_attribute_context(
                             "tail expression result is not assignable to method's declared return type",
                             *range,
                         );
-                        if let Some(cause) = relation.cause {
-                            typed.status = AnalysisStatus::Invalid(cause);
-                            typed.causal_invalidity = typed.causal_invalidity.join(CausalInvalidity::One(cause));
-                        } else {
-                            typed.status = match &relation.outcome {
-                                RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason.clone()),
-                                RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
-                                RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
-                                RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
-                                // A value already at a dynamic boundary keeps its specific reason.
-                                RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
-                                RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
-                                _ => typed.status.clone(),
-                            };
-                        }
+                        crate::checker::body::merge_return_relation_status(
+                            &mut ctx,
+                            &mut typed.status,
+                            &mut typed.causal_invalidity,
+                            &relation,
+                        );
                         ctx.sync_expression_outcome(&typed);
                     }
                 }
@@ -674,21 +728,12 @@ fn analyze_callable_body_with_attribute_context(
                     "expression body result is not assignable to its declared return type",
                     expression.range(),
                 );
-                if let Some(cause) = relation.cause {
-                    typed.status = AnalysisStatus::Invalid(cause);
-                    typed.causal_invalidity = typed.causal_invalidity.join(CausalInvalidity::One(cause));
-                } else {
-                    typed.status = match &relation.outcome {
-                        RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason.clone()),
-                        RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
-                        RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
-                        RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
-                        // A value already at a dynamic boundary keeps its specific reason.
-                        RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
-                        RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
-                        _ => typed.status.clone(),
-                    };
-                }
+                crate::checker::body::merge_return_relation_status(
+                    &mut ctx,
+                    &mut typed.status,
+                    &mut typed.causal_invalidity,
+                    &relation,
+                );
                 ctx.sync_expression_outcome(&typed);
             }
             if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {
@@ -778,5 +823,9 @@ fn analyze_callable_body_with_attribute_context(
     if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status {
         status = CallableAnalysisStatus::InternalFailure(incident);
     }
-    ctx.finalize(callable, body_range, status)
+    let observations = ctx.semantic_observations_snapshot();
+    ObservedCallableAnalysis {
+        analysis: ctx.finalize(callable, body_range, status),
+        observations,
+    }
 }

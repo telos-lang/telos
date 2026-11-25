@@ -5929,7 +5929,10 @@ impl SemanticWorkspaceSession {
                 let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(&decl_id, member) else {
                     continue;
                 };
-                if previous_snapshot.is_some() && !field_signature_work.contains(&field_id) {
+                if previous_snapshot.is_some()
+                    && !field_signature_work.contains(&field_id)
+                    && self.db.is_dependency_current(&QueryKey::FieldSignature(field_id.clone()))
+                {
                     continue;
                 }
                 let field_annotation = match member {
@@ -6050,7 +6053,12 @@ impl SemanticWorkspaceSession {
                 // can enter the structural set during an incremental update.
                 // Skip only when the current canonical projection actually
                 // retains the signature; otherwise publish from source.
-                if previous_snapshot.is_some() && !callable_signature_work.contains(&callable_id) && callable_signatures.get(&callable_id).is_some() {
+                if previous_snapshot.is_some()
+                    && !callable_signature_work.contains(&callable_id)
+                    && callable_signatures.get(&callable_id).is_some()
+                    && self.db.is_dependency_current(&QueryKey::CallableDeclarationContract(callable_id.clone()))
+                    && self.db.is_dependency_current(&QueryKey::CallableSignature(callable_id.clone()))
+                {
                     continue;
                 }
                 let annotations = callable_type_annotations(member);
@@ -6150,7 +6158,10 @@ impl SemanticWorkspaceSession {
                 ) {
                     QueryOutcome::Ready(signature) => {
                         let mut signature = (*signature).clone();
-                        if let Some(previous) = previous_callable_formal_states.get(&callable_id)
+                        if let Some(previous) = previous_callable_formal_states
+                            .get(&callable_id)
+                            .or_else(|| callable_signatures.get(&callable_id))
+                            .cloned()
                             && previous.declaration_contract() == signature.declaration_contract()
                             && (signature.return_validation != previous.return_validation
                                 || signature.inferred_return != previous.inferred_return)
@@ -7910,7 +7921,12 @@ impl SemanticWorkspaceSession {
                         // Freshly accepted inherent definitions must publish their
                         // signatures even when this module has an older snapshot.
                         // Worklist absence alone is not proof of a retained product.
-                        if previous_snapshot.is_some() && !callable_signature_work.contains(&callable_id) && callable_signatures.get(&callable_id).is_some() {
+                        if previous_snapshot.is_some()
+                            && !callable_signature_work.contains(&callable_id)
+                            && callable_signatures.get(&callable_id).is_some()
+                            && self.db.is_dependency_current(&QueryKey::CallableDeclarationContract(callable_id.clone()))
+                            && self.db.is_dependency_current(&QueryKey::CallableSignature(callable_id.clone()))
+                        {
                             continue;
                         }
                         let (impl_id, source_member_index) = match &definition.origin {
@@ -7956,7 +7972,10 @@ impl SemanticWorkspaceSession {
                         ) {
                             QueryOutcome::Ready(signature) => {
                                 let mut signature = (*signature).clone();
-                                if let Some(previous) = previous_callable_formal_states.get(&callable_id)
+                                if let Some(previous) = previous_callable_formal_states
+                                    .get(&callable_id)
+                                    .or_else(|| callable_signatures.get(&callable_id))
+                                    .cloned()
                                     && previous.declaration_contract() == signature.declaration_contract()
                                     && (signature.return_validation != previous.return_validation
                                         || signature.inferred_return != previous.inferred_return)
@@ -8514,7 +8533,9 @@ impl SemanticWorkspaceSession {
         // this point. Publish witness/default plans before ordinary callable
         // bodies are checked so the canonical dispatch resolver can consume
         // exact P2 evidence during those bodies.
-        let _ = publish_conformance_witness_plans(
+        let mut convergence_work = SemanticConvergenceWork::default();
+        let mut convergence_change_cursor = 0;
+        let initial_plan_pass = publish_conformance_witness_plans(
             &mut self.db,
             Arc::make_mut(&mut self.store),
             &hierarchy,
@@ -8532,6 +8553,7 @@ impl SemanticWorkspaceSession {
             &data_semantics,
             &trait_surfaces,
         )?;
+        convergence_work.conformance_heads.extend(initial_plan_pass.deferred);
         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
@@ -8596,8 +8618,7 @@ impl SemanticWorkspaceSession {
         // this point onward. Barriers below consume only the provider domains
         // that are semantically executable at that phase; unrelated work stays
         // queued for the later settled convergence pass.
-        let mut convergence_work = SemanticConvergenceWork::default();
-        let mut convergence_change_cursor = 0;
+        let mut deferred_pass1_bodies = BTreeSet::new();
         let mut changed_generic_conformance_roots = settle_generic_conformance_barrier(
             &mut convergence_work,
             &mut self.db,
@@ -8712,6 +8733,10 @@ impl SemanticWorkspaceSession {
                         }
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                            deferred_pass1_bodies.insert(callable.clone());
+                            convergence_work.callable_bodies.insert(callable);
+                        }
                         QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     }
@@ -8814,10 +8839,19 @@ impl SemanticWorkspaceSession {
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
                                 if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
-                                    if self.db.validate_ready(&query_key) {
-                                        callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
-                                        continue;
+                                    match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
+                                        Ok(()) => {
+                                            if self.db.validate_ready(&query_key) {
+                                                callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
+                                                continue;
+                                            }
+                                        }
+                                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                                            deferred_pass1_bodies.insert(callable_id.clone());
+                                            convergence_work.callable_bodies.insert(callable_id);
+                                            continue;
+                                        }
+                                        Err(other) => return Err(other),
                                     }
                                 }
                                 let query = CallableBodyQuery {
@@ -8895,6 +8929,10 @@ impl SemanticWorkspaceSession {
                                     }
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                                        deferred_pass1_bodies.insert(callable_id.clone());
+                                        convergence_work.callable_bodies.insert(callable_id);
+                                    }
                                     QueryOutcome::Blocked(reason) => {
                                         return Err(QueryOutcome::Blocked(reason));
                                     }
@@ -9001,10 +9039,19 @@ impl SemanticWorkspaceSession {
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
                                 if !callable_body_work.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
-                                    if self.db.validate_ready(&query_key) {
-                                        callable_dispositions.entry(callable).or_insert(CallableRevisionDisposition::Reused);
-                                        continue;
+                                    match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
+                                        Ok(()) => {
+                                            if self.db.validate_ready(&query_key) {
+                                                callable_dispositions.entry(callable).or_insert(CallableRevisionDisposition::Reused);
+                                                continue;
+                                            }
+                                        }
+                                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                                            deferred_pass1_bodies.insert(callable.clone());
+                                            convergence_work.callable_bodies.insert(callable);
+                                            continue;
+                                        }
+                                        Err(other) => return Err(other),
                                     }
                                 }
                                 let declared_contract = signature.declaration_contract();
@@ -9061,6 +9108,10 @@ impl SemanticWorkspaceSession {
                                     }
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                                        deferred_pass1_bodies.insert(callable.clone());
+                                        convergence_work.callable_bodies.insert(callable);
+                                    }
                                     QueryOutcome::Blocked(reason) => {
                                         return Err(QueryOutcome::Blocked(reason));
                                     }
@@ -9241,10 +9292,19 @@ impl SemanticWorkspaceSession {
                                 // Worklist membership requests canonical evaluation, not eviction.
                                 // Only bodies outside the candidate set may take the retained-input fast path.
                                 if !callable_body_work.contains(&callable_id) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable_id) {
-                                    refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
-                                    if self.db.validate_ready(&query_key) {
-                                        callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
-                                        continue;
+                                    match refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store)) {
+                                        Ok(()) => {
+                                            if self.db.validate_ready(&query_key) {
+                                                callable_dispositions.entry(callable_id.clone()).or_insert(CallableRevisionDisposition::Reused);
+                                                continue;
+                                            }
+                                        }
+                                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                                            deferred_pass1_bodies.insert(callable_id.clone());
+                                            convergence_work.callable_bodies.insert(callable_id);
+                                            continue;
+                                        }
+                                        Err(other) => return Err(other),
                                     }
                                 }
                                 let body_contract = body_signature.declaration_contract();
@@ -9301,6 +9361,10 @@ impl SemanticWorkspaceSession {
                                     }
                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                                        deferred_pass1_bodies.insert(callable_id.clone());
+                                        convergence_work.callable_bodies.insert(callable_id);
+                                    }
                                     QueryOutcome::Blocked(reason) => {
                                         return Err(QueryOutcome::Blocked(reason));
                                     }
@@ -9325,10 +9389,36 @@ impl SemanticWorkspaceSession {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
             }
-            // Preserve this body-revalidation barrier, but let the shared
-            // convergence router own transition discovery. Route/plan/proof
-            // work stays queued until its semantic prerequisites are settled.
+            // Settle dirty witness routes and conformance heads (e.g. when Pass 1
+            // `return_validation` transitions dirtied `ConformanceDispatch`) before
+            // draining downstream bodies so dependents do not hit stale conformance plans.
             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+            let changes_before = self.db.revision_product_changes().len();
+            let mut made_progress = false;
+            if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+                let settled = settle_conformance_heads_and_routes(
+                    &mut convergence_work,
+                    &mut conformance_work,
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &declarations,
+                    &conformance_index,
+                    &derived_conformance_rules,
+                    &callable_signatures,
+                    &mut conformance_witness_plans,
+                    &conformance_witness_bodies,
+                    &conformance_witness_visibilities,
+                    &conformance_invalid_witnesses,
+                    &conformance_invalid_members,
+                    &conformance_associated_type_plans,
+                    &data_semantics,
+                    &trait_surfaces,
+                    &mut diagnostic_work_modules,
+                )?;
+                made_progress |= settled.made_progress;
+            }
             let downstream_body_work = std::mem::take(&mut convergence_work.callable_bodies)
                 .into_iter()
                 .filter(|callable| {
@@ -9343,11 +9433,20 @@ impl SemanticWorkspaceSession {
             }
             downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
+            let mut deferred_downstream = BTreeSet::new();
             for callable in downstream_body_work {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
                     continue;
                 };
                 let callable_signature_snapshot = callable_signatures.clone();
+                let downstream_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                    trait_dispatch: &trait_dispatch_index,
+                    conformance_index: &conformance_index,
+                    witness_plans: &conformance_witness_plans,
+                    trait_surfaces: &trait_surfaces,
+                    derived_conformance_rules: &derived_conformance_rules,
+                    callable_signatures: Some(&callable_signature_snapshot),
+                };
                 let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
                 let formal_inputs = FormalQueryInputs {
                     module_behaviors: Some(module_behaviors.as_ref()),
@@ -9371,11 +9470,11 @@ impl SemanticWorkspaceSession {
                     data_semantics: Some(&data_semantics),
                     associated_families: Some(&associated_surfaces_table),
                     type_member_declarations: Some(&type_member_declarations_table),
-                    conformance_semantics: Some(&conformance_semantics),
+                    conformance_semantics: Some(&downstream_conformance_semantics),
                     module_values: None,
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
-                revalidate_downstream_callable_body(
+                match revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
                     &unit,
@@ -9392,7 +9491,24 @@ impl SemanticWorkspaceSession {
                         budget,
                         cancel,
                     },
-                )?;
+                ) {
+                    Ok(()) => {
+                        deferred_pass1_bodies.remove(&callable);
+                        made_progress = true;
+                    }
+                    Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                        deferred_downstream.insert(callable);
+                    }
+                    Err(other) => return Err(other),
+                }
+            }
+            convergence_work.callable_bodies.extend(deferred_downstream.iter().cloned());
+            if !deferred_downstream.is_empty() && !made_progress && self.db.revision_product_changes().len() == changes_before {
+                // Leave bodies blocked on unsettled conformance plans/proofs in
+                // `convergence_work.callable_bodies` so they run after lines
+                // 9539 (`publish_conformance_witness_plans`) and 9569
+                // (`settle_generic_conformance_barrier`).
+                break;
             }
         }
 
@@ -9486,6 +9602,14 @@ impl SemanticWorkspaceSession {
         // Body inference publishes exact signature transitions, then the shared
         // convergence router schedules only direct body consumers. The result
         // barrier iterates until no omitted-result body remains on that frontier.
+        let inference_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+            trait_dispatch: &trait_dispatch_index,
+            conformance_index: &conformance_index,
+            witness_plans: &conformance_witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_conformance_rules: &derived_conformance_rules,
+            callable_signatures: None,
+        };
         let inference_formal_inputs = FormalQueryInputs {
             module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &self.static_values,
@@ -9508,7 +9632,7 @@ impl SemanticWorkspaceSession {
             enum_semantics: Some(&enum_semantics),
             associated_families: Some(&associated_surfaces_table),
             type_member_declarations: Some(&type_member_declarations_table),
-            conformance_semantics: Some(&conformance_semantics),
+            conformance_semantics: Some(&inference_conformance_semantics),
             module_values: None,
             semantic_linked: input.semantic_linked.as_deref(),
         };
@@ -9525,8 +9649,9 @@ impl SemanticWorkspaceSession {
             default_field_lifecycle: &default_field_lifecycle,
             callable_dispositions: &mut callable_dispositions,
             semantic_work_modules: &mut semantic_work_modules,
-            conformance_semantics: &conformance_semantics,
+            conformance_semantics: &inference_conformance_semantics,
             withheld_result_callables: &withheld_cycle_callables,
+            deferred_pass1_bodies: &mut deferred_pass1_bodies,
             convergence_work: &mut convergence_work,
             convergence_change_cursor: &mut convergence_change_cursor,
             budget,
@@ -9536,7 +9661,7 @@ impl SemanticWorkspaceSession {
         // The first witness plans are provisional for body analysis. Once
         // canonical callable results stabilize, replace their derived
         // requirement projections before publishing the final semantic view.
-        let _ = publish_conformance_witness_plans(
+        let settled_plan_pass = publish_conformance_witness_plans(
             &mut self.db,
             Arc::make_mut(&mut self.store),
             &hierarchy,
@@ -9554,6 +9679,7 @@ impl SemanticWorkspaceSession {
             &data_semantics,
             &trait_surfaces,
         )?;
+        convergence_work.conformance_heads.extend(settled_plan_pass.deferred);
         // Proof rows can have been created or validated against the provisional
         // plan view in this very revision. Refresh the complete observed set
         // against settled plans before scheduling their body clients. Include
@@ -9633,76 +9759,37 @@ impl SemanticWorkspaceSession {
             convergence_budget
                 .charge_scc_iteration()
                 .map_err(QueryOutcome::BudgetExceeded)?;
+            let changes_before = self.db.revision_product_changes().len();
+            let mut made_progress = false;
 
-            // Route providers own candidate selection/absence. Recompute the
-            // exact retained route before any plan that consumed it.
-            let route_work = std::mem::take(&mut convergence_work.witness_routes);
-            for route in route_work {
-                if conformance_index.get(&route.head).is_none() {
-                    self.db.retire_query(&QueryKey::EffectiveWitnessRoute(route));
-                    continue;
-                }
-                ready_or_error(crate::db::query::query_effective_witness_route(
-                    &mut self.db,
-                    Arc::make_mut(&mut self.store),
-                    &hierarchy,
-                    &dispatch,
-                    &conformance_index,
-                    route,
-                ))?;
-            }
-
-            // ConformanceDispatch has two provider owners: an admitted source
-            // head or a guarded derived rule. Source admission is never rerun
-            // merely because a consumed semantic product changed.
-            let head_work = std::mem::take(&mut convergence_work.conformance_heads);
-            let mut source_heads = BTreeSet::new();
-            for head in head_work {
-                if conformance_index.get(&head).is_some() {
-                    source_heads.insert(head);
-                    continue;
-                }
-                if let Some(rule) = derived_conformance_rules
-                    .iter()
-                    .find(|rule| rule.head_id == head)
-                {
-                    ready_or_error(crate::db::query::refresh_guarded_conformance_root(
-                        &mut self.db,
-                        &rule.head_id,
-                        rule.fingerprint,
-                    ))?;
-                }
-            }
-            if !source_heads.is_empty() {
-                conformance_work
-                    .plan_reconsiderations
-                    .extend(source_heads.iter().cloned());
-                let changed = publish_conformance_witness_plans(
-                    &mut self.db,
-                    Arc::make_mut(&mut self.store),
-                    &hierarchy,
-                    &dispatch,
-                    &declarations,
-                    &conformance_index,
-                    &source_heads,
-                    &callable_signatures,
-                    &mut conformance_witness_plans,
-                    &conformance_witness_bodies,
-                    &conformance_witness_visibilities,
-                    &conformance_invalid_witnesses,
-                    &conformance_invalid_members,
-                    &conformance_associated_type_plans,
-                    &data_semantics,
-                    &trait_surfaces,
-                )?;
-                diagnostic_work_modules
-                    .extend(changed.iter().map(|head| head.source_impl.module.clone()));
-            }
+            let settled = settle_conformance_heads_and_routes(
+                &mut convergence_work,
+                &mut conformance_work,
+                &mut self.db,
+                Arc::make_mut(&mut self.store),
+                &hierarchy,
+                &dispatch,
+                &declarations,
+                &conformance_index,
+                &derived_conformance_rules,
+                &callable_signatures,
+                &mut conformance_witness_plans,
+                &conformance_witness_bodies,
+                &conformance_witness_visibilities,
+                &conformance_invalid_witnesses,
+                &conformance_invalid_members,
+                &conformance_associated_type_plans,
+                &data_semantics,
+                &trait_surfaces,
+                &mut diagnostic_work_modules,
+            )?;
+            made_progress |= settled.made_progress;
 
             // Global proofs consume the latest settled plan view. Recursive
             // roots stay suspended until one of their retained wake-up
             // observations produces another exact DB transition.
             let proof_work = std::mem::take(&mut convergence_work.generic_proofs);
+            let mut deferred_proofs = BTreeSet::new();
             if !proof_work.is_empty() {
                 let proof_view = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
@@ -9726,9 +9813,14 @@ impl SemanticWorkspaceSession {
                     ) {
                         QueryOutcome::Ready(()) => {
                             convergence_work.suspended_recursive.remove(&proof_key);
+                            made_progress = true;
                         }
                         QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
                             convergence_work.suspended_recursive.insert(proof_key);
+                            made_progress = true;
+                        }
+                        QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                            deferred_proofs.insert(proof);
                         }
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                         QueryOutcome::BudgetExceeded(report) => {
@@ -9752,7 +9844,7 @@ impl SemanticWorkspaceSession {
                 .into_iter()
                 .filter(|callable| {
                     current_modules.contains(callable.module())
-                        && callable_analyses.contains_key(callable)
+                        && (callable_analyses.contains_key(callable) || deferred_pass1_bodies.contains(callable))
                         && callable_signatures.get_for_body(callable).is_some()
                         && retained_sources
                             .get(callable.module())
@@ -9766,6 +9858,8 @@ impl SemanticWorkspaceSession {
                             })
                 })
                 .collect::<BTreeSet<_>>();
+            let mut deferred_bodies = BTreeSet::new();
+            let mut completed_bodies = Vec::new();
             for callable in &body_work {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
@@ -9808,7 +9902,7 @@ impl SemanticWorkspaceSession {
                 };
                 semantic_work_modules.insert(callable.module().clone());
                 diagnostic_work_modules.insert(callable.module().clone());
-                revalidate_downstream_callable_body(
+                match revalidate_downstream_callable_body(
                     &mut self.db,
                     callable,
                     unit,
@@ -9825,9 +9919,19 @@ impl SemanticWorkspaceSession {
                         budget,
                         cancel,
                     },
-                )?;
+                ) {
+                    Ok(()) => {
+                        deferred_pass1_bodies.remove(callable);
+                        completed_bodies.push(callable.clone());
+                        made_progress = true;
+                    }
+                    Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                        deferred_bodies.insert(callable.clone());
+                    }
+                    Err(other) => return Err(other),
+                }
             }
-            for callable in &body_work {
+            for callable in &completed_bodies {
                 if withheld_cycle_callables.contains(callable) {
                     continue;
                 }
@@ -9849,6 +9953,16 @@ impl SemanticWorkspaceSession {
                 &self.db,
                 &mut convergence_change_cursor,
             );
+            let frontier_grew = convergence_work.has_provider_work();
+            convergence_work.generic_proofs.extend(deferred_proofs);
+            convergence_work.callable_bodies.extend(deferred_bodies);
+            if !made_progress
+                && !frontier_grew
+                && self.db.revision_product_changes().len() == changes_before
+                && convergence_work.has_provider_work()
+            {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            }
         }
         // Conformance diagnostics are owned by current ConformanceDispatch
         // products. Remove stale aggregate projections for modules whose plans
@@ -9859,14 +9973,6 @@ impl SemanticWorkspaceSession {
                 diagnostics.retain(|diagnostic| diagnostic.code != DiagnosticCode::ImplConformanceIncomplete);
             }
         }
-        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
-            &mut self.db,
-            &callable_analyses,
-            &callable_signatures,
-            &mut diags_by_module,
-        )?;
-        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
-        diagnostic_work_modules.extend(callable_result_cycle_modules);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -10133,15 +10239,44 @@ impl SemanticWorkspaceSession {
         let mut module_body_budget = budget;
         module_body_budget.begin_scc_round();
         let mut first_module_body_pass = true;
+        let mut deferred_module_bodies = BTreeSet::new();
         loop {
             if cancel.is_cancelled() {
                 return Err(QueryOutcome::Cancelled);
+            }
+            let changes_before = self.db.revision_product_changes().len();
+            let mut made_progress = false;
+            convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+            if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+                let settled = settle_conformance_heads_and_routes(
+                    &mut convergence_work,
+                    &mut conformance_work,
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &declarations,
+                    &conformance_index,
+                    &derived_conformance_rules,
+                    &callable_signatures,
+                    &mut conformance_witness_plans,
+                    &conformance_witness_bodies,
+                    &conformance_witness_visibilities,
+                    &conformance_invalid_witnesses,
+                    &conformance_invalid_members,
+                    &conformance_associated_type_plans,
+                    &data_semantics,
+                    &trait_surfaces,
+                    &mut diagnostic_work_modules,
+                )?;
+                made_progress |= settled.made_progress;
             }
             let mut pass_callables = participating_bodies
                 .iter()
                 .filter(|callable: &&CallableId| self.db.has_stale_dependency_edge(&QueryKey::CallableBody((*callable).clone())))
                 .cloned()
                 .collect::<BTreeSet<_>>();
+            pass_callables.extend(std::mem::take(&mut deferred_module_bodies));
             if first_module_body_pass {
                 pass_callables.extend(module_body_callables.difference(&participating_bodies).cloned());
             }
@@ -10198,7 +10333,7 @@ impl SemanticWorkspaceSession {
                     // published. Recheck them under the same module value environment
                     // as declaration-owned bodies, so a witness reading a module binding
                     // records it instead of retaining an unresolved name.
-                    revalidate_conformance_witness_body(
+                    match revalidate_conformance_witness_body(
                         &mut self.db,
                         &callable,
                         unit,
@@ -10219,7 +10354,16 @@ impl SemanticWorkspaceSession {
                             budget,
                             cancel,
                         },
-                    )?;
+                    ) {
+                        Ok(()) => {
+                            made_progress = true;
+                        }
+                        Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                            deferred_module_bodies.insert(callable);
+                            continue;
+                        }
+                        Err(other) => return Err(other),
+                    }
                     if callable_analyses.contains_key(&callable) {
                         participating_bodies.insert(callable.clone());
                     }
@@ -10237,7 +10381,7 @@ impl SemanticWorkspaceSession {
                 if callable_signatures.get_for_body(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
                     continue;
                 }
-                revalidate_downstream_callable_body(
+                match revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
                     unit,
@@ -10254,7 +10398,16 @@ impl SemanticWorkspaceSession {
                         budget,
                         cancel,
                     },
-                )?;
+                ) {
+                    Ok(()) => {
+                        made_progress = true;
+                    }
+                    Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                        deferred_module_bodies.insert(callable);
+                        continue;
+                    }
+                    Err(other) => return Err(other),
+                }
                 participating_bodies.insert(callable.clone());
                 // Only a body that actually recomputed under the module value
                 // environment makes its module semantic/diagnostic work; a
@@ -10264,7 +10417,49 @@ impl SemanticWorkspaceSession {
                     diagnostic_work_modules.insert(callable.module().clone());
                 }
             }
+            convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+            if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+                let settled = settle_conformance_heads_and_routes(
+                    &mut convergence_work,
+                    &mut conformance_work,
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &dispatch,
+                    &declarations,
+                    &conformance_index,
+                    &derived_conformance_rules,
+                    &callable_signatures,
+                    &mut conformance_witness_plans,
+                    &conformance_witness_bodies,
+                    &conformance_witness_visibilities,
+                    &conformance_invalid_witnesses,
+                    &conformance_invalid_members,
+                    &conformance_associated_type_plans,
+                    &data_semantics,
+                    &trait_surfaces,
+                    &mut diagnostic_work_modules,
+                )?;
+                made_progress |= settled.made_progress;
+            }
+            if !made_progress
+                && self.db.revision_product_changes().len() == changes_before
+                && !deferred_module_bodies.is_empty()
+            {
+                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            }
         }
+        // Publish unresolved result-cycle diagnostics after module-value-refined
+        // callable bodies and signatures settle so `CallableResultCycle` stays
+        // current when projected into `current_query_diagnostics()`.
+        let callable_result_cycle_modules = publish_unresolved_callable_result_cycle_diagnostics(
+            &mut self.db,
+            &callable_analyses,
+            &callable_signatures,
+            &mut diags_by_module,
+        )?;
+        semantic_work_modules.extend(callable_result_cycle_modules.iter().cloned());
+        diagnostic_work_modules.extend(callable_result_cycle_modules);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -16977,6 +17172,7 @@ struct InferredCallableRefreshInputs<'a> {
     semantic_work_modules: &'a mut BTreeSet<ModuleId>,
     conformance_semantics: &'a crate::trait_dispatch::ConformanceSemanticView<'a>,
     withheld_result_callables: &'a BTreeSet<CallableId>,
+    deferred_pass1_bodies: &'a mut BTreeSet<CallableId>,
     convergence_work: &'a mut SemanticConvergenceWork,
     convergence_change_cursor: &'a mut usize,
     budget: QueryBudget,
@@ -17279,6 +17475,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         semantic_work_modules,
         conformance_semantics,
         withheld_result_callables,
+        deferred_pass1_bodies,
         convergence_work,
         convergence_change_cursor,
         budget,
@@ -17291,6 +17488,8 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         if cancel.is_cancelled() {
             return Err(QueryOutcome::Cancelled);
         }
+        let changes_before = db.revision_product_changes().len();
+        let mut made_progress = false;
 
         // Publish body-derived effective state first. The signature provider
         // records exact product transitions; downstream discovery below is
@@ -17357,7 +17556,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
         let mut deferred_bodies = BTreeSet::new();
         for callable in routed_bodies {
             let eligible = !withheld_result_callables.contains(&callable)
-                && callable_analyses.contains_key(&callable)
+                && (callable_analyses.contains_key(&callable) || deferred_pass1_bodies.contains(&callable))
                 && callable_signatures
                     .get_for_body(&callable)
                     .is_some_and(|signature| signature.declared_return.is_unknown())
@@ -17406,11 +17605,12 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             ..formal_inputs
         };
 
+        let mut blocked_bodies = BTreeSet::new();
         for callable in body_work {
             let Some(unit) = sources.get(callable.module()) else {
                 continue;
             };
-            revalidate_downstream_callable_body(
+            match revalidate_downstream_callable_body(
                 db,
                 &callable,
                 unit,
@@ -17427,7 +17627,20 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                     budget,
                     cancel,
                 },
-            )?;
+            ) {
+                Ok(()) => {
+                    deferred_pass1_bodies.remove(&callable);
+                    made_progress = true;
+                }
+                Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                    blocked_bodies.insert(callable);
+                }
+                Err(other) => return Err(other),
+            }
+        }
+        convergence_work.callable_bodies.extend(blocked_bodies.iter().cloned());
+        if !blocked_bodies.is_empty() && !made_progress && db.revision_product_changes().len() == changes_before {
+            break;
         }
     }
 
@@ -17529,6 +17742,9 @@ fn settle_generic_conformance_barrier(
         if roots.is_empty() {
             break;
         }
+        let changes_before = db.revision_product_changes().len();
+        let mut made_progress = false;
+        let mut deferred_proofs = BTreeSet::new();
 
         for conformance_key in roots {
             let query_key = QueryKey::GenericConformance(conformance_key.clone());
@@ -17545,9 +17761,14 @@ fn settle_generic_conformance_barrier(
             ) {
                 QueryOutcome::Ready(()) => {
                     work.suspended_recursive.remove(&query_key);
+                    made_progress = true;
                 }
                 QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
                     work.suspended_recursive.insert(query_key.clone());
+                    made_progress = true;
+                }
+                QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                    deferred_proofs.insert(conformance_key);
                 }
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => {
@@ -17560,8 +17781,136 @@ fn settle_generic_conformance_barrier(
                 changed.insert(query_key);
             }
         }
+        work.generic_proofs.extend(deferred_proofs.iter().cloned());
+        if !deferred_proofs.is_empty() && !made_progress && db.revision_product_changes().len() == changes_before {
+            break;
+        }
     }
     Ok(changed)
+}
+
+#[derive(Default)]
+struct ConformancePlanPassResult {
+    changed: BTreeSet<crate::identity::ConformanceHeadId>,
+    deferred: BTreeSet<crate::identity::ConformanceHeadId>,
+}
+
+#[derive(Default)]
+struct ConformanceSettlementOutcome {
+    made_progress: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn settle_conformance_heads_and_routes(
+    convergence_work: &mut SemanticConvergenceWork,
+    conformance_work: &mut ConformanceWork,
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    dispatch: &SurfaceDispatchResolver,
+    declarations: &DeclarationTypeTable,
+    conformance_index: &crate::impls::ConformanceIndex,
+    derived_conformance_rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+    callable_signatures: &crate::signature::CallableSignatureTable,
+    conformance_witness_plans: &mut crate::impls::ConformanceWitnessPlans,
+    conformance_witness_bodies: &BTreeSet<CallableId>,
+    conformance_witness_visibilities: &BTreeMap<CallableId, crate::surface::MemberVisibility>,
+    conformance_invalid_witnesses: &BTreeMap<crate::identity::ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+    conformance_invalid_members: &BTreeSet<crate::identity::ConformanceHeadId>,
+    conformance_associated_type_plans: &BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan>,
+    data_semantics: &DataSemanticTable,
+    trait_surfaces: &TraitSurfaceTable,
+    diagnostic_work_modules: &mut BTreeSet<ModuleId>,
+) -> Result<ConformanceSettlementOutcome, QueryOutcome<()>> {
+    let mut outcome = ConformanceSettlementOutcome::default();
+
+    // Route providers own candidate selection/absence. Recompute the exact
+    // retained route before any plan that consumed it.
+    let route_work = std::mem::take(&mut convergence_work.witness_routes);
+    let mut deferred_routes = BTreeSet::new();
+    for route in route_work {
+        if conformance_index.get(&route.head).is_none() {
+            db.retire_query(&QueryKey::EffectiveWitnessRoute(route));
+            outcome.made_progress = true;
+            continue;
+        }
+        match crate::db::query::query_effective_witness_route(
+            db,
+            store,
+            hierarchy,
+            dispatch,
+            conformance_index,
+            route.clone(),
+        ) {
+            QueryOutcome::Ready(_) => {
+                outcome.made_progress = true;
+            }
+            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                deferred_routes.insert(route);
+            }
+            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+        }
+    }
+    convergence_work.witness_routes.extend(deferred_routes);
+
+    // ConformanceDispatch has two provider owners: an admitted source head or a
+    // guarded derived rule. Source admission is never rerun merely because a
+    // consumed semantic product changed.
+    let head_work = std::mem::take(&mut convergence_work.conformance_heads);
+    let mut source_heads = BTreeSet::new();
+    let mut deferred_heads = BTreeSet::new();
+    for head in head_work {
+        if conformance_index.get(&head).is_some() {
+            source_heads.insert(head);
+            continue;
+        }
+        if let Some(rule) = derived_conformance_rules.iter().find(|rule| rule.head_id == head) {
+            match crate::db::query::refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
+                QueryOutcome::Ready(()) => {
+                    outcome.made_progress = true;
+                }
+                QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                    deferred_heads.insert(head);
+                }
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            }
+        }
+    }
+    if !source_heads.is_empty() {
+        conformance_work.plan_reconsiderations.extend(source_heads.iter().cloned());
+        let pass = publish_conformance_witness_plans(
+            db,
+            store,
+            hierarchy,
+            dispatch,
+            declarations,
+            conformance_index,
+            &source_heads,
+            callable_signatures,
+            conformance_witness_plans,
+            conformance_witness_bodies,
+            conformance_witness_visibilities,
+            conformance_invalid_witnesses,
+            conformance_invalid_members,
+            conformance_associated_type_plans,
+            data_semantics,
+            trait_surfaces,
+        )?;
+        if pass.deferred.len() < source_heads.len() || !pass.changed.is_empty() {
+            outcome.made_progress = true;
+        }
+        diagnostic_work_modules.extend(pass.changed.iter().map(|head| head.source_impl.module.clone()));
+        deferred_heads.extend(pass.deferred);
+    }
+    convergence_work.conformance_heads.extend(deferred_heads);
+
+    Ok(outcome)
 }
 
 /// Builds the diagnostic owned by one settled or provisional conformance
@@ -17625,8 +17974,8 @@ fn publish_conformance_witness_plans(
     conformance_associated_type_plans: &BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan>,
     data_semantics: &DataSemanticTable,
     trait_surfaces: &TraitSurfaceTable,
-) -> Result<BTreeSet<crate::identity::ConformanceHeadId>, QueryOutcome<()>> {
-    let mut changed_plans = BTreeSet::new();
+) -> Result<ConformancePlanPassResult, QueryOutcome<()>> {
+    let mut result = ConformancePlanPassResult::default();
     for (head_id, contribution) in conformance_index.iter() {
         if !reconsider_heads.contains(head_id) {
             continue;
@@ -17637,392 +17986,397 @@ fn publish_conformance_witness_plans(
         let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) else {
             continue;
         };
-        let mut requirement_views = crate::impls::instantiate_conformance_requirements_with_signatures(
-            store,
-            Some(declarations),
-            surface,
-            &contribution.trait_ref,
-            contribution.target_head,
-            &HashMap::new(),
-            callable_signatures,
-        );
-        if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
-            crate::impls::normalize_source_requirement_views(
+        let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
+            let mut requirement_views = crate::impls::instantiate_conformance_requirements_with_signatures(
                 store,
+                Some(declarations),
+                surface,
                 &contribution.trait_ref,
                 contribution.target_head,
-                associated_type_plan,
-                &mut requirement_views,
+                &HashMap::new(),
+                callable_signatures,
             );
-        }
-        // Route identity is now an exact query product, including absence.
-        // Definitions/signatures below are compatibility dependencies only;
-        // they no longer stand in for the candidate-set lookup itself.
-        let mut observed_routes = BTreeMap::new();
-        let mut observed_definitions = BTreeSet::new();
-        let mut inherent_candidates = BTreeMap::new();
-        let mut inherent_mismatches = BTreeMap::new();
-        let mut deferred_inherent_candidates = BTreeMap::new();
-        let mut data_candidates = BTreeMap::new();
-        let mut terminal_candidates = BTreeMap::new();
-        for (requirement, _member) in surface.iter() {
-            let route_id = crate::db::key::EffectiveWitnessRouteKey {
-                head: head_id.clone(),
-                requirement: requirement.clone(),
-            };
-            ready_or_error(crate::db::query::query_effective_witness_route(
-                db,
-                store,
-                hierarchy,
-                dispatch,
-                conformance_index,
-                route_id.clone(),
-            ))?;
-            let route_key = QueryKey::EffectiveWitnessRoute(route_id);
-            let route_observation = match db.observe_dependency(&route_key) {
-                Ok(observation) => observation,
-                Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
-            };
-            observed_routes.insert(route_key.clone(), route_observation);
-            let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
-                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
-            };
+            if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
+                crate::impls::normalize_source_requirement_views(
+                    store,
+                    &contribution.trait_ref,
+                    contribution.target_head,
+                    associated_type_plan,
+                    &mut requirement_views,
+                );
+            }
+            // Route identity is now an exact query product, including absence.
+            // Definitions/signatures below are compatibility dependencies only;
+            // they no longer stand in for the candidate-set lookup itself.
+            let mut observed_routes = BTreeMap::new();
+            let mut observed_definitions = BTreeSet::new();
+            let mut inherent_candidates = BTreeMap::new();
+            let mut inherent_mismatches = BTreeMap::new();
+            let mut deferred_inherent_candidates = BTreeMap::new();
+            let mut data_candidates = BTreeMap::new();
+            let mut terminal_candidates = BTreeMap::new();
+            for (requirement, _member) in surface.iter() {
+                let route_id = crate::db::key::EffectiveWitnessRouteKey {
+                    head: head_id.clone(),
+                    requirement: requirement.clone(),
+                };
+                ready_or_error(crate::db::query::query_effective_witness_route(
+                    db,
+                    store,
+                    hierarchy,
+                    dispatch,
+                    conformance_index,
+                    route_id.clone(),
+                ))?;
+                let route_key = QueryKey::EffectiveWitnessRoute(route_id);
+                let route_observation = match db.observe_dependency(&route_key) {
+                    Ok(observation) => observation,
+                    Err(_) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                };
+                observed_routes.insert(route_key.clone(), route_observation);
+                let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
+                    return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                };
 
-            match &route_product.fact {
-                crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
-                    let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
-                        terminal_candidates
-                            .entry(requirement.clone())
-                            .or_insert(crate::impls::ConformanceCompleteness::Blocked(BlockReason::SuppressedDependency));
-                        continue;
-                    };
-                    let candidate = route_candidate.with_signature(signature);
-                    let Some(required) = requirement_views.get(requirement) else { continue };
-                    // A typed route offers each of its arms as a witness: the
-                    // requirement is satisfied by the first declared arm whose
-                    // own contract covers it. Sibling contributions to one
-                    // entry are exactly the route's arms.
-                    let mut arms = vec![candidate.clone()];
-                    if candidate.callable.local.is_primary() && candidate.conditional_impl.is_none() {
-                        let mut local = 1u32;
-                        while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
-                            arms.push(crate::impls::EffectiveInherentWitness {
-                                callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
-                                signature: signature.clone(),
-                                ..candidate.clone()
-                            });
-                            local += 1;
-                        }
-                    }
-                    let mut selected = None;
-                    let mut first_failure = None;
-                    for arm in arms {
-                        observed_definitions.insert(arm.callable.clone());
-                        let outcome = crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
-                            .map(|signature| {
-                                // A conditional impl's own parameters bind
-                                // through its applicability, not the owner.
-                                let signature = match arm.applicability.as_ref() {
-                                    Some(applicability) => crate::impls::materialize_signature_in(store, &applicability.environment, signature),
-                                    None => signature,
-                                };
-                                crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility)
-                            });
-                        if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
-                            selected = Some(arm);
-                            break;
-                        }
-                        first_failure.get_or_insert(outcome);
-                    }
-                    if let Some(arm) = selected {
-                        inherent_candidates.insert(requirement.clone(), arm);
-                        continue;
-                    }
-                    match first_failure {
-                        Some(Err(error)) => {
-                            let state = witness_specialization_terminal(error, "inherent witness specialization failed");
-                            terminal_candidates
-                                .entry(requirement.clone())
-                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                .or_insert(state);
-                        }
-                        Some(Ok(compatibility)) => {
-                            if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
-                                inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                match &route_product.fact {
+                    crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
+                        let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                            return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                        };
+                        let candidate = route_candidate.with_signature(signature);
+                        let Some(required) = requirement_views.get(requirement) else { continue };
+                        // A typed route offers each of its arms as a witness: the
+                        // requirement is satisfied by the first declared arm whose
+                        // own contract covers it. Sibling contributions to one
+                        // entry are exactly the route's arms.
+                        let mut arms = vec![candidate.clone()];
+                        if candidate.callable.local.is_primary() && candidate.conditional_impl.is_none() {
+                            let mut local = 1u32;
+                            while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
+                                arms.push(crate::impls::EffectiveInherentWitness {
+                                    callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
+                                    signature: signature.clone(),
+                                    ..candidate.clone()
+                                });
+                                local += 1;
                             }
-                            if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                        }
+                        let mut selected = None;
+                        let mut first_failure = None;
+                        for arm in arms {
+                            observed_definitions.insert(arm.callable.clone());
+                            let outcome = crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
+                                .map(|signature| {
+                                    // A conditional impl's own parameters bind
+                                    // through its applicability, not the owner.
+                                    let signature = match arm.applicability.as_ref() {
+                                        Some(applicability) => crate::impls::materialize_signature_in(store, &applicability.environment, signature),
+                                        None => signature,
+                                    };
+                                    crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility)
+                                });
+                            if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
+                                selected = Some(arm);
+                                break;
+                            }
+                            first_failure.get_or_insert(outcome);
+                        }
+                        if let Some(arm) = selected {
+                            inherent_candidates.insert(requirement.clone(), arm);
+                            continue;
+                        }
+                        match first_failure {
+                            Some(Err(error)) => {
+                                let state = witness_specialization_terminal(error, "inherent witness specialization failed");
                                 terminal_candidates
                                     .entry(requirement.clone())
                                     .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
                                     .or_insert(state);
                             }
+                            Some(Ok(compatibility)) => {
+                                if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
+                                    inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                                }
+                                if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                                    terminal_candidates
+                                        .entry(requirement.clone())
+                                        .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
+                                        .or_insert(state);
+                                }
+                            }
+                            None => {}
                         }
-                        None => {}
                     }
-                }
-                crate::impls::EffectiveWitnessRouteFact::Deferred { candidate: route_candidate, state } => {
-                    let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
-                        terminal_candidates
-                            .entry(requirement.clone())
-                            .or_insert(crate::impls::ConformanceCompleteness::Blocked(BlockReason::SuppressedDependency));
-                        continue;
-                    };
-                    let candidate = route_candidate.with_signature(signature);
-                    observed_definitions.insert(candidate.callable.clone());
-                    let Some(required) = requirement_views.get(requirement) else { continue };
-                    let candidate_signature = match crate::impls::specialize_witness_signature(
-                        store,
-                        hierarchy,
-                        contribution.target_head,
-                        &candidate.owner,
-                        candidate.signature.clone(),
-                    ) {
-                        Ok(signature) => signature,
-                        Err(error) => {
-                            let terminal = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
-                            terminal_candidates
-                                .entry(requirement.clone())
-                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
-                                .or_insert(terminal);
-                            continue;
-                        }
-                    };
-                    let compatibility =
-                        crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &candidate_signature, candidate.visibility);
-                    match compatibility {
-                        crate::impls::WitnessCompatibility::Compatible(_) => {
-                            deferred_inherent_candidates.insert(requirement.clone(), (candidate, state.clone()));
-                        }
-                        crate::impls::WitnessCompatibility::Incompatible(mismatch) => {
-                            inherent_mismatches.insert(requirement.clone(), mismatch.reason);
-                        }
-                        other => {
-                            if let Some(terminal) = crate::impls::witness_compatibility_terminal_state(&other) {
+                    crate::impls::EffectiveWitnessRouteFact::Deferred { candidate: route_candidate, state } => {
+                        let Some(signature) = callable_signatures.get(&route_candidate.callable).cloned() else {
+                            return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                        };
+                        let candidate = route_candidate.with_signature(signature);
+                        observed_definitions.insert(candidate.callable.clone());
+                        let Some(required) = requirement_views.get(requirement) else { continue };
+                        let candidate_signature = match crate::impls::specialize_witness_signature(
+                            store,
+                            hierarchy,
+                            contribution.target_head,
+                            &candidate.owner,
+                            candidate.signature.clone(),
+                        ) {
+                            Ok(signature) => signature,
+                            Err(error) => {
+                                let terminal = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
                                 terminal_candidates
                                     .entry(requirement.clone())
                                     .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
                                     .or_insert(terminal);
+                                continue;
+                            }
+                        };
+                        let compatibility =
+                            crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &candidate_signature, candidate.visibility);
+                        match compatibility {
+                            crate::impls::WitnessCompatibility::Compatible(_) => {
+                                deferred_inherent_candidates.insert(requirement.clone(), (candidate, state.clone()));
+                            }
+                            crate::impls::WitnessCompatibility::Incompatible(mismatch) => {
+                                inherent_mismatches.insert(requirement.clone(), mismatch.reason);
+                            }
+                            other => {
+                                if let Some(terminal) = crate::impls::witness_compatibility_terminal_state(&other) {
+                                    terminal_candidates
+                                        .entry(requirement.clone())
+                                        .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
+                                        .or_insert(terminal);
+                                }
                             }
                         }
                     }
-                }
-                crate::impls::EffectiveWitnessRouteFact::Terminal(state) => {
-                    terminal_candidates
-                        .entry(requirement.clone())
-                        .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                        .or_insert_with(|| state.clone());
-                }
-                crate::impls::EffectiveWitnessRouteFact::NotFound => {}
-            }
-            if requirement.side == DispatchSide::Instance
-                && matches!(requirement.selector.kind, telos_common::selector::SelectorKind::Getter)
-                && let Some(info) = data_semantics.get(contribution.target.declaration())
-                && let Some(component) = info.find_component(&requirement.selector.encode())
-                && let Some(component_type) = component.declared_type.canonical_type()
-            {
-                let specialized_component_type =
-                    crate::impls::specialize_conformance_target_type(store, declarations, contribution.target_head, &HashMap::new(), component_type);
-                if requirement_views.get(requirement).is_some_and(|required| {
-                    let compatibility = crate::impls::check_data_component_compatibility(store, hierarchy, required, specialized_component_type);
-                    if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                    crate::impls::EffectiveWitnessRouteFact::Terminal(state) => {
                         terminal_candidates
                             .entry(requirement.clone())
                             .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                            .or_insert(state);
-                        false
-                    } else {
-                        matches!(compatibility, crate::impls::WitnessCompatibility::Compatible(_))
+                            .or_insert_with(|| state.clone());
                     }
-                }) {
-                    data_candidates.insert(requirement.clone(), (component.id.clone(), specialized_component_type));
+                    crate::impls::EffectiveWitnessRouteFact::NotFound => {}
+                }
+                if requirement.side == DispatchSide::Instance
+                    && matches!(requirement.selector.kind, telos_common::selector::SelectorKind::Getter)
+                    && let Some(info) = data_semantics.get(contribution.target.declaration())
+                    && let Some(component) = info.find_component(&requirement.selector.encode())
+                    && let Some(component_type) = component.declared_type.canonical_type()
+                {
+                    let specialized_component_type =
+                        crate::impls::specialize_conformance_target_type(store, declarations, contribution.target_head, &HashMap::new(), component_type);
+                    if requirement_views.get(requirement).is_some_and(|required| {
+                        let compatibility = crate::impls::check_data_component_compatibility(store, hierarchy, required, specialized_component_type);
+                        if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                            terminal_candidates
+                                .entry(requirement.clone())
+                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
+                                .or_insert(state);
+                            false
+                        } else {
+                            matches!(compatibility, crate::impls::WitnessCompatibility::Compatible(_))
+                        }
+                    }) {
+                        data_candidates.insert(requirement.clone(), (component.id.clone(), specialized_component_type));
+                    }
                 }
             }
-        }
-        // Explicit witness compatibility is evaluated independently of
-        // inherent lookup, including when an explicit declaration loses.
-        for (requirement, _) in surface.iter() {
-            if let Some(signature) = callable_signatures.get_conformance_witness(
-                &contribution.impl_id,
-                requirement.side,
-                &requirement.selector,
-            ) {
-                observed_definitions.insert(signature.callable.clone());
+            // Explicit witness compatibility is evaluated independently of
+            // inherent lookup, including when an explicit declaration loses.
+            for (requirement, _) in surface.iter() {
+                if let Some(signature) = callable_signatures.get_conformance_witness(
+                    &contribution.impl_id,
+                    requirement.side,
+                    &requirement.selector,
+                ) {
+                    observed_definitions.insert(signature.callable.clone());
+                }
             }
-        }
-        let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
-        let mut plan = crate::impls::build_conformance_witness_plan(
-            contribution,
-            store,
-            declarations,
-            hierarchy,
-            surface,
-            callable_signatures,
-            conformance_witness_bodies,
-            conformance_witness_visibilities,
-            &invalid_requirements,
-            conformance_invalid_members.contains(head_id),
-            &inherent_candidates,
-            &inherent_mismatches,
-            &deferred_inherent_candidates,
-            &data_candidates,
-            &terminal_candidates,
-            conformance_associated_type_plans
-                .get(head_id)
-                .cloned()
-                .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(head_id.source_impl.clone(), store)),
-            conformance_index,
-            trait_surfaces,
-            conformance_associated_type_plans,
-        );
-        if let Some(diagnostic) = incomplete_conformance_diagnostic(contribution, &plan) {
-            let mut diagnostics = plan.diagnostics.to_vec();
-            diagnostics.push(diagnostic);
-            plan.diagnostics = diagnostics.into_boxed_slice();
-        }
-        let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
-        let mut dependencies = Vec::new();
-        let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
-        ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
-        let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
-            return Err(QueryOutcome::Failed(format!(
-                "trait surface {:?} was not published before conformance plan {head_id:?}",
-                contribution.trait_ref.declaration
-            )));
-        };
-        dependencies.push(crate::db::DependencyEdge {
-            dependent: plan_key.clone(),
-            dependency: trait_surface_key,
-            observed_fingerprint: surface_fingerprint,
-        });
-        // Required behavior contracts are declaration authority. Do not make
-        // the plan observe trait-member effective signatures merely because a
-        // body may later refine their result knowledge.
-        let mut seen_contracts = BTreeSet::new();
-        for (_, member) in surface.iter() {
-            if !seen_contracts.insert(member.callable.clone()) {
-                continue;
-            }
-            let contract = Arc::new(member.signature.declaration_contract());
-            ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(
-                db,
+            let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
+            let mut plan = crate::impls::build_conformance_witness_plan(
+                contribution,
                 store,
-                contract,
-            ))?;
-            let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
-            let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
-                return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                declarations,
+                hierarchy,
+                surface,
+                callable_signatures,
+                conformance_witness_bodies,
+                conformance_witness_visibilities,
+                &invalid_requirements,
+                conformance_invalid_members.contains(head_id),
+                &inherent_candidates,
+                &inherent_mismatches,
+                &deferred_inherent_candidates,
+                &data_candidates,
+                &terminal_candidates,
+                conformance_associated_type_plans
+                    .get(head_id)
+                    .cloned()
+                    .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(head_id.source_impl.clone(), store)),
+                conformance_index,
+                trait_surfaces,
+                conformance_associated_type_plans,
+            );
+            if let Some(diagnostic) = incomplete_conformance_diagnostic(contribution, &plan) {
+                let mut diagnostics = plan.diagnostics.to_vec();
+                diagnostics.push(diagnostic);
+                plan.diagnostics = diagnostics.into_boxed_slice();
+            }
+            let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
+            let mut dependencies = Vec::new();
+            let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
+            ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
+            let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
+                return Err(QueryOutcome::Failed(format!(
+                    "trait surface {:?} was not published before conformance plan {head_id:?}",
+                    contribution.trait_ref.declaration
+                )));
             };
             dependencies.push(crate::db::DependencyEdge {
                 dependent: plan_key.clone(),
-                dependency: contract_key,
-                observed_fingerprint,
+                dependency: trait_surface_key,
+                observed_fingerprint: surface_fingerprint,
             });
-        }
-
-        // Exact route products carry candidate selection and absence. This is
-        // what makes a negative route becoming present invalidate only plans
-        // that consumed that exact lookup.
-        for (route_key, observation) in observed_routes {
-            debug_assert_eq!(route_key, observation.dependency);
-            dependencies.push(crate::db::DependencyEdge {
-                dependent: plan_key.clone(),
-                dependency: observation.dependency,
-                observed_fingerprint: observation.observed_fingerprint,
-            });
-        }
-        // Use the body-independent admitted definition authority here.
-        // Publishing inferred return evidence must not revoke a provisional
-        // plan in the middle of a body round; signature-result changes are
-        // handled by the explicit settlement frontier.
-        for callable in observed_definitions {
-            let definition_key = QueryKey::CallableDefinition(callable.clone());
-            if db.dependency_fingerprint(&definition_key).is_none()
-                && db.product(&definition_key).is_some()
-            {
-                db.validate_ready(&definition_key);
-            }
-            if let Some(observed_fingerprint) = db.dependency_fingerprint(&definition_key) {
-                dependencies.push(crate::db::DependencyEdge {
-                    dependent: plan_key.clone(),
-                    dependency: definition_key,
-                    observed_fingerprint,
-                });
-            }
-
-            // Witness compatibility can depend on the candidate's settled
-            // effective result. Preserve that exact semantic read separately
-            // from body-independent declaration/route authority.
-            if let Some(signature) = callable_signatures.get(&callable) {
-                ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
-                let signature_key = QueryKey::CallableSignature(callable);
-                let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
+            // Required behavior contracts are declaration authority. Do not make
+            // the plan observe trait-member effective signatures merely because a
+            // body may later refine their result knowledge.
+            let mut seen_contracts = BTreeSet::new();
+            for (_, member) in surface.iter() {
+                if !seen_contracts.insert(member.callable.clone()) {
+                    continue;
+                }
+                let contract = Arc::new(member.signature.declaration_contract());
+                ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(
+                    db,
+                    store,
+                    contract,
+                ))?;
+                let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
+                let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
                     return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
                 };
                 dependencies.push(crate::db::DependencyEdge {
                     dependent: plan_key.clone(),
-                    dependency: signature_key,
+                    dependency: contract_key,
                     observed_fingerprint,
                 });
             }
-        }
-        let mut plan_identity_hasher = StableHasher::new();
-        head_id.hash(&mut plan_identity_hasher);
-        let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
-        // A plan can be reconsidered repeatedly while callable results
-        // settle. Reuse its current row only when both the published
-        // semantics and the dependency observations are identical.
-        dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
-        let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
-        let plan = Arc::new(plan);
-        let same_typed_product = db
-            .product(&plan_key)
-            .and_then(|product| product.as_conformance_dispatch())
-            .is_some_and(|current| current.as_ref() == plan.as_ref());
-        if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
-            || !same_observations
-            || !db.validate_reuse(&plan_key, input_fingerprint)
-            || !same_typed_product
-        {
-            let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
-                dependency: edge.dependency.clone(),
-                observed_fingerprint: edge.observed_fingerprint,
-            });
-            match db.publish_observed_product_ready(
-                plan_key,
-                db.revision(),
-                input_fingerprint,
-                plan.fingerprint,
-                crate::db::SemanticProduct::ConformanceDispatch(plan.clone()),
-                observations,
-            ) {
-                Ok(()) => {}
-                Err(
-                    crate::db::LivePublicationError::StaleObservation { .. }
-                    | crate::db::LivePublicationError::StaleRevision { .. },
-                ) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
-                Err(error) => {
-                    return Err(QueryOutcome::Failed(format!(
-                        "failed to publish conformance plan {head_id:?}: {error}"
-                    )))
+
+            // Exact route products carry candidate selection and absence. This is
+            // what makes a negative route becoming present invalidate only plans
+            // that consumed that exact lookup.
+            for (route_key, observation) in observed_routes {
+                debug_assert_eq!(route_key, observation.dependency);
+                dependencies.push(crate::db::DependencyEdge {
+                    dependent: plan_key.clone(),
+                    dependency: observation.dependency,
+                    observed_fingerprint: observation.observed_fingerprint,
+                });
+            }
+            // Use the body-independent admitted definition authority here.
+            // Publishing inferred return evidence must not revoke a provisional
+            // plan in the middle of a body round; signature-result changes are
+            // handled by the explicit settlement frontier.
+            for callable in observed_definitions {
+                let definition_key = QueryKey::CallableDefinition(callable.clone());
+                if db.dependency_fingerprint(&definition_key).is_none()
+                    && db.product(&definition_key).is_some()
+                {
+                    db.validate_ready(&definition_key);
+                }
+                if let Some(observed_fingerprint) = db.dependency_fingerprint(&definition_key) {
+                    dependencies.push(crate::db::DependencyEdge {
+                        dependent: plan_key.clone(),
+                        dependency: definition_key,
+                        observed_fingerprint,
+                    });
+                }
+
+                // Witness compatibility can depend on the candidate's settled
+                // effective result. Preserve that exact semantic read separately
+                // from body-independent declaration/route authority.
+                if let Some(signature) = callable_signatures.get(&callable) {
+                    ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
+                    let signature_key = QueryKey::CallableSignature(callable);
+                    let Some(observed_fingerprint) = db.dependency_fingerprint(&signature_key) else {
+                        return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                    };
+                    dependencies.push(crate::db::DependencyEdge {
+                        dependent: plan_key.clone(),
+                        dependency: signature_key,
+                        observed_fingerprint,
+                    });
                 }
             }
-        }
-        let replacement = match conformance_witness_plans.get(head_id) {
-            Some(previous) if previous.as_ref() == plan.as_ref() => previous.clone(),
-            Some(previous) => {
-                if previous.fingerprint != plan.fingerprint {
-                    changed_plans.insert(head_id.clone());
+            let mut plan_identity_hasher = StableHasher::new();
+            head_id.hash(&mut plan_identity_hasher);
+            let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
+            // A plan can be reconsidered repeatedly while callable results
+            // settle. Reuse its current row only when both the published
+            // semantics and the dependency observations are identical.
+            dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
+            let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
+            let plan = Arc::new(plan);
+            let same_typed_product = db
+                .product(&plan_key)
+                .and_then(|product| product.as_conformance_dispatch())
+                .is_some_and(|current| current.as_ref() == plan.as_ref());
+            if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
+                || !same_observations
+                || !db.validate_reuse(&plan_key, input_fingerprint)
+                || !same_typed_product
+            {
+                let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
+                    dependency: edge.dependency.clone(),
+                    observed_fingerprint: edge.observed_fingerprint,
+                });
+                match db.publish_observed_product_ready(
+                    plan_key,
+                    db.revision(),
+                    input_fingerprint,
+                    plan.fingerprint,
+                    crate::db::SemanticProduct::ConformanceDispatch(plan.clone()),
+                    observations,
+                ) {
+                    Ok(()) => {}
+                    Err(
+                        crate::db::LivePublicationError::StaleObservation { .. }
+                        | crate::db::LivePublicationError::StaleRevision { .. },
+                    ) => return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)),
+                    Err(error) => {
+                        return Err(QueryOutcome::Failed(format!(
+                            "failed to publish conformance plan {head_id:?}: {error}"
+                        )))
+                    }
                 }
-                plan.clone()
             }
-            None => {
-                changed_plans.insert(head_id.clone());
-                plan.clone()
+            Ok(plan)
+        })();
+        match plan_outcome {
+            Ok(plan) => {
+                let replacement = match conformance_witness_plans.get(head_id) {
+                    Some(previous) if previous.as_ref() == plan.as_ref() => previous.clone(),
+                    Some(previous) => {
+                        if previous.fingerprint != plan.fingerprint {
+                            result.changed.insert(head_id.clone());
+                        }
+                        plan
+                    }
+                    None => {
+                        result.changed.insert(head_id.clone());
+                        plan
+                    }
+                };
+                conformance_witness_plans.insert(head_id.clone(), replacement);
             }
-        };
-        conformance_witness_plans.insert(head_id.clone(), replacement);
+            Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                result.deferred.insert(head_id.clone());
+            }
+            Err(other) => return Err(other),
+        }
     }
-    Ok(changed_plans)
+    Ok(result)
 }
 
 #[cfg(test)]

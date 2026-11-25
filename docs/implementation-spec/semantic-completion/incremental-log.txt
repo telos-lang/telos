@@ -1,0 +1,639 @@
+running 323 tests
+test semantic::incremental::adts::adt_incr_00_indexed_outer_apply_match_has_bounded_type_store_growth ... ok
+test semantic::incremental::adts::adt_incr_08_alias_union_contraction_updates_residual_witness ... ignored, GATED: alias declaration fixture is required
+test semantic::incremental::adts::adt_incr_09_visibility_edit_invalidates_acquisition_without_shrinking_match_universe ... ignored, GATED: cross-module visibility fixture is required
+test semantic::incremental::adts::adt_incr_01_adding_enum_case_invalidates_match_and_reports_new_residual ... ok
+test semantic::incremental::adts::adt_incr_06_gadt_specialization_edit_changes_branch_product ... ok
+test semantic::incremental::adts::adt_incr_03_adding_family_member_changes_family_candidate_set ... ok
+test semantic::incremental::adts::adt_incr_07_alias_union_expansion_invalidates_exhaustiveness ... ok
+test semantic::incremental::adts::adt_incr_05_payload_type_edit_invalidates_binding_product ... ok
+test semantic::incremental::adts::adt_incr_04_adding_callable_family_member_changes_gap_candidates ... ok
+test semantic::incremental::adts::adt_incr_02_removing_enum_case_changes_candidate_universe ... ok
+test semantic::incremental::adts::adt_incr_10_unrelated_method_edit_reuses_match_analysis ... ok
+test semantic::incremental::advisory::contribution_replacement_and_removal_do_not_retain_stale_facts ... ok
+test semantic::incremental::advisory::recursive_summaries_converge_to_deterministic_bounded_join ... ok
+test semantic::incremental::advisory::solver_budget_and_cancellation_are_explicit_non_ready_outcomes ... ok
+test semantic::incremental::adts::adt_incr_11_whitespace_edit_does_not_change_enum_product_fingerprint ... ok
+test semantic::incremental::adts::data_incr_02_component_type_edit_invalidates_data_and_dependent_projection ... ok
+test semantic::incremental::adts::data_incr_03_unrelated_module_edit_reuses_data_product ... ok
+
+thread 'semantic::incremental::algebraic_realization::remove_conformance_invalidates_positive_dispatch_bucket' (3928706) panicked at telos-semantic/tests/semantic/incremental/algebraic_realization.rs:186:13:
+semantic update failed at generation 1: Blocked(SuppressedDependency); blocked queries=[]
+
+from universe.numeric import RealizeBasis, Basis, I
+
+data MyType(_ real: Int, _ imag: Int)
+data OtherType(_ real: Int, _ imag: Int)
+class Probe {
+  Self.build() -> MyType { 1i }
+}
+
+impl RealizeBasis<Basis<I>> for MyType {
+  type Scalar = Int
+  Self.along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
+}
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::incremental::algebraic_realization::remove_conformance_invalidates_positive_dispatch_bucket ... FAILED
+
+thread 'semantic::incremental::algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable' (3928710) panicked at telos-semantic/tests/semantic/incremental/algebraic_realization.rs:186:13:
+semantic update failed at generation 1: Blocked(SuppressedDependency); blocked queries=[]
+
+from universe.numeric import RealizeBasis, Basis, I
+
+data MyType(_ real: Int, _ imag: Int)
+data OtherType(_ real: Int, _ imag: Int)
+class Probe {
+  Self.build() -> MyType { 1i }
+}
+
+impl RealizeBasis<Basis<I>> for MyType {
+  type Scalar = Int
+  Self.along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
+}
+
+test semantic::incremental::algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable ... FAILED
+
+thread 'semantic::incremental::associated_types::cross_module_associated_binding_replacement_recomputes_consumer_and_matches_cold' (3928796) panicked at telos-semantic/tests/semantic/incremental/associated_types.rs:717:10:
+initial cross-module publication: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::associated_types::cross_module_associated_binding_replacement_recomputes_consumer_and_matches_cold ... FAILED
+
+thread 'semantic::incremental::associated_types::incremental_delegated_backing_field_type_edit_refreshes_accessors_and_callers' (3928847) panicked at telos-semantic/tests/semantic/incremental/associated_types.rs:471:10:
+semantic test update should succeed: Failed("query dependency DeclarationSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(805)), path: associated_types }, name: \"Counter\" }) is not current")
+test semantic::incremental::associated_types::incremental_delegated_backing_field_type_edit_refreshes_accessors_and_callers ... FAILED
+
+thread 'semantic::incremental::algebraic_realization::add_conformance_invalidates_negative_dispatch_bucket' (3928680) panicked at telos-semantic/tests/semantic/incremental/algebraic_realization.rs:186:13:
+semantic update failed at generation 2: Blocked(SuppressedDependency); blocked queries=[]
+
+from universe.numeric import RealizeBasis, Basis, I
+
+data MyType(_ real: Int, _ imag: Int)
+data OtherType(_ real: Int, _ imag: Int)
+class Probe {
+  Self.build() -> MyType { 1i }
+}
+
+impl RealizeBasis<Basis<I>> for MyType {
+  type Scalar = Int
+  Self.along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
+}
+
+test semantic::incremental::algebraic_realization::add_conformance_invalidates_negative_dispatch_bucket ... FAILED
+test semantic::incremental::adts::data_incr_01_cold_incremental_equivalence ... ok
+test semantic::incremental::adts::contextual_enum_rejected_candidate_edits_agree_with_cold_analysis ... ok
+test semantic::incremental::adts::data_incr_04_visibility_edit_changes_access_without_changing_identity ... ok
+test semantic::incremental::adts::contextual_enum_completion_variant_selector_edit_restores_exact_target_without_stale_ambiguity ... ok
+test semantic::incremental::associated_types::associated_type_rename_republishes_projection_occurrences_with_canonical_identity ... ok
+
+thread 'semantic::incremental::callable_dependencies::callable_result_cycle_diagnostic_owner_retires_when_a_seed_breaks_the_unresolved_cycle' (3929131) panicked at telos-semantic/tests/semantic/incremental/callable_dependencies.rs:37:5:
+the unresolved cycle must project its product-owned diagnostic
+test semantic::incremental::callable_dependencies::callable_body_separates_declaration_contract_from_recursive_effective_signature ... ok
+test semantic::incremental::callable_dependencies::callable_result_cycle_diagnostic_owner_retires_when_a_seed_breaks_the_unresolved_cycle ... FAILED
+test semantic::incremental::associated_types::trait_default_body_edit_preserves_associated_identity_and_contract_product ... ok
+test semantic::incremental::associated_types::associated_binding_replacement_removal_readdition_matches_cold_products ... ok
+test semantic::incremental::callable_dependencies::case_a_unchanged_caller_changed_callee_signature_recomputes ... ok
+test semantic::incremental::associated_types::incremental_read_write_delegation_to_getter_only_removes_only_setter ... ok
+test semantic::incremental::associated_types::incremental_stored_property_backing_identity_change_updates_product_and_matches_cold ... ok
+test semantic::incremental::callable_dependencies::case_b_callee_body_change_signature_unchanged_reuses_caller ... ok
+
+thread 'semantic::incremental::callable_dependencies::case_d_superclass_change_recomputes_inherited_call' (3929406) panicked at telos-semantic/tests/semantic/incremental/callable_dependencies.rs:298:42:
+semantic test update should succeed: Blocked(SuppressedDependency)
+test semantic::incremental::callable_dependencies::case_c_field_annotation_change_recomputes_reader ... ok
+test semantic::incremental::callable_dependencies::case_d_superclass_change_recomputes_inherited_call ... FAILED
+test semantic::incremental::checker_dependencies::borrowed_dispatch_detaches_lazily_instead_of_panicking_on_mutation ... ok
+test semantic::incremental::checker_dependencies::canonical_universe_reads_track_canonical_query_dependencies ... ok
+test semantic::incremental::checker_dependencies::checker_body_sources_do_not_bypass_tracked_resolver_or_declaration_helpers ... ok
+test semantic::incremental::checker_dependencies::declaration_metadata_read_records_declaration_shell_dependency ... ok
+test semantic::incremental::checker_dependencies::dispatch_lookup_records_surfaces_for_every_owner_inspected ... ok
+test semantic::incremental::checker_dependencies::legacy_universe_core_path_is_not_a_dependency_sentinel ... ok
+test semantic::incremental::checker_dependencies::standalone_object_surface_publishes_no_runtime_is_selector ... ok
+test semantic::incremental::checker_dependencies::tracked_hierarchy_records_every_mutable_edge_traversed ... ok
+test semantic::incremental::checker_dependencies::tracked_resolver_records_current_linked_interface_for_non_local_type ... ok
+test semantic::incremental::checker_dependencies::unresolved_type_lookup_records_negative_linked_interface_dependency ... ok
+test semantic::incremental::associated_types::projection_bearing_trait_method_addition_and_removal_updates_exact_products ... ok
+
+thread 'semantic::incremental::callable_dependencies::case_j_generic_supertype_template_edit_invalidates_specialized_caller_and_matches_cold_rebuild' (3929593) panicked at telos-semantic/tests/semantic/incremental/callable_dependencies.rs:360:10:
+semantic test update should succeed: Blocked(SuppressedDependency)
+test semantic::incremental::callable_dependencies::case_j_generic_supertype_template_edit_invalidates_specialized_caller_and_matches_cold_rebuild ... FAILED
+test semantic::incremental::callable_dependencies::case_g_constructor_body_depends_on_class_side_constructor_contract ... ok
+test semantic::incremental::callable_dependencies::case_f_unrelated_edit_reuses_unaffected_callables ... ok
+
+thread 'semantic::incremental::callable_dependencies::case_e_imported_linked_surface_change_recomputes_importer' (3929429) panicked at telos-semantic/tests/semantic/incremental/callable_dependencies.rs:577:42:
+semantic test update should succeed: Failed("query dependency CallableSignature(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: client }, name: \"Client\" }), selector: Selector { base: Named(\"run\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }) is not current")
+test semantic::incremental::callable_dependencies::case_e_imported_linked_surface_change_recomputes_importer ... FAILED
+test semantic::incremental::callable_dependencies::case_h_builtin_seed_dispatch_does_not_require_unpublished_db_products ... ok
+
+thread 'semantic::incremental::callable_dependencies::dependency_edit_remove_readd_recomputes_affected_summary_deterministically' (3929596) panicked at telos-semantic/tests/semantic/incremental/callable_dependencies.rs:811:10:
+semantic test update should succeed: Failed("query dependency CallableSignature(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: \"Client\" }), selector: Selector { base: Named(\"read\"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) }) is not current")
+test semantic::incremental::callable_dependencies::dependency_edit_remove_readd_recomputes_affected_summary_deterministically ... FAILED
+test semantic::incremental::class_instantiation::rewritten_module_leaves_no_stale_class_rows ... ok
+test semantic::incremental::db::base::callable_body_query_fails_closed_when_consumed_declaration_contract_is_missing ... ok
+test semantic::incremental::db::base::cancellation_and_budget_are_distinct_terminal_outcomes ... ok
+test semantic::incremental::db::base::declaration_shell_query_publishes_typed_product_and_reuses_it ... ok
+test semantic::incremental::db::base::purge_module_removes_last_known_good_products_and_edges ... ok
+test semantic::incremental::db::base::reverse_invalidation_reaches_full_dependency_closure_deterministically ... ok
+test semantic::incremental::db::base::scheduler_pops_unique_keys_in_canonical_order ... ok
+test semantic::incremental::db::base::stale_revision_cannot_publish_a_ready_product ... ok
+test semantic::incremental::db::base::test_body_query_execution_and_invalidation ... ok
+test semantic::incremental::db::incremental::dependency_product_mismatch_is_never_ignored_for_specific_query_kinds ... ok
+test semantic::incremental::db::incremental::local_recompute_preserves_dependents_and_stable_products_stop_propagation ... ok
+test semantic::incremental::db::incremental::local_recompute_with_changed_product_keeps_dependent_cached_but_not_reusable ... ok
+
+thread 'semantic::incremental::db::incremental::record_dependency_rejects_ready_but_unvalidated_dependency' (3930008) panicked at telos-semantic/tests/semantic/incremental/db_incremental.rs:203:5:
+assertion failed: err.contains("not validated for current revision")
+test semantic::incremental::db::incremental::record_dependency_rejects_ready_but_unvalidated_dependency ... FAILED
+test semantic::incremental::db::incremental::test_generic_reuse_validation_matrix ... ok
+test semantic::incremental::db::incremental::test_record_dependency_fails_on_non_ready ... ok
+test semantic::incremental::declaration_authority::advisory_and_return_refresh_read_canonical_signatures_not_dispatch_surfaces ... ok
+test semantic::incremental::declaration_authority::callable_signature_query_never_reconstructs_semantics_from_dispatch_surface ... ok
+test semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis ... ok
+test semantic::incremental::declaration_authority::editor_type_hint_eligibility_is_compiler_owned ... ok
+test semantic::incremental::declaration_authority::field_signature_is_a_first_class_incremental_product ... ok
+test semantic::incremental::declaration_authority::formal_field_lookup_never_reads_type_from_dispatch_surface ... ok
+test semantic::incremental::declaration_authority::native_import_builds_canonical_signature_before_dispatch_projection ... ok
+test semantic::incremental::declaration_authority::standalone_body_checker_reuses_published_callable_signatures ... ok
+test semantic::incremental::declaration_authority::user_class_new_method_does_not_gain_allocator_constructor_contract ... ok
+test semantic::incremental::combined_conformance::editing_one_combined_head_matches_cold_analysis_and_preserves_sibling_identity ... ok
+test semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value ... ok
+test semantic::incremental::declaration_authority::defining_source_preserves_canonical_constructor_contract_on_replay ... ok
+
+thread 'semantic::incremental::derived_conformance::antecedent_conformance_removal_invalidates_derived_consumer' (3930258) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:425:10:
+session 1: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::antecedent_conformance_removal_invalidates_derived_consumer ... FAILED
+
+thread 'semantic::incremental::derived_conformance::cross_module_guarded_rule_proves_downstream_goal' (3930309) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:307:10:
+initial session: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::cross_module_guarded_rule_proves_downstream_goal ... FAILED
+test semantic::incremental::combined_conformance::negative_witness_route_becoming_present_replans_exact_conformance_head ... ok
+
+thread 'semantic::incremental::derived_conformance::derived_rule_condition_edit_invalidates_consumer' (3930357) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:621:10:
+session 1: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::derived_rule_condition_edit_invalidates_consumer ... FAILED
+test semantic::incremental::derived_conformance::antecedent_conformance_readd_restores_derived_consumer ... ok
+
+thread 'semantic::incremental::derived_conformance::derived_rule_incremental_matches_cold' (3930409) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:921:10:
+session 1: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::derived_rule_incremental_matches_cold ... FAILED
+test semantic::incremental::derived_conformance::consumer_body_edit_reuses_generic_conformance_before_provider_execution ... ok
+
+thread 'semantic::incremental::derived_conformance::generic_conformance_stable_callable_is_source_owned_and_matches_cold_reconstruction' (3930464) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:222:71:
+called `Result::unwrap()` on an `Err` value: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::generic_conformance_stable_callable_is_source_owned_and_matches_cold_reconstruction ... FAILED
+test semantic::incremental::coll006_c1_p3_publication::publication_invalid_valid_invalid_matches_cold_and_reuses_unrelated_callable ... ok
+test semantic::incremental::derived_conformance::cross_module_guarded_rule_runtime_products_are_publishable ... ok
+
+thread 'semantic::incremental::derived_conformance::generic_witness_call_bindings_and_proofs_match_cold_after_source_edit' (3930495) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:82:71:
+called `Result::unwrap()` on an `Err` value: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::generic_witness_call_bindings_and_proofs_match_cold_after_source_edit ... FAILED
+
+thread 'semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence' (3930499) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:799:10:
+session 1: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence ... FAILED
+test semantic::incremental::derived_conformance::adding_exact_trait_header_prerequisite_refreshes_a_negative_conformance_root ... ok
+test semantic::incremental::evidence_graph::ig_01_graph_round_trips ... ok
+test semantic::incremental::class_instantiation::incremental_products_agree_with_cold_after_modifier_and_implementation_edits ... ok
+test semantic::incremental::evidence_graph::s4_persistence_policy_table ... ok
+test semantic::incremental::fingerprints::callable_body_product_covers_every_typed_site ... ok
+test semantic::incremental::fingerprints::callable_body_product_distinguishes_flow_evidence_status ... ok
+test semantic::incremental::fingerprints::callable_body_product_distinguishes_unknown_and_dynamic_flow ... ok
+test semantic::incremental::fingerprints::callable_body_product_ignores_diagnostic_cause_renumbering ... ok
+test semantic::incremental::fingerprints::callable_body_product_ignores_diagnostic_details ... ok
+test semantic::incremental::fingerprints::callable_body_product_ignores_explanation_presentation ... ok
+test semantic::incremental::fingerprints::callable_body_product_ignores_flow_source_ranges ... ok
+test semantic::incremental::fingerprints::callable_body_product_ignores_source_ranges_and_type_provenance ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_associated_resolution_family_owner ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_associated_resolution_payload ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_associated_resolution_variant ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_binding_state ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_binding_write_target ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_bound_family_member_type ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_bound_family_selector ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_bound_family_type ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_dynamic_family_application_candidate ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_expression_denotation_and_status ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_family_application_kind ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_family_application_target ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_flow_exit_and_callable_status ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_nested_associated_resolution ... ok
+test semantic::incremental::fingerprints::callable_body_product_includes_resolved_callable_identity ... ok
+test semantic::incremental::fingerprints::callable_body_product_survives_type_allocation_shift ... ok
+test semantic::incremental::fingerprints::callable_body_product_uses_associated_resolution_hash_for_both_owners ... ok
+test semantic::incremental::fingerprints::callable_internal_failure_fingerprint_ignores_local_incident_id ... ok
+test semantic::incremental::fingerprints::callable_signature_fingerprint_ignores_generic_constraint_order ... ok
+test semantic::incremental::fingerprints::callable_signature_fingerprints_survive_type_allocation_shift ... ok
+test semantic::incremental::fingerprints::callable_signature_fingerprints_track_parameter_type_across_stores ... ok
+test semantic::incremental::fingerprints::callable_signature_input_tracks_source_end_when_start_is_unchanged ... ok
+test semantic::incremental::fingerprints::callable_signature_product_ignores_source_movement_but_input_tracks_it ... ok
+test semantic::incremental::fingerprints::callable_signature_product_includes_generics_effects_and_lifecycle ... ok
+test semantic::incremental::fingerprints::changing_only_initialization_safety_changes_callable_product_fingerprint ... ok
+test semantic::incremental::fingerprints::checked_static_body_product_covers_every_typed_site ... ok
+test semantic::incremental::fingerprints::checked_static_body_product_survives_type_allocation_shift ... ok
+test semantic::incremental::evidence_graph::ig_04_corrupted_graph_is_rejected ... ok
+test semantic::incremental::fingerprints::declaration_shell_and_inherent_body_context_survive_allocation_shifts ... ok
+test semantic::incremental::fingerprints::declaration_shell_fingerprint_tracks_class_object_presence ... ok
+test semantic::incremental::fingerprints::declaration_shell_fingerprint_tracks_intrinsic_application_and_runtime_owner ... ok
+test semantic::incremental::fingerprints::declaration_shell_fingerprint_uses_generic_and_supertype_structure ... ok
+test semantic::incremental::fingerprints::declaration_shell_product_changes_when_kind_changes ... ok
+test semantic::incremental::fingerprints::declaration_shell_product_uses_stable_marker_when_generic_metadata_is_absent ... ok
+test semantic::incremental::fingerprints::declaration_shell_product_uses_stable_marker_when_supertype_metadata_is_absent ... ok
+test semantic::incremental::fingerprints::declaration_surface_product_ignores_type_evidence_provenance_but_input_tracks_it ... ok
+test semantic::incremental::fingerprints::declaration_surface_product_includes_callable_generic_contract ... ok
+test semantic::incremental::fingerprints::declaration_surface_product_includes_callable_semantic_kind ... ok
+test semantic::incremental::fingerprints::declaration_surface_source_input_ignores_bodies_and_field_defaults ... ok
+test semantic::incremental::fingerprints::declaration_surface_source_input_tracks_accessor_generic_contracts ... ok
+test semantic::incremental::fingerprints::declaration_surface_source_input_tracks_contract_annotations ... ok
+test semantic::incremental::fingerprints::field_signature_fingerprints_survive_type_allocation_shift ... ok
+test semantic::incremental::fingerprints::linked_interface_product_ignores_range_only_source_movement_but_input_tracks_it ... ok
+test semantic::incremental::fingerprints::linked_interface_product_includes_metadata_semantics ... ok
+test semantic::incremental::fingerprints::module_diagnostics_product_ignores_snapshot_local_cause_numbers ... ok
+test semantic::incremental::fingerprints::module_diagnostics_product_includes_secondary_details ... ok
+test semantic::incremental::derived_conformance::derived_rule_constraint_reorder_is_semantic_noop ... ok
+test semantic::incremental::fingerprints::semantic_component_product_changes_when_resolved_target_changes ... ok
+test semantic::incremental::fingerprints::static_constant_expected_type_fingerprint_survives_allocation_shift ... ok
+test semantic::incremental::fingerprints::trait_surface_fingerprint_tracks_supertrait_edges ... ok
+test semantic::incremental::fingerprints::trait_surface_fingerprints_survive_type_allocation_shift ... ok
+test semantic::incremental::fingerprints::trait_surface_fingerprints_track_member_signature_across_stores ... ok
+test semantic::incremental::fingerprints::unlinked_interface_product_changes_when_local_declarations_change ... ok
+test semantic::incremental::fingerprints::unlinked_interface_product_changes_when_metadata_value_changes ... ok
+test semantic::incremental::fingerprints::unlinked_interface_product_ignores_range_only_source_movement ... ok
+test semantic::incremental::evidence_graph::ig_05_unknown_schema_is_rejected ... ok
+test semantic::incremental::evidence_graph::ig_02_encoding_is_deterministic ... ok
+test semantic::incremental::evidence_graph::s4_evidence_only_families_persist_without_canonical_roots ... ok
+test semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products ... ok
+test semantic::incremental::evidence_graph::ig_03_graph_bytes_are_allocation_order_independent ... ok
+test semantic::incremental::fingerprints::parent_constructor_product_change_revalidates_explicit_super_body ... ok
+
+thread 'semantic::incremental::generic_contracts::constructor_generic_bound_edit_invalidates_dependent_call_and_matches_cold' (3931005) panicked at telos-semantic/tests/semantic/incremental/generic_contracts.rs:146:5:
+assertion failed: matches!(call_v2.status, AnalysisStatus::Invalid(_))
+test semantic::incremental::generic_contracts::constructor_generic_bound_edit_invalidates_dependent_call_and_matches_cold ... FAILED
+test semantic::incremental::match_analysis::adt_incr_match_analysis_records_alias_union_dependency ... ok
+test semantic::incremental::match_analysis::adt_incr_match_analysis_records_enum_and_callable_dependencies ... ok
+test semantic::incremental::match_analysis::adt_incr_match_analysis_uses_one_shared_query_index ... ok
+test semantic::incremental::generic_contracts::cold_and_incremental_variant_openings_are_alpha_equivalent ... ok
+
+thread 'semantic::incremental::module_functions::f1_external_missing_route_records_exact_public_export_and_transition_missing_to_present' (3931110) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:463:10:
+rev2 update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: ext_missing }, name: "<module-behavior>" }), selector: Selector { base: Named("run"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f1_external_missing_route_records_exact_public_export_and_transition_missing_to_present ... FAILED
+test semantic::incremental::fingerprints::constructor_products_refresh_when_deriving_and_field_defaults_change ... ok
+
+thread 'semantic::incremental::module_functions::f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes' (3931193) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:619:35:
+revision 2 semantic update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: lane_client }, name: "<module-behavior>" }), selector: Selector { base: Named("read"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes ... FAILED
+test semantic::incremental::generic_contracts::variant_generic_payload_and_result_edits_invalidate_construction_and_match ... ok
+test semantic::incremental::generic_contracts::setter_and_index_generic_contract_edits_invalidate_dependent_calls ... ok
+
+thread 'semantic::incremental::module_functions::f3_public_export_deltas_are_selector_exact_and_keep_internal_routes' (3931213) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:776:35:
+revision 2 semantic update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: export_provider }, name: "<module-behavior>" }), selector: Selector { base: Named("internal"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+
+thread 'semantic::incremental::module_functions::f4_selector_rename_removal_collision_and_readdition_retire_exact_callables' (3931243) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:903:35:
+revision 2 semantic update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: rename_provider }, name: "<module-behavior>" }), selector: Selector { base: Named("internal_parse"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f4_selector_rename_removal_collision_and_readdition_retire_exact_callables ... FAILED
+test semantic::incremental::module_functions::f3_public_export_deltas_are_selector_exact_and_keep_internal_routes ... FAILED
+
+thread 'semantic::incremental::module_functions::f5_alias_retarget_changes_only_the_public_route_consumers' (3931248) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:1126:35:
+revision 2 semantic update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: alias_provider_b }, name: "<module-behavior>" }), selector: Selector { base: Named("parse"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f5_alias_retarget_changes_only_the_public_route_consumers ... FAILED
+
+thread 'semantic::incremental::module_functions::f6_whole_module_removal_purges_owned_route_products_before_readdition' (3931293) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:1159:10:
+provider removal update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: removed_client }, name: "<module-behavior>" }), selector: Selector { base: Named("read"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f6_whole_module_removal_purges_owned_route_products_before_readdition ... FAILED
+
+thread 'semantic::incremental::module_functions::f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers' (3931297) panicked at telos-semantic/tests/semantic/incremental/module_functions.rs:1245:52:
+revision 2 semantic update: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(914)), path: range_provider }, name: "<module-behavior>" }), selector: Selector { base: Named("internal"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::module_functions::f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers ... FAILED
+test semantic::incremental::pack_types::labeled_remainder_type_edit_invalidates_exact_dependent_product ... ok
+
+thread 'semantic::incremental::pack_types::static_parameter_mode_edit_invalidates_definition_and_application' (3931506) panicked at telos-semantic/tests/semantic/incremental/pack_types.rs:257:5:
+source B must be valid: Some([SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(403)), path: pack_incr }, range: CopyRange { start: 21, end: 31 } }, primary_range: CopyRange { start: 21, end: 31 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: KindExpectedType, severity: Error, message: "record-row generic binding cannot be used as an ordinary type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(403)), path: pack_incr }, range: CopyRange { start: 28, end: 30 } }, primary_range: CopyRange { start: 28, end: 30 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: AnnotationUnsupported, severity: Error, message: "symbolic static type applications currently require fixed Type parameters", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(403)), path: pack_incr }, range: CopyRange { start: 73, end: 94 } }, primary_range: CopyRange { start: 73, end: 94 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }])
+test semantic::incremental::pack_types::static_parameter_mode_edit_invalidates_definition_and_application ... FAILED
+test semantic::incremental::product_stability::binding_flow_edit_rechecks_only_the_affected_callable ... ok
+test semantic::incremental::pack_types::checked_static_pack_edit_recomputes_constant_and_matches_cold_analysis ... ok
+
+thread 'semantic::incremental::product_stability::body_only_edit_stops_at_stable_semantic_products' (3931604) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:215:5:
+body must retain its declaration prerequisite in the query graph
+test semantic::incremental::product_stability::body_only_edit_stops_at_stable_semantic_products ... FAILED
+test semantic::incremental::pack_types::cold_and_warm_pack_results_agree ... ok
+test semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract ... ok
+test semantic::incremental::pack_types::pack_element_type_edit_invalidates_exact_dependent_product_and_reuses_unrelated ... ok
+test semantic::incremental::product_stability::callable_body_product_owns_tail_return_diagnostics ... ok
+
+thread 'semantic::incremental::product_stability::inferred_cross_module_result_chain_converges_and_matches_cold' (3931843) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:1089:10:
+initial inferred-result update should succeed: Failed("failed to build unlinked interface: UnknownExport { name: \"Api\", range: CopyRange { start: 40, end: 43 } }")
+test semantic::incremental::product_stability::inferred_cross_module_result_chain_converges_and_matches_cold ... FAILED
+test semantic::incremental::product_stability::declaration_surface_field_annotation_diagnostic_is_retained ... ok
+test semantic::incremental::product_stability::declaration_surface_query_owns_member_annotation_diagnostics ... ok
+test semantic::incremental::product_stability::field_initializer_diagnostics_remain_after_callable_recheck_is_removed ... ok
+test semantic::incremental::product_stability::edited_module_repair_removes_its_diagnostic ... ok
+test semantic::incremental::module_functions::f8_consumer_churn_retires_unobserved_routes_but_keeps_live_main_negatives ... ok
+
+thread 'semantic::incremental::product_stability::pa8_changed_intermediate_body_preserves_public_contract_consumers' (3931844) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:1177:10:
+semantic test update should succeed: Failed("query dependency CallableSignature(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(56)), path: stable_b }, name: \"Middle\" }), selector: Selector { base: Named(\"value\"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) }) is not current")
+test semantic::incremental::product_stability::pa8_changed_intermediate_body_preserves_public_contract_consumers ... FAILED
+
+thread 'semantic::incremental::product_stability::pa8_recomputed_stable_intermediate_allows_downstream_reuse' (3931850) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:1177:10:
+semantic test update should succeed: Failed("query dependency CallableSignature(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(56)), path: stable_b }, name: \"Middle\" }), selector: Selector { base: Named(\"value\"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) }) is not current")
+test semantic::incremental::product_stability::pa8_recomputed_stable_intermediate_allows_downstream_reuse ... FAILED
+test semantic::incremental::product_stability::field_mutability_edit_invalidates_field_and_write_products ... ok
+test semantic::incremental::product_stability::previously_absent_name_addition_recomputes_exact_consumer ... ok
+test semantic::incremental::product_stability::diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit ... ok
+test semantic::incremental::product_stability::provider_repair_removes_consumer_diagnostic ... ok
+
+thread 'semantic::incremental::product_stability::range_only_body_edit_reuses_semantic_callers' (3932129) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:314:5:
+assertion `left == right` failed
+  left: Some(SemanticRevision(2))
+ right: Some(SemanticRevision(3))
+test semantic::incremental::product_stability::range_only_body_edit_reuses_semantic_callers ... FAILED
+test semantic::incremental::product_stability::provider_semantic_change_makes_consumer_diagnostic_appear ... ok
+
+thread 'semantic::incremental::query_ownership::body_query_ensures_canonical_signature_without_signature_prewarm' (3932340) panicked at telos-semantic/tests/semantic/incremental/query_ownership.rs:305:20:
+surface prerequisite must be ready, got Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Owner" }), selector: Selector { base: Named("read"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) })))
+test semantic::incremental::query_ownership::body_query_ensures_canonical_signature_without_signature_prewarm ... FAILED
+test semantic::incremental::query_ownership::declaration_surface_reports_exact_missing_computed_signature_owner ... ok
+
+thread 'semantic::incremental::product_stability::s6_body_only_edit_runs_no_hierarchy_or_signature_providers' (3932197) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:1331:10:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(61)), path: s6_gate }, name: "Store" }), selector: Selector { base: Named("read"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::product_stability::removed_module_removes_all_diagnostics ... ok
+test semantic::incremental::product_stability::s6_body_only_edit_runs_no_hierarchy_or_signature_providers ... FAILED
+test semantic::incremental::product_stability::signature_edit_recomputes_exact_callers_and_reuses_unrelated_bodies ... ok
+
+thread 'semantic::incremental::product_stability::superclass_edit_recomputes_hierarchy_consumers_without_touching_unrelated_bodies' (3932287) panicked at telos-semantic/tests/semantic/incremental/product_stability.rs:1269:63:
+semantic test update should succeed: Blocked(SuppressedDependency)
+test semantic::incremental::product_stability::superclass_edit_recomputes_hierarchy_consumers_without_touching_unrelated_bodies ... FAILED
+test semantic::incremental::product_stability::stable_intermediate_callable_product_stops_later_propagation ... ok
+test semantic::incremental::query_ownership::formal_products_are_query_owned_and_record_prerequisites ... ok
+test semantic::incremental::query_ownership::alias_body_semantic_edit_invalidates_consumer_signature ... ok
+
+thread 'semantic::incremental::query_ownership::generic_annotation_records_referenced_declaration_shell_dependency' (3932362) panicked at telos-semantic/tests/semantic/incremental/query_ownership.rs:216:5:
+generic annotation must depend on referenced declaration shell: [CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Consumer" }), selector: Selector { base: Named("use"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) })]
+
+thread 'semantic::incremental::query_ownership::source_signature_is_canonical_and_body_depends_on_it' (3932365) panicked at telos-semantic/tests/semantic/incremental/query_ownership.rs:466:5:
+assertion failed: body_dependencies.contains(&signature_key)
+test semantic::incremental::query_ownership::generic_annotation_records_referenced_declaration_shell_dependency ... FAILED
+test semantic::incremental::query_ownership::source_signature_is_canonical_and_body_depends_on_it ... FAILED
+test semantic::incremental::query_ownership::transparent_alias_shell_records_complete_alias_dependency_edge ... ok
+test semantic::incremental::product_stability::unrelated_edit_retains_unaffected_module_diagnostics ... ok
+test semantic::incremental::recomputation_metrics::a6_body_edit_in_hierarchy_workspace_retains_graph_and_edge_product ... ok
+test semantic::incremental::recomputation_metrics::a6_cross_module_alias_relowers_when_provider_shell_changes ... ok
+test semantic::incremental::recomputation_metrics::a6_retained_superclass_edge_survives_unrelated_structural_edit ... ok
+test semantic::incremental::recomputation_metrics::a6_implicit_object_hierarchy_edge_is_published_for_new_declarations ... ok
+test semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis ... ok
+test semantic::incremental::recomputation_metrics::production_module_delta_body_edit_reuses_structural_world ... ok
+test semantic::incremental::recomputation_metrics::semantic_stats_separate_recomputation_validation_and_dependents ... ok
+
+thread 'semantic::incremental::recomputation_metrics::cold_and_incremental_snapshots_have_presentation_parity_across_mutations' (3932594) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:1018:14:
+incremental parity update: Failed("query dependency CallableSignature(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: parity_a }, name: \"Base\" }), selector: Selector { base: Named(\"value\"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) }) is not current")
+test semantic::incremental::recomputation_metrics::cold_and_incremental_snapshots_have_presentation_parity_across_mutations ... FAILED
+
+thread 'semantic::incremental::recomputation_metrics::unused_public_export_does_not_recompute_unrelated_consumer_body' (3933274) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:385:10:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: unused_provider }, name: "Used" }), selector: Selector { base: Named("value"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) })))
+test semantic::incremental::recomputation_metrics::unused_public_export_does_not_recompute_unrelated_consumer_body ... FAILED
+test semantic::incremental::record_rows::explicit_default_row_classifier_preserves_semantics ... ok
+test semantic::incremental::record_rows::cold_and_incremental_row_semantics_match ... ok
+test semantic::incremental::record_rows::incompatible_row_binder_edit_retires_previous_signature ... ok
+test semantic::incremental::record_rows::retained_snapshot_preserves_previous_open_row_denotation ... ok
+
+thread 'semantic::incremental::record_rows::row_body_only_edit_preserves_signature_semantics' (3933826) panicked at telos-semantic/tests/semantic/incremental/record_rows.rs:106:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+test semantic::incremental::record_rows::row_body_only_edit_preserves_signature_semantics ... FAILED
+test semantic::incremental::record_rows::row_prefix_edit_invalidates_dependent_call ... ok
+test semantic::incremental::recomputation_metrics::long_return_evidence_chain_matches_cold_after_retraction_and_recovery ... ok
+test semantic::incremental::record_rows::solver_row_variables_never_appear_in_published_products ... ok
+test semantic::incremental::static_artifacts::exported_const_value_change_invalidates_importer ... ok
+test semantic::incremental::static_artifacts::nested_static_definition_body_change_invalidates_outer_application ... ok
+test semantic::incremental::static_artifacts::static_type_application_refreshes_when_same_typed_constant_changes ... ok
+
+thread 'semantic::incremental::t12_6::t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis' (3934235) panicked at telos-semantic/tests/semantic/incremental/t12_6.rs:80:9:
+revision 1 must be valid: {ModuleId { project: Resolved(ResolvedProjectId(12060)), path: t12_6_pack_edits }: [SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(12060)), path: t12_6_pack_edits }, range: CopyRange { start: 19, end: 34 } }, primary_range: CopyRange { start: 19, end: 34 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: KindExpectedType, severity: Error, message: "record-row generic binding cannot be used as an ordinary type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(12060)), path: t12_6_pack_edits }, range: CopyRange { start: 31, end: 33 } }, primary_range: CopyRange { start: 31, end: 33 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+test semantic::incremental::t12_6::t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis ... FAILED
+test semantic::incremental::recomputation_metrics::a6_high_fanout_inheritance_policy_edit_matches_cold_hierarchy has been running for over 60 seconds
+test semantic::incremental::recomputation_metrics::a6_high_fanout_recomputes_exact_consumers_not_reverse_importers has been running for over 60 seconds
+test semantic::incremental::recomputation_metrics::a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products has been running for over 60 seconds
+test semantic::incremental::recomputation_metrics::a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute has been running for over 60 seconds
+test semantic::incremental::t12_6::t12_6_record_literal_field_and_spread_edit_matches_cold_analysis ... ok
+test semantic::incremental::t12_6::t12_6_data_fixed_components_around_expansion_match_cold_analysis ... ok
+
+thread 'semantic::incremental::traits::class_side_requirement_edit_invalidates_fingerprint' (3934682) panicked at telos-semantic/tests/semantic/incremental/traits.rs:205:5:
+dependent conformance dispatch provider must execute
+test semantic::incremental::traits::class_side_requirement_edit_invalidates_fingerprint ... FAILED
+
+thread 'semantic::incremental::traits::class_side_requirement_edit_rebuilds_reused_conformance_module' (3934885) panicked at telos-semantic/tests/semantic/incremental/traits.rs:362:10:
+initial two-module publication: Semantic(Blocked(SuppressedDependency))
+test semantic::incremental::traits::class_side_requirement_edit_rebuilds_reused_conformance_module ... FAILED
+test semantic::incremental::recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products has been running for over 60 seconds
+
+thread 'semantic::incremental::t12_6::t12_6_unit_empty_record_alias_consumer_edit_matches_cold_analysis' (3934670) panicked at telos-semantic/tests/semantic/incremental/t12_6.rs:568:5:
+Consumer signature must depend on Zero's source declaration shell
+test semantic::incremental::t12_6::t12_6_unit_empty_record_alias_consumer_edit_matches_cold_analysis ... FAILED
+test semantic::incremental::traits::invalid_classifier_edit_retires_previous_trait_header ... ok
+test semantic::incremental::t12_6::t12_6_tuple_and_record_intrinsic_member_result_kind_edits_match_cold ... ok
+test semantic::incremental::traits::trait_body_edit_reuses_surface_and_unrelated_default_but_refreshes_changed_body ... ok
+
+thread 'semantic::incremental::traits::trait_result_contract_edit_replaces_conformance_plans_and_rechecks_clients' (3935819) panicked at telos-semantic/tests/semantic/incremental/traits.rs:567:33:
+initial semantic update failed: Blocked(SuppressedDependency)
+test semantic::incremental::traits::trait_result_contract_edit_replaces_conformance_plans_and_rechecks_clients ... FAILED
+test semantic::incremental::traits::trait_bodyless_to_bodyful_preserves_requirement_and_source_callable_identity ... ok
+
+thread 'semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component' (3935889) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:554:5:
+assertion `left == right` failed: expected one mixed signature-cycle diagnostic: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 64, end: 93 } }, primary_range: CopyRange { start: 64, end: 93 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+  left: 0
+ right: 1
+test semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component ... FAILED
+test semantic::incremental::type_members::alias_and_type_member_signature_cycle_is_rejected_as_one_component ... ok
+test semantic::incremental::traits::trait_incremental_signature_and_header_edits_match_cold_diagnostics ... ok
+
+thread 'semantic::incremental::type_members::associated_data_case_edit_invalidates_and_matches_cold_analysis' (3936068) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:836:71:
+initial associated data
+test semantic::incremental::type_members::associated_data_case_edit_invalidates_and_matches_cold_analysis ... FAILED
+test semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis ... ok
+
+thread 'semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph' (3936203) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:592:5:
+assertion `left == right` failed: associated generic owner must select the same signature graph node: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 107, end: 166 } }, primary_range: CopyRange { start: 107, end: 166 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+  left: 0
+ right: 1
+test semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph ... FAILED
+parsed: []
+statements: Some(2)
+
+thread 'semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog' (3936261) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:642:5:
+diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 59, end: 79 } }, primary_range: CopyRange { start: 59, end: 79 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Start` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 74, end: 79 } }, primary_range: CopyRange { start: 74, end: 79 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Start` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 74, end: 79 } }, primary_range: CopyRange { start: 74, end: 79 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+test semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog ... FAILED
+
+thread 'semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity' (3936312) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:951:53:
+ordered-map entry is present
+test semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity ... FAILED
+test semantic::incremental::type_members::associated_collision_introduction_and_removal_refresh_incrementally_with_cold_parity ... ok
+
+thread 'semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis' (3936369) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:884:53:
+ordered-map entry is present
+test semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis ... FAILED
+test semantic::incremental::type_members::associated_surface_rejects_type_member_collision_with_owner_behavior ... ok
+test semantic::incremental::type_members::canonical_duplicate_type_member_selectors_are_not_published ... ok
+test semantic::incremental::type_members::canonical_universe_intrinsic_type_members_match_evaluator_catalog ... ok
+test semantic::incremental::type_members::data_cases_distinguish_singleton_from_empty_constructor ... ok
+test semantic::incremental::type_members::named_at_and_subscript_have_one_canonical_source_selector_identity ... ok
+
+thread 'semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis' (3936705) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:1004:68:
+impl-owned catalog
+test semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis ... FAILED
+test semantic::incremental::type_members::recursive_data_case_payload_resolves_its_owner ... ok
+test semantic::incremental::type_members::data_case_rename_invalidates_constant_and_matches_cold_analysis ... ok
+test semantic::incremental::type_members::source_type_member_projection_is_available_in_alias_annotations ... ok
+test semantic::incremental::type_members::source_type_member_projection_is_available_in_callable_parameter_and_return_annotations ... ok
+test semantic::incremental::type_members::source_type_member_projection_is_available_in_field_annotations ... ok
+test semantic::incremental::type_members::source_type_member_projection_is_available_in_generic_header_annotations ... ok
+test semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection ... ok
+test semantic::incremental::type_members::wrong_user_static_domain_argument_is_rejected ... ok
+test semantic::incremental::type_members::test_incremental_tuple_at_edit_matches_cold_session ... ok
+test semantic::incremental::type_members::test_incremental_tuple_map_edit_matches_cold_session ... ok
+test semantic::incremental::type_store_revisions::cancelled_update_preserves_last_known_good ... ok
+test semantic::incremental::type_store_revisions::alias_incremental_result_matches_cold_final_analysis ... ok
+test semantic::incremental::type_store_revisions::data_case_edit_matches_cold_analysis ... ok
+
+thread 'semantic::incremental::type_store_revisions::generic_constraint_edit_recomputes_dependent_consumer_signature' (3938564) panicked at telos-semantic/tests/semantic/incremental/type_store_revisions.rs:791:5:
+assertion `left != right` failed: constraint-dependent signature must recompute
+  left: Some(SemanticRevision(2))
+ right: Some(SemanticRevision(2))
+test semantic::incremental::type_store_revisions::generic_constraint_edit_recomputes_dependent_consumer_signature ... FAILED
+test semantic::incremental::type_store_revisions::data_case_rename_invalidates_source_selection_and_preserves_unrelated_member ... ok
+test semantic::incremental::type_store_revisions::distinct_workspace_sessions_have_distinct_snapshot_workspace_ids ... ok
+test semantic::incremental::type_store_revisions::generic_parameter_semantic_edits_version_ids_and_preserve_old_denotations ... ok
+test semantic::incremental::type_store_revisions::generic_parameter_source_moves_refresh_provenance_without_changing_semantic_identity ... ok
+test semantic::incremental::type_store_revisions::generic_kind_shell_change_recomputes_dependent_surface ... ok
+test semantic::incremental::type_store_revisions::generic_getter_return_and_constraint_edit_matches_cold_analysis ... ok
+test semantic::incremental::type_store_revisions::nominal_binder_contract_edit_recomputes_variadic_alias_to_cold_parity ... ok
+test semantic::incremental::type_store_revisions::p3_callable_from_packs_edit_matches_cold_metadata ... ok
+test semantic::incremental::type_store_revisions::p3_mode_only_pack_binder_edit_invalidates_dependents_to_cold_parity ... ok
+test semantic::incremental::type_store_revisions::p3_pack_concat_and_tuple_edit_matches_cold_canonical_form ... ok
+test semantic::incremental::type_store_revisions::p3_pack_expansion_source_targets_survive_incremental_edit ... ok
+test semantic::incremental::type_store_revisions::publication_effects_distinguish_initial_graph_build_from_body_edit ... ok
+test semantic::incremental::type_store_revisions::retained_old_snapshot_preserves_type_denotation_after_later_revisions ... ok
+
+thread 'semantic::incremental::type_store_revisions::snapshot_metadata_does_not_publish_data_cases_as_static_domains' (3939892) panicked at telos-semantic/tests/semantic/incremental/type_store_revisions.rs:617:6:
+revision B snapshot metadata: NonExportableRecordKeyDomain
+test semantic::incremental::type_store_revisions::snapshot_metadata_does_not_publish_data_cases_as_static_domains ... FAILED
+
+thread 'semantic::incremental::type_store_revisions::stable_type_store_id_and_snapshots_across_revisions' (3939964) panicked at telos-semantic/tests/semantic/incremental/type_store_revisions.rs:99:42:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Counter" }), selector: Selector { base: Named("call"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) })))
+test semantic::incremental::type_store_revisions::stable_type_store_id_and_snapshots_across_revisions ... FAILED
+test semantic::incremental::type_store_revisions::unchanged_module_semantic_structure_shard_is_retained ... ok
+test semantic::incremental::type_store_revisions::workspace_generic_kind_edit_versions_parameter_and_nominal_forms ... ok
+test semantic::incremental::workspace_indexing::alias_dual_relation ... ok
+test semantic::incremental::workspace_indexing::constructor_parameter_attachment_rebases_after_source_shift ... ok
+test semantic::incremental::workspace_indexing::cold_incremental_parity ... ok
+test semantic::incremental::type_store_revisions::one_session_has_one_type_store_identity_across_revisions has been running for over 60 seconds
+test semantic::incremental::workspace_indexing::formal_reuse_stats_keep_previous_modules_reused_when_a_new_module_is_added ... ok
+test semantic::incremental::workspace_indexing::delta_publication_covers_body_reference_presentation_and_removal ... ok
+test semantic::incremental::type_store_revisions::one_session_has_one_type_store_identity_across_revisions ... ok
+test semantic::incremental::workspace_indexing::ia1_import_product_root_is_retained_and_replaced_by_exact_delta ... ok
+test semantic::incremental::workspace_indexing::imported_binding ... ok
+test semantic::incremental::workspace_indexing::high_fanout_one_consumer_reference_edit has been running for over 60 seconds
+test semantic::incremental::workspace_indexing::high_fanout_provider_body_only_edit has been running for over 60 seconds
+
+thread 'semantic::incremental::workspace_indexing::high_fanout_provider_body_only_edit' (3941434) panicked at telos-semantic/tests/semantic/incremental/workspace_indexing.rs:933:10:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(808)), path: provider }, name: "Foo" }), selector: Selector { base: Named("value"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) })))
+test semantic::incremental::workspace_indexing::high_fanout_provider_body_only_edit ... FAILED
+test semantic::incremental::workspace_indexing::local_references ... ok
+test semantic::incremental::workspace_indexing::locally_shadowed_call_head_keeps_local_binding_target ... ok
+
+thread 'semantic::incremental::workspace_indexing::missing_target_appears' (3943648) panicked at telos-semantic/tests/semantic/incremental/workspace_indexing.rs:697:49:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(808)), path: consumer }, name: "Consumer" }), selector: Selector { base: Named("run"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) })))
+test semantic::incremental::workspace_indexing::missing_target_appears ... FAILED
+test semantic::incremental::workspace_indexing::high_fanout_one_consumer_reference_edit ... ok
+test semantic::incremental::workspace_indexing::nested_associated_variant_calls_keep_distinct_targets ... ok
+test semantic::incremental::workspace_indexing::old_snapshot_immutability ... ok
+test semantic::incremental::workspace_indexing::old_snapshot_survives_import_retarget ... ok
+test semantic::incremental::workspace_indexing::production_module_session_import_products_preserve_dual_identity ... ok
+test semantic::incremental::workspace_indexing::presentation_only_movement ... ok
+test semantic::incremental::workspace_indexing::large_production_workspace_keeps_all_four_delta_scenarios_scan_free has been running for over 60 seconds
+test semantic::incremental::workspace_indexing::structural_sharing ... ok
+test semantic::incremental::workspace_indexing::rename_and_delete_readd ... ok
+test semantic::incremental::workspace_indexing::target_disappears ... ok
+test semantic::incremental::workspace_indexing::zero_prohibited_workspace_scans has been running for over 60 seconds
+test semantic::incremental::workspace_indexing::zero_prohibited_workspace_scans ... ok
+test semantic::incremental::workspace_indexing::large_production_workspace_keeps_all_four_delta_scenarios_scan_free ... ok
+
+thread 'semantic::incremental::recomputation_metrics::a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute' (3932501) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:680:10:
+semantic test update should succeed: Blocked(UnavailableSemanticOwner(CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: fanout_provider }, name: "Provider" }), selector: Selector { base: Named("value"), kind: Method, slots: [] }, side: Class, local: CallableLocalId(0) })))
+test semantic::incremental::recomputation_metrics::a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute ... FAILED
+
+thread 'semantic::incremental::recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products' (3932781) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:825:10:
+semantic test update should succeed: Blocked(SuppressedDependency)
+test semantic::incremental::recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products ... FAILED
+
+test semantic::incremental::recomputation_metrics::a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products ... ok
+
+thread 'semantic::incremental::recomputation_metrics::a6_high_fanout_recomputes_exact_consumers_not_reverse_importers' (3932486) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:658:5:
+semantic recomputation must remain proportional to exact consumers: SemanticUpdateStats { modules_recomputed: 1, callables_recomputed: 101, callables_reused: 0, project_graph_rebuilt: true, modules_relinked: 1, source_indexes_recomputed: 1, advisory_sources_recomputed: 1, advisory_callables_recomputed: 101, semantic_structure_shards_recomputed: 1, semantic_structure_shards_reused: 5000, declaration_products_recomputed: 0, declaration_products_reused: 101, hierarchy_edges_recomputed: 0, hierarchy_edges_reused: 1, alias_regions_recomputed: 0, alias_regions_reused: 0, alias_dependency_nodes_considered: 0, callable_signatures_recomputed: 101, callable_signatures_reused: 0, field_signatures_recomputed: 0, field_signatures_reused: 0, callable_bodies_recomputed: 101, callable_bodies_reused: 0, query_products_recomputed: 2359, query_products_revalidated: 44082, exact_name_products_recomputed: 1, exact_name_products_reused: 100, linked_importers_considered: 5001, reverse_candidates_considered: 111, semantic_dependents_recomputed: 2353, semantic_dependents_reused: 10301, snapshot_full_map_materializations: 8, snapshot_roots_retained: 0, snapshot_roots_replaced: 8, type_store_snapshot_deep_copies: 0, advisory_flattening_work: 0, diagnostic_frontier_work: 5001 }
+test semantic::incremental::recomputation_metrics::a6_high_fanout_recomputes_exact_consumers_not_reverse_importers ... FAILED
+test semantic::incremental::recomputation_metrics::a6_high_fanout_inheritance_policy_edit_matches_cold_hierarchy ... ok
+
+failures:
+
+failures:
+    semantic::incremental::algebraic_realization::add_conformance_invalidates_negative_dispatch_bucket
+    semantic::incremental::algebraic_realization::remove_conformance_invalidates_positive_dispatch_bucket
+    semantic::incremental::algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable
+    semantic::incremental::associated_types::cross_module_associated_binding_replacement_recomputes_consumer_and_matches_cold
+    semantic::incremental::associated_types::incremental_delegated_backing_field_type_edit_refreshes_accessors_and_callers
+    semantic::incremental::callable_dependencies::callable_result_cycle_diagnostic_owner_retires_when_a_seed_breaks_the_unresolved_cycle
+    semantic::incremental::callable_dependencies::case_d_superclass_change_recomputes_inherited_call
+    semantic::incremental::callable_dependencies::case_e_imported_linked_surface_change_recomputes_importer
+    semantic::incremental::callable_dependencies::case_j_generic_supertype_template_edit_invalidates_specialized_caller_and_matches_cold_rebuild
+    semantic::incremental::callable_dependencies::dependency_edit_remove_readd_recomputes_affected_summary_deterministically
+    semantic::incremental::db::incremental::record_dependency_rejects_ready_but_unvalidated_dependency
+    semantic::incremental::derived_conformance::antecedent_conformance_removal_invalidates_derived_consumer
+    semantic::incremental::derived_conformance::cross_module_guarded_rule_proves_downstream_goal
+    semantic::incremental::derived_conformance::derived_rule_condition_edit_invalidates_consumer
+    semantic::incremental::derived_conformance::derived_rule_incremental_matches_cold
+    semantic::incremental::derived_conformance::generic_conformance_stable_callable_is_source_owned_and_matches_cold_reconstruction
+    semantic::incremental::derived_conformance::generic_witness_call_bindings_and_proofs_match_cold_after_source_edit
+    semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence
+    semantic::incremental::generic_contracts::constructor_generic_bound_edit_invalidates_dependent_call_and_matches_cold
+    semantic::incremental::module_functions::f1_external_missing_route_records_exact_public_export_and_transition_missing_to_present
+    semantic::incremental::module_functions::f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes
+    semantic::incremental::module_functions::f3_public_export_deltas_are_selector_exact_and_keep_internal_routes
+    semantic::incremental::module_functions::f4_selector_rename_removal_collision_and_readdition_retire_exact_callables
+    semantic::incremental::module_functions::f5_alias_retarget_changes_only_the_public_route_consumers
+    semantic::incremental::module_functions::f6_whole_module_removal_purges_owned_route_products_before_readdition
+    semantic::incremental::module_functions::f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers
+    semantic::incremental::pack_types::static_parameter_mode_edit_invalidates_definition_and_application
+    semantic::incremental::product_stability::body_only_edit_stops_at_stable_semantic_products
+    semantic::incremental::product_stability::inferred_cross_module_result_chain_converges_and_matches_cold
+    semantic::incremental::product_stability::pa8_changed_intermediate_body_preserves_public_contract_consumers
+    semantic::incremental::product_stability::pa8_recomputed_stable_intermediate_allows_downstream_reuse
+    semantic::incremental::product_stability::range_only_body_edit_reuses_semantic_callers
+    semantic::incremental::product_stability::s6_body_only_edit_runs_no_hierarchy_or_signature_providers
+    semantic::incremental::product_stability::superclass_edit_recomputes_hierarchy_consumers_without_touching_unrelated_bodies
+    semantic::incremental::query_ownership::body_query_ensures_canonical_signature_without_signature_prewarm
+    semantic::incremental::query_ownership::generic_annotation_records_referenced_declaration_shell_dependency
+    semantic::incremental::query_ownership::source_signature_is_canonical_and_body_depends_on_it
+    semantic::incremental::recomputation_metrics::a6_high_fanout_recomputes_exact_consumers_not_reverse_importers
+    semantic::incremental::recomputation_metrics::a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute
+    semantic::incremental::recomputation_metrics::cold_and_incremental_snapshots_have_presentation_parity_across_mutations
+    semantic::incremental::recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products
+    semantic::incremental::recomputation_metrics::unused_public_export_does_not_recompute_unrelated_consumer_body
+    semantic::incremental::record_rows::row_body_only_edit_preserves_signature_semantics
+    semantic::incremental::t12_6::t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis
+    semantic::incremental::t12_6::t12_6_unit_empty_record_alias_consumer_edit_matches_cold_analysis
+    semantic::incremental::traits::class_side_requirement_edit_invalidates_fingerprint
+    semantic::incremental::traits::class_side_requirement_edit_rebuilds_reused_conformance_module
+    semantic::incremental::traits::trait_result_contract_edit_replaces_conformance_plans_and_rechecks_clients
+    semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component
+    semantic::incremental::type_members::associated_data_case_edit_invalidates_and_matches_cold_analysis
+    semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph
+    semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog
+    semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity
+    semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis
+    semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis
+    semantic::incremental::type_store_revisions::generic_constraint_edit_recomputes_dependent_consumer_signature
+    semantic::incremental::type_store_revisions::snapshot_metadata_does_not_publish_data_cases_as_static_domains
+    semantic::incremental::type_store_revisions::stable_type_store_id_and_snapshots_across_revisions
+    semantic::incremental::workspace_indexing::high_fanout_provider_body_only_edit
+    semantic::incremental::workspace_indexing::missing_target_appears
+
+test result: FAILED. 261 passed; 60 failed; 2 ignored; 0 measured; 2343 filtered out; finished in 1152.14s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`
+➜  feat-attributes git:(feat-attributes) ✗

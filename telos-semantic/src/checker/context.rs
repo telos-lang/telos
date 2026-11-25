@@ -88,6 +88,7 @@ impl<'a> std::ops::Deref for DispatchAccess<'a> {
 }
 
 type SharedSemanticDependencies = Rc<RefCell<BTreeSet<SemanticDependency>>>;
+type SharedSemanticObservations = Rc<RefCell<BTreeMap<QueryKey, crate::db::ProductFingerprint>>>;
 type SharedSemanticQueryDemands = Rc<RefCell<BTreeSet<QueryKey>>>;
 
 /// Shared control for one callable/query semantic analysis.
@@ -194,25 +195,93 @@ fn record_query_dependency(dependencies: &SharedSemanticDependencies, dependency
     dependencies.borrow_mut().insert(dependency);
 }
 
+fn observe_semantic_dependency(
+    observations: &SharedSemanticObservations,
+    observation_db: Option<&crate::db::SemanticDb>,
+    conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+    dependency: &SemanticDependency,
+) {
+    let key = crate::db::query::semantic_dependency_query_key(dependency);
+    if observations.borrow().contains_key(&key) {
+        return;
+    }
+    let fingerprint = match dependency {
+        SemanticDependency::ConformanceDispatch(impl_id) => conformance_semantics
+            .and_then(|view| view.fingerprint_for(impl_id))
+            .or_else(|| observation_db.and_then(|db| db.dependency_fingerprint(&key))),
+        SemanticDependency::TraitDispatchBucket(bucket) => conformance_semantics
+            .map(|view| view.bucket_fingerprint(bucket))
+            .or_else(|| observation_db.and_then(|db| db.dependency_fingerprint(&key))),
+        _ => observation_db.and_then(|db| db.observe_dependency(&key).ok().map(|obs| obs.observed_fingerprint)),
+    };
+    if let Some(fp) = fingerprint {
+        observations.borrow_mut().entry(key).or_insert(fp);
+    }
+}
+
+fn record_observed_query_dependency(
+    dependencies: &SharedSemanticDependencies,
+    observations: &SharedSemanticObservations,
+    observation_db: Option<&crate::db::SemanticDb>,
+    conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+    dependency: SemanticDependency,
+) {
+    observe_semantic_dependency(observations, observation_db, conformance_semantics, &dependency);
+    record_query_dependency(dependencies, dependency);
+}
+
 fn is_synthetic_module_declaration(declaration: &DeclarationId) -> bool {
     matches!(declaration.name.as_ref(), crate::identity::MODULE_BEHAVIOR_DECLARATION_NAME | "<main>")
 }
 
-fn record_declaration_surface_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
+fn record_declaration_surface_dependency(
+    dependencies: &SharedSemanticDependencies,
+    observations: &SharedSemanticObservations,
+    observation_db: Option<&crate::db::SemanticDb>,
+    declaration: &DeclarationId,
+) {
     if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
-        record_query_dependency(dependencies, SemanticDependency::DeclarationSurface(declaration.clone()));
+        record_observed_query_dependency(
+            dependencies,
+            observations,
+            observation_db,
+            None,
+            SemanticDependency::DeclarationSurface(declaration.clone()),
+        );
     }
 }
 
-fn record_declaration_shell_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
+fn record_declaration_shell_dependency(
+    dependencies: &SharedSemanticDependencies,
+    observations: &SharedSemanticObservations,
+    observation_db: Option<&crate::db::SemanticDb>,
+    declaration: &DeclarationId,
+) {
     if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
-        record_query_dependency(dependencies, SemanticDependency::DeclarationShell(declaration.clone()));
+        record_observed_query_dependency(
+            dependencies,
+            observations,
+            observation_db,
+            None,
+            SemanticDependency::DeclarationShell(declaration.clone()),
+        );
     }
 }
 
-fn record_hierarchy_dependency(dependencies: &SharedSemanticDependencies, declaration: &DeclarationId) {
+fn record_hierarchy_dependency(
+    dependencies: &SharedSemanticDependencies,
+    observations: &SharedSemanticObservations,
+    observation_db: Option<&crate::db::SemanticDb>,
+    declaration: &DeclarationId,
+) {
     if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(declaration) && !is_synthetic_module_declaration(declaration) {
-        record_query_dependency(dependencies, SemanticDependency::HierarchyEdge(declaration.clone()));
+        record_observed_query_dependency(
+            dependencies,
+            observations,
+            observation_db,
+            None,
+            SemanticDependency::HierarchyEdge(declaration.clone()),
+        );
     }
 }
 
@@ -221,6 +290,9 @@ fn record_hierarchy_dependency(dependencies: &SharedSemanticDependencies, declar
 pub struct TrackingTypeResolver<'a> {
     inner: &'a dyn TypeResolver,
     dependencies: SharedSemanticDependencies,
+    observations: SharedSemanticObservations,
+    observation_db: Option<&'a crate::db::SemanticDb>,
+    conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
     query_demands: SharedSemanticQueryDemands,
     deferred_static_definitions: Rc<RefCell<BTreeSet<DeclarationId>>>,
 }
@@ -230,18 +302,39 @@ impl<'a> TrackingTypeResolver<'a> {
         Self {
             inner,
             dependencies,
+            observations: Rc::new(RefCell::new(BTreeMap::new())),
+            observation_db: None,
+            conformance_semantics: None,
             query_demands: Rc::new(RefCell::new(BTreeSet::new())),
             deferred_static_definitions: Rc::new(RefCell::new(BTreeSet::new())),
         }
+    }
+
+    fn with_observations(mut self, observations: SharedSemanticObservations) -> Self {
+        self.observations = observations;
+        self
     }
 
     fn with_inner<'b>(&'b self, inner: &'b dyn TypeResolver) -> TrackingTypeResolver<'b> {
         TrackingTypeResolver {
             inner,
             dependencies: self.dependencies.clone(),
+            observations: self.observations.clone(),
+            observation_db: self.observation_db,
+            conformance_semantics: self.conformance_semantics,
             query_demands: self.query_demands.clone(),
             deferred_static_definitions: self.deferred_static_definitions.clone(),
         }
+    }
+
+    fn record(&self, dependency: SemanticDependency) {
+        record_observed_query_dependency(
+            &self.dependencies,
+            &self.observations,
+            self.observation_db,
+            self.conformance_semantics,
+            dependency,
+        );
     }
 
     /// Marks known alias owners whose canonical forms are intentionally absent
@@ -266,6 +359,8 @@ impl<'a> TrackingTypeResolver<'a> {
         StaticCaseTrackingResolver {
             inner: self.inner,
             dependencies: Rc::clone(&self.dependencies),
+            observations: Rc::clone(&self.observations),
+            observation_db: self.observation_db,
         }
     }
 
@@ -280,7 +375,7 @@ impl<'a> TrackingTypeResolver<'a> {
         members: &[String],
     ) -> Option<(DeclarationId, Arc<crate::static_definition::StaticDefinitionProduct>)> {
         if is_query_owned_module(current_module) {
-            record_query_dependency(&self.dependencies, SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
+            self.record(SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
         }
 
         let qualified_target = if members.len() == 1 {
@@ -290,14 +385,14 @@ impl<'a> TrackingTypeResolver<'a> {
         };
         if let Some(target) = &qualified_target {
             if is_query_owned_module(target) {
-                record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(target.clone(), members[0].clone()));
+                self.record(SemanticDependency::PublicExport(target.clone(), members[0].clone()));
             }
         }
 
         let declaration = self.inner.resolve_type_name(current_module, root, members)?;
         let product = self.inner.resolve_static_definition(&declaration)?;
         if is_query_owned_module(&declaration.module) && !is_bootstrap_declaration(&declaration) {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticDefinition(declaration.clone()));
+            self.record(SemanticDependency::StaticDefinition(declaration.clone()));
         }
         Some((declaration, product))
     }
@@ -357,7 +452,7 @@ pub(crate) fn resolve_source_class_superclass(
 impl TypeResolver for TrackingTypeResolver<'_> {
     fn resolve_type_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
         if is_query_owned_module(current_module) {
-            record_query_dependency(&self.dependencies, SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
+            self.record(SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
         }
 
         let qualified_target = if members.len() == 1 {
@@ -368,7 +463,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
 
         if let Some(target) = &qualified_target {
             if is_query_owned_module(target) {
-                record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(target.clone(), members[0].clone()));
+                self.record(SemanticDependency::PublicExport(target.clone(), members[0].clone()));
             }
         }
 
@@ -381,12 +476,12 @@ impl TypeResolver for TrackingTypeResolver<'_> {
             if !is_dynamic_constant {
                 if let Some(product) = self.inner.resolve_static_definition(declaration) {
                     if product.alias_info.is_none() {
-                        record_query_dependency(&self.dependencies, SemanticDependency::StaticDefinition(declaration.clone()));
+                        self.record(SemanticDependency::StaticDefinition(declaration.clone()));
                     } else {
-                        record_declaration_shell_dependency(&self.dependencies, declaration);
+                        record_declaration_shell_dependency(&self.dependencies, &self.observations, self.observation_db, declaration);
                     }
                 } else {
-                    record_declaration_shell_dependency(&self.dependencies, declaration);
+                    record_declaration_shell_dependency(&self.dependencies, &self.observations, self.observation_db, declaration);
                 }
             }
         }
@@ -400,7 +495,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
 
     fn resolve_trait_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
         if is_query_owned_module(current_module) {
-            record_query_dependency(&self.dependencies, SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
+            self.record(SemanticDependency::LinkedName(current_module.clone(), root.to_string()));
         }
 
         let qualified_target = if members.len() == 1 {
@@ -411,13 +506,13 @@ impl TypeResolver for TrackingTypeResolver<'_> {
 
         if let Some(target) = &qualified_target {
             if is_query_owned_module(target) {
-                record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(target.clone(), members[0].clone()));
+                self.record(SemanticDependency::PublicExport(target.clone(), members[0].clone()));
             }
         }
 
         let declaration = self.inner.resolve_type_name(current_module, root, members);
         if let Some(declaration) = &declaration {
-            record_query_dependency(&self.dependencies, SemanticDependency::TraitHeader(declaration.clone()));
+            self.record(SemanticDependency::TraitHeader(declaration.clone()));
         }
         declaration
     }
@@ -437,7 +532,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<Arc<crate::static_definition::StaticDefinitionProduct>> {
         let product = self.inner.resolve_static_definition(declaration);
         if product.is_some() {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticDefinition(declaration.clone()));
+            self.record(SemanticDependency::StaticDefinition(declaration.clone()));
         } else if self.deferred_static_definitions.borrow().contains(declaration) {
             self.query_demands.borrow_mut().insert(QueryKey::StaticDefinition(declaration.clone()));
         }
@@ -455,13 +550,13 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         selector: &telos_common::selector::Selector,
     ) -> Option<telos_modules::linker::SymbolicImportBinding> {
         if is_query_owned_module(current_module) {
-            record_query_dependency(&self.dependencies, SemanticDependency::LinkedName(current_module.clone(), name.to_string()));
+            self.record(SemanticDependency::LinkedName(current_module.clone(), name.to_string()));
         }
         let capability = self.inner.resolve_imported_capability(current_module, name, selector);
         if let Some(ref binding) = capability {
             if let telos_modules::linker::SymbolicImportTarget::Function { ref provider, ref selector } = binding.target {
                 if is_query_owned_module(provider) {
-                    record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(provider.clone(), selector.encode()));
+                    self.record(SemanticDependency::PublicExport(provider.clone(), selector.encode()));
                 }
             }
         }
@@ -478,7 +573,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
             // Exact public route products represent both presence and absence.
             // A missing selector must stay selector-scoped so adding some other
             // route in the same interface does not invalidate this consumer.
-            record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(module.clone(), selector.encode()));
+            self.record(SemanticDependency::PublicExport(module.clone(), selector.encode()));
         }
         route
     }
@@ -492,7 +587,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         // Modules without a source behavior surface (imported artifact worlds)
         // are immutable external authority, not query-owned.
         if is_query_owned_module(module) && !matches!(route, ModuleRouteResolution::Unavailable) {
-            record_query_dependency(&self.dependencies, SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()));
+            self.record(SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()));
         }
         route
     }
@@ -519,8 +614,8 @@ impl TypeResolver for TrackingTypeResolver<'_> {
             return None;
         };
         if product.id == id {
-            record_query_dependency(&self.dependencies, SemanticDependency::AssociatedSurface(owner.clone()));
-            record_query_dependency(&self.dependencies, SemanticDependency::TypeMemberDeclaration(product.id.clone()));
+            self.record(SemanticDependency::AssociatedSurface(owner.clone()));
+            self.record(SemanticDependency::TypeMemberDeclaration(product.id.clone()));
             Some(product)
         } else {
             // The resolver must never answer a stable surface identity with a
@@ -545,7 +640,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     ) -> Option<std::sync::Arc<crate::static_case::StaticDomainCaseCatalogProduct>> {
         let product = self.inner.resolve_static_case_catalog(domain);
         if product.is_some() {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
+            self.record(SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
         }
         product
     }
@@ -553,14 +648,14 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     fn resolve_static_case_signature(&self, case: &crate::identity::StaticCaseId) -> Option<std::sync::Arc<crate::static_case::StaticCaseSignatureProduct>> {
         let product = self.inner.resolve_static_case_signature(case);
         if product.is_some() {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticCaseSignature(case.clone()));
+            self.record(SemanticDependency::StaticCaseSignature(case.clone()));
         }
         product
     }
 
     fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {
         let selected = self.inner.resolve_associated_static_domain(owner, name);
-        record_query_dependency(&self.dependencies, SemanticDependency::AssociatedSurface(owner.clone()));
+        self.record(SemanticDependency::AssociatedSurface(owner.clone()));
         selected
     }
 
@@ -586,6 +681,14 @@ impl TypeResolver for TrackingTypeResolver<'_> {
 pub(crate) struct StaticCaseTrackingResolver<'a> {
     inner: &'a dyn TypeResolver,
     dependencies: SharedSemanticDependencies,
+    observations: SharedSemanticObservations,
+    observation_db: Option<&'a crate::db::SemanticDb>,
+}
+
+impl StaticCaseTrackingResolver<'_> {
+    fn record(&self, dependency: SemanticDependency) {
+        record_observed_query_dependency(&self.dependencies, &self.observations, self.observation_db, None, dependency);
+    }
 }
 
 impl TypeResolver for StaticCaseTrackingResolver<'_> {
@@ -676,7 +779,7 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
     ) -> Option<Arc<crate::static_case::StaticDomainCaseCatalogProduct>> {
         let product = self.inner.resolve_static_case_catalog(domain);
         if product.is_some() {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
+            self.record(SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
         }
         product
     }
@@ -684,7 +787,7 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
     fn resolve_static_case_signature(&self, case: &crate::identity::StaticCaseId) -> Option<Arc<crate::static_case::StaticCaseSignatureProduct>> {
         let product = self.inner.resolve_static_case_signature(case);
         if product.is_some() {
-            record_query_dependency(&self.dependencies, SemanticDependency::StaticCaseSignature(case.clone()));
+            self.record(SemanticDependency::StaticCaseSignature(case.clone()));
         }
         product
     }
@@ -712,6 +815,8 @@ pub struct TrackingTypeHierarchy<'a> {
     inner: &'a dyn TypeHierarchy,
     declarations: &'a DeclarationTypeTable,
     dependencies: SharedSemanticDependencies,
+    observations: SharedSemanticObservations,
+    observation_db: Option<&'a crate::db::SemanticDb>,
     /// Trait and conformance products for existential relations, attached
     /// together with the checker's conformance view.
     authority: Option<crate::types::relation::TraitAuthority<'a>>,
@@ -726,9 +831,17 @@ impl<'a> TrackingTypeHierarchy<'a> {
             inner,
             declarations,
             dependencies,
+            observations: Rc::new(RefCell::new(BTreeMap::new())),
+            observation_db: None,
             authority: None,
             member_surfaces: None,
         }
+    }
+
+    fn with_observations(mut self, observations: SharedSemanticObservations, observation_db: Option<&'a crate::db::SemanticDb>) -> Self {
+        self.observations = observations;
+        self.observation_db = observation_db;
+        self
     }
 
     fn with_authority(mut self, authority: Option<crate::types::relation::TraitAuthority<'a>>) -> Self {
@@ -748,7 +861,7 @@ impl<'a> TrackingTypeHierarchy<'a> {
 
 impl TypeHierarchy for TrackingTypeHierarchy<'_> {
     fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
-        record_hierarchy_dependency(&self.dependencies, declaration);
+        record_hierarchy_dependency(&self.dependencies, &self.observations, self.observation_db, declaration);
         self.inner.superclass(declaration)
     }
 
@@ -760,7 +873,7 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
         let mut current = sub;
         let mut visited = BTreeSet::new();
         while visited.insert(current.clone()) {
-            record_hierarchy_dependency(&self.dependencies, current);
+            record_hierarchy_dependency(&self.dependencies, &self.observations, self.observation_db, current);
             let Some(parent) = self.inner.superclass(current) else {
                 return false;
             };
@@ -773,12 +886,12 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
     }
 
     fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<crate::types::relation::ClassInheritancePolicy> {
-        record_hierarchy_dependency(&self.dependencies, declaration);
+        record_hierarchy_dependency(&self.dependencies, &self.observations, self.observation_db, declaration);
         self.inner.inheritance_policy(declaration)
     }
 
     fn supertype_template(&self, declaration: &DeclarationId) -> Option<&crate::declarations::GenericSupertypeTemplate> {
-        record_hierarchy_dependency(&self.dependencies, declaration);
+        record_hierarchy_dependency(&self.dependencies, &self.observations, self.observation_db, declaration);
         self.inner
             .supertype_template(declaration)
             .or_else(|| self.declarations.supertype_template(declaration))
@@ -829,7 +942,7 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                     .generic_signature(&current)
                     .is_some_and(|signature| !signature.parameters.is_empty());
             if let Some(surface) = surfaces.get(&current) {
-                record_declaration_surface_dependency(&self.dependencies, &current);
+                record_declaration_surface_dependency(&self.dependencies, &self.observations, self.observation_db, &current);
                 for (selector, signature) in surface.instance.callable_signatures.iter() {
                     if !seen.insert(selector.clone()) || inherited_generic {
                         continue;
@@ -1130,6 +1243,8 @@ pub struct CheckingContext<'a> {
     pub flow_graph: Option<std::sync::Arc<crate::checker::flow::graph::FlowGraph>>,
     pub dependencies: BTreeSet<CallableId>,
     semantic_dependencies: SharedSemanticDependencies,
+    semantic_observations: SharedSemanticObservations,
+    observation_db: Option<&'a crate::db::SemanticDb>,
     /// Import provenance follows the selected lexical identity, so shadowing
     /// does not observe a module product merely because an import was seeded.
     module_binding_dependencies: BTreeMap<BindingId, Vec<SemanticDependency>>,
@@ -1266,11 +1381,14 @@ impl<'a> CheckingContext<'a> {
         let mut dispatch = dispatch;
         ensure_core_object_type_tests(store, declarations, &mut dispatch);
         let semantic_dependencies = Rc::new(RefCell::new(BTreeSet::new()));
+        let semantic_observations = Rc::new(RefCell::new(BTreeMap::new()));
         let member_surfaces = Some(dispatch.surfaces().clone());
         Self {
             store,
-            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()).with_member_surfaces(member_surfaces),
-            resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()),
+            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone())
+                .with_observations(semantic_observations.clone(), None)
+                .with_member_surfaces(member_surfaces),
+            resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()).with_observations(semantic_observations.clone()),
             declarations,
             current_module,
             caller_package: None,
@@ -1343,6 +1461,8 @@ impl<'a> CheckingContext<'a> {
             flow_graph: None,
             dependencies: BTreeSet::new(),
             semantic_dependencies,
+            semantic_observations,
+            observation_db: None,
             field_signatures: None,
             field_lifecycle: None,
             constructor_initializations: None,
@@ -1409,11 +1529,13 @@ impl<'a> CheckingContext<'a> {
         control: CheckerControl,
     ) -> Self {
         let semantic_dependencies = Rc::new(RefCell::new(BTreeSet::new()));
+        let semantic_observations = Rc::new(RefCell::new(BTreeMap::new()));
         Self {
             store,
             hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone())
+                .with_observations(semantic_observations.clone(), None)
                 .with_member_surfaces(Some(dispatch.surfaces().clone())),
-            resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()),
+            resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()).with_observations(semantic_observations.clone()),
             declarations,
             current_module,
             caller_package: None,
@@ -1486,6 +1608,8 @@ impl<'a> CheckingContext<'a> {
             flow_graph: None,
             dependencies: BTreeSet::new(),
             semantic_dependencies,
+            semantic_observations,
+            observation_db: None,
             field_signatures: None,
             field_lifecycle: None,
             constructor_initializations: None,
@@ -1534,6 +1658,7 @@ impl<'a> CheckingContext<'a> {
         CheckingContext {
             store: self.store,
             hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone())
+                .with_observations(self.semantic_observations.clone(), self.observation_db)
                 .with_authority(self.hierarchy.authority)
                 .with_member_surfaces(self.hierarchy.member_surfaces.clone()),
             resolver: self.resolver.with_inner(resolver),
@@ -1609,6 +1734,8 @@ impl<'a> CheckingContext<'a> {
             flow_graph: self.flow_graph.clone(),
             dependencies: self.dependencies.clone(),
             semantic_dependencies: self.semantic_dependencies.clone(),
+            semantic_observations: self.semantic_observations.clone(),
+            observation_db: self.observation_db,
             field_signatures: self.field_signatures,
             field_lifecycle: self.field_lifecycle,
             constructor_initializations: self.constructor_initializations,
@@ -2965,6 +3092,7 @@ impl<'a> CheckingContext<'a> {
         } else {
             crate::types::annotation::resolve_type_argument_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics)
         };
+        self.observe_surface_reads();
         if let Some(ty) = knowledge.ty() {
             let normalized = self.normalize_static_type_applications_deep(ty);
             if normalized != ty {
@@ -3040,6 +3168,7 @@ impl<'a> CheckingContext<'a> {
                 .with_generic_evidence(self.effective_generic_evidence().into_owned()),
         );
         let mut resolution = crate::types::annotation::resolve_type_form(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
+        self.observe_surface_reads();
         if let TypeFormResolution::Ready(ty) = resolution {
             let normalized = self.normalize_static_type_applications_deep(ty);
             resolution = TypeFormResolution::Ready(normalized);
@@ -4284,9 +4413,37 @@ impl<'a> CheckingContext<'a> {
         (self.data_info(&declaration).is_some() || self.enum_info(&declaration).is_some()).then_some(declaration)
     }
 
+    fn observe_surface_reads(&self) {
+        for declaration in self.surface_reads.snapshot() {
+            observe_semantic_dependency(
+                &self.semantic_observations,
+                self.observation_db,
+                self.conformance_semantics,
+                &SemanticDependency::TraitSurface(declaration),
+            );
+        }
+    }
+
+    pub fn attach_observation_db(&mut self, db: &'a crate::db::SemanticDb) {
+        self.observation_db = Some(db);
+        self.resolver.observation_db = Some(db);
+        self.hierarchy.observation_db = Some(db);
+    }
+
+    pub(crate) fn semantic_observations_snapshot(&self) -> BTreeMap<QueryKey, crate::db::ProductFingerprint> {
+        self.observe_surface_reads();
+        self.semantic_observations.borrow().clone()
+    }
+
     /// Records an explicitly consumed semantic dependency.
     pub(crate) fn record_semantic_dependency(&self, dependency: SemanticDependency) {
-        record_query_dependency(&self.semantic_dependencies, dependency);
+        record_observed_query_dependency(
+            &self.semantic_dependencies,
+            &self.semantic_observations,
+            self.observation_db,
+            self.conformance_semantics,
+            dependency,
+        );
     }
 
     /// Records the context-independent exact proof root when the checker
@@ -4353,7 +4510,7 @@ impl<'a> CheckingContext<'a> {
         if !is_query_owned_module(callable.module()) || is_bootstrap_declaration(owner) || is_builtin_type_test_callable(callable) {
             return;
         }
-        record_declaration_surface_dependency(&self.semantic_dependencies, owner);
+        record_declaration_surface_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, owner);
         self.record_semantic_dependency(SemanticDependency::CallableSignature(callable.clone()));
     }
 
@@ -4388,6 +4545,7 @@ impl<'a> CheckingContext<'a> {
 
     pub fn attach_conformance_semantics(&mut self, view: &'a crate::trait_dispatch::ConformanceSemanticView<'a>) {
         self.conformance_semantics = Some(view);
+        self.resolver.conformance_semantics = Some(view);
         self.hierarchy.authority = Some(crate::types::relation::TraitAuthority {
             conformance_index: view.conformance_index,
             witness_plans: view.witness_plans,
@@ -4451,7 +4609,7 @@ impl<'a> CheckingContext<'a> {
     /// Reads declaration metadata while recording the declaration-shell dependency.
     pub fn declaration_info(&self, declaration: &DeclarationId) -> Option<&DeclarationTypeInfo> {
         let info = self.declarations.get(declaration)?;
-        record_declaration_shell_dependency(&self.semantic_dependencies, declaration);
+        record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, declaration);
         Some(info)
     }
 
@@ -4480,7 +4638,7 @@ impl<'a> CheckingContext<'a> {
         if !self.declarations.contains(declaration) {
             return None;
         }
-        record_declaration_shell_dependency(&self.semantic_dependencies, declaration);
+        record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, declaration);
         self.declarations.generic_signature(declaration).cloned()
     }
 
@@ -4498,10 +4656,10 @@ impl<'a> CheckingContext<'a> {
 
     fn specialize_self_type(&mut self, receiver: TypeId, ty: TypeId) -> TypeId {
         if let Some(origin) = self.receiver_declaration(receiver) {
-            record_declaration_shell_dependency(&self.semantic_dependencies, &origin);
+            record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, &origin);
         }
         if let Some(owner) = self.current_class.as_ref() {
-            record_declaration_shell_dependency(&self.semantic_dependencies, owner);
+            record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, owner);
         }
         crate::types::substitution::specialize_self_type(self.store, self.declarations, receiver, ty)
     }
@@ -5532,7 +5690,7 @@ impl<'a> CheckingContext<'a> {
             ResolvedDispatchResult::Found(mut resolved) => {
                 resolved = Box::new(self.authorize_dispatch(*resolved));
                 for owner in resolved.visited_owners.iter() {
-                    record_declaration_surface_dependency(&self.semantic_dependencies, owner);
+                    record_declaration_surface_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, owner);
                 }
                 self.dependencies.insert(resolved.callable.clone());
                 self.record_consumed_callable_signature(&resolved.callable, &resolved.signature);
@@ -5558,7 +5716,7 @@ impl<'a> CheckingContext<'a> {
                 for resolved in &mut ambiguous {
                     resolved.access_denied = !self.dispatch_is_accessible(resolved);
                     for owner in resolved.visited_owners.iter() {
-                        record_declaration_surface_dependency(&self.semantic_dependencies, owner);
+                        record_declaration_surface_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, owner);
                     }
                     self.dependencies.insert(resolved.callable.clone());
                     self.record_consumed_callable_signature(&resolved.callable, &resolved.signature);
@@ -5582,7 +5740,7 @@ impl<'a> CheckingContext<'a> {
             }
             ResolvedDispatchResult::Missing { visited_owners } => {
                 for owner in visited_owners.iter() {
-                    record_declaration_surface_dependency(&self.semantic_dependencies, owner);
+                    record_declaration_surface_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, owner);
                 }
 
                 // Owners are visited most-derived first. The first candidate that is
@@ -5871,7 +6029,7 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn get_surface(&self, decl: &DeclarationId) -> Option<&crate::surface::DeclarationSurface> {
-        record_declaration_surface_dependency(&self.semantic_dependencies, decl);
+        record_declaration_surface_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         self.dispatch.get().get_surface(decl)
     }
 
@@ -6074,7 +6232,7 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn nominal_type_of(&mut self, decl: &DeclarationId) -> Option<TypeId> {
-        record_declaration_shell_dependency(&self.semantic_dependencies, decl);
+        record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         self.declarations.form(decl)
     }
 
@@ -6085,7 +6243,7 @@ impl<'a> CheckingContext<'a> {
     /// carry that declaration's canonical parameter forms instead of exposing
     /// the constructor as a value type.
     pub fn instance_type_of(&mut self, decl: &DeclarationId) -> Option<TypeId> {
-        record_declaration_shell_dependency(&self.semantic_dependencies, decl);
+        record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         let Some(info) = self.declarations.get(decl) else {
             return Some(self.store.nominal(decl.clone()));
         };
@@ -6106,7 +6264,7 @@ impl<'a> CheckingContext<'a> {
     /// Unlike [`Self::instance_type_of`], this preserves every parameter kind,
     /// including record-row binders, for lexical type-form denotations.
     pub(crate) fn declaration_form_with_parameters(&mut self, decl: &DeclarationId) -> Option<TypeId> {
-        record_declaration_shell_dependency(&self.semantic_dependencies, decl);
+        record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         let info = self.declarations.get(decl)?;
         let Some(signature) = info.generic_signature.as_ref() else {
             return Some(info.form);
@@ -6822,6 +6980,9 @@ mod tests {
         let resolver = TrackingTypeResolver {
             inner: &inner,
             dependencies,
+            observations: Rc::new(RefCell::new(std::collections::BTreeMap::new())),
+            observation_db: None,
+            conformance_semantics: None,
             query_demands: demands.clone(),
             deferred_static_definitions: Rc::new(RefCell::new(BTreeSet::new())),
         };
@@ -6842,6 +7003,9 @@ mod tests {
         let resolver = TrackingTypeResolver {
             inner: &inner,
             dependencies,
+            observations: Rc::new(RefCell::new(std::collections::BTreeMap::new())),
+            observation_db: None,
+            conformance_semantics: None,
             query_demands: demands.clone(),
             deferred_static_definitions: Rc::new(RefCell::new(BTreeSet::new())),
         };

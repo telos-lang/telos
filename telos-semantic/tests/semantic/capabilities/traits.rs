@@ -2143,6 +2143,7 @@ fn callable_body_accepts_explicit_trait_owner_generics_without_nominal_entry() {
             dispatch: snapshot.dispatch.as_ref(),
             trait_surface: None,
             conformance_semantics: None,
+            observation_db: None,
             module: fixture.module("main").clone(),
             caller_package: None,
             access_topology: None,

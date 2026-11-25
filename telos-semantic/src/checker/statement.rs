@@ -119,19 +119,12 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 None
             };
             if let Some(relation_application) = &relation {
-                if let Some(cause) = relation_application.cause {
-                    val_typed.status = AnalysisStatus::Invalid(cause);
-                    val_typed.causal_invalidity = val_typed.causal_invalidity.join(CausalInvalidity::One(cause));
-                } else {
-                    val_typed.status = match &relation_application.outcome {
-                        RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason.clone()),
-                        RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
-                        RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
-                        RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
-                        RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
-                        _ => val_typed.status.clone(),
-                    };
-                }
+                crate::checker::body::merge_return_relation_status(
+                    ctx,
+                    &mut val_typed.status,
+                    &mut val_typed.causal_invalidity,
+                    relation_application,
+                );
             }
             if let Some(expected_kind) = ctx.expected_kinded_return {
                 let actual_kind = match val_typed.denotation.as_ref() {

@@ -201,53 +201,6 @@ pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysi
     }
 }
 
-/// Rebuilds the exact validated dependency edges used by ordinary callable
-/// body publication for a body that was rechecked directly by the session.
-pub(crate) fn callable_body_dependency_edges(
-    db: &mut SemanticDb,
-    callable: &crate::identity::CallableId,
-    analysis: &CallableAnalysis,
-    conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
-) -> Result<Vec<crate::db::DependencyEdge>, String> {
-    let key = QueryKey::CallableBody(callable.clone());
-    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-    let mut visiting = BTreeSet::new();
-    let definition = QueryKey::CallableDefinition(callable.clone());
-    if db.product(&definition).is_some() {
-        if !db.is_dependency_current(&definition) {
-            let _ = revalidate_existing_query_dependency(db, &definition, &mut visiting);
-        }
-        db.record_dependency(&mut recorder, definition)?;
-    }
-    for semantic_dependency in analysis.semantic_dependencies.iter() {
-        let dependency = semantic_dependency_query_key(semantic_dependency);
-        if dependency == key {
-            return Err("callable body captured a self-dependency".to_owned());
-        }
-        match semantic_dependency {
-            crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) => {
-                let Some(fingerprint) = conformance_semantics.and_then(|view| view.fingerprint_for(impl_id)) else {
-                    return Err(format!("missing current conformance view for {dependency:?}"));
-                };
-                recorder.record(dependency, fingerprint);
-            }
-            crate::checker::analysis::SemanticDependency::TraitDispatchBucket(bucket) => {
-                let Some(view) = conformance_semantics else {
-                    return Err(format!("missing current trait-dispatch view for {dependency:?}"));
-                };
-                recorder.record(dependency, view.bucket_fingerprint(bucket));
-            }
-            _ => {
-                if !db.is_dependency_current(&dependency) {
-                    let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
-                }
-                db.record_dependency(&mut recorder, dependency)?;
-            }
-        }
-    }
-    Ok(recorder.finish())
-}
-
 fn semantic_dependency_from_query_key(key: &QueryKey) -> Option<crate::checker::analysis::SemanticDependency> {
     match key {
         QueryKey::DeclarationShell(declaration) => Some(crate::checker::analysis::SemanticDependency::DeclarationShell(declaration.clone())),
@@ -1893,7 +1846,7 @@ pub fn query_static_constant(
                 match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, type_store, None, None) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
@@ -2677,6 +2630,50 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(linked_module) = inputs.linked.modules.get(&declaration.module) else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
+            if let Some(class_def) = class_definition_for(&unit, declaration) {
+                for member in &class_def.members {
+                    match member {
+                        telos_ast::ast::ClassMember::Field(_) | telos_ast::ast::ClassMember::StoredProperty(_) => {
+                            if matches!(member, telos_ast::ast::ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })) {
+                                continue;
+                            }
+                            if let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(declaration, member)
+                                && !db.is_dependency_current(&QueryKey::FieldSignature(field_id.clone()))
+                            {
+                                match query_field_signature_with_inputs(
+                                    db,
+                                    field_id,
+                                    unit.clone(),
+                                    SignatureQueryInputs {
+                                        store: &mut *store,
+                                        hierarchy: inputs.hierarchy,
+                                        resolver: inputs.base_resolver,
+                                        record_key_projections: None,
+                                        declarations: inputs.declarations,
+                                        linked: Some(inputs.linked),
+                                        type_aliases: Some(inputs.type_aliases),
+                                        import_products: Some(inputs.import_products),
+                                        trait_surfaces: inputs.conformance_semantics.map(|view| view.trait_surfaces),
+                                    },
+                                ) {
+                                    QueryOutcome::Ready(_) => {}
+                                    other => return unit_outcome(other),
+                                }
+                            }
+                        }
+                        _ => {
+                            if let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)
+                                && !db.is_dependency_current(&QueryKey::CallableDeclarationContract(callable_id.clone()))
+                            {
+                                match ensure_callable_declaration_contract_with_inputs(db, &callable_id, inputs, store) {
+                                    QueryOutcome::Ready(_) => {}
+                                    other => return unit_outcome(other),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             unit_outcome(query_declaration_surface(
                 db,
                 DeclarationSurfaceQuery {
@@ -5190,18 +5187,6 @@ pub(crate) fn declaration_signature_id_for_body(
     None
 }
 
-fn ensure_declaration_shell(
-    db: &mut SemanticDb,
-    declaration: &DeclarationId,
-    declarations: &DeclarationTypeTable,
-    store: &TypeStore,
-) -> QueryOutcome<Arc<TypeDeclarationShell>> {
-    let Some(info) = declarations.get(declaration).cloned() else {
-        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
-    };
-    query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)), store)
-}
-
 fn ensure_linked_interface(db: &mut SemanticDb, module: &ModuleId, linked: &LinkedProgram) -> QueryOutcome<Arc<LinkedModuleInterface>> {
     let Some(linked_module) = linked.modules.get(module) else {
         return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
@@ -5225,55 +5210,6 @@ fn ensure_callable_declaration_contract_with_inputs(
         return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
     };
     query_callable_declaration_contract_with_inputs(
-        db,
-        callable.clone(),
-        unit,
-        SignatureQueryInputs {
-            store,
-            hierarchy: formal_inputs.hierarchy,
-            resolver: formal_inputs.base_resolver,
-            record_key_projections: None,
-            declarations: formal_inputs.declarations,
-            linked: Some(formal_inputs.linked),
-            type_aliases: Some(formal_inputs.type_aliases),
-            import_products: Some(formal_inputs.import_products),
-            trait_surfaces: formal_inputs.conformance_semantics.map(|view| view.trait_surfaces),
-        },
-    )
-}
-
-fn ensure_callable_signature_with_inputs(
-    db: &mut SemanticDb,
-    callable: &CallableId,
-    formal_inputs: &FormalQueryInputs<'_>,
-    store: &mut TypeStore,
-) -> QueryOutcome<Arc<CallableSemanticSignature>> {
-    let key = QueryKey::CallableSignature(callable.clone());
-    if db.validate_ready(&key) {
-        if let Some(signature) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            return QueryOutcome::Ready(signature.clone());
-        }
-    }
-    if !callable.is_module_function() {
-        match ensure_declaration_shell(db, callable.declaration_owner(), formal_inputs.declarations, store) {
-            QueryOutcome::Ready(_) => {}
-            QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-            QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
-            QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
-        }
-    }
-    match ensure_linked_interface(db, callable.module(), formal_inputs.linked) {
-        QueryOutcome::Ready(_) => {}
-        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
-        QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
-    }
-    let Some(unit) = formal_inputs.sources.get(callable.module()).cloned() else {
-        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
-    };
-    query_callable_signature_with_inputs(
         db,
         callable.clone(),
         unit,
@@ -5862,6 +5798,7 @@ pub fn query_attribute_argument(
             dispatch,
             trait_surface,
             conformance_semantics: inputs.conformance_semantics,
+            observation_db: None,
             module_values: inputs.module_values,
             linked_module: inputs.linked.modules.get(&module),
             semantic_linked_module: inputs.semantic_linked.and_then(|semantic| semantic.modules.get(&module)),
@@ -5920,7 +5857,7 @@ pub fn query_attribute_argument(
                 match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, store, Some(budget), Some(cancel)) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
@@ -6125,7 +6062,7 @@ fn query_callable_body_with_requirement(
                 match ensure_callable_declaration_contract_with_inputs(db, &contract_id, inputs, store) {
                     QueryOutcome::Ready(contract) => Some((contract_id, contract)),
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
@@ -6178,7 +6115,7 @@ fn query_callable_body_with_requirement(
                 match outcome {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                    QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
@@ -6304,6 +6241,7 @@ fn query_callable_body_with_requirement(
         dispatch,
         trait_surface,
         conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
+        observation_db: Some(&*db),
         module_values: formal_inputs.and_then(|inputs| inputs.module_values),
         linked_module: formal_inputs.and_then(|inputs| inputs.linked.modules.get(&module)),
         semantic_linked_module: formal_inputs.and_then(|inputs| inputs.semantic_linked.and_then(|sl| sl.modules.get(&module))),
@@ -6330,15 +6268,21 @@ fn query_callable_body_with_requirement(
         associated_families: formal_inputs.and_then(|inputs| inputs.associated_families),
         conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
     };
-    let analysis = if let Some(expression) = expression_body {
-        crate::checker::body::analyze_callable_expression_body(body_context, body_request, expression)
+    let crate::checker::body::ObservedCallableAnalysis {
+        mut analysis,
+        mut observations,
+    } = if let Some(expression) = expression_body {
+        crate::checker::body::analyze_callable_expression_body_with_observations(body_context, body_request, expression)
     } else {
-        crate::checker::body::analyze_callable_body(body_context, body_request)
+        crate::checker::body::analyze_callable_body_with_observations(body_context, body_request)
     };
 
-    let mut analysis = analysis;
     if let Some(surface) = trait_surface {
         let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(surface.declaration.clone());
+        let trait_key = QueryKey::TraitSurface(surface.declaration.clone());
+        if let Some(fp) = db.dependency_fingerprint(&trait_key) {
+            observations.entry(trait_key).or_insert(fp);
+        }
         if !analysis.semantic_dependencies.iter().any(|existing| existing == &dependency) {
             let mut dependencies = analysis.semantic_dependencies.to_vec();
             dependencies.push(dependency);
@@ -6362,6 +6306,10 @@ fn query_callable_body_with_requirement(
             )
         {
             let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(declaration.clone());
+            let trait_key = QueryKey::TraitSurface(declaration.clone());
+            if let Some(fp) = db.dependency_fingerprint(&trait_key) {
+                observations.entry(trait_key).or_insert(fp);
+            }
             if !dependencies.contains(&dependency) {
                 dependencies.push(dependency);
             }
@@ -6392,10 +6340,45 @@ fn query_callable_body_with_requirement(
             if let Some(observation) = callable_definition_observation {
                 recorder.record_observation(observation);
             }
-            // The declaration contract was observed before analysis. Body
-            // semantic reads discovered by the checker are recorded below;
-            // actual recursive calls remain effective-signature dependencies.
+            // Publish against exact observations captured at semantic read
+            // time. Only genuine unmaterialized lazy roots are materialized
+            // here; any query already present in `db` that lacked a current
+            // fingerprint at read time blocks so the driver can settle it.
             for sem_dep in arc_analysis.semantic_dependencies.iter() {
+                let dependency = semantic_dependency_query_key(sem_dep);
+                if dependency == key {
+                    return query_failure(db, key, "callable body captured a self-dependency");
+                }
+                if let Some(&observed_fingerprint) = observations.get(&dependency) {
+                    if matches!(
+                        sem_dep,
+                        crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_)
+                            | crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)
+                    ) && db.local_query_state(&dependency).is_none()
+                        && db.dependency_fingerprint(&dependency).is_none()
+                        && let Some(inputs) = formal_inputs
+                    {
+                        let outcome = ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel));
+                        match outcome {
+                            QueryOutcome::Ready(()) => {}
+                            QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                            QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
+                            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                            QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+                        }
+                    }
+                    recorder.record(dependency, observed_fingerprint);
+                    continue;
+                }
+                if matches!(
+                    sem_dep,
+                    crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)
+                        | crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_)
+                        | crate::checker::analysis::SemanticDependency::GenericConformance(_)
+                ) && db.local_query_state(&dependency).is_some()
+                {
+                    return query_blocked(db, key, BlockReason::SuppressedDependency);
+                }
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store, Some(budget), Some(cancel))
                 } else {
@@ -6407,27 +6390,6 @@ fn query_callable_body_with_requirement(
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
                     QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason.clone()),
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure.clone()),
-                }
-                let dependency = semantic_dependency_query_key(sem_dep);
-                if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) = sem_dep {
-                    if let Some(inputs) = formal_inputs {
-                        if let Some(view) = inputs.conformance_semantics {
-                            let Some(fingerprint) = view.fingerprint_for(impl_id) else {
-                                return query_failure(db, key, format!("missing current conformance view for {dependency:?}"));
-                            };
-                            recorder.record(dependency, fingerprint);
-                            continue;
-                        }
-                    }
-                }
-                if let crate::checker::analysis::SemanticDependency::TraitDispatchBucket(bucket_key) = sem_dep {
-                    if let Some(inputs) = formal_inputs {
-                        if let Some(view) = inputs.conformance_semantics {
-                            let fingerprint = view.bucket_fingerprint(bucket_key);
-                            recorder.record(dependency, fingerprint);
-                            continue;
-                        }
-                    }
                 }
                 if let Err(error) = db.record_dependency(&mut recorder, dependency) {
                     return query_failure(db, key, error);
