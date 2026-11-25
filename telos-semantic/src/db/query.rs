@@ -5995,9 +5995,11 @@ pub(crate) struct TentativeBodyReads {
 }
 
 impl TentativeBodyReads {
-    fn capture(
+    pub(crate) fn capture(
         db: &SemanticDb,
-        analysis: &CallableAnalysis,
+        callable: &CallableId,
+        status: CallableAnalysisStatus,
+        dependencies: &[crate::checker::analysis::SemanticDependency],
         observations: &BTreeMap<QueryKey, ProductFingerprint>,
         view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
         declared_contract: Option<&crate::db::SemanticObservation>,
@@ -6006,15 +6008,16 @@ impl TentativeBodyReads {
         // A nested unpublished proof can hide additional prerequisites.
         // Conformance witness bodies also consume owner-context inputs not
         // represented by ordinary dispatch reads. Do not park these yet.
-        if analysis.callable.conformance_owner().is_some()
-            || !matches!(analysis.status, CallableAnalysisStatus::Complete)
+        if callable.conformance_owner().is_some()
+            || !status.is_complete()
+            || !dependencies.iter().any(|dependency| matches!(dependency, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)))
         {
             return None;
         }
         let mut reads = BTreeMap::new();
         let mut dispatch_projections = BTreeMap::new();
         let mut direct_dispatch_reads = BTreeSet::new();
-        for dep in analysis.semantic_dependencies.iter() {
+        for dep in dependencies {
             let key = semantic_dependency_query_key(dep);
             let current = db.dependency_fingerprint(&key);
             match &key {
@@ -6070,7 +6073,7 @@ pub(crate) fn query_callable_body_for_settlement(
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
     *tentative = None;
     let outcome = query_callable_body_with_requirement(
-        db, query, CallableBodyDeclarationRequirement::Required, expression, Some(tentative),
+        db, query, CallableBodyDeclarationRequirement::Required, expression, Some(&mut *tentative),
     );
     if !matches!(&outcome, QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
         if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(head)
@@ -6760,7 +6763,7 @@ fn query_callable_body_with_requirement(
     // the final round state before deciding whether it can park the body.
     if let (Some(tentative), Some(view)) = (tentative, formal_inputs.and_then(|inputs| inputs.conformance_semantics)) {
         *tentative = TentativeBodyReads::capture(
-            db, &arc_analysis, &observations, view,
+            db, &arc_analysis.callable, arc_analysis.status, &arc_analysis.semantic_dependencies, &observations, view,
             declared_contract_observation.as_ref(), callable_definition_observation.as_ref(),
         );
     }
