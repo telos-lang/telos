@@ -1253,6 +1253,16 @@ pub fn bootstrap_universe_declarations_with_provider(
                 }
                 Statement::Data(data_def) => {
                     let declaration = source_declaration_identity(&module, &data_def.name, universe_resolver);
+                    if !data_def.domain_facade {
+                        table.register_algebraic_static_capability(
+                            declaration.clone(),
+                            if data_def.is_const {
+                                crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst
+                            } else {
+                                crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly
+                            },
+                        );
+                    }
                     if data_def.implementation == telos_common::modifier::ImplementationKind::Intrinsic {
                         if data_def.domain_facade {
                             if let Some(kind) = intrinsic_static_facade_kind(&module, &data_def.name) {
