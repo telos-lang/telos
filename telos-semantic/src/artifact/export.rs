@@ -8589,6 +8589,57 @@ mod package_owned_identity_tests {
         assert_eq!(&definition_row.signature, row);
         assert_eq!(row.return_validation, export_return_validation(signature.return_validation));
 
+        // A declaration contract appears both as a reusable root and as
+        // dependency evidence. Both paths must hash the same portable row,
+        // excluding body-derived effective signature fields.
+        use telos_compiler_artifact::query::{
+            DependencyEvidenceEntryV4, PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1,
+            PortableQueryProductFamilyV1, QueryImageV4, QueryProductRefV3, QueryRootEntryV4,
+        };
+        let owner = PortableQueryOwnerKeyV1::Callable(stable.clone());
+        let key = PortableQueryKeyV1 { kind: PortableQueryKindV1::CallableDeclarationContract, owner: owner.clone() };
+        let row_index = world.callable_signatures.iter().position(|row| row.callable == stable).unwrap() as u32;
+        let mut queries = QueryImageV4 {
+            supported_roots: vec![QueryRootEntryV4 {
+                key: key.clone(),
+                product: QueryProductRefV3 { family: PortableQueryProductFamilyV1::CallableSignature, row_index },
+                input_fingerprint: 0,
+                product_fingerprint: 0,
+                dependency_indices: vec![],
+            }],
+            dependency_evidence: vec![DependencyEvidenceEntryV4 { key, stable_aggregate_owner: owner, product_fingerprint: 0 }],
+        };
+        queries.refresh_portable_structural_fingerprints_v4(&world).expect("portable callable contract dependency evidence");
+        let product = queries.supported_roots[0].product_fingerprint;
+        assert_eq!(queries.dependency_evidence[0].product_fingerprint, product);
+        queries.validate_portable_structural_fingerprints_v4(&world).unwrap();
+
+        let v3 = world.to_v3_for_validation();
+        let mut legacy = queries.clone();
+        legacy.refresh_portable_structural_fingerprints(&v3).unwrap();
+        assert_eq!(legacy, queries, "shared V3/V4 contract fingerprint projection");
+        legacy.validate_portable_structural_fingerprints(&v3).unwrap();
+
+        let mut changed_effective = world.clone();
+        changed_effective.callable_signatures[row_index as usize].return_validation =
+            export_return_validation(definition.contract.initial_return_validation());
+        queries.validate_portable_structural_fingerprints_v4(&changed_effective).unwrap();
+
+        let mut tampered = queries.clone();
+        tampered.dependency_evidence[0].product_fingerprint ^= 1;
+        assert!(tampered.validate_portable_structural_fingerprints_v4(&world).is_err());
+
+        let mut missing = world.clone();
+        missing.callable_signatures.remove(row_index as usize);
+        assert!(telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(
+            &queries.dependency_evidence[0].key, &missing,
+        ).is_err());
+        let mut duplicate = world.clone();
+        duplicate.callable_signatures.push(row.clone());
+        assert!(telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(
+            &queries.dependency_evidence[0].key, &duplicate,
+        ).is_err());
+
         let bytes = world.encode().unwrap();
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();
         assert_eq!(decoded.callable_definitions, world.callable_definitions);
