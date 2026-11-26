@@ -950,6 +950,7 @@ fn test_exact_enum_case_target_success() {
     let status_ty = store.nominal(status_decl.clone());
     enum_semantics.insert_enum(std::sync::Arc::new(EnumInfo {
         owner: status_decl.clone(),
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         root_form: status_ty,
         generic_signature: None,
         static_data: None,
