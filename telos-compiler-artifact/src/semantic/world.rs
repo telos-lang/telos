@@ -4327,6 +4327,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+        self.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -4338,6 +4339,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+        self.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
@@ -4379,6 +4381,9 @@ impl SemanticWorldV4 {
                 world.structural_contracts.normalize_legacy_hierarchy_policy_rows(input.allocations)?;
             } else {
                 world.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+            }
+            if schema >= SEMANTIC_WORLD_SCHEMA_V21 {
+                world.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
             }
             // The tag decoders accept every variant regardless of schema, so
             // forms introduced in V14 are rejected here for older schemas.
