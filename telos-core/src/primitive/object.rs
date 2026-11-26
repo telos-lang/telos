@@ -524,13 +524,13 @@ pub fn object_invariant_enter(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
     Object,
     "invariantExit()",
     params = [],
-    returns = Option,
-    types = "() -> Option",
+    returns = "()",
+    types = "() -> ()",
     visibility = internal
 )]
 pub fn object_invariant_exit(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(id) = receiver.as_obj() {
         vm.checking.remove(&id);
     }
-    Ok(vm.none_value())
+    Ok(vm.unit_value())
 }

@@ -21,8 +21,8 @@ export primitive base class Object is Any {
 
   /// Leaves the current guarded invariant-checking section.
   ///
-  /// @returns A runtime token describing the exit result.
-  internal primitive invariantExit() -> Option
+  /// Completes the guard cleanup without producing a result payload.
+  internal primitive invariantExit() -> ()
 
   /// Returns the object's attached runtime attributes.
   ///
