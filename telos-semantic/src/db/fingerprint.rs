@@ -3940,6 +3940,7 @@ pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDecl
         None => 0u8.hash(&mut hasher),
     }
     product.info.static_data.hash(&mut hasher);
+    product.info.static_capability.hash(&mut hasher);
     for c in product.info.components.iter() {
         c.id.hash(&mut hasher);
         c.external_label.hash(&mut hasher);
@@ -3964,6 +3965,7 @@ pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDe
         None => 0u8.hash(&mut hasher),
     }
     product.info.static_data.hash(&mut hasher);
+    product.info.static_capability.hash(&mut hasher);
     for c in product.info.components.iter() {
         c.id.hash(&mut hasher);
         c.external_label.hash(&mut hasher);
@@ -3981,6 +3983,7 @@ pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDecl
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
+    product.info.static_capability.hash(&mut hasher);
     product.info.variants.hash(&mut hasher);
     for v in product.variants.iter() {
         v.id.hash(&mut hasher);
@@ -4014,6 +4017,7 @@ pub fn enum_declaration_product_fingerprint(product: &crate::db::product::EnumDe
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
+    product.info.static_capability.hash(&mut hasher);
     product.info.variants.hash(&mut hasher);
     for v in product.variants.iter() {
         v.id.hash(&mut hasher);
