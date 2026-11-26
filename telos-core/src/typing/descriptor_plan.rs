@@ -275,6 +275,24 @@ pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Resu
     Planner { bundle, binder_owner: None }.node(node, 0)
 }
 
+/// The source-owned descriptor can represent an unconstrained FieldKey
+/// remainder as RowTail::Open, but it cannot retain a restricted key domain.
+/// Require the exact canonical Universe union, not merely matching names.
+pub(crate) fn is_full_record_key_domain(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> bool {
+    use telos_semantic::metadata::stable_identity::to_stable_declaration;
+    let core = telos_semantic::core_surface::CoreDeclarationIds::default();
+    let expected = [core.symbol, core.string, core.int, core.bool_].map(|id| to_stable_declaration(&id));
+    let Some(TypeNode::Union(members)) = bundle.types.get(node.0 as usize).map(|entry| &entry.form) else {
+        return false;
+    };
+    members.len() == expected.len() && expected.iter().all(|expected| {
+        members.iter().any(|member| matches!(
+            bundle.types.get(member.0 as usize).map(|entry| &entry.form),
+            Some(TypeNode::Nominal { declaration }) if declaration == expected
+        ))
+    })
+}
+
 struct Planner<'a> {
     bundle: &'a SemanticMetadataBundle,
     /// Active canonical binder whose parameters may appear in planned nodes.
@@ -395,6 +413,7 @@ impl Planner<'_> {
             TypeNode::AnonymousRecord(record) => {
                 let tail = match record.remainder {
                     AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
+                    AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } if is_full_record_key_domain(self.bundle, key_type) => RowTailPlan::Open,
                     AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail));
                         }
@@ -431,6 +450,7 @@ impl Planner<'_> {
                 let tail = match (&row.tail, &row.remainder) {
                     (None, None) => RowTailPlan::Closed,
                     (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
+                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) if is_full_record_key_domain(self.bundle, *key_type) => RowTailPlan::Open,
                     _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
                 };
                 Ok(DescriptorPlan::Record {
@@ -1291,6 +1311,26 @@ mod tests {
             Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })
         ));
         assert_eq!(plan_type_node(&bundle, typed), Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)));
+    }
+
+    #[test]
+    fn explicit_record_key_domains_do_not_widen_during_descriptor_planning() {
+        use telos_semantic::metadata::stable_identity::to_stable_declaration;
+        let core = telos_semantic::core_surface::CoreDeclarationIds::default();
+        let mut fixture = Fixture::new();
+        let keys = [core.symbol, core.string, core.int, core.bool_].map(|id| fixture.nominal(&to_stable_declaration(&id)));
+        let full = fixture.node(TypeNode::Union(Box::new(keys)));
+        let broad = fixture.node(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([]),
+            remainder: AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: full },
+        }));
+        let narrow = fixture.node(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([]),
+            remainder: AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: keys[2] },
+        }));
+        let bundle = fixture.bundle();
+        assert!(matches!(plan_type_node(&bundle, broad), Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })));
+        assert_eq!(plan_type_node(&bundle, narrow), Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)));
     }
 
     #[test]

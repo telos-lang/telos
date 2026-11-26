@@ -1677,6 +1677,53 @@ fn record_metadata_preserves_non_symbol_keys_and_remainder_domains() {
 }
 
 #[test]
+fn scoped_record_remainder_key_domains_survive_metadata_and_query_fingerprints() {
+    use telos_semantic::types::row::AnonymousRecordRemainder;
+    use telos_semantic::types::type_lambda::{ScopedOpenRecord, ScopedRecordTail, ScopedTypeData};
+    use telos_type_meta::scoped_type::{ScopedAnonymousRecordRemainderRef, ScopedRecordTailRef, ScopedTypeNode};
+
+    let mut store = TypeStore::new();
+    let core = telos_semantic::core_surface::CoreDeclarationIds::default();
+    let int = store.nominal(core.int);
+    let string = store.nominal(core.string);
+    let int_key = store.arena_mut().intern_scoped(ScopedTypeData::Free(int));
+    let string_key = store.arena_mut().intern_scoped(ScopedTypeData::Free(string));
+    let bound = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+    let forms = [int_key, string_key, bound].map(|key_type| {
+        let body = store.arena_mut().intern_scoped(ScopedTypeData::OpenRecord(ScopedOpenRecord {
+            fields: Box::new([]),
+            tail: ScopedRecordTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type: bound }),
+        }));
+        store.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE)
+    });
+    let mut query = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).for_query_fingerprints();
+    let fingerprints = forms.map(|form| query.type_fingerprint(form).unwrap());
+    assert_ne!(fingerprints[0], fingerprints[1]);
+    assert_ne!(fingerprints[0], fingerprints[2]);
+    assert_ne!(fingerprints[1], fingerprints[2]);
+
+    let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+    let ids = forms.map(|form| exporter.export_type_form(form).unwrap());
+    assert_ne!(ids[0], ids[1]);
+    assert_ne!(ids[0], ids[2]);
+    let bundle = exporter.build_bundle(&[]).unwrap();
+    let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+    let decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &ValidationLimits::default()).unwrap();
+    let tails = decoded.scoped_types.iter().filter_map(|entry| match &entry.form {
+        ScopedTypeNode::OpenRecord(record) => match &record.tail {
+            ScopedRecordTailRef::Anonymous(ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type }) => Some((*key_type, *value_type)),
+            _ => None,
+        },
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert_eq!(tails.len(), 3);
+    assert!(tails.iter().any(|(key, value)| key == value), "bound key identity must survive");
+    let mut older = decoded;
+    older.header.schema_version = 19;
+    assert!(validate_metadata_bundle(&older, &ValidationLimits::default()).is_err());
+}
+
+#[test]
 fn generalized_record_metadata_capability_is_independent_of_query_fingerprint_mode() {
     use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
     use telos_semantic::types::store::TypeData;

@@ -69,14 +69,14 @@ pub fn inspect_compatibility(loader: &ArtifactLoader<'_>) -> CompatibilityReport
         CompatibilityItemReport {
             name: "Query ABI".to_string(),
             artifact_value: header.query_fingerprint_abi.to_string(),
-            current_value: QUERY_FINGERPRINT_ABI_V4.to_string(),
-            compatible: header.query_fingerprint_abi == QUERY_FINGERPRINT_ABI_V4,
+            current_value: QUERY_FINGERPRINT_ABI_CURRENT.to_string(),
+            compatible: header.query_fingerprint_abi == QUERY_FINGERPRINT_ABI_CURRENT,
         },
         CompatibilityItemReport {
             name: "Metadata schema".to_string(),
             artifact_value: header.type_metadata_schema_version.to_string(),
-            current_value: "1".to_string(),
-            compatible: header.type_metadata_schema_version == 1,
+            current_value: telos_type_meta::TYPE_METADATA_SCHEMA_VERSION.to_string(),
+            compatible: telos_type_meta::header::supports_type_metadata_schema(header.type_metadata_schema_version),
         },
     ];
 

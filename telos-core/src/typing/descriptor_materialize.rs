@@ -30,7 +30,7 @@ use crate::primitive::route_reflection::{
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
     PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, UnsupportedForm,
-    VariancePlan, plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
+    VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
 };
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
 use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeSurfaceRow};
@@ -632,6 +632,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                                 let tail = match (&row.tail, &row.remainder) {
                                     (None, None) => RowTailPlan::Closed,
                                     (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
+                                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) if is_full_record_key_domain(&loaded.bundle, *key_type) => RowTailPlan::Open,
                                     _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into()),
                                 };
                                 let fields = row
@@ -701,6 +702,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                 TypeNode::AnonymousRecord(record) => {
                     let tail = match record.remainder {
                         AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
+                        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } if is_full_record_key_domain(&loaded.bundle, key_type) => RowTailPlan::Open,
                         AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into());
                         }

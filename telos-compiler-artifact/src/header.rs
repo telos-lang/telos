@@ -27,9 +27,9 @@ pub const QUERY_FINGERPRINT_ABI_V3: u32 = 3;
 /// little-endian hosts; the bump records that identity is now pinned and
 /// platform-independent.
 pub const QUERY_FINGERPRINT_ABI_V4: u32 = 4;
-/// The query fingerprint ABI this toolchain produces and accepts.
-pub const QUERY_FINGERPRINT_ABI_V5: u32 = 5;
 /// V5 includes explicit key domains in scoped anonymous Record fingerprints.
+pub const QUERY_FINGERPRINT_ABI_V5: u32 = 5;
+/// The query fingerprint ABI this toolchain produces and accepts.
 pub const QUERY_FINGERPRINT_ABI_CURRENT: u32 = QUERY_FINGERPRINT_ABI_V5;
 pub const SEMANTIC_ARTIFACT_ABI_V2: u32 = 2;
 pub const SEMANTIC_ARTIFACT_ABI_V3: u32 = 3;
