@@ -4181,7 +4181,11 @@ pub const SEMANTIC_WORLD_SCHEMA_V19: u32 = 19;
 /// continues to reuse `CallableSignatureRecordV1`; only logical dependency
 /// identity is new.
 pub const SEMANTIC_WORLD_SCHEMA_V20: u32 = 20;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V20;
+/// Schema V21 records the explicit compile-time capability of every ordinary
+/// algebraic declaration. Earlier worlds predate `const data` and therefore
+/// retain the historical implicit-static interpretation on import.
+pub const SEMANTIC_WORLD_SCHEMA_V21: u32 = 21;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V21;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
