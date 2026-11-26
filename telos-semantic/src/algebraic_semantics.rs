@@ -11,6 +11,24 @@ use telos_ast::ast::ImplementationKind;
 pub type AlgebraicCaseId = VariantId;
 pub type AlgebraicCaseInfo = VariantInfo;
 
+/// Compile-time value capability of an ordinary algebraic declaration.
+///
+/// This is intentionally distinct from `StaticAlgebraicDeclarationInfo`,
+/// which models the retired/type-domain facade catalog. Runtime `data`
+/// declarations are static-capable only through an explicit `const data`
+/// source contract.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AlgebraicStaticCapability {
+    RuntimeOnly,
+    DeclaredConst,
+}
+
+impl AlgebraicStaticCapability {
+    pub const fn is_static_capable(self) -> bool {
+        matches!(self, Self::DeclaredConst)
+    }
+}
+
 /// The specific representation model of an algebraic declaration.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AlgebraicRepresentation {
@@ -39,6 +57,7 @@ pub struct AlgebraicDeclarationInfo {
     /// Whether the declaration is a bodiless `intrinsic type data` pack or row domain facade.
     pub domain_facade: bool,
     pub implementation: ImplementationKind,
+    pub static_capability: AlgebraicStaticCapability,
     pub generic_signature: Option<GenericSignature>,
     pub representation: AlgebraicRepresentation,
     pub static_data: Option<StaticAlgebraicDeclarationInfo>,
