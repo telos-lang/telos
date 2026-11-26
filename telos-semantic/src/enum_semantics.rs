@@ -153,6 +153,10 @@ impl VariantInfo {
 }
 
 impl EnumInfo {
+    pub const fn is_static_capable(&self) -> bool {
+        self.static_capability.is_static_capable()
+    }
+
     pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
         let mut variants = allocations.vector(self.variants.len())?;
         for variant in self.variants.iter() {
@@ -186,6 +190,7 @@ impl EnumInfo {
                 .map(|signature| signature.clone_with_allocation_budget(allocations))
                 .transpose()?,
             static_data,
+            static_capability: self.static_capability,
             default_result_type: self.default_result_type,
             variants: allocations.boxed_slice(variants)?,
             variant_families: allocations.boxed_slice(variant_families)?,
@@ -246,6 +251,9 @@ pub struct EnumInfo {
     /// Canonical static-domain declaration product when this algebraic
     /// declaration is type-only.
     pub static_data: Option<crate::algebraic_semantics::StaticAlgebraicDeclarationInfo>,
+    /// Explicit compile-time construction/projection contract inherited by
+    /// every variant of this declaration.
+    pub static_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
     pub default_result_type: TypeId,
     pub variants: Box<[VariantId]>,
     pub variant_families: Box<[VariantFamilyId]>,
