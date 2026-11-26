@@ -474,10 +474,14 @@ fn subtype_checks_fixed_keys_and_row_tails_against_key_domains() {
     let core = telos_semantic::core_surface::CoreDeclarationIds::default();
     let symbol_type = store.nominal_type(core.symbol);
     let string_type = store.nominal_type(core.string);
-    let int_type = store.nominal_type(core.int);
+    let int_type = store.nominal_type(core.int.clone());
+    let number_type = store.nominal_type(core.number.clone());
     let object_type = store.nominal_type(core.object);
     let field_key_type = store.field_key_type_from_core();
-    let hierarchy = MapTypeHierarchy::new();
+    // Int belongs to the Value stratum, not Object. Install the actual
+    // source-authored Int -> Number edge for this standalone relation test.
+    let mut hierarchy = MapTypeHierarchy::new();
+    hierarchy.insert(core.int, core.number);
     let cancellation = CancellationToken::new();
 
     let mut budget = QueryBudget::default();
@@ -502,12 +506,31 @@ fn subtype_checks_fixed_keys_and_row_tails_against_key_domains() {
             Vec::new(),
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
                 key_type: field_key_type,
+                value_type: number_type,
+            }),
+        )
+        .unwrap();
+    let mut budget = QueryBudget::default();
+    assert!(check_subtype_bounded(&mut store, &hierarchy, int_type, number_type, &mut budget, &cancellation).is_proven());
+    let mut budget = QueryBudget::default();
+    let widened = check_subtype_bounded(&mut store, &hierarchy, source_tail, target_tail, &mut budget, &cancellation);
+    assert!(widened.is_proven(), "both key and value domains widen: {widened:?}");
+
+    // Compatible keys alone cannot justify widening a Value to an Object.
+    let incompatible_value_tail = store
+        .record_row_type_checked(
+            Vec::new(),
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: field_key_type,
                 value_type: object_type,
             }),
         )
         .unwrap();
     let mut budget = QueryBudget::default();
-    assert!(check_subtype_bounded(&mut store, &hierarchy, source_tail, target_tail, &mut budget, &cancellation).is_proven());
+    assert!(matches!(
+        check_subtype_bounded(&mut store, &hierarchy, source_tail, incompatible_value_tail, &mut budget, &cancellation),
+        RelationOutcome::Refuted(_)
+    ));
 
     let reversed_tail = store
         .record_row_type_checked(
