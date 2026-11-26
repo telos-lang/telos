@@ -2,10 +2,10 @@ from universe.attribute import Attribute, MutablePropertyTarget, SetterImplement
 from testkit import Suite
 from testkit.assertions import expectEqual(_, _)
 
-export data clamped(_ minimum: Int, _ maximum: Int)
+export const data clamped(_ minimum: Int, _ maximum: Int)
 impl Attribute for clamped {}
 
-data clampSetter(_ minimum: Int, _ maximum: Int)
+const data clampSetter(_ minimum: Int, _ maximum: Int)
 
 impl<R> SetterImplementationTransform<R, Int> for clampSetter {
   invoke(_ invocation: SetterImplementationInvocation<R, Int>) -> Unit {

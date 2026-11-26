@@ -9,7 +9,7 @@ fn clearObservedCounts() -> Unit {
   let _ = observedCounts.removeAll(where: |_| { true })
 }
 
-export data counted()
+export const data counted()
 impl Attribute for counted {}
 
 impl<R, A: CompletePack<Type>, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for counted {
@@ -21,7 +21,7 @@ impl<R, A: CompletePack<Type>, Out> LayoutDerive<R, CallableTarget<R, A, Out>> f
   }
 }
 
-data countedTransform<R>(_ count: LayoutSlot<R, Int>)
+const data countedTransform<R>(_ count: LayoutSlot<R, Int>)
 
 impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for countedTransform<R> {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {

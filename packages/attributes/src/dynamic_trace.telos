@@ -14,7 +14,7 @@ fn clearDynamicTraceEvents() -> Unit {
 ///
 /// ATTR001.C1.P3 is still closing constrained forwarding, full bilateral
 /// evidence, rest, class-side and class-wide dynamic cases.
-export data dynamicTrace()
+export const data dynamicTrace()
 impl Attribute for dynamicTrace {}
 
 impl<R> DeclarationIntercept<R> for dynamicTrace {

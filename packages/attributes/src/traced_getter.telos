@@ -8,10 +8,10 @@ fn clearGetterEvents() -> Unit {
   let _ = getterEvents.removeAll(where: |_| { true })
 }
 
-export data tracedGetter(_ label: String)
+export const data tracedGetter(_ label: String)
 impl Attribute for tracedGetter {}
 
-data getterTrace(_ label: String)
+const data getterTrace(_ label: String)
 
 impl<R, T> GetterImplementationTransform<R, T> for getterTrace {
   invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {

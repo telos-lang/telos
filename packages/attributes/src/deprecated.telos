@@ -13,10 +13,10 @@ fn clearDeprecationEvents() -> Unit {
 ///
 /// This is intentionally a runtime implementation transform only. Compile-time
 /// use-site warnings require a future compiler advisory protocol.
-export data deprecated(_ message: String)
+export const data deprecated(_ message: String)
 impl Attribute for deprecated {}
 
-data deprecatedTransform(_ message: String)
+const data deprecatedTransform(_ message: String)
 
 impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for deprecatedTransform {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {

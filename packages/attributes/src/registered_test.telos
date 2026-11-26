@@ -7,11 +7,11 @@ from testkit.assertions import expectEqual(_, _)
 ///
 /// It is intentionally named `registeredTest` rather than `test` so it does
 /// not collide with the existing `testkit.test` marker.
-export data registeredTest(_ name: String)
+export const data registeredTest(_ name: String)
 impl Attribute for registeredTest {}
 
-export data registeredTestKey(_ name: String)
-export data registeredTestMetadata()
+export const data registeredTestKey(_ name: String)
+export const data registeredTestMetadata()
 
 impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for registeredTest {
   register(

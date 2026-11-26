@@ -4,11 +4,11 @@ from universe.pack import CompletePack
 from testkit import Suite
 from testkit.assertions import expectEqual(_, _)
 
-export data route(_ method: String, _ path: String)
+export const data route(_ method: String, _ path: String)
 impl Attribute for route {}
 
-export data routeKey(_ method: String, _ path: String)
-export data routeMetadata()
+export const data routeKey(_ method: String, _ path: String)
+export const data routeMetadata()
 
 impl<R, A: CompletePack<Type>, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
   register(

@@ -9,10 +9,10 @@ fn clearTraceEvents() -> Unit {
   let _ = traceEvents.removeAll(where: |_| { true })
 }
 
-export data trace(_ label: String)
+export const data trace(_ label: String)
 impl Attribute for trace {}
 
-data traceTransform(_ label: String)
+const data traceTransform(_ label: String)
 
 impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for traceTransform {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {

@@ -2,10 +2,10 @@ from universe.attribute import Attribute, PendingGetterTarget, DerivedGetterInvo
 from testkit import Suite
 from testkit.assertions import expectEqual(_, _)
 
-export data defaultInt(_ value: Int)
+export const data defaultInt(_ value: Int)
 impl Attribute for defaultInt {}
 
-data defaultIntBody(_ value: Int)
+const data defaultIntBody(_ value: Int)
 
 impl<R> GetterImplementationBody<R, Int> for defaultIntBody {
   invoke(_ invocation: DerivedGetterInvocation<R, Int>) -> Int {
