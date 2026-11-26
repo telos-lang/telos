@@ -271,6 +271,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
         CanonicalUniverseBuildError::NativeContracts(message)
     })?;
 
+    let t_link = std::time::Instant::now();
     let project_universe = Arc::new(ProjectUniverse::new());
     let filesystem = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&project_universe, &filesystem);
@@ -305,7 +306,6 @@ pub(crate) fn build_canonical_universe_program_with_image(
 
     #[cfg(test)]
     CANONICAL_LINKS.fetch_add(1, Ordering::Relaxed);
-    let t_link = std::time::Instant::now();
     let linker = ModuleLinker::new(project_universe.clone(), interfaces);
     let symbolic = Arc::new(
         linker
@@ -314,8 +314,9 @@ pub(crate) fn build_canonical_universe_program_with_image(
     );
     let sources: BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>> =
         source_index.units.iter().map(|unit| (unit.id.clone(), unit.clone())).collect();
-    let (formal_image, semantic_ns) = match formal_image {
-        Some(image) => (image, 0),
+    let symbolic_link_ns = t_link.elapsed().as_nanos() as u64;
+    let (formal_image, semantic_ns, freeze_ns) = match formal_image {
+        Some(image) => (image, 0, 0),
         None => {
             let t_sem = std::time::Instant::now();
             #[cfg(test)]
@@ -327,7 +328,10 @@ pub(crate) fn build_canonical_universe_program_with_image(
                     error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
                 })?
                 .clone();
-            (img, t_sem.elapsed().as_nanos() as u64)
+            let elapsed = t_sem.elapsed().as_nanos() as u64;
+            let freeze_ns = telos_semantic::canonical_image::canonical_universe_source_build_metrics()
+                .map_or(0, |metrics| metrics.freeze_ns);
+            (img, elapsed.saturating_sub(freeze_ns), freeze_ns)
         }
     };
     let semantic = formal_image.snapshot().clone();
@@ -361,6 +365,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
         ensure_executable_match_coverage(&semantic)?;
     }
 
+    let t_finalize_link = std::time::Instant::now();
     let runtime_modules = symbolic.modules.keys().cloned().collect();
     let mut requirements = semantic.generated_runtime_requirements.to_vec();
     let metadata_requirements = crate::modules::compile::runtime_metadata_type_requirements(&semantic, &sources, &runtime_modules, &requirements);
@@ -371,7 +376,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
             .finalize_executable_with_availability((*symbolic).clone(), &semantic.import_phase_products, &requirements, &native_floor_availability)
             .map_err(|error| CanonicalUniverseBuildError::Linking(error.to_string()))?,
     );
-    let link_ns = t_link.elapsed().as_nanos() as u64;
+    let link_ns = symbolic_link_ns + t_finalize_link.elapsed().as_nanos() as u64;
 
     let analyzed = AnalyzedProgram {
         compile_mode: crate::compiler::attributes::CompileMode::Debug,
@@ -427,7 +432,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
             parse_ns,
             link_ns,
             semantic_ns,
-            freeze_ns: 0,
+            freeze_ns,
             lower_ns,
             encode_ns: 0,
             validate_ns: 0,
