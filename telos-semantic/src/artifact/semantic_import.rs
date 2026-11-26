@@ -296,6 +296,10 @@ fn reconstruct_data_info(
         root_form,
         generic_signature,
         static_data,
+        // Artifacts predating explicit const-data capability were published
+        // under TDR-0098's implicit static-data contract. Preserve that
+        // behavior until the V21 capability lane is available.
+        static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         shape,
         components: allocations.boxed_slice(components).map_err(ArtifactError::Allocation)?,
         constructor: DataConstructorSignature {
