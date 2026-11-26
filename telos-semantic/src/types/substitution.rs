@@ -182,6 +182,11 @@ impl TypeSubstitution {
                     .iter()
                     .map(|argument| match argument {
                         super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return Ok(super::store::StaticArgument::Value(value));
+                            }
                             Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
                         }
                         super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(*row)),
@@ -630,7 +635,14 @@ impl TypeSubstitution {
                     .arguments
                     .iter()
                     .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument)),
+                        super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return super::store::StaticArgument::Value(value);
+                            }
+                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                        }
                         super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                         super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
