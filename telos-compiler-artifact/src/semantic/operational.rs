@@ -46,7 +46,7 @@ tagged!(OperationalTargetV1 {
 });
 
 // This op family is inline in SemanticWorldV4, so its new symbolic-goal tag is
-// accepted only when the containing semantic-world schema is V10.
+// accepted in semantic-world schemas V10 and later.
 macro_rules! operational_op_v1 {
     ($( $tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* $(,)? } )? ),* $(,)?) => {
         #[allow(clippy::large_enum_variant)]
@@ -83,7 +83,7 @@ macro_rules! operational_op_v1 {
                     $(
                         $tag => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
                     )*
-                    24 if matches!(input.semantic_world_schema, Some(super::world::SEMANTIC_WORLD_SCHEMA_V10 | super::world::SEMANTIC_WORLD_SCHEMA_V11 | super::world::SEMANTIC_WORLD_SCHEMA_V12 | super::world::SEMANTIC_WORLD_SCHEMA_V13 | super::world::SEMANTIC_WORLD_SCHEMA_V14 | super::world::SEMANTIC_WORLD_SCHEMA_V15 | super::world::SEMANTIC_WORLD_SCHEMA_V16 | super::world::SEMANTIC_WORLD_SCHEMA_V17 | super::world::SEMANTIC_WORLD_SCHEMA_V18 | super::world::SEMANTIC_WORLD_SCHEMA_V19)) => Ok(Self::ProofPredicate {
+                    24 if input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V10) => Ok(Self::ProofPredicate {
                         goal: ProofPredicateGoalV1::read(input)?,
                         result_type: ArtifactTypeId::read(input)?,
                     }),

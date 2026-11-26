@@ -2124,7 +2124,7 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
 #[test]
 fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     use telos_compiler_artifact::semantic::world::{
-        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V19,
+        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_CURRENT,
     };
 
     let cases = [
@@ -2144,7 +2144,7 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
         let encoded = world
             .encode()
             .unwrap_or_else(|error| panic!("{label} report encodes in current schema: {error}"));
-        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V19);
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
         let decoded =
             SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in current schema: {error}"));
         assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
@@ -2178,7 +2178,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V19, TraitSurfaceRecordV1,
+        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_CURRENT, TraitSurfaceRecordV1,
     };
 
     let bool_declaration = StableDeclarationRef {
@@ -2223,7 +2223,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     let valid = with_root(predicate(equivalent(1, 0), ArtifactTypeId(0)));
     valid.validate(&Default::default()).expect("closed symbolic goal with Bool result validates");
     let encoded = valid.encode().expect("proof predicate world encodes");
-    assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V19);
+    assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
     let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("current schema decodes the symbolic goal");
     assert_eq!(decoded, valid, "proof predicate goal survives the codec exactly");
 
@@ -2288,7 +2288,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
 
 #[test]
 fn typed_native_arm_round_trips_in_v17_semantic_world() {
-    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, NativeSurfaceIdV2, SEMANTIC_WORLD_SCHEMA_V19};
+    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, NativeSurfaceIdV2, SEMANTIC_WORLD_SCHEMA_CURRENT};
 
     let mut current = current_world(world(CallableAnalysisStatusV1::Complete));
     current.callable_analyses.clear();
@@ -2303,7 +2303,7 @@ fn typed_native_arm_round_trips_in_v17_semantic_world() {
     });
     current.callable_signatures = vec![signature];
     let encoded = current.encode().expect("typed native signature encodes");
-    assert_eq!(&encoded[..4], &SEMANTIC_WORLD_SCHEMA_V19.to_le_bytes());
+    assert_eq!(&encoded[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
     let restored = SemanticWorldV4::decode(&encoded, &Default::default()).expect("typed native signature decodes");
     assert_eq!(restored.callable_signatures[0].native_id, current.callable_signatures[0].native_id);
 

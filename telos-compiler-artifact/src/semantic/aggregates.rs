@@ -102,19 +102,10 @@ impl Wire for DeclarationShellV2 {
         input.nested(|input| {
             let declaration = StableDeclarationRef::read(input)?;
             let self_type = ArtifactTypeId::read(input)?;
-            let class_object_type = if matches!(
-                input.semantic_world_schema,
-                Some(
-                    crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V13
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
-                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V19
-                )
-            ) {
+            let class_object_type = if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12)
+            {
                 Option::<ArtifactTypeId>::read(input)?
             } else {
                 Some(ArtifactTypeId::read(input)?)
@@ -1206,6 +1197,44 @@ mod hierarchy_policy_wire_tests {
         assert!(decoded.is_base);
         assert!(!decoded.is_sealed);
         assert!(!input.reader.has_remaining());
+    }
+
+    #[test]
+    fn optional_class_object_shell_round_trips_all_supported_schemas_since_v12() {
+        use crate::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V12};
+
+        for class_object_type in [None, Some(ArtifactTypeId(7))] {
+            let shell = DeclarationShellV2 {
+                declaration: owner(),
+                self_type: ArtifactTypeId(3),
+                class_object_type,
+                kind: ArtifactKindId(2),
+                binding: DeclarationTypeBindingV1 {
+                    semantic_form: DeclarationSemanticFormV1::Ordinary,
+                    runtime_owner: None,
+                },
+                parameters: vec![],
+                generic_signature: None,
+                supertype_template: None,
+                intrinsic_type_owner: None,
+            };
+            let mut writer = BinaryWriter::new();
+            shell.write(&mut writer).unwrap();
+            let bytes = writer.into_vec();
+            for schema in SEMANTIC_WORLD_SCHEMA_V12..=SEMANTIC_WORLD_SCHEMA_CURRENT {
+                let mut allocations = AllocationBudget::new(4096);
+                let mut input = Decode {
+                    reader: BinaryReader::new(&bytes),
+                    limits: ValidationLimits::default(),
+                    allocations: &mut allocations,
+                    items_left: 100,
+                    depth: 0,
+                    semantic_world_schema: Some(schema),
+                };
+                assert_eq!(DeclarationShellV2::read(&mut input).unwrap(), shell, "schema V{schema}");
+                assert!(!input.reader.has_remaining());
+            }
+        }
     }
 
     #[test]

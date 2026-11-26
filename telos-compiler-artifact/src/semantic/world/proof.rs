@@ -203,21 +203,7 @@ impl Wire for CallablePatternV1 {
                 8 => Self::Map {
                     entries: Vec::<CallableMapPatternV1>::read(input)?,
                 },
-                9 if matches!(
-                    input.semantic_world_schema,
-                    Some(
-                        super::SEMANTIC_WORLD_SCHEMA_V10
-                            | super::SEMANTIC_WORLD_SCHEMA_V11
-                            | super::SEMANTIC_WORLD_SCHEMA_V12
-                            | super::SEMANTIC_WORLD_SCHEMA_V13
-                            | super::SEMANTIC_WORLD_SCHEMA_V14
-                            | super::SEMANTIC_WORLD_SCHEMA_V15
-                            | super::SEMANTIC_WORLD_SCHEMA_V16
-                            | super::SEMANTIC_WORLD_SCHEMA_V17
-                            | super::SEMANTIC_WORLD_SCHEMA_V18
-                            | super::SEMANTIC_WORLD_SCHEMA_V19
-                    )
-                ) =>
+                9 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V10) =>
                 {
                     Self::TupleCoordinates {
                         entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
@@ -927,6 +913,38 @@ impl ProofValidator<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tuple_coordinate_pattern_accepts_every_supported_schema_since_v10() {
+        let pattern = CallablePatternV1::TupleCoordinates {
+            entries: vec![CallableTuplePatternEntryV1 {
+                coordinate: CallableTuplePatternCoordinateV1::Labeled { label: "value".into() },
+                component_index: Some(0),
+                child: Box::new(CallablePatternV1::Wildcard),
+            }],
+        };
+        let mut writer = BinaryWriter::new();
+        pattern.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in super::super::SEMANTIC_WORLD_SCHEMA_V8..=super::super::SEMANTIC_WORLD_SCHEMA_CURRENT {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallablePatternV1::read(&mut input);
+            if schema < super::super::SEMANTIC_WORLD_SCHEMA_V10 {
+                assert!(decoded.is_err(), "schema V{schema} must reject coordinate patterns");
+            } else {
+                assert_eq!(decoded.unwrap(), pattern, "schema V{schema}");
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
 
     #[test]
     fn callable_proof_local_term_codec_preserves_nested_shapes_and_keys() {

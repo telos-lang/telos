@@ -495,63 +495,15 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(
-                    input.semantic_world_schema,
-                    Some(
-                        SEMANTIC_WORLD_SCHEMA_V9
-                            | SEMANTIC_WORLD_SCHEMA_V10
-                            | SEMANTIC_WORLD_SCHEMA_V11
-                            | SEMANTIC_WORLD_SCHEMA_V12
-                            | SEMANTIC_WORLD_SCHEMA_V13
-                            | SEMANTIC_WORLD_SCHEMA_V14
-                            | SEMANTIC_WORLD_SCHEMA_V15
-                            | SEMANTIC_WORLD_SCHEMA_V16
-                            | SEMANTIC_WORLD_SCHEMA_V17
-                            | SEMANTIC_WORLD_SCHEMA_V18
-                            | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
-                    )
-                ) =>
+                6 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
                 {
                     Self::StaticFuel
                 }
-                7 if matches!(
-                    input.semantic_world_schema,
-                    Some(
-                        SEMANTIC_WORLD_SCHEMA_V9
-                            | SEMANTIC_WORLD_SCHEMA_V10
-                            | SEMANTIC_WORLD_SCHEMA_V11
-                            | SEMANTIC_WORLD_SCHEMA_V12
-                            | SEMANTIC_WORLD_SCHEMA_V13
-                            | SEMANTIC_WORLD_SCHEMA_V14
-                            | SEMANTIC_WORLD_SCHEMA_V15
-                            | SEMANTIC_WORLD_SCHEMA_V16
-                            | SEMANTIC_WORLD_SCHEMA_V17
-                            | SEMANTIC_WORLD_SCHEMA_V18
-                            | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
-                    )
-                ) =>
+                7 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
                 {
                     Self::StaticSemanticBytes
                 }
-                8 if matches!(
-                    input.semantic_world_schema,
-                    Some(
-                        SEMANTIC_WORLD_SCHEMA_V9
-                            | SEMANTIC_WORLD_SCHEMA_V10
-                            | SEMANTIC_WORLD_SCHEMA_V11
-                            | SEMANTIC_WORLD_SCHEMA_V12
-                            | SEMANTIC_WORLD_SCHEMA_V13
-                            | SEMANTIC_WORLD_SCHEMA_V14
-                            | SEMANTIC_WORLD_SCHEMA_V15
-                            | SEMANTIC_WORLD_SCHEMA_V16
-                            | SEMANTIC_WORLD_SCHEMA_V17
-                            | SEMANTIC_WORLD_SCHEMA_V18
-                            | SEMANTIC_WORLD_SCHEMA_V19
-                            | SEMANTIC_WORLD_SCHEMA_V20
-                    )
-                ) =>
+                8 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
                 {
                     Self::StaticCallDepth
                 }
@@ -1937,21 +1889,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(
-                input.semantic_world_schema,
-                Some(
-                    SEMANTIC_WORLD_SCHEMA_V11
-                        | SEMANTIC_WORLD_SCHEMA_V12
-                        | SEMANTIC_WORLD_SCHEMA_V13
-                        | SEMANTIC_WORLD_SCHEMA_V14
-                        | SEMANTIC_WORLD_SCHEMA_V15
-                        | SEMANTIC_WORLD_SCHEMA_V16
-                        | SEMANTIC_WORLD_SCHEMA_V17
-                        | SEMANTIC_WORLD_SCHEMA_V18
-                        | SEMANTIC_WORLD_SCHEMA_V19
-                        | SEMANTIC_WORLD_SCHEMA_V20
-                )
-            ) {
+            let stored_properties = if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V11) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -4243,6 +4181,14 @@ pub const SEMANTIC_WORLD_SCHEMA_V19: u32 = 19;
 /// continues to reuse `CallableSignatureRecordV1`; only logical dependency
 /// identity is new.
 pub const SEMANTIC_WORLD_SCHEMA_V20: u32 = 20;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V20;
+
+/// The container directory and section decoder must accept the same versions.
+/// Field-level feature gates use their introduction version, not an exhaustive
+/// list of later schema versions.
+pub(crate) fn semantic_world_schema_supported(schema: u32) -> bool {
+    (SEMANTIC_WORLD_SCHEMA_V8..=SEMANTIC_WORLD_SCHEMA_CURRENT).contains(&schema)
+}
 
 record!(
     /// Canonical instantiation facts of one class declaration: declared
@@ -4377,7 +4323,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V20);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -4388,7 +4334,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V20);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -4412,22 +4358,7 @@ impl SemanticWorldV4 {
                 )));
             }
             // Earlier schemas predate portable static callable bodies.
-            if !matches!(
-                schema,
-                SEMANTIC_WORLD_SCHEMA_V8
-                    | SEMANTIC_WORLD_SCHEMA_V9
-                    | SEMANTIC_WORLD_SCHEMA_V10
-                    | SEMANTIC_WORLD_SCHEMA_V11
-                    | SEMANTIC_WORLD_SCHEMA_V12
-                    | SEMANTIC_WORLD_SCHEMA_V13
-                    | SEMANTIC_WORLD_SCHEMA_V14
-                    | SEMANTIC_WORLD_SCHEMA_V15
-                    | SEMANTIC_WORLD_SCHEMA_V16
-                    | SEMANTIC_WORLD_SCHEMA_V17
-                    | SEMANTIC_WORLD_SCHEMA_V18
-                    | SEMANTIC_WORLD_SCHEMA_V19
-                    | SEMANTIC_WORLD_SCHEMA_V20
-            ) {
+            if !semantic_world_schema_supported(schema) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);

@@ -200,20 +200,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::module_world_v7::MODULE_WORLD_SCHEMA_V7
                         || schema_version == crate::module_world_v8::MODULE_WORLD_SCHEMA_V8
                 }
-                SectionKind::SemanticWorld => {
-                    schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V8
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V9
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V10
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V11
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V13
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
-                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V19
-                }
+                SectionKind::SemanticWorld => crate::semantic::world::semantic_world_schema_supported(schema_version),
                 SectionKind::QueryImage => schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4 || schema_version == crate::query::QUERY_IMAGE_SCHEMA_V5,
                 SectionKind::Metadata => schema_version == crate::metadata::METADATA_SECTION_SCHEMA_V1,
                 SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
