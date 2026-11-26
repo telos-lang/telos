@@ -6483,27 +6483,34 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        // Body-bearing trait defaults use the same canonical signature table
-        // as ordinary declaration-owned callables. Their initial contract is
-        // the already-published trait surface signature. The body provider
-        // publishes validation into the canonical effective signature, while
-        // TraitSurface remains a declaration-contract projection.
+        // Every declared trait requirement owns a declaration contract and a
+        // canonical signature row, including bodyless requirements consumed by
+        // conformance planning. The artifact query profile represents both
+        // query families through that signature row. Only defaults can retain
+        // body-derived certification; TraitSurface itself remains a contract
+        // projection.
         //
         // Only this workspace's trait surfaces own signature publication.
         // Parent surfaces already have immutable effective signatures in the
         // canonical aggregate and must not be replayed or inserted locally.
         for (_, surface) in trait_surfaces.iter_local() {
             for (_, member) in surface.iter() {
-                // The original trait owns default-body contracts, never a
-                // specialized inherited requirement view in a child trait.
-                if !member.default_present || member.requirement.owner != surface.declaration {
+                // A specialized inherited view is not the original callable's
+                // declaration contract.
+                if member.requirement.owner != surface.declaration {
                     continue;
                 }
-                let signature = callable_signatures
-                    .get(&member.callable)
-                    .filter(|signature| signature.declaration_contract() == member.signature.declaration_contract())
-                    .cloned()
-                    .unwrap_or_else(|| member.signature.clone());
+                let signature = if member.default_present {
+                    callable_signatures
+                        .get(&member.callable)
+                        .filter(|signature| signature.declaration_contract() == member.signature.declaration_contract())
+                        .cloned()
+                        .unwrap_or_else(|| member.signature.clone())
+                } else {
+                    // Removing a default must not preserve its former body
+                    // certification on an otherwise unchanged requirement.
+                    member.signature.clone()
+                };
                 let published = match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature)) {
                     QueryOutcome::Ready(signature) => signature,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -6512,7 +6519,8 @@ impl SemanticWorkspaceSession {
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 };
                 callable_signatures.insert((*published).clone());
-                if let Some(previous) = previous_callable_formal_states.get(&member.callable)
+                if member.default_present
+                    && let Some(previous) = previous_callable_formal_states.get(&member.callable)
                     && previous.declaration_contract() == published.declaration_contract()
                     && (published.return_validation != previous.return_validation
                         || published.inferred_return != previous.inferred_return)

@@ -6884,7 +6884,8 @@ fn portable_query_product_ref(
                     &world.callable_signatures,
                     |row| &row.callable == owner,
                     "callable-declaration-contract query owner has no callable-signature semantic row",
-                )?,
+                )
+                .map_err(|error| referential(format!("{error}; stable owner={owner:?}; native owner={:?}", contract.callable)))?,
             )
         }
         (K::CallableSignature, O::Callable(owner)) => (
@@ -8455,6 +8456,23 @@ mod package_owned_identity_tests {
         let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
             .expect("an existential alias and its dispatch site export");
 
+        // The bodyless requirement is consumed by a conformance plan. It must
+        // own an ordinary signature row for its declaration-contract query,
+        // without acquiring a definition or a synthetic checked body.
+        let error_trait = snapshot.trait_surfaces.iter().find(|(id, _)| id.name.as_ref() == "Error").unwrap().1;
+        let (_, requirement) = error_trait.iter().next().unwrap();
+        assert!(!requirement.default_present);
+        let requirement_id = &requirement.callable;
+        let contract = snapshot.callable_declaration_contracts.get(requirement_id).expect("bodyless requirement contract");
+        let signature = snapshot.callable_signatures.get(requirement_id).expect("bodyless requirement canonical signature");
+        assert_eq!(contract, &signature.declaration_contract());
+        assert_eq!(signature.return_validation, requirement.signature.return_validation);
+        assert!(signature.inferred_return.is_none());
+        assert!(snapshot.callable_definitions.get(requirement_id).is_none());
+        assert!(snapshot.callable_analyses.get(requirement_id).is_none());
+        let stable_requirement = to_stable_callable_with_context(requirement_id, &identity);
+        assert!(world.callable_signatures.iter().any(|row| row.callable == stable_requirement));
+
         assert!(
             world.type_graph.types.iter().any(
                 |entry| matches!(&entry.form, TypeV1::Existential { trait_arguments, associated, .. } if trait_arguments.is_empty() && associated.is_empty())
@@ -8489,6 +8507,12 @@ mod package_owned_identity_tests {
         );
 
         let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).expect("the existential world imports");
+        let imported_contract = imported.snapshot.callable_declaration_contracts.get(requirement_id).expect("relocated requirement contract");
+        assert_eq!(
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(imported_contract, &imported.snapshot.store),
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store),
+        );
+        assert!(imported.snapshot.callable_definitions.get(requirement_id).is_none());
         let imported_coercions: Vec<_> = imported
             .snapshot
             .callable_analyses

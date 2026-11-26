@@ -2876,6 +2876,16 @@ mod tests {
                 continue;
             }
             *observed.entry(key.kind()).or_default() += 1;
+            if let QueryKey::CallableDeclarationContract(callable) = key {
+                let contract = image.snapshot().callable_declaration_contracts.get(callable).expect("required declaration contract");
+                let signature = image.snapshot().callable_signatures.get(callable)
+                    .unwrap_or_else(|| panic!("required declaration-contract root has no canonical signature: {callable:?}"));
+                assert_eq!(
+                    crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &image.snapshot().store),
+                    crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &image.snapshot().store),
+                    "required declaration-contract root disagrees with its signature row: {callable:?}",
+                );
+            }
             assert!(db.is_current(key), "required canonical root must be current: {key:?}");
             assert!(db.validate_ready(key), "required canonical root must validate ready: {key:?}");
             assert_eq!(
