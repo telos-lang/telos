@@ -609,6 +609,49 @@ export Consumer
 }
 
 #[test]
+fn t12_6_forwarded_record_capture_preserves_identity_across_prefix_edits() {
+    use telos_semantic::types::store::TypeData;
+
+    let module = module("t12_6_forwarded_fields");
+    let fields = DeclarationId::new(module.clone(), "Fields".into());
+    let direct = DeclarationId::new(module.clone(), "Direct".into());
+    let forwarded = DeclarationId::new(module.clone(), "ForwardedPayload".into());
+    let mut warm = SemanticWorkspaceSession::new();
+    let mut previous = None;
+    for (index, prefix) in ["id: Int", "id: Int, tag: String", "id: Int"].into_iter().enumerate() {
+        let source = format!(r#"
+type Fields<**Fs> where Fs: RecordFields = {{ {prefix}, **Fs }}
+type Forwarded<**Fs> where Fs: RecordFields = Fields<**Fs>
+type Direct = Fields<**{{ z: Int, a: String }}>
+type ForwardedPayload = Forwarded<**{{ a: String, z: Int }}>
+"#);
+        let update = warm.update(single_module_input(module.clone(), &source, index as u64 + 1)).expect("warm row forwarding");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), &source, 1))
+            .expect("cold row forwarding");
+        assert!(!update.snapshot.has_errors(), "revision {index}: {:?}", diagnostic_summary(&update.snapshot));
+        assert_eq!(diagnostic_summary(&update.snapshot), diagnostic_summary(&cold.snapshot));
+        assert_eq!(alias_summary(&update.snapshot, &fields), alias_summary(&cold.snapshot, &fields));
+        for snapshot in [&update.snapshot, &cold.snapshot] {
+            let direct_form = snapshot.type_aliases.form(&direct).expect("direct alias");
+            let forwarded_form = snapshot.type_aliases.form(&forwarded).expect("forwarded alias");
+            assert_eq!(direct_form, forwarded_form, "row forwarding preserves canonical identity");
+            let TypeData::Record(row) = snapshot.store.get(forwarded_form) else {
+                panic!("expected a canonical record");
+            };
+            assert_eq!(snapshot.store.record_row(*row).fields.len(), if index == 1 { 4 } else { 3 });
+        }
+        let form = update.snapshot.type_aliases.form(&forwarded).unwrap();
+        let cold_form = cold.snapshot.type_aliases.form(&forwarded).unwrap();
+        assert_eq!(update.snapshot.store.format_type(form), cold.snapshot.store.format_type(cold_form));
+        if let Some(previous) = previous {
+            assert_ne!(form, previous, "prefix edit must change the forwarded alias");
+        }
+        previous = Some(form);
+    }
+}
+
+#[test]
 fn t12_6_imported_aggregate_capture_kind_transition_invalidates_exact_consumer() {
     use telos_semantic::types::store::TypeData;
 
