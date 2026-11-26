@@ -3639,6 +3639,11 @@ impl SemanticWorkspaceSession {
                 if retained_from_unchanged_module || retained_header_in_changed_module {
                     declarations.refresh_shell_preserving_registered_projections(info.clone());
                 }
+                if retained_from_unchanged_module
+                    && let Some(capability) = previous.declarations.algebraic_static_capability(declaration)
+                {
+                    declarations.register_algebraic_static_capability(declaration.clone(), capability);
+                }
             }
         }
         let mut hierarchy = previous_snapshot
@@ -4763,6 +4768,7 @@ impl SemanticWorkspaceSession {
                     collect_kind_signature_header_dependencies(kind, module_id, &resolver, &generic_header_nodes, &mut header_dependencies);
                     dependencies.extend(header_dependencies.into_iter().map(TypeSignatureDependencyNode::Header));
                 }
+                let mut bound_annotations = Vec::new();
                 for parameter in parameters {
                     if let Some(kind) = &parameter.kind {
                         let mut alias_dependencies = BTreeSet::new();
@@ -4771,6 +4777,17 @@ impl SemanticWorkspaceSession {
                         let mut header_dependencies = BTreeSet::new();
                         collect_kind_signature_header_dependencies(kind, module_id, &resolver, &generic_header_nodes, &mut header_dependencies);
                         dependencies.extend(header_dependencies.into_iter().map(TypeSignatureDependencyNode::Header));
+                    }
+                    for bound in &parameter.bounds {
+                        match bound {
+                            telos_ast::ast::GenericParameterBoundSyntax::Subtype { upper, .. } => bound_annotations.push(upper),
+                            telos_ast::ast::GenericParameterBoundSyntax::Conforms { bounds, .. } => {
+                                for bound in bounds {
+                                    bound_annotations.push(&bound.trait_type);
+                                    bound_annotations.extend(bound.associated_specializations.iter().map(|specialization| &specialization.value));
+                                }
+                            }
+                        }
                     }
                 }
                 if let Some(superclass) = superclass {
@@ -4795,17 +4812,16 @@ impl SemanticWorkspaceSession {
                 }
                 if let Some(where_clause) = where_clause {
                     for constraint in &where_clause.constraints {
-                        let mut annotations = Vec::new();
                         match constraint {
                             telos_ast::ast::GenericConstraintSyntax::Subtype { lower, upper, .. }
                             | telos_ast::ast::GenericConstraintSyntax::Equivalent { left: lower, right: upper, .. } => {
-                                annotations.extend([lower, upper]);
+                                bound_annotations.extend([lower, upper]);
                             }
                             telos_ast::ast::GenericConstraintSyntax::Conforms { subject, bounds, .. } => {
-                                annotations.push(subject);
+                                bound_annotations.push(subject);
                                 for bound in bounds {
-                                    annotations.push(&bound.trait_type);
-                                    annotations.extend(bound.associated_specializations.iter().map(|specialization| &specialization.value));
+                                    bound_annotations.push(&bound.trait_type);
+                                    bound_annotations.extend(bound.associated_specializations.iter().map(|specialization| &specialization.value));
                                 }
                             }
                             telos_ast::ast::GenericConstraintSyntax::KindFact { kind, .. } => {
@@ -4818,28 +4834,28 @@ impl SemanticWorkspaceSession {
                             }
                             telos_ast::ast::GenericConstraintSyntax::Invalid { .. } => {}
                         }
-                        for annotation in annotations {
-                            let mut referenced = BTreeSet::new();
-                            collect_type_annotation_declarations(annotation, module_id, &resolver, &mut referenced);
-                            dependencies.extend(
-                                referenced
-                                    .iter()
-                                    .filter(|dependency| alias_nodes.contains(*dependency))
-                                    .cloned()
-                                    .map(TypeSignatureDependencyNode::Alias),
-                            );
-                            dependencies.extend(
-                                referenced
-                                    .into_iter()
-                                    .filter(|dependency| generic_header_nodes.contains(dependency))
-                                    .map(TypeSignatureDependencyNode::Header),
-                            );
-                            let mut projected_members = BTreeSet::new();
-                            collect_source_member_projection_dependencies(annotation, module_id, &resolver, &source_member_ids, &mut projected_members);
-                            dependencies.extend(projected_members.into_iter().map(TypeSignatureDependencyNode::Member));
-                            collect_static_case_signature_dependencies(annotation, module_id, &resolver, &static_case_catalogs, &mut dependencies);
-                        }
                     }
+                }
+                for annotation in bound_annotations {
+                    let mut referenced = BTreeSet::new();
+                    collect_type_annotation_declarations(annotation, module_id, &resolver, &mut referenced);
+                    dependencies.extend(
+                        referenced
+                            .iter()
+                            .filter(|dependency| alias_nodes.contains(*dependency))
+                            .cloned()
+                            .map(TypeSignatureDependencyNode::Alias),
+                    );
+                    dependencies.extend(
+                        referenced
+                            .into_iter()
+                            .filter(|dependency| generic_header_nodes.contains(dependency))
+                            .map(TypeSignatureDependencyNode::Header),
+                    );
+                    let mut projected_members = BTreeSet::new();
+                    collect_source_member_projection_dependencies(annotation, module_id, &resolver, &source_member_ids, &mut projected_members);
+                    dependencies.extend(projected_members.into_iter().map(TypeSignatureDependencyNode::Member));
+                    collect_static_case_signature_dependencies(annotation, module_id, &resolver, &static_case_catalogs, &mut dependencies);
                 }
                 dependencies.remove(&TypeSignatureDependencyNode::Header(declaration.clone()));
                 signature_graph.insert(node.clone(), dependencies);
@@ -4994,6 +5010,41 @@ impl SemanticWorkspaceSession {
         for declaration in source_trait_header_ids.iter() {
             trait_headers.remove(declaration);
         }
+        resolver.update_trait_headers(&trait_headers);
+
+        let mut enum_semantics = previous_snapshot.as_ref().map_or_else(
+            || self.base_enum_semantics.clone(),
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    EnumSemanticTable::with_parent(snapshot.enum_semantics.clone())
+                } else {
+                    (*snapshot.enum_semantics).clone()
+                }
+            },
+        );
+        for module in structural_work_modules.iter().chain(removed_modules.iter()) {
+            enum_semantics.remove_module(module);
+        }
+        for base_prod in &self.base_enum_products {
+            let _ = query_enum_declaration(&mut self.db, base_prod.clone());
+        }
+        resolver.update_enum_semantics(&enum_semantics);
+        let mut pending_source_enums = BTreeMap::<DeclarationId, (ModuleId, telos_ast::ast::AlgebraicDef)>::new();
+        for module_id in &structural_work_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module_id) else {
+                continue;
+            };
+            for stmt in &shard.source.program.statements {
+                if let Statement::Data(data_def) = stmt
+                    && !data_def.is_intrinsic_facade()
+                    && data_def.is_sum()
+                {
+                    let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
+                    pending_source_enums.insert(decl_id, (module_id.clone(), data_def.clone()));
+                }
+            }
+        }
+        let mut published_source_enums = BTreeSet::<DeclarationId>::new();
 
         // Resolve source members whose own signature prerequisites are already
         // available. This publishes one canonical surface early enough for
@@ -5078,6 +5129,7 @@ impl SemanticWorkspaceSession {
             .filter(|declaration| !type_signature_cycle_headers.contains(*declaration))
             .cloned()
             .collect::<BTreeSet<_>>();
+        let mut relax_pending_enum_wait = false;
         loop {
             let ready_case = pending_static_cases
                 .iter()
@@ -5119,21 +5171,67 @@ impl SemanticWorkspaceSession {
                 pending_static_cases.remove(&case_id);
                 continue;
             }
+            let ready_enum = pending_source_enums
+                .iter()
+                .find(|(declaration, (module_id, data_def))| {
+                    source_enum_signature_dependencies_ready(
+                        declaration,
+                        module_id,
+                        data_def,
+                        &declarations,
+                        &resolver,
+                        &generic_header_nodes,
+                        &trait_headers,
+                        &source_trait_header_ids,
+                        &alias_sources,
+                        &type_aliases,
+                        &pending_aliases,
+                        &type_member_declarations_table,
+                        &static_case_signatures_table,
+                    )
+                })
+                .map(|(declaration, _)| declaration.clone());
+            if let Some(declaration) = ready_enum
+                && let Some((module_id, data_def)) = pending_source_enums.remove(&declaration)
+            {
+                publish_source_enum_declaration(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &declarations,
+                    &resolver,
+                    &static_case_catalogs,
+                    &static_case_signatures_table,
+                    &mut enum_semantics,
+                    &mut diags_by_module,
+                    &mut published_source_enums,
+                    &declaration,
+                    &module_id,
+                    &data_def,
+                );
+                continue;
+            }
             let ready_trait_header = pending_trait_headers
                 .iter()
                 .find(|declaration| {
-                    signature_graph
-                        .get(&TypeSignatureDependencyNode::Header((*declaration).clone()))
-                        .is_none_or(|dependencies| {
-                            dependencies.iter().all(|dependency| match dependency {
-                                TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
-                                TypeSignatureDependencyNode::Header(header) => {
-                                    signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
-                                }
-                                TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
-                                TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
+                    let unresolved_pending_enum = !relax_pending_enum_wait
+                        && source_trait_definitions
+                            .get(*declaration)
+                            .is_some_and(|(module_id, trait_def)| {
+                                trait_def_references_pending_source_enum(module_id, trait_def, &resolver, &pending_source_enums)
+                            });
+                    !unresolved_pending_enum
+                        && signature_graph
+                            .get(&TypeSignatureDependencyNode::Header((*declaration).clone()))
+                            .is_none_or(|dependencies| {
+                                dependencies.iter().all(|dependency| match dependency {
+                                    TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
+                                    TypeSignatureDependencyNode::Header(header) => {
+                                        signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                    }
+                                    TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
+                                    TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
+                                })
                             })
-                        })
                 })
                 .cloned();
             if let Some(declaration) = ready_trait_header {
@@ -5182,6 +5280,7 @@ impl SemanticWorkspaceSession {
                             QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                         };
+                        resolver.publish_trait_header(Arc::clone(&header));
                         trait_headers.insert(header);
                     }
                 }
@@ -5191,9 +5290,14 @@ impl SemanticWorkspaceSession {
             let ready_alias = pending_aliases
                 .iter()
                 .find(|declaration| {
-                    alias_dependencies
-                        .get(*declaration)
-                        .is_none_or(|dependencies| dependencies.iter().all(|dependency| !pending_aliases.contains(dependency)))
+                    let unresolved_pending_enum = !relax_pending_enum_wait
+                        && alias_sources.get(*declaration).is_some_and(|(module_id, alias)| {
+                            static_definition_references_pending_source_enum(module_id, alias, &resolver, &pending_source_enums)
+                        });
+                    !unresolved_pending_enum
+                        && alias_dependencies
+                            .get(*declaration)
+                            .is_none_or(|dependencies| dependencies.iter().all(|dependency| !pending_aliases.contains(dependency)))
                         && signature_graph
                             .get(&TypeSignatureDependencyNode::Alias((*declaration).clone()))
                             .is_none_or(|dependencies| {
@@ -5240,7 +5344,13 @@ impl SemanticWorkspaceSession {
                             })
                     })
                     .cloned();
-                let Some(id) = ready_member else { break };
+                let Some(id) = ready_member else {
+                    if !relax_pending_enum_wait && !pending_source_enums.is_empty() {
+                        relax_pending_enum_wait = true;
+                        continue;
+                    }
+                    break;
+                };
                 if let Some((module_id, definition)) = member_definitions.get(&id)
                     && let Some(shard) = self.semantic_structure_shards.get(module_id)
                 {
@@ -5779,6 +5889,25 @@ impl SemanticWorkspaceSession {
                     let info = NominalDeclarationHeader::classless_intrinsic_type(Arc::make_mut(&mut self.store), decl_id, generic_signature, result_kind);
                     declarations.refresh_shell_preserving_registered_projections(info);
                 }
+            }
+        }
+        let remaining_source_enum_ids = pending_source_enums.keys().cloned().collect::<Vec<_>>();
+        for decl_id in remaining_source_enum_ids {
+            if let Some((module_id, data_def)) = pending_source_enums.remove(&decl_id) {
+                publish_source_enum_declaration(
+                    &mut self.db,
+                    Arc::make_mut(&mut self.store),
+                    &declarations,
+                    &resolver,
+                    &static_case_catalogs,
+                    &static_case_signatures_table,
+                    &mut enum_semantics,
+                    &mut diags_by_module,
+                    &mut published_source_enums,
+                    &decl_id,
+                    &module_id,
+                    &data_def,
+                );
             }
         }
 
@@ -6600,7 +6729,6 @@ impl SemanticWorkspaceSession {
         let static_intrinsics =
             crate::static_intrinsic::StaticIntrinsicRegistry::from_canonical_core().map_err(|error| QueryOutcome::Failed(error.to_string()))?;
         let early_data_semantics = self.base_data_semantics.clone();
-        let early_enum_semantics = self.base_enum_semantics.clone();
         let no_deferred_static_definitions = BTreeSet::new();
         let mut class_surface_inputs = Vec::new();
         for module_id in &formal_declaration_modules {
@@ -6684,7 +6812,7 @@ impl SemanticWorkspaceSession {
                                 field_signatures: &field_signatures,
                                 callable_signatures: &callable_signatures,
                                 data_semantics: &early_data_semantics,
-                                enum_semantics: &early_enum_semantics,
+                                enum_semantics: &enum_semantics,
                                 associated_families: &associated_surfaces_table,
                                 deferred_static_definitions: &no_deferred_static_definitions,
                                 intrinsics: &static_intrinsics,
@@ -6807,7 +6935,7 @@ impl SemanticWorkspaceSession {
                                 field_signatures: &field_signatures,
                                 callable_signatures: &callable_signatures,
                                 data_semantics: &early_data_semantics,
-                                enum_semantics: &early_enum_semantics,
+                                enum_semantics: &enum_semantics,
                                 associated_families: &associated_surfaces_table,
                                 deferred_static_definitions: &no_deferred_static_definitions,
                                 intrinsics: &static_intrinsics,
@@ -7257,16 +7385,6 @@ impl SemanticWorkspaceSession {
                 }
             },
         );
-        let mut enum_semantics = previous_snapshot.as_ref().map_or_else(
-            || self.base_enum_semantics.clone(),
-            |snapshot| {
-                if previous_snapshot_is_immutable_base {
-                    EnumSemanticTable::with_parent(snapshot.enum_semantics.clone())
-                } else {
-                    (*snapshot.enum_semantics).clone()
-                }
-            },
-        );
         let mut enum_requirements_table = previous_snapshot.as_ref().map_or_else(
             || self.base_enum_requirements.clone(),
             |snapshot| {
@@ -7287,16 +7405,12 @@ impl SemanticWorkspaceSession {
         );
         for module in structural_work_modules.iter().chain(removed_modules.iter()) {
             data_semantics.remove_module(module);
-            enum_semantics.remove_module(module);
             enum_requirements_table.remove_module(module);
             associated_static_domains_table.retain(|id, _| &id.owner.module != module);
         }
 
         for base_prod in &self.base_data_products {
             let _ = query_data_declaration(&mut self.db, base_prod.clone());
-        }
-        for base_prod in &self.base_enum_products {
-            let _ = query_enum_declaration(&mut self.db, base_prod.clone());
         }
         for base_assoc in &self.base_associated_surface_products {
             let _ = query_associated_surface(&mut self.db, base_assoc.clone());
@@ -7328,43 +7442,29 @@ impl SemanticWorkspaceSession {
                         continue;
                     }
                     let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                    let static_catalog = (data_def.domain_facade)
-                        .then(|| static_case_catalogs.get(&crate::identity::StaticDomainDeclarationId::Nominal(decl_id.clone())))
-                        .flatten()
-                        .map(Arc::as_ref);
                     if data_def.is_sum() {
-                        let Some(enum_product) = crate::checker::enum_declaration::build_enum_semantics_with_static_products(
-                            &decl_id,
-                            data_def,
+                        if published_source_enums.contains(&decl_id) {
+                            continue;
+                        }
+                        publish_source_enum_declaration(
+                            &mut self.db,
                             Arc::make_mut(&mut self.store),
                             &declarations,
                             &resolver,
-                            module_id,
-                            static_catalog,
+                            &static_case_catalogs,
                             &static_case_signatures_table,
-                        ) else {
-                            diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                module_id.clone(),
-                                DiagnosticCode::AnnotationUnresolved,
-                                format!("enum `{}` has no published declaration type", data_def.name),
-                                data_def.range,
-                            ));
-                            continue;
-                        };
-
-                        diags_by_module
-                            .entry(module_id.clone())
-                            .or_default()
-                            .extend(enum_product.diagnostics.iter().cloned());
-
-                        enum_semantics.insert_enum(enum_product.info.clone());
-                        for v in enum_product.variants.iter() {
-                            enum_semantics.insert_variant(v.clone());
-                        }
-
-                        let arc_enum_product = Arc::new(enum_product);
-                        let _ = query_enum_declaration(&mut self.db, arc_enum_product);
+                            &mut enum_semantics,
+                            &mut diags_by_module,
+                            &mut published_source_enums,
+                            &decl_id,
+                            module_id,
+                            data_def,
+                        );
                     } else {
+                        let static_catalog = (data_def.domain_facade)
+                            .then(|| static_case_catalogs.get(&crate::identity::StaticDomainDeclarationId::Nominal(decl_id.clone())))
+                            .flatten()
+                            .map(Arc::as_ref);
                         let Some(data_product) = crate::checker::data_declaration::build_data_semantics_with_static_products(
                             &decl_id,
                             data_def,
@@ -8285,7 +8385,7 @@ impl SemanticWorkspaceSession {
                                         field_signatures: &field_signatures,
                                         callable_signatures: &callable_signatures,
                                         data_semantics: &early_data_semantics,
-                                        enum_semantics: &early_enum_semantics,
+                                        enum_semantics: &enum_semantics,
                                         associated_families: &associated_surfaces_table,
                                         deferred_static_definitions: &no_deferred_static_definitions,
                                         intrinsics: &static_intrinsics,
@@ -14648,6 +14748,286 @@ fn signature_header_is_available(
     } else {
         declarations.generic_binder_header(declaration).is_some()
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish_source_enum_declaration(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &LinkedTypeResolver,
+    static_case_catalogs: &BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>,
+    static_case_signatures: &crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>,
+    enum_semantics: &mut EnumSemanticTable,
+    diags_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
+    published_source_enums: &mut BTreeSet<DeclarationId>,
+    decl_id: &DeclarationId,
+    module_id: &ModuleId,
+    data_def: &telos_ast::ast::AlgebraicDef,
+) {
+    let static_catalog = (data_def.domain_facade)
+        .then(|| static_case_catalogs.get(&crate::identity::StaticDomainDeclarationId::Nominal(decl_id.clone())))
+        .flatten()
+        .map(Arc::as_ref);
+    let Some(enum_product) = crate::checker::enum_declaration::build_enum_semantics_with_static_products(
+        decl_id,
+        data_def,
+        store,
+        declarations,
+        resolver,
+        module_id,
+        static_catalog,
+        static_case_signatures,
+    ) else {
+        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+            module_id.clone(),
+            DiagnosticCode::AnnotationUnresolved,
+            format!("enum `{}` has no published declaration type", data_def.name),
+            data_def.range,
+        ));
+        published_source_enums.insert(decl_id.clone());
+        return;
+    };
+
+    diags_by_module
+        .entry(module_id.clone())
+        .or_default()
+        .extend(enum_product.diagnostics.iter().cloned());
+
+    enum_semantics.insert_enum(enum_product.info.clone());
+    for v in enum_product.variants.iter() {
+        enum_semantics.insert_variant(v.clone());
+    }
+
+    let arc_enum_product = Arc::new(enum_product);
+    let _ = query_enum_declaration(db, arc_enum_product);
+    resolver.update_enum_semantics(enum_semantics);
+    published_source_enums.insert(decl_id.clone());
+}
+
+#[allow(clippy::too_many_arguments)]
+fn source_enum_signature_dependencies_ready(
+    declaration: &DeclarationId,
+    module_id: &ModuleId,
+    data_def: &telos_ast::ast::AlgebraicDef,
+    declarations: &DeclarationTypeTable,
+    resolver: &LinkedTypeResolver,
+    generic_header_nodes: &BTreeSet<DeclarationId>,
+    trait_headers: &crate::traits::TraitHeaderTable,
+    source_trait_header_ids: &BTreeSet<DeclarationId>,
+    alias_sources: &BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::TypeAliasDef)>,
+    type_aliases: &TypeAliasTable,
+    pending_aliases: &BTreeSet<DeclarationId>,
+    type_member_declarations: &crate::parent_map::ParentMap<
+        crate::types::type_member::TypeMemberDeclarationId,
+        Arc<crate::db::product::TypeMemberDeclarationProduct>,
+    >,
+    static_case_signatures: &crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>,
+) -> bool {
+    let has_generic_header = !data_def.generic_parameters.is_empty() || data_def.where_clause.is_some();
+    if has_generic_header && declarations.generic_signature(declaration).is_none() {
+        return false;
+    }
+    let Some(sum_shape) = data_def.sum_shape() else {
+        return true;
+    };
+    let mut annotations = Vec::<&TypeAnnotation>::new();
+    for variant in &sum_shape.cases {
+        for parameter in &variant.generic_parameters {
+            for bound in &parameter.bounds {
+                match bound {
+                    telos_ast::ast::GenericParameterBoundSyntax::Subtype { upper, .. } => annotations.push(upper),
+                    telos_ast::ast::GenericParameterBoundSyntax::Conforms { bounds, .. } => {
+                        for bound in bounds {
+                            annotations.push(&bound.trait_type);
+                            annotations.extend(bound.associated_specializations.iter().map(|spec| &spec.value));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(where_clause) = &variant.where_clause {
+            for constraint in &where_clause.constraints {
+                match constraint {
+                    telos_ast::ast::GenericConstraintSyntax::Subtype { lower, upper, .. }
+                    | telos_ast::ast::GenericConstraintSyntax::Equivalent { left: lower, right: upper, .. } => {
+                        annotations.extend([lower, upper]);
+                    }
+                    telos_ast::ast::GenericConstraintSyntax::Conforms { subject, bounds, .. } => {
+                        annotations.push(subject);
+                        for bound in bounds {
+                            annotations.push(&bound.trait_type);
+                            annotations.extend(bound.associated_specializations.iter().map(|spec| &spec.value));
+                        }
+                    }
+                    telos_ast::ast::GenericConstraintSyntax::KindFact { .. }
+                    | telos_ast::ast::GenericConstraintSyntax::Invalid { .. } => {}
+                }
+            }
+        }
+        if let Some(ret) = &variant.result_annotation {
+            annotations.push(ret);
+        }
+        match &variant.payload {
+            telos_ast::ast::CasePayloadSyntax::Singleton => {}
+            telos_ast::ast::CasePayloadSyntax::Tuple { parameters, .. } => {
+                for param in parameters {
+                    if let Some(ann) = param.type_annotation() {
+                        annotations.push(ann);
+                    }
+                }
+            }
+            telos_ast::ast::CasePayloadSyntax::Record { components, .. } => {
+                for comp in components {
+                    annotations.push(&comp.annotation);
+                }
+            }
+        }
+    }
+    annotations.into_iter().all(|annotation| {
+        let mut referenced = BTreeSet::new();
+        collect_type_annotation_declarations(annotation, module_id, resolver, &mut referenced);
+        referenced.into_iter().all(|dep| {
+            if &dep == declaration {
+                return true;
+            }
+            if pending_aliases.contains(&dep) || (alias_sources.contains_key(&dep) && !type_aliases.contains_key(&dep)) {
+                return false;
+            }
+            if generic_header_nodes.contains(&dep)
+                && !signature_header_is_available(&dep, declarations, trait_headers, source_trait_header_ids)
+            {
+                return false;
+            }
+            if source_trait_header_ids.contains(&dep) && !trait_headers.contains(&dep) {
+                return false;
+            }
+            // Note: type-member projections & static cases resolved on-demand via existing tables.
+            let _ = (type_member_declarations, static_case_signatures);
+            true
+        })
+    })
+}
+
+fn annotation_references_pending_source_enum(
+    annotation: &TypeAnnotation,
+    module_id: &ModuleId,
+    resolver: &LinkedTypeResolver,
+    pending_source_enums: &BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::AlgebraicDef)>,
+) -> bool {
+    if pending_source_enums.is_empty() {
+        return false;
+    }
+    let mut referenced = BTreeSet::new();
+    collect_type_annotation_declarations(annotation, module_id, resolver, &mut referenced);
+    // Conservatively treat ExactEnumCase targeting a declaration in pending_source_enums as a dependency;
+    // checking `referenced` directly only when `ExactEnumCase` syntax appears avoids blocking ordinary
+    // recursive nominal type references.
+    fn has_exact_case(annotation: &TypeAnnotation) -> bool {
+        match &annotation.expr {
+            TypeAnnotationExpr::ExactEnumCase { .. } => true,
+            TypeAnnotationExpr::Application { origin, arguments, .. } => {
+                has_exact_case(origin)
+                    || arguments.iter().any(|arg| match arg {
+                        telos_ast::ast::GenericArgumentSyntax::Single(ann)
+                        | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: ann, .. } => has_exact_case(ann),
+                        telos_ast::ast::GenericArgumentSyntax::Expansion(exp) => has_exact_case(&exp.operand),
+                        telos_ast::ast::GenericArgumentSyntax::Remainder(rem) => match &rem.remainder {
+                            telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } => has_exact_case(constraint),
+                            _ => false,
+                        },
+                        _ => false,
+                    })
+            }
+            TypeAnnotationExpr::Tuple { elements, .. } => elements.iter().any(|item| match item {
+                telos_ast::ast::TypeTupleItem::Element(el) => has_exact_case(&el.ty),
+                telos_ast::ast::TypeTupleItem::Expansion(exp) => has_exact_case(&exp.operand),
+                _ => false,
+            }),
+            TypeAnnotationExpr::Record { fields, .. } => fields.iter().any(|field| has_exact_case(&field.ty)),
+            TypeAnnotationExpr::Union { members, .. } => members.iter().any(has_exact_case),
+            _ => false,
+        }
+    }
+    has_exact_case(annotation) && referenced.iter().any(|decl| pending_source_enums.contains_key(decl))
+}
+
+fn trait_def_references_pending_source_enum(
+    module_id: &ModuleId,
+    trait_def: &telos_ast::ast::TraitDef,
+    resolver: &LinkedTypeResolver,
+    pending_source_enums: &BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::AlgebraicDef)>,
+) -> bool {
+    if pending_source_enums.is_empty() {
+        return false;
+    }
+    for param in &trait_def.generic_parameters {
+        for bound in &param.bounds {
+            match bound {
+                telos_ast::ast::GenericParameterBoundSyntax::Subtype { upper, .. } => {
+                    if annotation_references_pending_source_enum(upper, module_id, resolver, pending_source_enums) {
+                        return true;
+                    }
+                }
+                telos_ast::ast::GenericParameterBoundSyntax::Conforms { bounds, .. } => {
+                    for bound in bounds {
+                        if annotation_references_pending_source_enum(&bound.trait_type, module_id, resolver, pending_source_enums)
+                            || bound
+                                .associated_specializations
+                                .iter()
+                                .any(|spec| annotation_references_pending_source_enum(&spec.value, module_id, resolver, pending_source_enums))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(where_clause) = &trait_def.where_clause {
+        for constraint in &where_clause.constraints {
+            match constraint {
+                telos_ast::ast::GenericConstraintSyntax::Subtype { lower, upper, .. }
+                | telos_ast::ast::GenericConstraintSyntax::Equivalent { left: lower, right: upper, .. } => {
+                    if annotation_references_pending_source_enum(lower, module_id, resolver, pending_source_enums)
+                        || annotation_references_pending_source_enum(upper, module_id, resolver, pending_source_enums)
+                    {
+                        return true;
+                    }
+                }
+                telos_ast::ast::GenericConstraintSyntax::Conforms { subject, bounds, .. } => {
+                    if annotation_references_pending_source_enum(subject, module_id, resolver, pending_source_enums)
+                        || bounds.iter().any(|bound| {
+                            annotation_references_pending_source_enum(&bound.trait_type, module_id, resolver, pending_source_enums)
+                                || bound
+                                    .associated_specializations
+                                    .iter()
+                                    .any(|spec| annotation_references_pending_source_enum(&spec.value, module_id, resolver, pending_source_enums))
+                        })
+                    {
+                        return true;
+                    }
+                }
+                telos_ast::ast::GenericConstraintSyntax::KindFact { .. }
+                | telos_ast::ast::GenericConstraintSyntax::Invalid { .. } => {}
+            }
+        }
+    }
+    false
+}
+
+fn static_definition_references_pending_source_enum(
+    module_id: &ModuleId,
+    definition: &telos_ast::ast::TypeAliasDef,
+    resolver: &LinkedTypeResolver,
+    pending_source_enums: &BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::AlgebraicDef)>,
+) -> bool {
+    if pending_source_enums.is_empty() {
+        return false;
+    }
+    definition
+        .type_form_body()
+        .is_some_and(|ann| annotation_references_pending_source_enum(ann, module_id, resolver, pending_source_enums))
 }
 
 type StaticCaseSource = (ModuleId, DeclarationId, telos_ast::ast::AlgebraicDef, crate::static_case::StaticCaseHeader);

@@ -5335,6 +5335,7 @@ fn validate_invocation_target(
         PortableInvocationTargetV1::DataConstructor { constructor, construction } => {
             validate_data_construction_reference(pool_index, family, row, pool, context, constructor, *construction)
         }
+        PortableInvocationTargetV1::DataComponent { component } => validate_data_component_reference(pool_index, family, row, context, component),
     }
 }
 
@@ -5354,7 +5355,21 @@ fn validate_family_target(
         PortableFamilyTargetV1::DataConstructor { constructor, construction } => {
             validate_data_construction_reference(pool_index, family, row, pool, context, constructor, *construction)
         }
+        PortableFamilyTargetV1::DataComponent { component } => validate_data_component_reference(pool_index, family, row, context, component),
     }
+}
+
+fn validate_data_component_reference(
+    pool_index: usize,
+    family: &'static str,
+    row: usize,
+    context: &ExecutableValidationContext<'_>,
+    component: &telos_compiler_artifact::executable::semantic::PortableDataComponentRefV1,
+) -> Result<(), ExecutableValidationError> {
+    if !context.data_declarations.contains(&component.owner) {
+        return Err(ExecutableValidationError::UnknownSemanticIdentity { pool: pool_index, family, row });
+    }
+    Ok(())
 }
 
 fn validate_data_construction_reference(

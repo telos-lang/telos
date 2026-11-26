@@ -1837,14 +1837,19 @@ fn check_conformance_slot_owner(slot: &PortableConformanceSlotV1, admitted: &BTr
 fn check_invocation_target_owner(target: &PortableInvocationTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
     match target {
         PortableInvocationTargetV1::Behavioral { callable, .. } => check_callable_owner(callable, admitted),
-        PortableInvocationTargetV1::VariantConstructor { .. } | PortableInvocationTargetV1::DataConstructor { .. } => Ok(()),
+        PortableInvocationTargetV1::VariantConstructor { .. }
+        | PortableInvocationTargetV1::DataConstructor { .. }
+        | PortableInvocationTargetV1::DataComponent { .. } => Ok(()),
     }
 }
 
 fn check_family_target_owner(target: &PortableFamilyTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
     match target {
         PortableFamilyTargetV1::Behavioral { target } => check_invocation_target_owner(target, admitted),
-        PortableFamilyTargetV1::Singleton { .. } | PortableFamilyTargetV1::VariantConstructor { .. } | PortableFamilyTargetV1::DataConstructor { .. } => Ok(()),
+        PortableFamilyTargetV1::Singleton { .. }
+        | PortableFamilyTargetV1::VariantConstructor { .. }
+        | PortableFamilyTargetV1::DataConstructor { .. }
+        | PortableFamilyTargetV1::DataComponent { .. } => Ok(()),
     }
 }
 

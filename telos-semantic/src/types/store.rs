@@ -1727,6 +1727,41 @@ impl TypeStore {
         self.intern_with_kind(TypeData::Exact(value_id), KindId::TYPE)
     }
 
+    /// Interns the canonical static value for an already-checked `const data`
+    /// singleton enum variant into this store's paired value arena.
+    pub fn intern_const_singleton_variant(
+        &mut self,
+        enum_info: &crate::enum_semantics::EnumInfo,
+        variant_info: &crate::enum_semantics::VariantInfo,
+        result_type: TypeId,
+    ) -> Result<StaticValueId, StaticValueStoreError> {
+        if result_type.index() >= self.len() {
+            return Err(StaticValueStoreError::UnknownType(result_type));
+        }
+        if variant_info.id.owner != enum_info.owner
+            || variant_info.shape != crate::enum_semantics::VariantShape::Singleton
+            || !variant_info.fields.is_empty()
+        {
+            return Err(StaticValueStoreError::InvalidVariantPayload);
+        }
+        let result_kind = self.kind_of(result_type);
+        let exact_variant_matches = match self.get(result_type) {
+            TypeData::ExactCase { variant, .. } => self.variant_identity(*variant) == &variant_info.id,
+            _ => false,
+        };
+        let nominal_origin = self.nominal_origin_declaration(result_type).cloned();
+        let value_ref = self.values.intern_variant_with_checked_result(
+            variant_info,
+            enum_info.static_capability,
+            result_type,
+            Vec::new(),
+            result_kind,
+            exact_variant_matches,
+            nominal_origin.as_ref(),
+        )?;
+        Ok(value_ref.value_id())
+    }
+
     /// Interns the existential trait type `any Tr` with its fixed associated
     /// bindings. Bindings are sorted by requirement id so identity is
     /// independent of source order.

@@ -31,6 +31,7 @@ tagged!(StaticBinaryOpV1 {
     15 => GreaterEq,
     16 => And,
     17 => Or,
+    18 => Same,
 });
 
 tagged!(StaticUnaryOpV1 {

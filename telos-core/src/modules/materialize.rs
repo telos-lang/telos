@@ -182,6 +182,7 @@ fn remap_family_descriptor(descriptor: &mut Arc<crate::modules::semantic_lowerin
                     remap_variant_construction(construction, pool_id);
                 }
             }
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::DataComponent { .. } => {}
         }
     }
 }
@@ -210,7 +211,7 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
                 remap_variant_construction(construction, pool_id);
             }
         }
-        A::GetDataComponent { .. } | A::GetDataProductSlot { .. } | A::LoadCallKeySelector { .. } => {}
+        A::GetDataComponent { .. } | A::GetDataProductSlot { .. } | A::LoadCallKeySelector { .. } | A::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -225,7 +226,7 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
                 remap_variant_construction(construction, pool_id);
             }
         }
-        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } => {}
+        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } | C::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -705,7 +706,7 @@ impl VM {
                 .object;
             if target_mod_id == id && selector == canonical_selector {
                 self.heap.method_mut(target_method).visibility = crate::method::MemberVisibility::Public;
-                self.install_module_behavior_method(obj_ref, target_method);
+                let _ = self.install_module_behavior_method(obj_ref, target_method);
             } else {
                 let mut signature = self.signature_for_structural_selector(selector);
                 signature.rest = self.heap.method(target_method).signature.rest.clone();

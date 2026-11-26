@@ -1,13 +1,13 @@
 from .expectation import Expectation, Expectations
 
 /// Persistent stack of grammar contexts, outermost frame first.
-data ParseContext {
+const data ParseContext {
   Root
   Frame(_ name: String, _ parent: ParseContext)
 }
 
 /// Immutable parser failure location, ordered expectations and contexts.
-data ParseError(
+const data ParseError(
   _ offset: Int,
   _ expected: Expectations,
   _ context: ParseContext

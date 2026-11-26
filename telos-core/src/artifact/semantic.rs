@@ -1231,6 +1231,12 @@ impl SemanticPoolProjector<'_> {
                 constructor: to_stable_declaration(&constructor.owner),
                 construction: self.ensure_data_construction(construction)?,
             },
+            ExecutableFamilyTarget::DataComponent { component, .. } => PortableFamilyTargetV1::DataComponent {
+                component: PortableDataComponentRefV1 {
+                    owner: to_stable_declaration(&component.owner),
+                    index: component.index,
+                },
+            },
         })
     }
 
@@ -1253,6 +1259,12 @@ impl SemanticPoolProjector<'_> {
             ExecutableInvocationTarget::DataConstructor { constructor, construction } => PortableInvocationTargetV1::DataConstructor {
                 constructor: to_stable_declaration(&constructor.owner),
                 construction: self.ensure_data_construction(construction)?,
+            },
+            ExecutableInvocationTarget::DataComponent { component, .. } => PortableInvocationTargetV1::DataComponent {
+                component: PortableDataComponentRefV1 {
+                    owner: to_stable_declaration(&component.owner),
+                    index: component.index,
+                },
             },
         })
     }

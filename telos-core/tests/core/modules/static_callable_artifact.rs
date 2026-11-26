@@ -300,7 +300,28 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
             (".telos", "expose .api\nexpose .main\n"),
             (
                 "api.telos",
-                "class Kernel {\n  \n  Self.const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  \n  Self.private hidden(_ value: Int) -> Int { value * 2 }\n\n  \n  Self.ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nlet runtimeValue = 7\n\nexport Kernel, runtimeValue\n",
+                r#"
+const data Pair(_ left: Int, _ right: Int)
+impl Pair {
+  const total -> Int { left + self.right }
+}
+
+class Kernel {
+  const Self.entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }
+  private Self.hidden(_ value: Int) -> Int {
+    if (value <=> 0) === Ordering::Less { return 0 }
+    let input: Option<Int> = Option::Some(value)
+    match input {
+      Option::Some(item) => Pair(item, item).total
+      Option::None => 0
+    }
+  }
+  Self.ordinary(_ value: Int) -> Int { value + 1 }
+}
+
+let runtimeValue = 7
+export Kernel, runtimeValue
+"#,
             ),
             ("main.telos", ""),
         ],
@@ -310,7 +331,25 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
     std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
     assert!(!provider.join("src/api.telos").exists(), "consumer compilation has no provider source");
 
-    let consumer_root = consumer(&root, "constconsumer", "Kernel.entry(21)");
+    let consumer_root = package(
+        &root,
+        "constconsumer",
+        &["constprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from constprovider.api import Kernel
+const answer: Int = Kernel.entry(21)
+const order: Ordering = 21 <=> 0
+if not (Kernel.entry(21) === answer) { throw Error("static and runtime Kernel.entry disagree") }
+if not (order === Ordering::Greater) { throw Error("materialized comparison and Ordering case disagree") }
+System.print(answer)
+"#,
+            ),
+        ],
+    );
     let consumer_artifact = build_full_package_telosc(&consumer_root, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("consumer executes the public const entry from provider artifact bodies");
     std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
@@ -324,7 +363,7 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
     assert_eq!(
         captured.bytes(),
         b"43\n",
-        "the typed const result is evaluated through the private and runtime-ordinary reachable helpers"
+        "the imported helpers construct and match Option and evaluate both Pair component projections"
     );
 
     let private_consumer = consumer(&root, "privateconsumer", "Kernel.hidden(21)");
@@ -723,4 +762,81 @@ System.print(42)
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("install source-free aggregate package chain");
     assert_eq!(captured.bytes(), b"42\n");
+}
+
+#[test]
+fn component_references_preserve_identity_and_reduce_from_source_denied_provider() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "versions",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+data PlainVersion(_ major: Int, minor: Int)
+const data ConstVersion(_ major: Int, minor: Int)
+
+impl ConstVersion {
+  const sumRefs -> Int {
+    let boundRef = &self.major
+    let assocRef = &ConstVersion::minor
+    boundRef.value + assocRef(self)
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let provider_artifact =
+        build_full_package_telosc(&provider, &universe, &[], &limits).expect("build provider package with component references");
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources");
+
+    let consumer = package(
+        &root,
+        "consumer",
+        &["versions"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from versions.main import PlainVersion, ConstVersion
+
+const cv = ConstVersion(1, minor: 2)
+const directConst = (&cv.major).value + (&ConstVersion::minor)(cv)
+const helperConst = ConstVersion(4, minor: 5).sumRefs
+
+let plain = PlainVersion(7, minor: 8)
+let plainBound = &plain.major
+let plainAssoc = &PlainVersion::minor
+let runtimeSum = plainBound.get() + plainAssoc(plain)
+
+print(directConst)
+print(helperConst)
+print(runtimeSum)
+"#,
+            ),
+        ],
+    );
+    let consumer_artifact =
+        build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+            .expect("build consumer package using imported component references without provider sources");
+    let world = semantic_world(&consumer_artifact.bytes, &limits);
+    assert_static_constants_reduced(&world, &["directConst", "helperConst"]);
+
+    std::fs::remove_dir_all(consumer.join("src")).expect("remove consumer sources");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free component-reference package chain");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free component-reference package chain");
+    assert_eq!(captured.bytes(), b"3\n9\n15\n");
 }

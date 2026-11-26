@@ -4316,6 +4316,10 @@ fn export_invocation_target(
         crate::identity::InvocationTargetId::DataConstructor(constructor) => InvocationTargetV1::DataConstructor {
             owner: to_stable_declaration_with_context(&constructor.owner, identity),
         },
+        crate::identity::InvocationTargetId::DataComponent(component) => InvocationTargetV1::DataComponent {
+            owner: to_stable_declaration_with_context(&component.owner, identity),
+            index: component.index,
+        },
     }
 }
 

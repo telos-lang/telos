@@ -17,7 +17,7 @@ from universe.diagnostic.error import UnwrapError
 ///
 /// @typeparam T The type of value carried by `Ok`.
 /// @typeparam E The type of error carried by `Error`.
-export native data Result<T, E> {
+export const native data Result<T, E> {
 
     /// A successful result containing a value.
     ///

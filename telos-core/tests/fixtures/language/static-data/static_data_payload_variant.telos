@@ -4,7 +4,7 @@
 // A case with static payload arguments is a static value; it materializes as an
 // ordinary immutable instance whose fields read back unchanged.
 
-data Shape {
+const data Shape {
   Circle(radius: Int)
   Rect(w: Int, h: Int)
 }

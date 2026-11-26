@@ -374,6 +374,7 @@ fn lower_expr_with_path(
                 // dispatched callable that lowering would silently discard.
                 BinaryOp::And if analysis.callable.is_none() => StaticBinaryOp::And,
                 BinaryOp::Or if analysis.callable.is_none() => StaticBinaryOp::Or,
+                BinaryOp::Same if analysis.callable.is_none() => StaticBinaryOp::Same,
                 BinaryOp::Add => {
                     let resolution = body
                         .static_operations
@@ -1145,6 +1146,7 @@ fn export_binary_op(op: StaticBinaryOp) -> StaticBinaryOpV1 {
         StaticBinaryOp::GreaterEq => StaticBinaryOpV1::GreaterEq,
         StaticBinaryOp::And => StaticBinaryOpV1::And,
         StaticBinaryOp::Or => StaticBinaryOpV1::Or,
+        StaticBinaryOp::Same => StaticBinaryOpV1::Same,
     }
 }
 
@@ -1340,6 +1342,7 @@ fn import_binary_op(op: &StaticBinaryOpV1) -> StaticBinaryOp {
         StaticBinaryOpV1::GreaterEq => StaticBinaryOp::GreaterEq,
         StaticBinaryOpV1::And => StaticBinaryOp::And,
         StaticBinaryOpV1::Or => StaticBinaryOp::Or,
+        StaticBinaryOpV1::Same => StaticBinaryOp::Same,
     }
 }
 

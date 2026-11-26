@@ -213,7 +213,12 @@ fn value_identified_equal(values: &StaticValueStore, left: StaticValueRef, right
 
 /// Identity sameness for operands whose runtime identity is their value:
 /// immediates and payload-free variants. Heap-identified values are not static.
-fn value_identified_same(values: &StaticValueStore, left: StaticValueRef, right: StaticValueRef) -> Option<bool> {
+pub(crate) fn value_identified_same(
+    values: &StaticValueStore,
+    types: Option<&crate::types::store::TypeStore>,
+    left: StaticValueRef,
+    right: StaticValueRef,
+) -> Option<bool> {
     let immediate = |value: StaticValueRef| match values.get(value).ok() {
         Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_)) => true,
         Some(StaticValueData::Variant(id)) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
@@ -222,14 +227,24 @@ fn value_identified_same(values: &StaticValueStore, left: StaticValueRef, right:
     if !immediate(left) || !immediate(right) {
         return None;
     }
+    if let (StaticValueData::Variant(left), StaticValueData::Variant(right)) = (values.get(left).ok()?, values.get(right).ok()?) {
+        let left = values.get_variant(*left).ok()?;
+        let right = values.get_variant(*right).ok()?;
+        let enum_type = |ty| match types.map(|store| store.get(ty)) {
+            Some(crate::types::store::TypeData::ExactCase { enum_type, .. }) => *enum_type,
+            _ => ty,
+        };
+        return Some(left.variant == right.variant && enum_type(left.result_type) == enum_type(right.result_type));
+    }
     value_identified_equal(values, left, right)
 }
 
-fn ordering_variant(ordering: std::cmp::Ordering) -> VariantId {
+fn ordering_variant(ordering: Option<std::cmp::Ordering>) -> VariantId {
     let name = match ordering {
-        std::cmp::Ordering::Less => "Less",
-        std::cmp::Ordering::Equal => "Equal",
-        std::cmp::Ordering::Greater => "Greater",
+        Some(std::cmp::Ordering::Less) => "Less",
+        Some(std::cmp::Ordering::Equal) => "Equal",
+        Some(std::cmp::Ordering::Greater) => "Greater",
+        None => "Unordered",
     };
     VariantId::new(
         CoreDeclarationIds::default().ordering,
@@ -240,13 +255,20 @@ fn ordering_variant(ordering: std::cmp::Ordering) -> VariantId {
 /// Applies a registered static implementation to static operands.
 ///
 /// `result_type` is the checked result type of the call site; it supplies the
-/// exact nominal type for results such as `Ordering` variants.
-pub fn apply(
+/// nominal type for results such as `Ordering` variants. The caller admits
+/// variant results using the checked enum and variant contracts.
+pub(crate) fn apply_with_variant_admission(
     operation: ConstNativeOperation,
     receiver: StaticValueRef,
     arguments: &[StaticValueRef],
     result_type: Option<TypeId>,
     values: &mut StaticValueStore,
+    admit_variant: impl FnOnce(
+        &mut StaticValueStore,
+        VariantId,
+        TypeId,
+        Vec<(VariantFieldId, StaticValueRef)>,
+    ) -> Result<StaticValueRef, ConstNativeFailure>,
 ) -> Result<StaticValueRef, ConstNativeFailure> {
     use ConstNativeOperation as Op;
     let unsupported = || ConstNativeFailure::UnsupportedOperands;
@@ -274,7 +296,19 @@ pub fn apply(
             let (quotient, remainder) = int_kernel::floor_divide_remainder(&left, &right, limit).map_err(kernel_failure)?;
             Ok(values.intern_int(if operation == Op::NumberFloorDivide { quotient } else { remainder }))
         }
-        Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare => {
+        Op::NumberCompare => {
+            let right = argument(0)?;
+            let ordering = match (values.get(receiver), values.get(right)) {
+                (Ok(StaticValueData::Float(left)), Ok(StaticValueData::Float(right))) => left.to_f64().partial_cmp(&right.to_f64()),
+                _ => {
+                    let left = int(values, receiver).ok_or_else(unsupported)?;
+                    let right = int(values, right).ok_or_else(unsupported)?;
+                    Some(int_kernel::compare(&left, &right))
+                }
+            };
+            admit_variant(values, ordering_variant(ordering), result_type.ok_or_else(unsupported)?, Vec::new())
+        }
+        Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
             let right = argument(0)?;
             let (Some(left), Some(right)) = (int(values, receiver), int(values, right)) else {
                 return Err(unsupported());
@@ -285,12 +319,7 @@ pub fn apply(
                 Op::NumberLessEqual => Ok(values.intern_bool(ordering.is_le())),
                 Op::NumberGreater => Ok(values.intern_bool(ordering.is_gt())),
                 Op::NumberGreaterEqual => Ok(values.intern_bool(ordering.is_ge())),
-                _ => {
-                    let result_type = result_type.ok_or_else(unsupported)?;
-                    values
-                        .intern_variant_reconstructed(ordering_variant(ordering), result_type, Vec::new())
-                        .map_err(|_| unsupported())
-                }
+                _ => unreachable!("integer relation selected above"),
             }
         }
         Op::NumberNegate => {
@@ -306,7 +335,7 @@ pub fn apply(
             Ok(values.intern_bool(if operation == Op::ObjectEqual { equal } else { !equal }))
         }
         Op::ObjectSame => {
-            let same = value_identified_same(values, receiver, argument(0)?).ok_or_else(unsupported)?;
+            let same = value_identified_same(values, None, receiver, argument(0)?).ok_or_else(unsupported)?;
             Ok(values.intern_bool(same))
         }
         Op::StringConcat => {
@@ -339,9 +368,7 @@ pub fn apply(
                 Some(byte) => vec![(VariantFieldId::new(variant.clone(), 0), values.intern_int(BigInt::from(byte)))],
                 None => Vec::new(),
             };
-            values
-                .intern_variant_reconstructed(variant, result_type.ok_or_else(unsupported)?, fields)
-                .map_err(|_| unsupported())
+            admit_variant(values, variant, result_type.ok_or_else(unsupported)?, fields)
         }
         Op::StringByteSlice => {
             let value = string(values, receiver).ok_or_else(unsupported)?;
@@ -372,4 +399,18 @@ pub fn apply(
             _ => Err(unsupported()),
         },
     }
+}
+
+/// Cost-model tests measure the value shape independently of semantic admission.
+#[cfg(test)]
+pub(crate) fn apply(
+    operation: ConstNativeOperation,
+    receiver: StaticValueRef,
+    arguments: &[StaticValueRef],
+    result_type: Option<TypeId>,
+    values: &mut StaticValueStore,
+) -> Result<StaticValueRef, ConstNativeFailure> {
+    apply_with_variant_admission(operation, receiver, arguments, result_type, values, |values, variant, ty, fields| {
+        values.intern_variant_reconstructed(variant, ty, fields).map_err(|_| ConstNativeFailure::UnsupportedOperands)
+    })
 }

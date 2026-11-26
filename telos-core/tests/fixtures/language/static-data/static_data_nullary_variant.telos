@@ -4,7 +4,7 @@
 // A payload-free case of an ordinary `data` sum is a static value and loads as
 // its runtime singleton.
 
-data Direction { North  South }
+const data Direction { North  South }
 
 const d = Direction::North
 

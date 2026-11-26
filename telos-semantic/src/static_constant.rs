@@ -210,6 +210,14 @@ impl StaticConstantProduct {
         matches!(self.outcome, StaticEvalOutcome::Reduced(_))
     }
 
+    /// Whether this product carries a reduced, source-independent constant leaf
+    /// authenticated for `expected_id`.
+    pub fn is_authoritative_reduced_leaf(&self, expected_id: &StaticConstantId) -> bool {
+        &self.id == expected_id
+            && self.authority.is_some()
+            && matches!(self.outcome, StaticEvalOutcome::Reduced(value) if self.value == Some(value))
+    }
+
     pub fn value(&self) -> Option<StaticValueRef> {
         self.value
     }

@@ -78,7 +78,8 @@ impl<N> DimQuantity<N> {
     if not self.dimension.equivalent(unit.dimension) {
       throw DimensionMismatchError("structural unit has incompatible dimension")
     }
-    self.referenceMagnitude / unit.scale.toFloat
+    let magnitude: Float = self.referenceMagnitude
+    magnitude.divideScalar(unit.scale.toFloat)
   }
 
   toString -> String {

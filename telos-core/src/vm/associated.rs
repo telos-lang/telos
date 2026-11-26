@@ -179,6 +179,10 @@ impl VM {
                 "bind_behavioral_associated_target called on data constructor `{}`",
                 constructor.owner.name
             ))),
+            ExecutableInvocationTarget::DataComponent { component, .. } => Err(RuntimeError::Message(format!(
+                "bind_behavioral_associated_target called on data component `{}#{}`",
+                component.owner.name, component.index
+            ))),
         }
     }
 }

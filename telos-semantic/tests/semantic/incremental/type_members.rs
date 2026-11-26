@@ -581,8 +581,8 @@ fn legacy_associated_generic_constructor_as_type_is_rejected_without_signature_c
 fn data_case_rename_invalidates_constant_and_matches_cold_analysis() {
     use telos_semantic::static_constant::StaticConstantId;
     let module = ModuleId::universe_root();
-    let before = "data Shape { Scalar }\nconst DefaultShape: Shape = Shape::Scalar\n";
-    let after = "data Shape { Vector }\nconst DefaultShape: Shape = Shape::Scalar\n";
+    let before = "const data Shape { Scalar }\nconst DefaultShape: Shape = Shape::Scalar\n";
+    let after = "const data Shape { Vector }\nconst DefaultShape: Shape = Shape::Scalar\n";
     let mut incremental = SemanticWorkspaceSession::new();
     assert!(
         !incremental
@@ -602,6 +602,87 @@ fn data_case_rename_invalidates_constant_and_matches_cold_analysis() {
     assert!(updated.snapshot.has_errors(), "removed case must be rejected");
     let constant = StaticConstantId::new(module, "DefaultShape");
     assert!(updated.snapshot.static_constant(&constant).is_none_or(|product| !product.is_successful()));
+}
+
+#[test]
+fn changing_data_capability_rechecks_unchanged_construction() {
+    use telos_semantic::static_constant::StaticConstantId;
+
+    let module = module();
+    let id = StaticConstantId::new(module.clone(), "answer");
+    let suffix = "data Sample(_ value: Int)\nconst answer = Sample(42)\nconst other = 7\n";
+    let enabled = format!("const {suffix}");
+    let mut session = SemanticWorkspaceSession::new();
+    let mut snapshots = Vec::new();
+
+    for (index, (source, expected)) in [(&enabled[..], true), (suffix, false), (&enabled, true)].into_iter().enumerate() {
+        let updated = session
+            .update(single_module_input(module.clone(), source, index as u64 + 1))
+            .expect("incremental analysis");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, 1))
+            .expect("cold analysis");
+        for snapshot in [&updated.snapshot, &cold.snapshot] {
+            assert_eq!(snapshot.static_constant(&id).is_some_and(|product| product.is_successful()), expected);
+            let other = StaticConstantId::new(module.clone(), "other");
+            assert!(snapshot.static_constant(&other).is_some_and(|product| product.is_successful()));
+        }
+        snapshots.push(updated.snapshot);
+    }
+
+    assert!(snapshots[0].static_constant(&id).is_some_and(|product| product.is_successful()));
+    assert!(snapshots[1].static_constant(&id).is_some_and(|product| !product.is_successful()));
+}
+
+#[test]
+fn editing_consumer_preserves_unchanged_provider_data_capability() {
+    use std::sync::Arc;
+    use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+    use telos_semantic::algebraic_semantics::AlgebraicStaticCapability;
+    use telos_semantic::static_constant::StaticConstantId;
+    use telos_semantic::static_value::{StaticInt, StaticValueData};
+
+    let root = tempfile::tempdir().expect("temporary semantic project");
+    std::fs::write(root.path().join(".telos"), "").expect("package marker");
+    let provider_path = root.path().join("provider.telos");
+    let consumer_path = root.path().join("consumer.telos");
+    let provider = "const data Sample(_ value: Int)\ndata RuntimeOnly()\nexport Sample, RuntimeOnly\n";
+    let consumer = |value| format!("from .provider import Sample\nconst answer = Sample({value}).value\n");
+    std::fs::write(&provider_path, provider).expect("provider source");
+    std::fs::write(&consumer_path, consumer(1)).expect("consumer source");
+    let overlay = |path: &std::path::Path, text: &str, revision| WorkspaceSourceBatchMutation::SetOverlay {
+        source: SourceLocation {
+            source_id: SourceId(path.to_string_lossy().into()),
+            display_path: path.to_path_buf(),
+        },
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
+    };
+
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session
+        .apply_module_mutations([overlay(&provider_path, provider, 1), overlay(&consumer_path, &consumer(1), 1)])
+        .expect("initial analysis");
+    assert!(!initial.snapshot.has_errors(), "{:?}", initial.snapshot.diagnostics);
+    let updated = session.apply_module_mutations([overlay(&consumer_path, &consumer(2), 2)]).expect("warm analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .apply_module_mutations([overlay(&provider_path, provider, 1), overlay(&consumer_path, &consumer(2), 1)])
+        .expect("cold analysis");
+    for snapshot in [&updated.snapshot, &cold.snapshot] {
+        let provider = snapshot.module_for_display_path(&provider_path).expect("provider module");
+        for (name, capability) in [("Sample", AlgebraicStaticCapability::DeclaredConst), ("RuntimeOnly", AlgebraicStaticCapability::RuntimeOnly)] {
+            let declaration = DeclarationId::new(provider.clone(), name.into());
+            assert_eq!(snapshot.declarations.algebraic_static_capability(&declaration), Some(capability), "{name}");
+        }
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let consumer = snapshot.module_for_display_path(&consumer_path).expect("consumer module");
+        let value = snapshot
+            .static_constant(&StaticConstantId::new(consumer.clone(), "answer"))
+            .and_then(|product| product.value())
+            .expect("reduced answer");
+        assert_eq!(snapshot.static_values().get(value).unwrap(), &StaticValueData::Int(StaticInt::Small(2)));
+    }
 }
 
 #[test]
@@ -788,7 +869,7 @@ fn wrong_user_static_domain_argument_is_rejected() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source = "data Shape { Scalar }\ndata Tensor<S: Shape>()\ntype Bad = Tensor<Int>\n";
+    let source = "const data Shape { Scalar }\ndata Tensor<S: Shape>()\ntype Bad = Tensor<Int>\n";
     let mut session = SemanticWorkspaceSession::new();
     let result = session
         .update(single_module_input(module, source, 1))
@@ -974,8 +1055,8 @@ fn associated_data_value_parameter_is_not_a_payload_type() {
     let state = DeclarationId::new(module.clone(), "Container::State".into());
     let shape = DeclarationId::new(module.clone(), "Shape".into());
     let case = VariantId::new(state.clone(), Selector::method("Box", [SelectorSlot::Positional]).unwrap());
-    let invalid = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: S) } }\n";
-    let repaired = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: Shape) } }\n";
+    let invalid = "const data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: S) } }\n";
+    let repaired = "const data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: Shape) } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let initial = session.update(single_module_input(module.clone(), invalid, 1)).expect("invalid analysis");
     assert!(initial.snapshot.all_diagnostics().any(|diagnostic| {
@@ -1002,7 +1083,7 @@ fn associated_data_value_parameter_is_not_a_tuple_element_type() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source = "data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: (S, Int)) } }\n";
+    let source = "const data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: (S, Int)) } }\n";
     let result = SemanticWorkspaceSession::new().update(single_module_input(module, source, 1)).expect("semantic analysis");
     assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
         diagnostic.code == DiagnosticCode::KindExpectedType

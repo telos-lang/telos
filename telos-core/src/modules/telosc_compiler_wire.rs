@@ -463,7 +463,11 @@ impl StagedTeloscCompilerWire {
                 &mut composition_budget,
             )?);
         }
-        let query_catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(query_generations, &mut composition_budget)?;
+        let query_catalogue = ExternalSemanticQueryCatalogue::from_generations_with_projects_with_allocation_budget(
+            query_generations,
+            Some(final_projects.as_ref()),
+            &mut composition_budget,
+        )?;
         let query_catalogue = composition_budget.arc(query_catalogue).map_err(ArtifactError::Allocation)?;
 
         let base = ComposedArtifactSemanticBase {

@@ -49,6 +49,7 @@ pub enum ImportedStaticBinaryOp {
     GreaterEq,
     And,
     Or,
+    Same,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -590,6 +591,7 @@ fn binary_op(op: &StaticBinaryOpV1) -> ImportedStaticBinaryOp {
         StaticBinaryOpV1::GreaterEq => ImportedStaticBinaryOp::GreaterEq,
         StaticBinaryOpV1::And => ImportedStaticBinaryOp::And,
         StaticBinaryOpV1::Or => ImportedStaticBinaryOp::Or,
+        StaticBinaryOpV1::Same => ImportedStaticBinaryOp::Same,
     }
 }
 

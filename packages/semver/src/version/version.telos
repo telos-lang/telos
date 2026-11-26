@@ -28,9 +28,9 @@ const data Version private(
   _ metadata: BuildMetadata
 )
 
-data VersionCursor(_ source: String, _ offset: Int)
-data ParsedNumber(_ value: Int, _ cursor: VersionCursor)
-data ParsedPrerelease(_ value: Prerelease, _ cursor: VersionCursor)
+const data VersionCursor(_ source: String, _ offset: Int)
+const data ParsedNumber(_ value: Int, _ cursor: VersionCursor)
+const data ParsedPrerelease(_ value: Prerelease, _ cursor: VersionCursor)
 
 impl VersionCursor {
   byte -> Int {
@@ -142,11 +142,11 @@ impl Version {
   }
 
   const comparePrecedence(_ other: Version) -> Ordering {
-    let majorOrder = self.majorValue.compare(other.majorValue)
+    let majorOrder = self.majorValue <=> other.majorValue
     if not (majorOrder === Ordering::Equal) { return majorOrder }
-    let minorOrder = self.minorValue.compare(other.minorValue)
+    let minorOrder = self.minorValue <=> other.minorValue
     if not (minorOrder === Ordering::Equal) { return minorOrder }
-    let patchOrder = self.patchValue.compare(other.patchValue)
+    let patchOrder = self.patchValue <=> other.patchValue
     if not (patchOrder === Ordering::Equal) { return patchOrder }
 
     match self.identifiers {
@@ -321,7 +321,7 @@ impl Version {
     match left {
       PrereleaseIdentifier::Numeric(value) => {
         match right {
-          PrereleaseIdentifier::Numeric(other) => value.compare(other)
+          PrereleaseIdentifier::Numeric(other) => value <=> other
           PrereleaseIdentifier::Text(_) => Ordering::Less
         }
       }
@@ -341,7 +341,7 @@ impl Version {
         Option::Some(value) => {
           match right.byte(at: index) {
             Option::Some(other) => {
-              let order = value.compare(other)
+              let order = value <=> other
               if not (order === Ordering::Equal) { return order }
             }
             Option::None => { return Ordering::Greater }
@@ -351,7 +351,7 @@ impl Version {
       }
       index = index + 1
     }
-    left.size.compare(right.size)
+    left.size <=> right.size
   }
 
   private Self.samePrerelease(_ left: Prerelease, _ right: Prerelease) -> Bool {

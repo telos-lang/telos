@@ -346,6 +346,17 @@ pub fn lower_callable(
 
 type Lowered = Result<OperationalNode, (SourceRange, StaticBlockReason)>;
 
+#[derive(Clone)]
+enum LocalComponentReference {
+    Bound {
+        component: crate::identity::DataComponentId,
+        receiver_slot: u32,
+    },
+    Unbound {
+        component: crate::identity::DataComponentId,
+    },
+}
+
 struct Lowerer<'a> {
     analysis: &'a CallableAnalysis,
     is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
@@ -354,6 +365,7 @@ struct Lowerer<'a> {
     by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>>,
     parameters: BTreeMap<BindingId, u32>,
     slots: BTreeMap<BindingId, u32>,
+    component_references: BTreeMap<BindingId, LocalComponentReference>,
     parameter_count: u32,
     local_count: u32,
     calls: Vec<StaticCallSite>,
@@ -388,6 +400,7 @@ impl<'a> Lowerer<'a> {
             by_range,
             parameters,
             slots: BTreeMap::new(),
+            component_references: BTreeMap::new(),
             parameter_count,
             local_count: 0,
             calls: Vec::new(),
@@ -506,12 +519,17 @@ impl<'a> Lowerer<'a> {
         let Some(id) = self.declared_binding(*range) else {
             return Err((let_expr.range, StaticBlockReason::MissingAuthority));
         };
-        let value = self.lower_expr(&let_expr.initializer)?;
-        let slot = self.slot(id);
+        let init_node = if let Some(lowered) = self.try_lower_component_reference_binding(id, &let_expr.initializer) {
+            lowered?
+        } else {
+            let value = self.lower_expr(&let_expr.initializer)?;
+            let slot = self.slot(id);
+            OperationalNode::WriteLocal(slot, Box::new(value))
+        };
         let body = self.lower_expr(&let_expr.body)?;
         Ok(OperationalNode::Block {
             local_count: 0,
-            statements: vec![OperationalNode::WriteLocal(slot, Box::new(value))],
+            statements: vec![init_node],
             result: Some(Box::new(body)),
         })
     }
@@ -529,6 +547,9 @@ impl<'a> Lowerer<'a> {
                 let Some(id) = self.declared_binding(*range).or_else(|| self.declared_binding(binding.range)) else {
                     return Err((binding.range, StaticBlockReason::MissingAuthority));
                 };
+                if let Some(lowered) = self.try_lower_component_reference_binding(id, value) {
+                    return lowered;
+                }
                 let value = self.lower_expr(value)?;
                 let slot = self.slot(id);
                 Ok(OperationalNode::WriteLocal(slot, Box::new(value)))
@@ -629,21 +650,19 @@ impl<'a> Lowerer<'a> {
             Expr::Let(let_expr) => self.lower_let_expr(let_expr),
             Expr::Match(match_expr) => self.lower_match(match_expr),
             Expr::GetProperty(get) => {
+                if get.property == "value"
+                    && let Some(lowered) = self.try_lower_bound_component_ref_read(get.range, &get.object)
+                {
+                    return lowered;
+                }
                 if let Some((_, kind)) = self.associated_at(get.range) {
                     if let AssociatedResolutionKind::ExactValue {
                         member: AssociatedMemberId::DataComponent(component),
                         ..
                     } = kind
                     {
-                        if !(self.is_static_algebraic)(&component.owner) {
-                            return Err((get.range, StaticBlockReason::Construct("a runtime-only data component")));
-                        }
-                        let index = component.index;
-                        let target = self.lower_expr(&get.object)?;
-                        return Ok(OperationalNode::ComponentProjection {
-                            target: Box::new(target),
-                            index,
-                        });
+                        let receiver = self.lower_expr(&get.object)?;
+                        return self.lower_component(get.range, component, receiver);
                     }
                     if let Some(node) = self.lower_associated_value(get.range, kind)? {
                         return Ok(node);
@@ -653,6 +672,18 @@ impl<'a> Lowerer<'a> {
             }
             Expr::MethodCall(call) => {
                 let arguments = pack_expressions(&call.args, call.range)?;
+                if call.method == "get"
+                    && arguments.is_empty()
+                    && let Some(lowered) = self.try_lower_bound_component_ref_read(call.range, &call.object)
+                {
+                    return lowered;
+                }
+                if call.method == "call"
+                    && let [arg] = arguments.as_slice()
+                    && let Some(lowered) = self.try_lower_unbound_component_ref_call(call.range, &call.object, arg)
+                {
+                    return lowered;
+                }
                 self.lower_send(call.range, None, &call.object, &arguments)
             }
             Expr::UnqualifiedCall(call) => {
@@ -662,6 +693,12 @@ impl<'a> Lowerer<'a> {
                 let arguments = pack_expressions(&call.args, call.range)?;
                 if let Some((_, kind)) = self.associated_at(call.range) {
                     return self.lower_construction(call.range, kind, &arguments);
+                }
+                if let [arg] = arguments.as_slice()
+                    && let Some(name_range) = call.name_range
+                    && let Some(lowered) = self.try_lower_unbound_component_ref_binding_call(call.range, name_range, arg)
+                {
+                    return lowered;
                 }
                 let receiver = match call.name_range.and_then(|range| self.binding_read_at(range).map(|binding| (range, binding))) {
                     Some((range, binding)) => Some(self.lower_binding(range, binding)?),
@@ -694,14 +731,17 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_binary(&mut self, binary: &BinaryExpr) -> Lowered {
-        if matches!(binary.op, BinaryOp::And | BinaryOp::Or) {
+        use crate::static_definition::StaticBinaryOp;
+
+        let intrinsic = match binary.op {
+            BinaryOp::And => Some(StaticBinaryOp::And),
+            BinaryOp::Or => Some(StaticBinaryOp::Or),
+            BinaryOp::Same => Some(StaticBinaryOp::Same),
+            _ => None,
+        };
+        if let Some(op) = intrinsic {
             let left = self.lower_expr(&binary.left)?;
             let right = self.lower_expr(&binary.right)?;
-            let op = if matches!(binary.op, BinaryOp::And) {
-                crate::static_definition::StaticBinaryOp::And
-            } else {
-                crate::static_definition::StaticBinaryOp::Or
-            };
             return Ok(OperationalNode::Binary {
                 op,
                 left: Box::new(left),
@@ -755,10 +795,17 @@ impl<'a> Lowerer<'a> {
         if let Some(binding) = self.binding_read_at(range) {
             return self.lower_binding(range, binding);
         }
-        if let Some((_, kind)) = self.associated_at(range)
-            && let Some(node) = self.lower_associated_value(range, kind)?
-        {
-            return Ok(node);
+        if let Some((_, kind)) = self.associated_at(range) {
+            if let AssociatedResolutionKind::ExactValue {
+                member: AssociatedMemberId::DataComponent(component),
+                ..
+            } = kind
+            {
+                return self.lower_component(range, component, OperationalNode::ReadReceiver);
+            }
+            if let Some(node) = self.lower_associated_value(range, kind)? {
+                return Ok(node);
+            }
         }
         self.lower_call_at(range, None, Some(OperationalNode::ReadReceiver), Vec::new())
     }
@@ -833,15 +880,144 @@ impl<'a> Lowerer<'a> {
                 let (Some(receiver), true) = (receiver, arguments.is_empty()) else {
                     return Err((range, StaticBlockReason::MissingAuthority));
                 };
-                if !(self.is_static_algebraic)(&component.owner) {
-                    return Err((range, StaticBlockReason::Construct("a runtime-only data component")));
-                }
-                Ok(OperationalNode::ComponentProjection {
-                    target: Box::new(receiver),
-                    index: component.index,
-                })
+                self.lower_component(range, &component, receiver)
             }
         }
+    }
+
+    fn lower_component(&self, range: SourceRange, component: &crate::identity::DataComponentId, receiver: OperationalNode) -> Lowered {
+        if !(self.is_static_algebraic)(&component.owner) {
+            return Err((range, StaticBlockReason::Construct("a runtime-only data component")));
+        }
+        Ok(OperationalNode::ComponentProjection {
+            target: Box::new(receiver),
+            index: component.index,
+        })
+    }
+
+    fn bound_data_component_reference<'e>(&self, expr: &'e Expr) -> Option<(crate::identity::DataComponentId, &'e Expr)> {
+        use crate::checker::associated::CallableReferenceResolutionKind;
+        let Expr::CallableReference(reference) = expr else {
+            return None;
+        };
+        let telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } = &reference.target else {
+            return None;
+        };
+        let resolution = self
+            .analyses_at(expr.range())
+            .iter()
+            .find_map(|candidate| self.analysis.callable_reference_resolutions.get(&candidate.id))?;
+        let CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
+            return None;
+        };
+        let [member] = members.as_ref() else {
+            return None;
+        };
+        let InvocationTargetId::DataComponent(component) = &member.target else {
+            return None;
+        };
+        Some((component.clone(), receiver.as_ref()))
+    }
+
+    fn unbound_data_component_reference(&self, expr: &Expr) -> Option<crate::identity::DataComponentId> {
+        use crate::checker::associated::CallableReferenceResolutionKind;
+        let Expr::CallableReference(reference) = expr else {
+            return None;
+        };
+        let telos_ast::ast::CallableReferenceTarget::Associated { .. } = &reference.target else {
+            return None;
+        };
+        let resolution = self
+            .analyses_at(expr.range())
+            .iter()
+            .find_map(|candidate| self.analysis.callable_reference_resolutions.get(&candidate.id))?;
+        let CallableReferenceResolutionKind::Associated(associated) = &resolution.kind else {
+            return None;
+        };
+        let AssociatedResolutionKind::ExactCallable {
+            target: InvocationTargetId::DataComponent(component),
+            ..
+        } = &associated.kind
+        else {
+            return None;
+        };
+        Some(component.clone())
+    }
+
+    fn try_lower_component_reference_binding(&mut self, id: BindingId, initializer: &Expr) -> Option<Lowered> {
+        if let Some((component, receiver_expr)) = self.bound_data_component_reference(initializer) {
+            if !(self.is_static_algebraic)(&component.owner) {
+                return Some(Err((
+                    initializer.range(),
+                    StaticBlockReason::Construct("a runtime-only data component"),
+                )));
+            }
+            let receiver_node = match self.lower_expr(receiver_expr) {
+                Ok(node) => node,
+                Err(err) => return Some(Err(err)),
+            };
+            let slot = self.slot(id);
+            self.component_references.insert(
+                id,
+                LocalComponentReference::Bound {
+                    component,
+                    receiver_slot: slot,
+                },
+            );
+            return Some(Ok(OperationalNode::WriteLocal(slot, Box::new(receiver_node))));
+        }
+        if let Some(component) = self.unbound_data_component_reference(initializer) {
+            if !(self.is_static_algebraic)(&component.owner) {
+                return Some(Err((
+                    initializer.range(),
+                    StaticBlockReason::Construct("a runtime-only data component"),
+                )));
+            }
+            let slot = self.slot(id);
+            self.component_references.insert(id, LocalComponentReference::Unbound { component });
+            return Some(Ok(OperationalNode::WriteLocal(
+                slot,
+                Box::new(OperationalNode::Constant(self.values.intern_unit())),
+            )));
+        }
+        None
+    }
+
+    fn try_lower_bound_component_ref_read(&mut self, range: SourceRange, object: &Expr) -> Option<Lowered> {
+        if let Some((component, receiver_expr)) = self.bound_data_component_reference(object) {
+            return Some(match self.lower_expr(receiver_expr) {
+                Ok(receiver) => self.lower_component(range, &component, receiver),
+                Err(err) => Err(err),
+            });
+        }
+        if let Some(binding) = self.binding_read_at(object.range())
+            && let Some(LocalComponentReference::Bound { component, receiver_slot }) = self.component_references.get(&binding).cloned()
+        {
+            return Some(self.lower_component(range, &component, OperationalNode::ReadLocal(receiver_slot)));
+        }
+        None
+    }
+
+    fn try_lower_unbound_component_ref_call(&mut self, range: SourceRange, object: &Expr, argument: &Expr) -> Option<Lowered> {
+        if let Some(component) = self.unbound_data_component_reference(object) {
+            return Some(match self.lower_expr(argument) {
+                Ok(receiver) => self.lower_component(range, &component, receiver),
+                Err(err) => Err(err),
+            });
+        }
+        self.try_lower_unbound_component_ref_binding_call(range, object.range(), argument)
+    }
+
+    fn try_lower_unbound_component_ref_binding_call(&mut self, range: SourceRange, object_range: SourceRange, argument: &Expr) -> Option<Lowered> {
+        if let Some(binding) = self.binding_read_at(object_range)
+            && let Some(LocalComponentReference::Unbound { component }) = self.component_references.get(&binding).cloned()
+        {
+            return Some(match self.lower_expr(argument) {
+                Ok(receiver) => self.lower_component(range, &component, receiver),
+                Err(err) => Err(err),
+            });
+        }
+        None
     }
 
     /// A data or variant construction from its associated resolution.
@@ -866,7 +1042,9 @@ impl<'a> Lowerer<'a> {
                         }
                         OperationalTarget::VariantConstructor(constructor.variant.clone())
                     }
-                    InvocationTargetId::Behavioral(_) => return Err((range, StaticBlockReason::MissingAuthority)),
+                    InvocationTargetId::Behavioral(_) | InvocationTargetId::DataComponent(_) => {
+                        return Err((range, StaticBlockReason::MissingAuthority))
+                    }
                 };
                 let mut lowered = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
                 if let Some(mapping) = argument_mapping {

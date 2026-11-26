@@ -4798,6 +4798,47 @@ impl VM {
                             let val = self.construct_data_from_spec(construction, args)?;
                             self.stack.push(val);
                         }
+                        crate::modules::semantic_lowering::ExecutableFamilyTarget::DataComponent { logical_index, .. } => {
+                            if argc != 1 {
+                                return Err(RuntimeError::Message(format!(
+                                    "data component associated family expects 1 argument, got {argc}"
+                                ))
+                                .into());
+                            }
+                            let logical_index = *logical_index;
+                            let receiver = self.pop()?;
+                            self.stack.pop();
+                            if let Some(id) = receiver.as_obj()
+                                && let Some(data_obj) = self.heap.as_data(id)
+                            {
+                                let descriptor = data_obj.descriptor;
+                                let layout_id = data_obj.storage.layout_id();
+                                if let Some(desc) = self.data_registry.descriptor(descriptor)
+                                    && let Some(product_slot) = desc
+                                        .component_slots
+                                        .as_ref()
+                                        .and_then(|slots| slots.get(logical_index as usize).copied())
+                                        .or_else(|| desc.component_slots.is_none().then_some(logical_index))
+                                    && let Some(Some((rep_id, exact_physical))) =
+                                        desc.represented_slots.as_ref().and_then(|slots| slots.get(product_slot as usize).copied())
+                                {
+                                    let target_index = self.stack.len();
+                                    self.start_represented_data_slot_read(
+                                        id,
+                                        descriptor,
+                                        layout_id,
+                                        product_slot,
+                                        rep_id,
+                                        exact_physical,
+                                        target_index,
+                                        source_range,
+                                    )?;
+                                    continue;
+                                }
+                            }
+                            let val = self.get_data_component(receiver, logical_index)?;
+                            self.stack.push(val);
+                        }
                     }
                 }
                 Bytecode::InvokeAssociatedFamilyPack { candidates } => {

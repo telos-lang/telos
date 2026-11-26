@@ -4768,6 +4768,10 @@ fn import_invocation_target(
         Portable::DataConstructor { owner } => {
             crate::identity::InvocationTargetId::DataConstructor(DataConstructorId::new(import_stable_declaration_with_allocation_budget(owner, allocations)?))
         }
+        Portable::DataComponent { owner, index } => crate::identity::InvocationTargetId::DataComponent(DataComponentId::new(
+            import_stable_declaration_with_allocation_budget(owner, allocations)?,
+            *index,
+        )),
     })
 }
 

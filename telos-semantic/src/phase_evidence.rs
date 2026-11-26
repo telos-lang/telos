@@ -435,6 +435,7 @@ fn push_invocation_target_owner_requirement(
         crate::identity::InvocationTargetId::Behavioral(callable) => callable.module(),
         crate::identity::InvocationTargetId::VariantConstructor(constructor) => &constructor.variant.owner.module,
         crate::identity::InvocationTargetId::DataConstructor(constructor) => &constructor.owner.module,
+        crate::identity::InvocationTargetId::DataComponent(component) => &component.owner.module,
     };
     push_callable_owner_requirement(importer, owner, range, requirements);
 }

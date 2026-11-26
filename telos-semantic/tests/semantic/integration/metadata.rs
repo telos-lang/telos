@@ -507,8 +507,8 @@ fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
     // statically evaluated cases live in the value graph, not StaticData
     // aliases or declaration-owned static-domain catalogs.
     let source: Arc<str> = Arc::from(
-        "data Shape { Scalar; Empty() }\n\
-         data ShapeSingleton { Empty }\n\
+        "const data Shape { Scalar; Empty() }\n\
+         const data ShapeSingleton { Empty }\n\
          const ExplicitEmpty: Shape = Shape::Empty()\n\
          const SingletonEmpty: ShapeSingleton = ShapeSingleton::Empty\n",
     );

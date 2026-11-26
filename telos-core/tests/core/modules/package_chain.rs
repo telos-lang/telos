@@ -219,7 +219,7 @@ fn imported_static_data_survives_source_free_package_chain() {
             (".telos", "expose .data\nexpose .main\n"),
             (
                 "data.telos",
-                "data Point(_ x: Int, _ y: Int)\ndata Pair(_ first: Point, _ second: Point)\nconst bounds = Pair(Point(3, 5), Point(7, 11))\nexport bounds\n",
+                "const data Point(_ x: Int, _ y: Int)\nconst data Pair(_ first: Point, _ second: Point)\nconst bounds = Pair(Point(3, 5), Point(7, 11))\nexport bounds\n",
             ),
             ("main.telos", ""),
         ],

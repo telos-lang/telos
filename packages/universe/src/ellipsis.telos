@@ -4,7 +4,7 @@
 //! commonly used in pattern matching, omitted arguments, or slice boundaries.
 
 /// Singleton sentinel representing an ellipsis (`...`).
-export data Ellipsis()
+export const data Ellipsis()
 
 impl Ellipsis {
   /// Every [`Ellipsis`] is equal to every other; the type has no fields.

@@ -98,6 +98,16 @@ impl TraitRef {
             return Err(TraitRefFormationError::NotTrait(declaration));
         };
 
+        Self::form_identity_from_header(store, hierarchy, header, arguments)
+    }
+
+    pub(crate) fn form_identity_from_header(
+        store: &mut TypeStore,
+        hierarchy: &dyn TypeHierarchy,
+        header: &TraitHeader,
+        arguments: &[TypeId],
+    ) -> Result<Self, TraitRefFormationError> {
+        let declaration = header.declaration.clone();
         for (index, &argument) in arguments.iter().enumerate() {
             if argument.index() >= store.type_count() {
                 return Err(TraitRefFormationError::InvalidArgument { index });

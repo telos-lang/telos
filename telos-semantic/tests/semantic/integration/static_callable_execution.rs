@@ -109,7 +109,7 @@ fn limits(max_fuel: u64, max_semantic_bytes: u64, max_call_depth: u32) -> Static
 fn data_methods_and_constructions_run_through_checked_callables() {
     let fixture = Fixture::new(
         r#"
-data Pair(_ left: Int, _ right: Int)
+const data Pair(_ left: Int, _ right: Int)
 
 impl Pair {
   Self.of(_ a: Int) -> Pair { Pair(a, a % 3) }
@@ -126,10 +126,59 @@ const s = p.sum
 }
 
 #[test]
+fn const_data_components_execute_through_implicit_and_nested_receivers() {
+    let fixture = Fixture::new(
+        r#"
+const data Name(_ first: String, _ last: String)
+const data Person(_ name: Name)
+
+impl Person {
+  const fullName -> String { "\(name.first) \(self.name.last)" }
+}
+
+const fullName = Person(Name("Ada", "Lovelace")).fullName
+"#,
+    );
+
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "fullName"), r#""Ada Lovelace""#);
+}
+
+#[test]
+fn runtime_only_product_and_variant_are_rejected_inside_const_data() {
+    let fixture = Fixture::new(
+        r#"
+data RuntimeProduct(_ value: Int)
+data RuntimeSum { Case(_ value: Int) }
+const data Wrapper(_ value: Any)
+
+const good = Wrapper(42)
+const badProduct = Wrapper(RuntimeProduct(42))
+const badVariant = Wrapper(RuntimeSum::Case(42))
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "good"), "Wrapper(42)");
+    for (name, owner) in [("badProduct", "RuntimeProduct"), ("badVariant", "RuntimeSum")] {
+        let id = StaticConstantId::new(fixture.module.clone(), name);
+        let product = fixture.analysis.snapshot.static_constant(&id).expect("rejected constant product");
+        assert!(
+            matches!(
+                &product.outcome,
+                StaticEvalOutcome::Invalid(telos_semantic::static_eval::StaticEvalError::RuntimeOnlyData(declaration))
+                    if declaration.name.as_ref() == owner
+            ),
+            "{name}: {:?}",
+            product.outcome
+        );
+    }
+}
+
+#[test]
 fn generic_receiver_values_execute_their_checked_call_target() {
     let fixture = Fixture::new(
         r#"
-data Generic<T>(_ kind: T, _ value: Int)
+const data Generic<T>(_ kind: T, _ value: Int)
 
 impl<T> Generic<T> {
   call(_ value: Int) -> Generic<T> { Generic(self.kind, value) }
@@ -353,7 +402,7 @@ const pastEnd = "aé".byteSlice(0, 4)
 fn interpolation_runs_its_checked_getters_and_concatenation() {
     let fixture = Fixture::new(
         r#"
-data Pair(_ left: Int, _ right: Int)
+const data Pair(_ left: Int, _ right: Int)
 
 impl Pair {
   label -> String { "\(self.left)/\(self.right)" }
@@ -396,7 +445,7 @@ const g = Math.gcd(12, 18)
 fn operator_syntax_runs_the_selected_user_overload() {
     let fixture = Fixture::new(
         r#"
-data Digits(_ value: Int)
+const data Digits(_ value: Int)
 
 impl Digits {
   +(_ other: Digits) -> Digits { Digits(self.value * 10 + other.value) }
@@ -413,7 +462,7 @@ const joined = Digits(1) + Digits(2) + Digits(3)
 fn recursion_over_a_sum_type_runs_checked_match_arms() {
     let fixture = Fixture::new(
         r#"
-data Nat {
+const data Nat {
   Zero
   Succ(_ previous: Nat)
 }
@@ -441,7 +490,7 @@ fn int_operations_use_the_shared_floor_kernel() {
 const negativeRemainder = -7 % 3
 const negativeDivisorRemainder = 7 % -3
 const floorQuotient = -7 ~/ 2
-const ordered = 3.compare(5) === Ordering::Less
+const ordered = (3 <=> 5) === Ordering::Less
 const wide = 123456789012345678901234567890 * 123456789012345678901234567890
 "#,
     );
@@ -451,6 +500,15 @@ const wide = 123456789012345678901234567890 * 123456789012345678901234567890
     assert_eq!(reduced(&fixture, "floorQuotient"), "-4");
     assert_eq!(reduced(&fixture, "ordered"), "true");
     assert_eq!(reduced(&fixture, "wide"), "15241578753238836750495351562536198787501905199875019052100");
+}
+
+#[test]
+fn float_comparison_reduces_through_the_number_operator() {
+    let fixture = Fixture::new(
+        "const ordered = (1.5 <=> 2.5) === Ordering::Less\nconst equal = (2.5 <=> 2.5) === Ordering::Equal\n",
+    );
+    assert_eq!(reduced(&fixture, "ordered"), "true");
+    assert_eq!(reduced(&fixture, "equal"), "true");
 }
 
 #[test]
@@ -486,7 +544,7 @@ fn reading_a_runtime_binding_blocks_the_static_call() {
         r#"
 let factor = 3
 
-data Scale(_ value: Int)
+const data Scale(_ value: Int)
 
 impl Scale {
   scaled -> Int { self.value * factor }
@@ -528,13 +586,13 @@ trait Kind {
   weight -> Int
 }
 
-data Heavy()
+const data Heavy()
 
 impl Kind for Heavy {
   weight -> Int { 10 }
 }
 
-data Scale<K> private(_ kind: K, _ factor: Int)
+const data Scale<K> private(_ kind: K, _ factor: Int)
   where K |= Kind
 
 impl<K> Scale<K>
@@ -566,9 +624,9 @@ trait Combine<R> {
   combine(_ other: R) -> Self::Output
 }
 
-data Left()
-data Right()
-data Joined()
+const data Left()
+const data Right()
+const data Joined()
 
 impl Kind for Left { weight -> Int { 1 } }
 impl Kind for Right { weight -> Int { 2 } }
@@ -579,7 +637,7 @@ impl Combine<Right> for Left {
   combine(_ other: Right) -> Joined { Joined() }
 }
 
-data Measure<K>(_ kind: K, _ amount: Int)
+const data Measure<K>(_ kind: K, _ amount: Int)
   where K |= Kind
 
 impl<K> Measure<K>
@@ -622,11 +680,11 @@ const product = Measure(Left(), 3) * Measure(Right(), 5)
 fn a_relation_operand_of_or_runs_its_own_checked_call() {
     let fixture = Fixture::new(
         r#"
-data Ratio(_ n: Int, _ d: Int)
+const data Ratio(_ n: Int, _ d: Int)
 
 impl Ratio {
   compare(_ other: Ratio) -> Ordering {
-    (self.n * other.d).compare(other.n * self.d)
+    (self.n * other.d) <=> (other.n * self.d)
   }
   <=(_ other: Ratio) -> Bool {
     let order = self.compare(other)
@@ -765,4 +823,51 @@ fn string_memory_cost_is_independent_of_value_store_interning() {
     };
     assert_eq!(cold_report, warm_report);
     assert_eq!(cold_report.kind, telos_semantic::db::BudgetKind::StaticSemanticBytes);
+}
+
+#[test]
+fn component_references_reduce_for_const_data_and_reject_runtime_data_statically() {
+    let fixture = Fixture::new(
+        r#"
+data PlainVersion(_ major: Int, minor: Int)
+const data ConstVersion(_ major: Int, minor: Int)
+
+impl ConstVersion {
+  const sumRefs -> Int {
+    let boundRef = &self.major
+    let assocRef = &ConstVersion::minor
+    boundRef.value + assocRef(self)
+  }
+}
+
+const cv = ConstVersion(2, minor: 5)
+const pv = PlainVersion(1, minor: 2)
+const directBound = (&cv.major).value + (&cv.minor).get()
+const directAssoc = (&ConstVersion::major)(ConstVersion(7, minor: 9))
+const helperSum = ConstVersion(4, minor: 6).sumRefs
+const badRuntimeBound = (&pv.major).value
+const badRuntimeAssoc = (&PlainVersion::minor)(PlainVersion(1, minor: 2))
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "directBound"), "7");
+    assert_eq!(reduced(&fixture, "directAssoc"), "7");
+    assert_eq!(reduced(&fixture, "helperSum"), "10");
+
+    for bad in ["badRuntimeBound", "badRuntimeAssoc"] {
+        let id = StaticConstantId::new(fixture.module.clone(), bad);
+        let product = fixture
+            .analysis
+            .snapshot
+            .static_constant(&id)
+            .unwrap_or_else(|| panic!("missing constant `{bad}`"));
+        assert!(
+            !matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
+            "`const {bad}` must not statically reduce runtime-only data component references: {product:?}"
+        );
+        assert!(
+            !product.diagnostics.is_empty(),
+            "`const {bad}` should emit a static error diagnostic"
+        );
+    }
 }

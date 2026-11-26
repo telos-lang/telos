@@ -152,6 +152,7 @@ fn invocation_target(target: &InvocationTargetV1, owners: &StableOwnerCatalog<'_
         InvocationTargetV1::Behavioral { callable } => InvocationTargetId::Behavioral(owners.callable(callable)?),
         InvocationTargetV1::VariantConstructor { variant } => InvocationTargetId::variant_constructor(owners.variant(variant)?),
         InvocationTargetV1::DataConstructor { owner } => InvocationTargetId::data_constructor(owners.declaration(owner)?),
+        InvocationTargetV1::DataComponent { owner, index } => InvocationTargetId::data_component(DataComponentId::new(owners.declaration(owner)?, *index)),
     })
 }
 

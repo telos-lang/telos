@@ -155,6 +155,10 @@ pub enum ExecutableInvocationTarget {
         constructor: DataConstructorId,
         construction: Arc<DataConstructionLoweringSpec>,
     },
+    DataComponent {
+        component: DataComponentId,
+        logical_index: u32,
+    },
 }
 
 /// Semantic executable projection of a type-form expression. The generic
@@ -192,6 +196,10 @@ pub enum ExecutableFamilyTarget {
     DataConstructor {
         constructor: DataConstructorId,
         construction: Arc<DataConstructionLoweringSpec>,
+    },
+    DataComponent {
+        component: DataComponentId,
+        logical_index: u32,
     },
 }
 
@@ -285,6 +293,11 @@ pub enum AssociatedLoweringSpec {
         constructor: DataConstructorId,
         operation: FamilyOperationShape,
         construction: Arc<DataConstructionLoweringSpec>,
+    },
+    /// Exact data component reification as closure thunk.
+    MakeDataComponentThunk {
+        component: DataComponentId,
+        logical_index: u32,
     },
     /// Frozen whole-family capture.
     MakeAssociatedFamily { descriptor: Arc<ExecutableFamilyDescriptor> },
@@ -456,6 +469,11 @@ pub enum CallableReferenceLoweringSpec {
         constructor: DataConstructorId,
         operation: FamilyOperationShape,
         construction: Arc<DataConstructionLoweringSpec>,
+    },
+    /// Exact associated data component reification as a closure thunk.
+    MakeDataComponentThunk {
+        component: DataComponentId,
+        logical_index: u32,
     },
     /// Frozen associated family capture.
     MakeAssociatedFamily { descriptor: Arc<ExecutableFamilyDescriptor> },
@@ -7766,8 +7784,20 @@ fn project_associated_resolution(
         AssociatedResolutionKind::ExactValue { member, value_type } => {
             let spec = match member {
                 AssociatedMemberId::Variant(v) => {
-                    let construction =
-                        build_variant_construction_spec(snapshot, projects, v, *value_type, 0, runtime_data_type_roots.get(value_type).copied()).ok();
+                    // A nongeneric case has the same canonical singleton
+                    // whether it comes from source, a native, or a constant.
+                    let construction = match snapshot.enum_semantics.enum_info(&v.owner) {
+                        Some(info) if info.generic_signature.is_none() => None,
+                        _ => build_variant_construction_spec(
+                            snapshot,
+                            projects,
+                            v,
+                            *value_type,
+                            0,
+                            runtime_data_type_roots.get(value_type).copied(),
+                        )
+                        .ok(),
+                    };
                     AssociatedLoweringSpec::SingletonLoad {
                         variant: v.clone(),
                         construction,
@@ -7852,6 +7882,10 @@ fn project_associated_resolution(
                         construction,
                     }
                 }
+                InvocationTargetId::DataComponent(dc) => AssociatedLoweringSpec::MakeDataComponentThunk {
+                    component: dc.clone(),
+                    logical_index: dc.index,
+                },
             };
             Ok((LoweringSiteKind::AssociatedLookup, spec))
         }
@@ -7891,9 +7925,13 @@ fn project_associated_resolution(
                             FamilyMemberTypeKind::Callable,
                         )
                     }
-                    (AssociatedMemberId::DataComponent(_), None) => {
-                        continue;
-                    }
+                    (AssociatedMemberId::DataComponent(dc), _) | (_, Some(InvocationTargetId::DataComponent(dc))) => (
+                        ExecutableFamilyTarget::DataComponent {
+                            component: dc.clone(),
+                            logical_index: dc.index,
+                        },
+                        FamilyMemberTypeKind::Callable,
+                    ),
                     (AssociatedMemberId::StaticDomain(_) | AssociatedMemberId::TypeMember(_), _) => {
                         continue;
                     }
@@ -8009,6 +8047,9 @@ fn project_associated_resolution(
                         arity,
                     }
                 }
+                InvocationTargetId::DataComponent(_) => {
+                    return Err(ProjectionError::InvalidCallableReferenceSpec);
+                }
             };
             Ok((LoweringSiteKind::AssociatedInvoke, spec))
         }
@@ -8031,6 +8072,10 @@ fn project_associated_resolution(
                         None,
                         runtime_data_type_roots,
                     )?),
+                    Some(InvocationTargetId::DataComponent(dc)) => Some(ExecutableInvocationTarget::DataComponent {
+                        component: dc.clone(),
+                        logical_index: dc.index,
+                    }),
                     None => None,
                 };
                 exec_candidates.push(ExecutableFamilyCandidate {
@@ -8121,6 +8166,9 @@ fn project_callable_reference_resolution(
                     operation,
                     construction,
                 }),
+                AssociatedLoweringSpec::MakeDataComponentThunk { component, logical_index } => {
+                    Ok(CallableReferenceLoweringSpec::MakeDataComponentThunk { component, logical_index })
+                }
                 AssociatedLoweringSpec::MakeAssociatedFamily { descriptor } => Ok(CallableReferenceLoweringSpec::MakeAssociatedFamily { descriptor }),
                 _ => Err(ProjectionError::InvalidCallableReferenceSpec),
             }
@@ -9116,6 +9164,10 @@ fn executable_invocation_target(
         }
         InvocationTargetId::VariantConstructor(vc) => Ok(ExecutableInvocationTarget::VariantConstructor { variant: vc.variant.clone() }),
         InvocationTargetId::DataConstructor(dc) => project_data_constructor_target(snapshot, projects, dc, callable_type, None, runtime_data_type_roots),
+        InvocationTargetId::DataComponent(dc) => Ok(ExecutableInvocationTarget::DataComponent {
+            component: dc.clone(),
+            logical_index: dc.index,
+        }),
     }
 }
 

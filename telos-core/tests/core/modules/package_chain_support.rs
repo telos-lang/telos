@@ -382,7 +382,9 @@ fn call_observation(target: &PortableInvocationTargetV1) -> Option<CallObservati
             lookup_owner: lookup_owner.clone(),
             callable: callable.clone(),
         }),
-        PortableInvocationTargetV1::VariantConstructor { .. } | PortableInvocationTargetV1::DataConstructor { .. } => None,
+        PortableInvocationTargetV1::VariantConstructor { .. }
+        | PortableInvocationTargetV1::DataConstructor { .. }
+        | PortableInvocationTargetV1::DataComponent { .. } => None,
     }
 }
 

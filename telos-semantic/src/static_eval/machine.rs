@@ -3301,6 +3301,11 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::AfterLogicalLeft(binary));
                             work.push(Work::Evaluate(&binary.left));
                         }
+                        Expr::Binary(binary) if matches!(binary.op, BinaryOp::Same) => {
+                            work.push(Work::ApplyOperationalBinary(StaticBinaryOp::Same));
+                            work.push(Work::Evaluate(&binary.right));
+                            work.push(Work::Evaluate(&binary.left));
+                        }
                         Expr::Binary(binary) => {
                             let id = self.expression_id(binary.range)?;
                             work.push(Work::ApplyBinary(id));
@@ -5221,6 +5226,12 @@ impl<'a> StaticEvaluator<'a> {
                             }
                             _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
                         },
+                        StaticBinaryOp::Same => {
+                            let types = evaluator_type_store_ref(&self.canonical_types);
+                            let same = crate::const_native::value_identified_same(self.values, types, left, right)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+                            self.values.intern_bool(same)
+                        }
                         StaticBinaryOp::Eq => {
                             let eq = left == right;
                             self.values.intern_bool(eq)
@@ -5620,6 +5631,64 @@ impl<'a> StaticEvaluator<'a> {
             work.push(Work::Evaluate(object));
             return Ok(true);
         }
+        if let Some(Operand::Expression(Expr::CallableReference(reference))) = object
+            && let Ok(ref_id) = self.expression_id(reference.range)
+            && let Some(ref_analysis) = body.expressions().get(&ref_id)
+            && let Some(denotation) = &ref_analysis.denotation
+        {
+            match (expression, &reference.target, denotation) {
+                (
+                    Expr::GetProperty(get),
+                    telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. },
+                    crate::types::denotation::SemanticDenotation::BehavioralFamily(family),
+                ) if get.property == "value"
+                    && arguments.is_empty()
+                    && matches!(
+                        family.members.as_ref(),
+                        [member] if matches!(member.target, crate::identity::InvocationTargetId::DataComponent(_))
+                    ) =>
+                {
+                    let crate::identity::InvocationTargetId::DataComponent(component) = &family.members[0].target else {
+                        unreachable!()
+                    };
+                    work.push(Work::FinishDeclaredComponentProjection(component.clone()));
+                    work.push(Work::Evaluate(receiver));
+                    return Ok(true);
+                }
+                (
+                    Expr::MethodCall(call),
+                    telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. },
+                    crate::types::denotation::SemanticDenotation::BehavioralFamily(family),
+                ) if call.method == "get"
+                    && arguments.is_empty()
+                    && matches!(
+                        family.members.as_ref(),
+                        [member] if matches!(member.target, crate::identity::InvocationTargetId::DataComponent(_))
+                    ) =>
+                {
+                    let crate::identity::InvocationTargetId::DataComponent(component) = &family.members[0].target else {
+                        unreachable!()
+                    };
+                    work.push(Work::FinishDeclaredComponentProjection(component.clone()));
+                    work.push(Work::Evaluate(receiver));
+                    return Ok(true);
+                }
+                (
+                    Expr::MethodCall(call),
+                    telos_ast::ast::CallableReferenceTarget::Associated { .. },
+                    crate::types::denotation::SemanticDenotation::AssociatedValue(associated),
+                ) if call.method == "call" && arguments.len() == 1 => {
+                    if let crate::types::denotation::AssociatedValueDenotation::Exact { target, .. } = &**associated
+                        && let Some(crate::identity::InvocationTargetId::DataComponent(component)) = target.as_ref()
+                    {
+                        work.push(Work::FinishDeclaredComponentProjection(component.clone()));
+                        work.push(Work::Evaluate(arguments[0]));
+                        return Ok(true);
+                    }
+                }
+                _ => {}
+            }
+        }
         if analysis.callable.is_none() {
             return Ok(false);
         }
@@ -5932,7 +6001,23 @@ impl<'a> StaticEvaluator<'a> {
                 Some(ty) => Some(self.substitute_specialization_type(ty, &caller_environment)?),
                 None => None,
             };
-            let value = crate::const_native::apply(operation, receiver, &arguments, result_type, self.values).map_err(|failure| match failure {
+            let value = crate::const_native::apply_with_variant_admission(
+                operation,
+                receiver,
+                &arguments,
+                result_type,
+                self.values,
+                |values, variant, ty, fields| {
+                    let unsupported = || crate::const_native::ConstNativeFailure::UnsupportedOperands;
+                    let (_, enums) = self.semantic_tables.ok_or_else(unsupported)?;
+                    let capability = enums.enum_info(&variant.owner).ok_or_else(unsupported)?.static_capability;
+                    let info = enums.variant_info(&variant).ok_or_else(unsupported)?;
+                    let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(unsupported)?;
+                    let exact_case = types.exact_case_type(&variant, ty).map_err(|_| unsupported())?;
+                    values.intern_variant(info, capability, exact_case, fields, types).map_err(|_| unsupported())
+                },
+            )
+            .map_err(|failure| match failure {
                 crate::const_native::ConstNativeFailure::Raise(_) => Stop::invalid(StaticEvalError::StaticRaise {
                     callable: Some(callable.clone()),
                 }),
@@ -7488,6 +7573,7 @@ impl<'a> StaticEvaluator<'a> {
                 let produces_integer = !matches!(
                     op,
                     StaticBinaryOp::Eq
+                        | StaticBinaryOp::Same
                         | StaticBinaryOp::NotEq
                         | StaticBinaryOp::Less
                         | StaticBinaryOp::LessEq

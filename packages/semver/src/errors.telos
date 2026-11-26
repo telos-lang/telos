@@ -1,11 +1,11 @@
-data VersionComponent {
+const data VersionComponent {
   Major
   Minor
   Patch
 }
 
 /// Positions are zero-based UTF-8 byte offsets into the original input.
-data VersionParseError {
+const data VersionParseError {
   Empty
   ExpectedDigit(_ position: Int)
   ExpectedDot(_ position: Int)
@@ -18,7 +18,7 @@ data VersionParseError {
   TrailingInput(_ position: Int)
 }
 
-data RequirementParseError {
+const data RequirementParseError {
   Empty
   ExpectedVersion(_ position: Int)
   ExpectedSeparator(_ position: Int)

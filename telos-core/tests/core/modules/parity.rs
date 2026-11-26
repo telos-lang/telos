@@ -72,7 +72,7 @@ fn imported_static_variant_uses_owner_link_and_local_shadowing() {
     fs::write(temp.path().join(".telos"), "expose .main\nexpose .provider\n").unwrap();
     fs::write(
         temp.path().join("provider.telos"),
-        "data Token { Item(value: Int) }\nconst token = Token::Item(value: 1)\nclass Provider {\n  Self.read() = token\n  Self.shadow(token: Int) -> Int = token\n  Self.captureShadow() -> Int { let token = 8; let reader = || { token }; reader() }\n}\nexport Token, token, Provider\n",
+        "const data Token { Item(value: Int) }\nconst token = Token::Item(value: 1)\nclass Provider {\n  Self.read() = token\n  Self.shadow(token: Int) -> Int = token\n  Self.captureShadow() -> Int { let token = 8; let reader = || { token }; reader() }\n}\nexport Token, token, Provider\n",
     )
     .unwrap();
     fs::write(
@@ -115,7 +115,7 @@ fn nested_static_data_products_use_exact_types_and_one_owner_cached_instance() {
     fs::write(temp.path().join(".telos"), "expose .main\nexpose .constants\n").unwrap();
     fs::write(
         temp.path().join("constants.telos"),
-        "data Point(_ x: Int, _ y: Int)\ndata Pair(_ first: Point, _ second: Point)\nconst origin = Point(10, 20)\nconst bounds = Pair(origin, Point(30, 40))\nexport bounds\n",
+        "const data Point(_ x: Int, _ y: Int)\nconst data Pair(_ first: Point, _ second: Point)\nconst origin = Point(10, 20)\nconst bounds = Pair(origin, Point(30, 40))\nexport bounds\n",
     )
     .unwrap();
     fs::write(
@@ -193,7 +193,7 @@ fn nested_user_variant_static_products_load_after_owner_registration() {
     fs::write(temp.path().join(".telos"), "expose .main\nexpose .constants\n").unwrap();
     fs::write(
         temp.path().join("constants.telos"),
-        "data Shape { Circle(radius: Int) }\nconst nested = (Shape::Circle(radius: 3), Shape::Circle(radius: 4))\nexport nested\n",
+        "const data Shape { Circle(radius: Int) }\nconst nested = (Shape::Circle(radius: 3), Shape::Circle(radius: 4))\nexport nested\n",
     )
     .unwrap();
     fs::write(

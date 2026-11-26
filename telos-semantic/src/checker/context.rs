@@ -517,6 +517,11 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         declaration
     }
 
+    fn resolve_trait_header(&self, declaration: &DeclarationId) -> Option<Arc<crate::traits::TraitHeader>> {
+        self.record(SemanticDependency::TraitHeader(declaration.clone()));
+        self.inner.resolve_trait_header(declaration)
+    }
+
     fn resolve_type_level_binding(&self, name: &str) -> Option<TypeLevelBinding> {
         self.inner.resolve_type_level_binding(name)
     }
@@ -659,6 +664,22 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         selected
     }
 
+    fn resolve_enum_info(&self, owner: &DeclarationId) -> Option<Arc<crate::enum_semantics::EnumInfo>> {
+        let info = self.inner.resolve_enum_info(owner);
+        if info.is_some() {
+            self.record(SemanticDependency::EnumDeclaration(owner.clone()));
+        }
+        info
+    }
+
+    fn resolve_variant_info(&self, variant: &crate::identity::VariantId) -> Option<Arc<crate::enum_semantics::VariantInfo>> {
+        let info = self.inner.resolve_variant_info(variant);
+        if info.is_some() {
+            self.record(SemanticDependency::EnumDeclaration(variant.owner.clone()));
+        }
+        info
+    }
+
     fn static_definitions_table(&self) -> Option<Arc<crate::static_definition::StaticDefinitionTable>> {
         self.inner.static_definitions_table()
     }
@@ -702,6 +723,10 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn resolve_trait_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
         self.inner.resolve_trait_name(current_module, root, members)
+    }
+
+    fn resolve_trait_header(&self, declaration: &DeclarationId) -> Option<Arc<crate::traits::TraitHeader>> {
+        self.inner.resolve_trait_header(declaration)
     }
 
     fn resolve_type_level_binding(&self, name: &str) -> Option<TypeLevelBinding> {
@@ -794,6 +819,22 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {
         self.inner.resolve_associated_static_domain(owner, name)
+    }
+
+    fn resolve_enum_info(&self, owner: &DeclarationId) -> Option<Arc<crate::enum_semantics::EnumInfo>> {
+        let info = self.inner.resolve_enum_info(owner);
+        if info.is_some() {
+            self.record(SemanticDependency::EnumDeclaration(owner.clone()));
+        }
+        info
+    }
+
+    fn resolve_variant_info(&self, variant: &crate::identity::VariantId) -> Option<Arc<crate::enum_semantics::VariantInfo>> {
+        let info = self.inner.resolve_variant_info(variant);
+        if info.is_some() {
+            self.record(SemanticDependency::EnumDeclaration(variant.owner.clone()));
+        }
+        info
     }
 
     fn static_definitions_table(&self) -> Option<Arc<crate::static_definition::StaticDefinitionTable>> {

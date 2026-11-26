@@ -4,9 +4,9 @@
 // Static Data products materialize with their components, including when a
 // product contains another product or appears inside a variant payload.
 
-data Point(_ x: Int, _ y: Int)
-data Named { label: String, point: Point }
-data Wrapper { Contains(_ value: Point) }
+const data Point(_ x: Int, _ y: Int)
+const data Named { label: String, point: Point }
+const data Wrapper { Contains(_ value: Point) }
 
 const p = Point(3, 5)
 const named = Named { point: Point(7, 11), label: "origin" }

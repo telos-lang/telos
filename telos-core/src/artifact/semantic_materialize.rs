@@ -508,6 +508,13 @@ impl<'a> SemanticPoolRelocator<'a> {
                     construction,
                 }
             }
+            portable::PortableInvocationTargetV1::DataComponent { component } => {
+                let owner = from_stable_declaration(&component.owner).map_err(internal)?;
+                ExecutableInvocationTarget::DataComponent {
+                    component: telos_semantic::identity::DataComponentId::new(owner, component.index),
+                    logical_index: component.index,
+                }
+            }
         })
     }
 
@@ -534,6 +541,13 @@ impl<'a> SemanticPoolRelocator<'a> {
                 ExecutableFamilyTarget::DataConstructor {
                     constructor: DataConstructorId::new(owner),
                     construction,
+                }
+            }
+            portable::PortableFamilyTargetV1::DataComponent { component } => {
+                let owner = from_stable_declaration(&component.owner).map_err(internal)?;
+                ExecutableFamilyTarget::DataComponent {
+                    component: telos_semantic::identity::DataComponentId::new(owner, component.index),
+                    logical_index: component.index,
                 }
             }
         })

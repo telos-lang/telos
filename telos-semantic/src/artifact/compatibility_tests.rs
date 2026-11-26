@@ -18,8 +18,8 @@ use telos_compiler_artifact::query::{
     QueryRootEntryV4,
 };
 use telos_compiler_artifact::semantic::aggregates::{
-    DataInfoV1, DataShapeV1, DeclaredTypeBasisV1, DeclaredTypeFactV1, DeclaredTypeStateV1, EnumInfoV1, StructuralPrimaryContractsV2, TraitRefV1,
-    UnknownReasonV1, VisibilityV1,
+    AlgebraicStaticCapabilityRecordV1, AlgebraicStaticCapabilityRowsV1, AlgebraicStaticCapabilityV1, DataInfoV1, DataShapeV1, DeclaredTypeBasisV1,
+    DeclaredTypeFactV1, DeclaredTypeStateV1, EnumInfoV1, StructuralPrimaryContractsV2, TraitRefV1, UnknownReasonV1, VisibilityV1,
 };
 use telos_compiler_artifact::semantic::operational::OperationalOpV1;
 use telos_compiler_artifact::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1};
@@ -571,6 +571,12 @@ fn structural_data_contract_reconstructs_as_native_semantic_product() {
         shape_contributions: vec![],
     });
 
+    image.semantic_world.structural_contracts.algebraic_static_capabilities =
+        AlgebraicStaticCapabilityRowsV1::Available(vec![AlgebraicStaticCapabilityRecordV1 {
+            declaration: owner.clone(),
+            capability: AlgebraicStaticCapabilityV1::DeclaredConst,
+        }]);
+
     let bytes = encode_artifact(&image).expect("encode structural data artifact");
     let limits = ValidationLimits::default();
     let mut decode_budget = AllocationBudget::new(32 * 1024 * 1024);
@@ -589,6 +595,7 @@ fn structural_data_contract_reconstructs_as_native_semantic_product() {
     assert_eq!(info.owner, owner);
     assert!(info.components.is_empty());
     assert_eq!(info.shape, crate::data_semantics::DataShape::Tuple);
+    assert!(info.is_static_capable(), "import retains the explicit const capability");
 }
 
 #[test]
@@ -655,6 +662,17 @@ fn structural_data_query_root_reconstructs_typed_product_and_rejects_stale_finge
         requirements: vec![],
         case_statuses: vec![],
     });
+
+    image.semantic_world.structural_contracts.algebraic_static_capabilities = AlgebraicStaticCapabilityRowsV1::Available(vec![
+        AlgebraicStaticCapabilityRecordV1 {
+            declaration: stable_enum_owner.clone(),
+            capability: AlgebraicStaticCapabilityV1::DeclaredConst,
+        },
+        AlgebraicStaticCapabilityRecordV1 {
+            declaration: stable_owner.clone(),
+            capability: AlgebraicStaticCapabilityV1::RuntimeOnly,
+        },
+    ]);
 
     // First reconstruct the structural row without a DataDeclaration query root
     // so the test obtains the receiving compiler's canonical current-main
@@ -1253,6 +1271,12 @@ fn p7_enum_requirements_reconstruct_as_snapshot_authority_without_ready_query() 
         default_result_type: ArtifactTypeId(1),
         variants: vec![],
     });
+
+    image.semantic_world.structural_contracts.algebraic_static_capabilities =
+        AlgebraicStaticCapabilityRowsV1::Available(vec![AlgebraicStaticCapabilityRecordV1 {
+            declaration: enum_owner.clone(),
+            capability: AlgebraicStaticCapabilityV1::RuntimeOnly,
+        }]);
 
     let requirement = StableCallableRef {
         owner: StableCallableOwnerRef::Declaration(enum_owner.clone()),
@@ -2523,6 +2547,12 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
         constructor_result_type: ArtifactTypeId(1),
         shape_contributions: vec![],
     });
+    image.semantic_world.structural_contracts.algebraic_static_capabilities =
+        AlgebraicStaticCapabilityRowsV1::Available(vec![AlgebraicStaticCapabilityRecordV1 {
+            declaration: stable_cached_owner.clone(),
+            capability: AlgebraicStaticCapabilityV1::RuntimeOnly,
+        }]);
+
     image.query_image.supported_roots.push(QueryRootEntryV4 {
         key: PortableQueryKeyV1 {
             kind: PortableQueryKindV1::DataDeclaration,

@@ -68,3 +68,59 @@ let ctor = &Option<Int>::Some(_)
     assert!(chunk.code.iter().any(|op| matches!(op, Bytecode::Closure(_))));
     assert!(!chunk.code.iter().any(|op| matches!(op, Bytecode::ConstructVariant { .. })));
 }
+
+#[test]
+fn data_and_const_data_component_references_reify_and_execute_at_runtime() {
+    let source = r#"
+data PlainVersion(_ major: Int, minor: Int)
+const data ConstVersion(_ major: Int, minor: Int)
+
+let plain = PlainVersion(1, minor: 2)
+let plainBound = &plain.major
+let plainAssoc = &PlainVersion::minor
+let plainFromBound = plainBound.value + plainBound.get()
+let plainFromAssoc = plainAssoc(plain)
+
+let cver = ConstVersion(3, minor: 4)
+let constBound = &cver.minor
+let constAssoc = &ConstVersion::major
+let constFromBound = constBound.value + constBound.get()
+let constFromAssoc = constAssoc(cver)
+"#;
+    let (vm, module) = run_inline(source).expect("component references should execute");
+    for (name, expected) in [
+        ("plainFromBound", 2),
+        ("plainFromAssoc", 2),
+        ("constFromBound", 8),
+        ("constFromAssoc", 3),
+    ] {
+        assert_eq!(
+            vm.heap.module(module).get(vm.interner.find(name).expect("binding symbol")),
+            Some(Value::int(expected)),
+            "unexpected runtime value for `{name}`"
+        );
+    }
+
+    let assoc_only = r#"
+data PlainVersion(_ major: Int, minor: Int)
+let reader = &PlainVersion::major
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(assoc_only)))
+        .expect("associated component reference should compile");
+    let spec = program.modules[&program.entry]
+        .lowering
+        .callable_references
+        .values()
+        .next()
+        .expect("component reference lowering");
+    let telos_core::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeDataComponentThunk {
+        component,
+        logical_index,
+    } = spec
+    else {
+        panic!("expected component thunk lowering, got {spec:?}");
+    };
+    assert_eq!(component.owner.name.as_ref(), "PlainVersion");
+    assert_eq!(component.index, 0);
+    assert_eq!(*logical_index, 0);
+}

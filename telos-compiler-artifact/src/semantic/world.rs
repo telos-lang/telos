@@ -2385,7 +2385,8 @@ record!(FamilyOperationShapeV1 {
 tagged!(InvocationTargetV1 {
     0 => Behavioral { callable: StableCallableRef },
     1 => VariantConstructor { variant: StableVariantRef },
-    2 => DataConstructor { owner: StableDeclarationRef }
+    2 => DataConstructor { owner: StableDeclarationRef },
+    3 => DataComponent { owner: StableDeclarationRef, index: u32 }
 });
 
 record!(ConditionalDispatchSelectionV1 {
@@ -3806,6 +3807,19 @@ impl SemanticWorldValidationView<'_> {
                     Err(invalid("data-constructor target has no data declaration authority"))
                 }
             }
+            InvocationTargetV1::DataComponent { owner, index } => {
+                if self
+                    .structural
+                    .data_contracts()
+                    .iter()
+                    .find(|row| &row.owner == owner)
+                    .is_some_and(|row| (*index as usize) < row.components.len())
+                {
+                    Ok(())
+                } else {
+                    Err(invalid("data-component target has no data component authority"))
+                }
+            }
         }
     }
 
@@ -3813,6 +3827,16 @@ impl SemanticWorldValidationView<'_> {
         match (target, member) {
             (InvocationTargetV1::VariantConstructor { variant: target }, AssociatedMemberV1::Variant { variant: member }) => target == member,
             (InvocationTargetV1::DataConstructor { owner: target }, AssociatedMemberV1::DataConstructor { owner: member }) => target == member,
+            (
+                InvocationTargetV1::DataComponent {
+                    owner: t_owner,
+                    index: t_index,
+                },
+                AssociatedMemberV1::DataComponent {
+                    owner: m_owner,
+                    index: m_index,
+                },
+            ) => t_owner == m_owner && t_index == m_index,
             _ => false,
         }
     }

@@ -178,6 +178,20 @@ impl ExternalSemanticSessionSeed {
                 }
             }
 
+            for declaration in snapshot.declarations.algebraic_static_capability_declarations() {
+                validate_owner(&modules, generation_index, &declaration.module, "algebraic static capability")?;
+                let capability = snapshot
+                    .declarations
+                    .algebraic_static_capability(declaration)
+                    .ok_or_else(|| incomplete("algebraic static-capability declaration has no capability"))?;
+                if declarations.algebraic_static_capability(declaration).is_some() {
+                    return Err(incomplete(format!(
+                        "algebraic static capability is owned by multiple immutable artifact generations: {declaration:?}"
+                    )));
+                }
+                declarations.register_algebraic_static_capability(declaration.clone(), capability);
+            }
+
             for declaration in snapshot.declarations.intrinsic_static_domain_declarations() {
                 validate_owner(&modules, generation_index, &declaration.module, "intrinsic static-domain")?;
                 let kind = snapshot

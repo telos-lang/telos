@@ -615,18 +615,18 @@ impl Requirement {
 }
 
 // Parsing state is immutable data; only local cursor/result bindings change.
-data RequirementCursor(_ source: String, _ offset: Int)
-data ParsedRequirement(_ value: Requirement, _ cursor: RequirementCursor)
-data RequirementNumber(_ value: Int, _ cursor: RequirementCursor)
+const data RequirementCursor(_ source: String, _ offset: Int)
+const data ParsedRequirement(_ value: Requirement, _ cursor: RequirementCursor)
+const data RequirementNumber(_ value: Int, _ cursor: RequirementCursor)
 
-data PartialVersion {
+const data PartialVersion {
   Any
   Major(_ major: Int)
   Minor(_ major: Int, _ minor: Int)
   Complete(_ version: Version)
 }
 
-data RequirementOperator {
+const data RequirementOperator {
   Equal
   Greater
   AtLeast

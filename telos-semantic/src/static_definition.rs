@@ -65,6 +65,7 @@ pub enum StaticBinaryOp {
     GreaterEq,
     And,
     Or,
+    Same,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

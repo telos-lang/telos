@@ -2821,12 +2821,25 @@ fn synthesize_resolved_associated_callable_reference(
     range: SourceRange,
     expected: &ExpectedType,
 ) -> TypedExpression {
-    let Ok(family) = resolve_effective_associated_family(ctx, &owner, &base, range) else {
-        return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+    let surface_family = ctx
+        .associated_surface(&owner.lookup_owner)
+        .and_then(|surface| surface.families.get(&base))
+        .map(|family| (family.id.clone(), family.members.to_vec()));
+    let (family_id, raw_members) = if let Some((id, members)) = surface_family {
+        (Some(id), members)
+    } else if let SelectorBase::Named(name) = &base
+        && let Some(data_info) = ctx.data_info(&owner.lookup_owner)
+        && let Some(component) = data_info.find_component(name)
+    {
+        (None, vec![AssociatedMemberId::DataComponent(component.id.clone())])
+    } else {
+        let Ok(family) = resolve_effective_associated_family(ctx, &owner, &base, range) else {
+            return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+        };
+        (Some(family.id), family.members)
     };
 
-    let member_ids = family
-        .members
+    let member_ids = raw_members
         .iter()
         .filter(|member| match member {
             AssociatedMemberId::Variant(variant) => match &normalized {
@@ -2844,10 +2857,34 @@ fn synthesize_resolved_associated_callable_reference(
                     Some(telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)) => pattern.matches(&dc_selector),
                 }
             }),
-            AssociatedMemberId::DataComponent(_) | AssociatedMemberId::StaticDomain(_) | AssociatedMemberId::TypeMember(_) => false,
+            AssociatedMemberId::DataComponent(dc) => ctx.data_info(&dc.owner).is_some_and(|info| {
+                info.components.iter().find(|c| c.id == *dc).is_some_and(|comp| match &normalized {
+                    None => true,
+                    Some(telos_ast::ast::NormalizedSelectorSpec::Exact(selector)) => {
+                        selector.kind == SelectorKind::Getter
+                            && match &selector.base {
+                                SelectorBase::Named(name) => {
+                                    comp.local_name.as_ref() == name || comp.external_label.as_deref() == Some(name)
+                                }
+                                SelectorBase::Subscript => false,
+                            }
+                    }
+                    Some(telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)) => {
+                        Selector::getter(&*comp.local_name).is_ok_and(|sel| pattern.matches(&sel))
+                            || comp
+                                .external_label
+                                .as_deref()
+                                .is_some_and(|label| Selector::getter(label).is_ok_and(|sel| pattern.matches(&sel)))
+                    }
+                })
+            }),
+            AssociatedMemberId::StaticDomain(_) | AssociatedMemberId::TypeMember(_) => false,
         })
         .cloned()
         .collect::<Vec<_>>();
+    let denotation_family = family_id
+        .clone()
+        .unwrap_or_else(|| crate::identity::AssociatedFamilyId::new(owner.lookup_owner.clone(), base.clone()));
     if member_ids.is_empty() {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
@@ -2885,7 +2922,7 @@ fn synthesize_resolved_associated_callable_reference(
                         kind: CallableReferenceResolutionKind::Associated(Box::new(AssociatedResolution {
                             owner_form: owner.owner_form,
                             lookup_owner: owner.lookup_owner.clone(),
-                            family: Some(family.id.clone()),
+                            family: family_id.clone(),
                             kind: AssociatedResolutionKind::Family {
                                 family_type: value_type,
                                 members: Box::new([specialized.clone()]),
@@ -2903,7 +2940,7 @@ fn synthesize_resolved_associated_callable_reference(
                 Box::new(AssociatedValueDenotation::family(
                     owner.owner_form,
                     owner.lookup_owner,
-                    family.id,
+                    denotation_family,
                     captured.to_vec(),
                 )),
             ));
@@ -2918,7 +2955,7 @@ fn synthesize_resolved_associated_callable_reference(
                     kind: CallableReferenceResolutionKind::Associated(Box::new(AssociatedResolution {
                         owner_form: owner.owner_form,
                         lookup_owner: owner.lookup_owner.clone(),
-                        family: Some(family.id.clone()),
+                        family: family_id.clone(),
                         kind: AssociatedResolutionKind::ExactCallable {
                             member: member_id.clone(),
                             target: target.clone(),
@@ -2975,7 +3012,7 @@ fn synthesize_resolved_associated_callable_reference(
                 kind: CallableReferenceResolutionKind::Associated(Box::new(AssociatedResolution {
                     owner_form: owner.owner_form,
                     lookup_owner: owner.lookup_owner.clone(),
-                    family: Some(family.id.clone()),
+                    family: family_id,
                     kind: AssociatedResolutionKind::Family {
                         family_type: value_type,
                         members: specialized_members.into_boxed_slice(),
@@ -2985,7 +3022,7 @@ fn synthesize_resolved_associated_callable_reference(
         );
     }
     TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, range).with_denotation(SemanticDenotation::AssociatedValue(Box::new(
-        AssociatedValueDenotation::family(owner.owner_form, owner.lookup_owner, family.id, captured_members),
+        AssociatedValueDenotation::family(owner.owner_form, owner.lookup_owner, denotation_family, captured_members),
     )))
 }
 
@@ -4211,7 +4248,7 @@ fn family_callable_application_target(
         application_target.authority = CallTargetAuthority::ExactDispatch;
         application_target.callable = match target {
             InvocationTargetId::Behavioral(callable) => Some(callable.clone()),
-            InvocationTargetId::VariantConstructor(_) | InvocationTargetId::DataConstructor(_) => None,
+            InvocationTargetId::VariantConstructor(_) | InvocationTargetId::DataConstructor(_) | InvocationTargetId::DataComponent(_) => None,
         };
     }
     Some(application_target)
@@ -4336,7 +4373,7 @@ fn associated_constructor_application_target(
 /// Returns the type whose data components a property read on `receiver` may
 /// use: `receiver` itself, or, for a type parameter, the unique nominal data
 /// type that bounds it in the current generic evidence.
-fn data_component_receiver(ctx: &CheckingContext<'_>, receiver: TypeId) -> TypeId {
+pub(super) fn data_component_receiver(ctx: &CheckingContext<'_>, receiver: TypeId) -> TypeId {
     use crate::types::parameter::{GenericConstraint, TypeTerm};
     if !matches!(ctx.store.get(receiver), TypeData::Parameter(_)) {
         return receiver;
@@ -5589,16 +5626,6 @@ fn implicit_receiver_type(ctx: &mut CheckingContext<'_>, declaration: &Declarati
     }
 }
 
-/// Returns the type a data component read is recorded with. A `Self` component
-/// reads as its receiver. A `Dynamic` component has no canonical type, and it
-/// must not take the receiver's type by falling through the same way.
-fn data_component_declared_type(store: &crate::types::store::TypeStore, component: &crate::data_semantics::DataComponentSemantic, receiver: TypeId) -> TypeId {
-    component
-        .declared_type
-        .canonical_type()
-        .unwrap_or_else(|| if component.declared_type.is_dynamic() { store.any() } else { receiver })
-}
-
 /// Returns what a data component read knows about its value.
 fn data_component_read_knowledge(component: &crate::data_semantics::DataComponentSemantic, result_type: TypeId) -> TypeKnowledge {
     if component.declared_type.is_dynamic() {
@@ -5624,30 +5651,7 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
         && let Some(data_info) = ctx.data_info(&class_decl).cloned()
     {
         if let Some(component) = data_info.find_component(name) {
-            let declared_type = data_component_declared_type(ctx.store, component, receiver_ty);
-            let result_type = if let Some(signature) = data_info.generic_signature.as_ref() {
-                let arguments = match ctx.store.get(receiver_ty) {
-                    TypeData::Applied { arguments, .. } => arguments.as_ref(),
-                    _ => &[],
-                };
-                let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
-                for (index, argument) in arguments.iter().enumerate() {
-                    if let Some(&parameter) = signature.parameters.get(index)
-                        && let Some(argument) = argument.as_type_id()
-                    {
-                        instantiation.bind_type(parameter, argument);
-                    }
-                }
-                crate::types::instantiation::materialize_type(
-                    ctx.store,
-                    declared_type,
-                    &instantiation,
-                    crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
-                )
-                .unwrap_or(declared_type)
-            } else {
-                declared_type
-            };
+            let result_type = super::associated::specialize_data_component_type(ctx.store, &data_info, receiver_ty, component);
             let knowledge = data_component_read_knowledge(component, result_type);
             let typed = TypedExpression::new(knowledge);
             if let Some(expression) = ctx.current_expression_id() {
@@ -7191,30 +7195,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     if let Some(decl_id) = ctx.store.nominal_origin_declaration(data_receiver).cloned() {
         if let Some(data_info) = ctx.data_info(&decl_id).cloned() {
             if let Some(component) = data_info.find_component(&get.property) {
-                let comp_decl_ty = data_component_declared_type(ctx.store, component, data_receiver);
-                let specialized_ty = if let Some(sig) = data_info.generic_signature.as_ref() {
-                    let type_args = match ctx.store.get(data_receiver) {
-                        TypeData::Applied { arguments, .. } => arguments.as_ref(),
-                        _ => &[],
-                    };
-                    let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
-                    for (idx, &arg) in type_args.iter().enumerate() {
-                        if let Some(&param_id) = sig.parameters.get(idx) {
-                            if let Some(arg) = arg.as_type_id() {
-                                instantiation.bind_type(param_id, arg);
-                            }
-                        }
-                    }
-                    crate::types::instantiation::materialize_type(
-                        ctx.store,
-                        comp_decl_ty,
-                        &instantiation,
-                        crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
-                    )
-                    .unwrap_or(comp_decl_ty)
-                } else {
-                    comp_decl_ty
-                };
+                let specialized_ty = super::associated::specialize_data_component_type(ctx.store, &data_info, data_receiver, component);
                 let knowledge = data_component_read_knowledge(component, specialized_ty);
                 let mut typed = TypedExpression::new(knowledge);
                 typed.causal_invalidity = recv_typed.causal_invalidity;

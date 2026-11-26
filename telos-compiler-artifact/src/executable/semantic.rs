@@ -222,12 +222,14 @@ tagged!(PortableInvocationTargetV1 {
     },
     1 => VariantConstructor { variant: StableVariantRef },
     2 => DataConstructor { constructor: StableDeclarationRef, construction: u32 },
+    3 => DataComponent { component: PortableDataComponentRefV1 },
 });
 tagged!(PortableFamilyTargetV1 {
     0 => Singleton { variant: StableVariantRef },
     1 => Behavioral { target: PortableInvocationTargetV1 },
     2 => VariantConstructor { variant: StableVariantRef },
     3 => DataConstructor { constructor: StableDeclarationRef, construction: u32 },
+    4 => DataComponent { component: PortableDataComponentRefV1 },
 });
 tagged!(PortableFamilyMemberKindV1 {
     0 => Value,

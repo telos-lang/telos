@@ -312,6 +312,16 @@ pub fn resolve_bound_behavioral_family(
     let mut members = Vec::new();
     let mut seen = HashSet::new();
 
+    let receiver_data_info = if receiver_form.is_none() {
+        let data_receiver = super::expression::data_component_receiver(ctx, receiver_type);
+        ctx.store
+            .nominal_origin_declaration(data_receiver)
+            .cloned()
+            .and_then(|decl_id| ctx.data_info(&decl_id).cloned().map(|info| (data_receiver, info)))
+    } else {
+        None
+    };
+
     match &spec {
         BehavioralFamilySpec::Exact(selector) => {
             if let crate::dispatch::ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
@@ -337,6 +347,21 @@ pub fn resolve_bound_behavioral_family(
                         trait_dispatch: resolved.trait_dispatch.clone(),
                     });
                 }
+            } else if selector.kind == SelectorKind::Getter
+                && let SelectorBase::Named(name) = &selector.base
+                && let Some((data_receiver, data_info)) = &receiver_data_info
+                && let Some(component) = data_info.find_component(name)
+            {
+                let component_type = specialize_data_component_type(ctx.store, data_info, *data_receiver, component);
+                members.push(BoundBehavioralMember {
+                    operation: FamilyOperationShape::getter(),
+                    member_kind: crate::types::family::FamilyMemberTypeKind::Value,
+                    target: InvocationTargetId::DataComponent(component.id.clone()),
+                    callable_type: component_type,
+                    conditional: None,
+                    conditional_capability: None,
+                    trait_dispatch: None,
+                });
             }
         }
         BehavioralFamilySpec::Pattern(SelectorPattern { base, .. }) => {
@@ -434,6 +459,30 @@ pub fn resolve_bound_behavioral_family(
                     conditional_capability: resolved.conditional_capability.clone(),
                     trait_dispatch: resolved.trait_dispatch.clone(),
                 });
+            }
+            if let (BehavioralFamilySpec::Pattern(pattern), Some((data_receiver, data_info))) = (&spec, &receiver_data_info) {
+                for component in &data_info.components {
+                    let candidate_names = std::iter::once(component.local_name.as_ref()).chain(
+                        component
+                            .external_label
+                            .as_deref()
+                            .filter(|label| *label != component.local_name.as_ref()),
+                    );
+                    if candidate_names.into_iter().any(|name| {
+                        Selector::getter(name).is_ok_and(|sel| pattern.matches(&sel) && seen.insert(sel))
+                    }) {
+                        let component_type = specialize_data_component_type(ctx.store, data_info, *data_receiver, component);
+                        members.push(BoundBehavioralMember {
+                            operation: FamilyOperationShape::getter(),
+                            member_kind: crate::types::family::FamilyMemberTypeKind::Value,
+                            target: InvocationTargetId::DataComponent(component.id.clone()),
+                            callable_type: component_type,
+                            conditional: None,
+                            conditional_capability: None,
+                            trait_dispatch: None,
+                        });
+                    }
+                }
             }
         }
     }
@@ -702,7 +751,100 @@ pub fn specialize_associated_member(
                 target: Some(InvocationTargetId::DataConstructor(dc.clone())),
             })
         }
-        AssociatedMemberId::DataComponent(_) | AssociatedMemberId::TypeMember(_) => Err(AssociatedResolutionError),
+        AssociatedMemberId::DataComponent(dc) => {
+            let Some(dinfo) = ctx.data_info(&dc.owner).cloned() else {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AssociatedMemberMissing,
+                    format!("data declaration `{}` not found", dc.owner.name),
+                    range,
+                ));
+                return Err(AssociatedResolutionError);
+            };
+            let Some(component) = dinfo.components.iter().find(|c| c.id == *dc).cloned() else {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AssociatedMemberMissing,
+                    format!("data component `{}` of `{}` not found", dc.index, dc.owner.name),
+                    range,
+                ));
+                return Err(AssociatedResolutionError);
+            };
+            let env = crate::types::specialization::specialize_receiver_to_owner(
+                ctx.store,
+                &ctx.hierarchy,
+                owner.owner_form,
+                &owner.lookup_owner,
+                &ctx.control,
+            )
+            .map_err(|failure| {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AssociatedOwnerUnresolved,
+                    format!("cannot specialize associated owner: {failure:?}"),
+                    range,
+                ));
+                AssociatedResolutionError
+            })?
+            .environment;
+            let owner_type = TypeView::new(dinfo.constructor.result_type_template, env.clone()).materialize(ctx.store);
+            let declared_type = component
+                .declared_type
+                .canonical_type()
+                .unwrap_or_else(|| if component.declared_type.is_dynamic() { ctx.store.any() } else { owner_type });
+            let component_type = TypeView::new(declared_type, env).materialize(ctx.store);
+            let callable_ty = ctx.store.callable(CallableType {
+                parameters: Box::new([CallableParameterType {
+                    label: None,
+                    ty: owner_type,
+                    rest: telos_ast::ast::RestMode::None,
+                }]),
+                return_type: component_type,
+            });
+            Ok(SpecializedAssociatedMember {
+                member: member_id.clone(),
+                operation: FamilyOperationShape::getter(),
+                value_type: callable_ty,
+                target: Some(InvocationTargetId::DataComponent(dc.clone())),
+            })
+        }
+        AssociatedMemberId::TypeMember(_) => Err(AssociatedResolutionError),
+    }
+}
+
+/// Specializes a declared data component's type against a receiver type.
+pub(crate) fn specialize_data_component_type(
+    store: &mut TypeStore,
+    data_info: &crate::data_semantics::DataInfo,
+    data_receiver: TypeId,
+    component: &crate::data_semantics::DataComponentSemantic,
+) -> TypeId {
+    let declared_type = component
+        .declared_type
+        .canonical_type()
+        .unwrap_or_else(|| if component.declared_type.is_dynamic() { store.any() } else { data_receiver });
+    if let Some(signature) = data_info.generic_signature.as_ref() {
+        let arguments = match store.get(data_receiver) {
+            TypeData::Applied { arguments, .. } => arguments.as_ref(),
+            _ => &[],
+        };
+        let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
+        for (index, argument) in arguments.iter().enumerate() {
+            if let Some(&parameter) = signature.parameters.get(index)
+                && let Some(argument) = argument.as_type_id()
+            {
+                instantiation.bind_type(parameter, argument);
+            }
+        }
+        crate::types::instantiation::materialize_type(
+            store,
+            declared_type,
+            &instantiation,
+            crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+        )
+        .unwrap_or(declared_type)
+    } else {
+        declared_type
     }
 }
 

@@ -156,9 +156,7 @@ impl Rational {
   }
 
   const compare(_ other: Rational) -> Ordering {
-    (self.numerator * other.denominator).compare(
-      other.numerator * self.denominator
-    )
+    (self.numerator * other.denominator) <=> (other.numerator * self.denominator)
   }
 
   <(_ other: Rational) -> Bool = self.compare(other) === Ordering::Less

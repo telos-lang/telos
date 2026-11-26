@@ -15,10 +15,14 @@ let MB = mega(B)
 let GB = giga(B)
 let TB = tera(B)
 
-let kibi = Prefix.define("Ki", scale: Rational.whole(1024))
-let mebi = Prefix.define("Mi", scale: Rational.whole(1024 ** 2))
-let gibi = Prefix.define("Gi", scale: Rational.whole(1024 ** 3))
-let tebi = Prefix.define("Ti", scale: Rational.whole(1024 ** 4))
+let binaryBase = 1024
+let mebiScale = binaryBase * binaryBase
+let gibiScale = mebiScale * binaryBase
+let tebiScale = gibiScale * binaryBase
+let kibi = Prefix.define("Ki", scale: Rational.whole(binaryBase))
+let mebi = Prefix.define("Mi", scale: Rational.whole(mebiScale))
+let gibi = Prefix.define("Gi", scale: Rational.whole(gibiScale))
+let tebi = Prefix.define("Ti", scale: Rational.whole(tebiScale))
 
 let KiB = kibi(B)
 let MiB = mebi(B)

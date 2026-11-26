@@ -257,7 +257,7 @@ trait Bounded<T: Type> where T <: Upper {}
 }
 
 #[test]
-fn user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence() {
+fn runtime_only_data_trait_classifier_is_rejected_before_evidence_publication() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
@@ -273,10 +273,9 @@ impl Tagged<Shape::Scalar> for Box {}
 
     assert!(
         diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::AnnotationUnsupported
-                && diagnostic.message.contains("trait generic parameters over user-defined static domains")
+            diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::DomainNoStaticInhabitants && diagnostic.message.contains("runtime-only")
         }),
-        "expected targeted unsupported-domain diagnostic, got {diagnostics:#?}"
+        "expected runtime-only classifier diagnostic, got {diagnostics:#?}"
     );
     assert!(
         !fixture.analysis.snapshot.trait_headers.contains(&trait_declaration),
@@ -296,6 +295,362 @@ impl Tagged<Shape::Scalar> for Box {}
         "unexpected internal incidents: {:#?}",
         fixture.analysis.snapshot.internal_incidents
     );
+}
+
+#[test]
+fn distinct_literal_trait_arguments_select_distinct_coherent_heads() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait Width<N: Int> {}
+class Matrix {}
+impl Width<3> for Matrix {}
+impl Width<4> for Matrix {}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+    let width = fixture.decl("main", "Width");
+    let target = snapshot.declarations.form(&fixture.decl("main", "Matrix")).expect("Matrix type");
+    let mut store = (*snapshot.store).clone();
+    let mut heads = Vec::new();
+    for value in [3, 4] {
+        let argument = store.exact_int(value);
+        let trait_ref = TraitRef::new(width.clone(), [argument]);
+        let matches = snapshot.conformance_index.query_exact(&mut store, target, &trait_ref);
+        let [head] = matches.as_slice() else {
+            panic!("expected one head for {value}, got {matches:?}")
+        };
+        assert_eq!(head.exact_trait_ref, trait_ref);
+        heads.push(head.head_id.clone());
+    }
+    assert_ne!(heads[0], heads[1]);
+}
+
+#[test]
+fn trait_literal_is_validated_against_its_value_classifier() {
+    use telos_semantic::static_value::StaticValueData;
+    use telos_semantic::types::store::TypeData;
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait Flag<On: Bool> {}
+class Toggle {}
+impl Flag<true> for Toggle {}
+impl Flag<3> for Toggle {}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let flag = fixture.decl("main", "Flag");
+    let matching_heads: Vec<_> = snapshot
+        .conformance_index
+        .iter()
+        .filter(|(_, contribution)| contribution.trait_ref.declaration == flag)
+        .collect();
+    let [(_, head)] = matching_heads.as_slice() else {
+        panic!(
+            "only the Boolean application should be published, found {matching_heads:?} with diagnostics {:?}",
+            snapshot.diagnostics
+        )
+    };
+    let [argument] = head.trait_ref.arguments.as_ref() else {
+        panic!("expected one trait argument")
+    };
+    let TypeData::Exact(value) = snapshot.store.get(*argument) else {
+        panic!("the argument should carry an exact value")
+    };
+    assert_eq!(snapshot.store.value_data(*value), Some(&StaticValueData::Bool(true)));
+    assert!(snapshot.all_diagnostics().any(|diagnostic| {
+        diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::TypeMismatch && diagnostic.message.contains("does not inhabit classifier")
+    }));
+}
+
+#[test]
+fn generic_trait_bounds_preserve_and_validate_literal_arguments() {
+    use telos_semantic::types::parameter::GenericConstraint;
+    use telos_semantic::types::store::TypeData;
+
+    let fixture = WorkspaceFixture::new()
+        .module("main", r#"
+trait Flag<On: Bool> {}
+trait Good<T> where T |= Flag<true> {}
+trait Early<T |= Flag<true>> {}
+trait Bad<T> where T |= Flag<3> {}
+trait BadTerm<T> where T |= Flag<Int> {}
+trait Symbolic<T, On: Bool> where T |= Flag<On> {}
+"#)
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    for name in ["Good", "Early"] {
+        let header = snapshot.trait_headers.get(&fixture.decl("main", name)).unwrap_or_else(|| {
+            panic!("valid bound on {name} should publish a trait header: {:#?}", snapshot.diagnostics)
+        });
+        let constraints = &header.generic_signature.as_ref().unwrap().constraints;
+        let [GenericConstraint::Conforms { trait_ref, .. }] = constraints.as_ref() else {
+            panic!("expected a single conformance constraint, got {constraints:?}");
+        };
+        let [argument] = trait_ref.arguments.as_ref() else {
+            panic!("expected a single canonical trait argument");
+        };
+        let TypeData::Exact(value) = snapshot.store.get(*argument) else {
+            panic!("expected an exact Boolean argument");
+        };
+        assert_eq!(snapshot.store.value_data(*value), Some(&telos_semantic::static_value::StaticValueData::Bool(true)));
+    }
+    assert!(!snapshot.trait_headers.contains(&fixture.decl("main", "Bad")));
+    assert!(!snapshot.trait_headers.contains(&fixture.decl("main", "BadTerm")));
+    assert!(snapshot.trait_headers.contains(&fixture.decl("main", "Symbolic")));
+    assert!(snapshot.all_diagnostics().any(|diagnostic| diagnostic.message.contains("does not inhabit classifier")));
+}
+
+#[test]
+fn const_data_trait_argument_matches_the_same_value_in_a_generic_target() {
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+const data Shape { Scalar; Vector }
+trait Tagged<S: Shape> { value -> Int { 7 } }
+data Carrier<S: Shape>()
+impl<S: Shape> Tagged<S> for Carrier<S> {}
+
+const scalar = Shape::Scalar
+const vector = Shape::Vector
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+    let mut store = (*snapshot.store).clone();
+    let tagged = fixture.decl("main", "Tagged");
+    let carrier = snapshot.declarations.form(&fixture.decl("main", "Carrier")).expect("carrier declaration");
+    let mut target_and_argument = |name| {
+        use telos_semantic::static_constant::StaticConstantId;
+        use telos_semantic::static_eval::StaticEvalOutcome;
+
+        let constant = snapshot
+            .static_constant(&StaticConstantId::new(fixture.module("main").clone(), name))
+            .expect("published shape constant");
+        let StaticEvalOutcome::Reduced(value) = constant.outcome else {
+            panic!("expected a reduced shape value, got {:?}", constant.outcome);
+        };
+        let argument = store.value_argument(snapshot.static_values(), value).expect("canonical value argument");
+        let StaticArgument::Value(value) = argument else {
+            panic!("expected a value argument")
+        };
+        let target = store.apply_static_form(carrier, &[argument]).expect("concrete carrier application");
+        (target, value)
+    };
+    let (scalar, scalar_value) = target_and_argument("scalar");
+    let (vector, vector_value) = target_and_argument("vector");
+    let scalar_argument = store.intern_with_kind(TypeData::Exact(scalar_value), KindId::TYPE);
+    let vector_argument = store.intern_with_kind(TypeData::Exact(vector_value), KindId::TYPE);
+    let scalar_trait = TraitRef::new(tagged.clone(), [scalar_argument]);
+    let vector_trait = TraitRef::new(tagged, [vector_argument]);
+
+    let heads = snapshot.conformance_index.query_exact(&mut store, scalar, &scalar_trait);
+    let [head] = heads.as_slice() else {
+        panic!("expected one matching head, got {heads:?}")
+    };
+    assert_eq!(head.exact_target, scalar);
+    assert_eq!(head.exact_trait_ref, scalar_trait);
+    let (&parameter, &binding) = head.impl_bindings.iter().next().expect("implementation parameter");
+    assert_eq!(head.impl_bindings.len(), 1);
+    assert_eq!(binding, scalar_argument);
+    let mut resolve = |target, trait_ref| {
+        telos_semantic::impls::resolve_conformance_evidence_with_surfaces(
+            &snapshot.conformance_index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+            &mut store,
+            snapshot.hierarchy.as_ref(),
+            target,
+            trait_ref,
+        )
+    };
+    use telos_semantic::impls::{ConformanceResolution, RequirementSelectionTemplate};
+    let ConformanceResolution::Proven(scalar_evidence) = resolve(scalar, &scalar_trait) else {
+        panic!("expected scalar evidence");
+    };
+    let ConformanceResolution::Proven(vector_evidence) = resolve(vector, &vector_trait) else {
+        panic!("expected vector evidence");
+    };
+    assert_eq!(scalar_evidence.source_head, head.head_id);
+    assert_eq!(scalar_evidence.exact_trait_ref, scalar_trait);
+    assert_eq!(scalar_evidence.impl_environment.argument(parameter), Some(StaticArgument::Value(scalar_value)));
+    assert_eq!(vector_evidence.impl_environment.argument(parameter), Some(StaticArgument::Value(vector_value)));
+    assert_ne!(scalar_evidence.fingerprint, vector_evidence.fingerprint);
+    assert!(matches!(
+        scalar_evidence.requirements.values().next(),
+        Some(RequirementSelectionTemplate::TraitDefault { .. })
+    ));
+    assert!(matches!(resolve(scalar, &vector_trait), ConformanceResolution::NotDeclared));
+}
+
+#[test]
+fn const_data_qualified_variant_source_form_matches_canonical_value_and_bounds() {
+    use telos_semantic::static_constant::StaticConstantId;
+    use telos_semantic::static_eval::StaticEvalOutcome;
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+const data Shape { Scalar; Vector }
+trait Tagged<S: Shape> { value -> Int { 7 } }
+data Carrier<S: Shape>()
+impl<S: Shape> Tagged<S> for Carrier<S> {}
+data Plain()
+impl Tagged<Shape::Scalar> for Plain {}
+
+type ScalarCarrier = Carrier<Shape::Scalar>
+class ScalarHolder {
+  field: Carrier<Shape::Scalar>
+  useScalar(value: Carrier<Shape::Scalar>) -> Carrier<Shape::Scalar> { value }
+}
+trait Bound<T> where T |= Tagged<Shape::Scalar> {}
+
+const scalar = Shape::Scalar
+const vector = Shape::Vector
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+
+    let mut store = (*snapshot.store).clone();
+    let tagged = fixture.decl("main", "Tagged");
+    let carrier = snapshot.declarations.form(&fixture.decl("main", "Carrier")).expect("Carrier form");
+    let constant = snapshot
+        .static_constant(&StaticConstantId::new(fixture.module("main").clone(), "scalar"))
+        .expect("scalar const");
+    let StaticEvalOutcome::Reduced(scalar_value) = constant.outcome else {
+        panic!("expected reduced scalar value, got {:?}", constant.outcome);
+    };
+    let vector_const = snapshot
+        .static_constant(&StaticConstantId::new(fixture.module("main").clone(), "vector"))
+        .expect("vector const");
+    let StaticEvalOutcome::Reduced(vector_value) = vector_const.outcome else {
+        panic!("expected reduced vector value, got {:?}", vector_const.outcome);
+    };
+
+    let expected_scalar_arg = store
+        .value_argument(snapshot.static_values(), scalar_value)
+        .expect("scalar value arg");
+    let StaticArgument::Value(scalar_id) = expected_scalar_arg else {
+        panic!("expected a value argument")
+    };
+    let expected_scalar_carrier = store
+        .apply_static_form(carrier, &[expected_scalar_arg])
+        .expect("canonical Carrier<Shape::Scalar>");
+    let alias_ty = snapshot
+        .type_aliases
+        .get(&fixture.decl("main", "ScalarCarrier"))
+        .expect("ScalarCarrier alias")
+        .form;
+    assert_eq!(alias_ty, expected_scalar_carrier);
+
+    let StaticArgument::Value(vector_id) = store
+        .value_argument(snapshot.static_values(), vector_value)
+        .expect("vector value arg")
+    else {
+        panic!("expected a vector value argument")
+    };
+    let scalar_exact = store.intern_with_kind(TypeData::Exact(scalar_id), KindId::TYPE);
+    let vector_exact = store.intern_with_kind(TypeData::Exact(vector_id), KindId::TYPE);
+    let scalar_tagged = TraitRef::new(tagged.clone(), [scalar_exact]);
+    let vector_tagged = TraitRef::new(tagged, [vector_exact]);
+
+    let bound_header = snapshot.trait_headers.get(&fixture.decl("main", "Bound")).expect("Bound header");
+    let bound_sig = bound_header.generic_signature.as_ref().expect("Bound signature");
+    assert!(bound_sig.constraints.iter().any(|c| matches!(
+        c,
+        telos_semantic::types::parameter::GenericConstraint::Conforms { trait_ref, .. } if trait_ref == &scalar_tagged
+    )));
+
+    use telos_semantic::impls::ConformanceResolution;
+    let ConformanceResolution::Proven(_) = telos_semantic::impls::resolve_conformance_evidence_with_surfaces(
+        &snapshot.conformance_index,
+        &snapshot.conformance_witness_plans,
+        &snapshot.trait_surfaces,
+        &snapshot.declarations,
+        &mut store,
+        snapshot.hierarchy.as_ref(),
+        alias_ty,
+        &scalar_tagged,
+    ) else {
+        panic!("expected Carrier<Shape::Scalar> to conform to Tagged<Shape::Scalar>");
+    };
+    assert!(matches!(
+        telos_semantic::impls::resolve_conformance_evidence_with_surfaces(
+            &snapshot.conformance_index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+            &mut store,
+            snapshot.hierarchy.as_ref(),
+            alias_ty,
+            &vector_tagged,
+        ),
+        ConformanceResolution::NotDeclared
+    ));
+    let plain = snapshot.declarations.form(&fixture.decl("main", "Plain")).expect("Plain form");
+    assert!(matches!(
+        telos_semantic::impls::resolve_conformance_evidence_with_surfaces(
+            &snapshot.conformance_index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+            &mut store,
+            snapshot.hierarchy.as_ref(),
+            plain,
+            &scalar_tagged,
+        ),
+        ConformanceResolution::Proven(_)
+    ));
+    let _ = StaticArgument::Value(scalar_id);
+}
+
+#[test]
+fn qualified_variant_source_form_rejects_runtime_data_constructors_and_type_positions() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+const data Shape { Scalar; Wrap(_ value: Int) }
+data RuntimeShape { Scalar }
+const data Other { Only }
+
+data Carrier<S: Shape>()
+class TypeBox<T> {}
+
+type BadRuntime = Carrier<RuntimeShape::Scalar>
+type BadConstructor = Carrier<Shape::Wrap>
+type BadWrongDomain = Carrier<Other::Only>
+type BadTypePos = TypeBox<Shape::Scalar>
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    for alias in ["BadRuntime", "BadConstructor", "BadWrongDomain", "BadTypePos"] {
+        assert!(
+            !snapshot.type_aliases.contains_key(&fixture.decl("main", alias)),
+            "expected `{alias}` to be rejected, diagnostics: {:#?}",
+            snapshot.diagnostics
+        );
+    }
+    assert!(snapshot.has_errors());
 }
 
 #[test]

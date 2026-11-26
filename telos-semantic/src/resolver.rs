@@ -28,12 +28,14 @@ pub struct LinkedTypeResolver {
     retained_alias_forms: Arc<BTreeMap<DeclarationId, crate::types::id::TypeId>>,
     alias_form_overrides: RefCell<BTreeMap<DeclarationId, Option<crate::types::id::TypeId>>>,
     trait_associated_types: Arc<BTreeMap<DeclarationId, BTreeMap<String, crate::traits::AssociatedTypeRequirementId>>>,
+    trait_headers: Arc<RwLock<crate::traits::TraitHeaderTable>>,
     associated_type_members: Arc<RwLock<AssociatedTypeMemberProducts>>,
     static_case_catalogs: Arc<RwLock<BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>>>,
     static_case_signatures: Arc<RwLock<crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>>>,
     static_definitions: Arc<RwLock<Arc<crate::static_definition::StaticDefinitionTable>>>,
     static_constants: Arc<RwLock<Arc<crate::static_constant::StaticConstantTable>>>,
     static_values: Arc<RwLock<Arc<crate::static_value::StaticValueStore>>>,
+    enum_semantics: Arc<RwLock<Arc<crate::enum_semantics::EnumSemanticTable>>>,
 }
 
 impl LinkedTypeResolver {
@@ -61,12 +63,14 @@ impl LinkedTypeResolver {
             retained_alias_forms: Arc::new(BTreeMap::new()),
             alias_form_overrides: RefCell::new(BTreeMap::new()),
             trait_associated_types: Arc::new(BTreeMap::new()),
+            trait_headers: Arc::default(),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
+            enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
         }
     }
 
@@ -91,12 +95,14 @@ impl LinkedTypeResolver {
             retained_alias_forms,
             alias_form_overrides: RefCell::new(BTreeMap::new()),
             trait_associated_types: Arc::new(BTreeMap::new()),
+            trait_headers: Arc::default(),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
+            enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
         }
     }
 
@@ -124,12 +130,14 @@ impl LinkedTypeResolver {
             retained_alias_forms: Arc::new(BTreeMap::new()),
             alias_form_overrides: RefCell::new(BTreeMap::new()),
             trait_associated_types: Arc::new(BTreeMap::new()),
+            trait_headers: Arc::default(),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
+            enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
         }
     }
 
@@ -198,6 +206,18 @@ impl LinkedTypeResolver {
         }
     }
 
+    pub(crate) fn update_trait_headers(&self, headers: &crate::traits::TraitHeaderTable) {
+        if let Ok(mut current) = self.trait_headers.write() {
+            *current = headers.clone();
+        }
+    }
+
+    pub(crate) fn publish_trait_header(&self, header: Arc<crate::traits::TraitHeader>) {
+        if let Ok(mut current) = self.trait_headers.write() {
+            current.insert(header);
+        }
+    }
+
     pub fn update_static_case_catalogs(
         &self,
         catalogs: &BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>,
@@ -239,12 +259,23 @@ impl LinkedTypeResolver {
         }
     }
 
+    /// Publishes the checked enum and variant declarations for type-form resolution.
+    pub fn update_enum_semantics(&self, enum_semantics: &crate::enum_semantics::EnumSemanticTable) {
+        if let Ok(mut current) = self.enum_semantics.write() {
+            *current = Arc::new(enum_semantics.clone());
+        }
+    }
+
     fn is_known_declaration(&self, decl: &DeclarationId) -> bool {
         self.known_declarations.contains(decl) || self.static_definitions.read().ok().is_some_and(|defs| defs.contains_key(decl))
     }
 }
 
 impl TypeResolver for LinkedTypeResolver {
+    fn resolve_trait_header(&self, declaration: &DeclarationId) -> Option<Arc<crate::traits::TraitHeader>> {
+        self.trait_headers.read().ok()?.get(declaration).cloned()
+    }
+
     fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<Arc<crate::static_definition::StaticDefinitionProduct>> {
         self.static_definitions.read().ok()?.get(declaration).cloned()
     }
@@ -275,6 +306,14 @@ impl TypeResolver for LinkedTypeResolver {
             return None;
         };
         Some(id.clone())
+    }
+
+    fn resolve_enum_info(&self, owner: &DeclarationId) -> Option<Arc<crate::enum_semantics::EnumInfo>> {
+        self.enum_semantics.read().ok()?.enum_info(owner).cloned().map(Arc::new)
+    }
+
+    fn resolve_variant_info(&self, variant: &crate::identity::VariantId) -> Option<Arc<crate::enum_semantics::VariantInfo>> {
+        self.enum_semantics.read().ok()?.variant_info(variant).cloned().map(Arc::new)
     }
 
     fn resolve_static_case_catalog(

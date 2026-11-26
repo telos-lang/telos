@@ -3853,14 +3853,20 @@ fn bind_conformance_parameter(store: &mut TypeStore, parameter: TypeParameterId,
         TypeData::Parameter(other) if store.type_parameter(*other).value_classifier.is_some() != value_classified => return false,
         _ => {}
     }
-    if let Some(&existing) = bindings.get(&parameter) {
-        return match_conformance_head_with_mode(store, existing, ty, ConformanceMatchMode::Overlap, bindings);
-    }
     if occurs_in_conformance_binding(store, parameter, ty, bindings) {
         return false;
     }
     bindings.insert(parameter, ty);
     true
+}
+
+// Resolve both sides before comparing them or checking for a recursive binding.
+// The occurs check keeps these chains acyclic, even across target and trait heads.
+fn resolve_overlap_binding(store: &TypeStore, mut ty: TypeId, bindings: &HashMap<TypeParameterId, TypeId>) -> TypeId {
+    while let Some(replacement) = impl_parameter(store, ty).and_then(|parameter| bindings.get(&parameter)) {
+        ty = *replacement;
+    }
+    ty
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -3911,6 +3917,10 @@ fn match_conformance_head_with_mode(
     mode: ConformanceMatchMode<'_>,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
+    let (left, right) = match mode {
+        ConformanceMatchMode::Overlap => (resolve_overlap_binding(store, left, bindings), resolve_overlap_binding(store, right, bindings)),
+        ConformanceMatchMode::Directional { .. } => (left, right),
+    };
     if left == right {
         if let ConformanceMatchMode::Directional { impl_id } = mode {
             if let TypeData::Parameter(p) = store.get(left) {
@@ -4440,41 +4450,9 @@ pub fn resolve_conformance_head(
         return Err(diagnostics);
     };
 
-    let trait_arguments = match &trait_syntax.expr {
-        TypeAnnotationExpr::Reference(_) => Vec::new(),
-        TypeAnnotationExpr::Application { arguments, .. } => {
-            let mut resolved = Vec::with_capacity(arguments.len());
-            for argument in arguments {
-                let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
-                    let message = match argument {
-                        telos_ast::ast::GenericArgumentSyntax::InferenceHole { .. } => {
-                            "`_` is not valid in conformance trait arguments; trait conformance requires a complete generic argument"
-                        }
-                        _ => "type-pack expansion is not available in conformance trait arguments",
-                    };
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::AnnotationUnsupported,
-                        message,
-                        argument.range(),
-                    ));
-                    continue;
-                };
-                let TypeFormationOutcome::Ready(argument_type) =
-                    resolve_type_form(ctx.store, ctx.declarations, &impl_resolver, &formation_site, argument, &mut diagnostics)
-                else {
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::AnnotationUnresolved,
-                        "conformance trait argument could not be resolved",
-                        argument.range,
-                    ));
-                    continue;
-                };
-                resolved.push(argument_type);
-            }
-            resolved
-        }
+    let arguments = match &trait_syntax.expr {
+        TypeAnnotationExpr::Reference(_) => &[][..],
+        TypeAnnotationExpr::Application { arguments, .. } => arguments.as_slice(),
         _ => {
             diagnostics.push(SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
@@ -4485,19 +4463,79 @@ pub fn resolve_conformance_head(
             return Err(diagnostics);
         }
     };
-    let expected_arguments = trait_header.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
-    if trait_arguments.len() != expected_arguments {
+    let parameters = trait_header
+        .generic_signature
+        .as_ref()
+        .map_or(&[][..], |signature| signature.parameters.as_ref());
+    if arguments.len() != parameters.len() {
         diagnostics.push(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AnnotationUnresolved,
             format!(
-                "trait `{}` expects {expected_arguments} type arguments, got {}",
+                "trait `{}` expects {} type arguments, got {}",
                 trait_declaration.name,
-                trait_arguments.len()
+                parameters.len(),
+                arguments.len()
             ),
             trait_syntax.range,
         ));
         return Err(diagnostics);
+    }
+    use telos_ast::ast::GenericArgumentSyntax;
+    let mut trait_arguments = Vec::with_capacity(arguments.len());
+    for (&parameter, argument) in parameters.iter().zip(arguments) {
+        let argument_type = match argument {
+            GenericArgumentSyntax::Single(argument) => {
+                let outcome = if ctx.store.type_parameter(parameter).value_classifier.is_some() {
+                    crate::types::annotation::resolve_value_classified_term_argument(
+                        ctx.store,
+                        ctx.declarations,
+                        &impl_resolver,
+                        &formation_site,
+                        argument,
+                        &mut diagnostics,
+                    )
+                } else {
+                    resolve_type_form(ctx.store, ctx.declarations, &impl_resolver, &formation_site, argument, &mut diagnostics)
+                };
+                let TypeFormationOutcome::Ready(ty) = outcome else {
+                    if diagnostics.is_empty() {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            DiagnosticCode::AnnotationUnresolved,
+                            "conformance trait argument could not be resolved",
+                            argument.range,
+                        ));
+                    }
+                    return Err(diagnostics);
+                };
+                ty
+            }
+            GenericArgumentSyntax::Value(expression) => {
+                let TypeFormationOutcome::Ready(ty) = crate::types::annotation::resolve_trait_literal_argument(
+                    ctx.store, parameter, expression, &mut diagnostics, &ctx.current_module,
+                ) else {
+                    return Err(diagnostics);
+                };
+                ty
+            }
+            other => {
+                let message = match other {
+                    GenericArgumentSyntax::InferenceHole { .. } => {
+                        "`_` is not valid in conformance trait arguments; trait conformance requires a complete generic argument"
+                    }
+                    _ => "type-pack expansion is not available in conformance trait arguments",
+                };
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    message,
+                    argument.range(),
+                ));
+                return Err(diagnostics);
+            }
+        };
+        trait_arguments.push(argument_type);
     }
     let trait_ref = match TraitRef::form(ctx.store, trait_headers, &ctx.hierarchy, trait_declaration.clone(), &trait_arguments) {
         Ok(trait_ref) => trait_ref,
@@ -7907,6 +7945,16 @@ mod completeness_tests {
         assert!(!super::match_conformance_head_with_mode(&mut store, three, four, substitution, &mut HashMap::new()));
         assert!(!super::unify_conformance_head(&mut store, three, four, &mut HashMap::new()));
         assert!(super::unify_conformance_head(&mut store, n_form, three, &mut HashMap::new()));
+
+        // The same value equation can occur in opposite order in the target
+        // and trait heads. It still permits a shared implementation domain.
+        for (left, right) in [(n_form, m_form), (m_form, n_form)] {
+            let mut overlap = HashMap::new();
+            assert!(super::unify_conformance_head(&mut store, left, right, &mut overlap));
+            assert!(super::unify_conformance_head(&mut store, right, left, &mut overlap));
+            assert!(super::unify_conformance_head(&mut store, right, three, &mut overlap));
+            assert!(!super::unify_conformance_head(&mut store, left, four, &mut overlap));
+        }
     }
 
     #[test]

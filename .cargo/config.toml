@@ -10,7 +10,7 @@ feature-unification = "workspace"
 [build]
 # macOS frontend stability: `-Zthreads=8` repeatedly hangs fresh builds here.
 # Two workers complete reliably; retain until a newer pinned nightly proves safe.
-rustflags = ["-Zunstable-options", "-Ctarget-cpu=native"]
+rustflags = ["-Zunstable-options", "-Ctarget-cpu=native", "-Awarnings"]
 rustc-wrapper = "sccache"
 jobs = 6
 

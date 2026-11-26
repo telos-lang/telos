@@ -10,7 +10,7 @@ use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use crate::types::id::{KindId, TypeId};
 use crate::types::relation::{Assignability, TypeHierarchy};
 use crate::types::row::{RecordRowField, RecordRowTail};
-use crate::types::store::{TupleTypeElement, TypeData, TypeStore};
+use crate::types::store::{TupleTypeElement, TypeStore};
 use im::{HashMap, Vector};
 use num_bigint::BigInt;
 use std::hash::{Hash, Hasher};
@@ -1353,22 +1353,44 @@ impl StaticValueStore {
         fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
         types: &TypeStore,
     ) -> Result<StaticValueRef, StaticValueStoreError> {
+        let result_kind = self.checked_kind(result_type, types)?;
+        let exact_variant_matches = match types.get(result_type) {
+            crate::types::store::TypeData::ExactCase { variant, .. } => types.variant_identity(*variant) == &info.id,
+            _ => false,
+        };
+        let nominal_origin = types.nominal_origin_declaration(result_type);
+        self.intern_variant_with_checked_result(
+            info,
+            owner_capability,
+            result_type,
+            fields,
+            result_kind,
+            exact_variant_matches,
+            nominal_origin,
+        )
+    }
+
+    pub(crate) fn intern_variant_with_checked_result(
+        &mut self,
+        info: &VariantInfo,
+        owner_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
+        result_type: TypeId,
+        fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
+        result_kind: KindId,
+        exact_variant_matches: bool,
+        nominal_origin: Option<&crate::identity::DeclarationId>,
+    ) -> Result<StaticValueRef, StaticValueStoreError> {
         if !owner_capability.is_static_capable() {
             return Err(StaticValueStoreError::RuntimeOnlyData);
         }
         self.check_children(fields.iter().map(|(_, value)| *value))?;
-        let result_kind = self.checked_kind(result_type, types)?;
         if result_kind != KindId::TYPE {
             return Err(StaticValueStoreError::NonProperType {
                 ty: result_type,
                 kind: result_kind,
             });
         }
-        let exact_variant_matches = match types.get(result_type) {
-            TypeData::ExactCase { variant, .. } => types.variant_identity(*variant) == &info.id,
-            _ => false,
-        };
-        if types.nominal_origin_declaration(result_type) != Some(&info.id.owner) || !exact_variant_matches || fields.len() != info.fields.len() {
+        if nominal_origin != Some(&info.id.owner) || !exact_variant_matches || fields.len() != info.fields.len() {
             return Err(StaticValueStoreError::InvalidVariantPayload);
         }
         let mut by_id = fields.into_iter().collect::<HashMap<_, _>>();

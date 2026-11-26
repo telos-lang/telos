@@ -57,10 +57,12 @@ impl TypeSubstitution {
         values: Vec<(TypeParameterId, crate::static_value::StaticValueId)>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, AnalysisMapBuildError> {
-        Ok(Self {
-            bindings: AnalysisMap::from_budgeted_entries(terms, allocations)?,
-            value_bindings: AnalysisMap::from_budgeted_entries(values, allocations)?,
-        })
+        let bindings = AnalysisMap::from_budgeted_entries(terms, allocations)?;
+        let value_bindings = AnalysisMap::from_budgeted_entries(values, allocations)?;
+        if value_bindings.keys().any(|parameter| bindings.get(parameter).is_some()) {
+            return Err(AnalysisMapBuildError::Entries(telos_type_meta::allocation::SortedMapEntriesError::DuplicateKey));
+        }
+        Ok(Self { bindings, value_bindings })
     }
 
     /// Reads bindings without exposing whether they use source or frozen storage.

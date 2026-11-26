@@ -4,6 +4,7 @@ use super::id::{KindId, ScopedTypeId, TypeId, TypeLambdaId, TypeParameterId};
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::GenericParameterMode;
 use super::row::{RecordRowFormationError, RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
+use super::kind::KindData;
 use super::store::{PackFormationError, StaticArgument, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
 use super::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
@@ -1052,10 +1053,25 @@ impl TypeLambdaArena {
             ScopedTypeData::Free(ty) => Ok(ty),
             ScopedTypeData::Applied { origin, arguments } => {
                 let can_origin = self.subst_scoped_to_canonical(origin, depth, args, store)?;
+                let parameter_elements = match store.get_kind(store.kind_of(can_origin)) {
+                    KindData::Arrow { parameters, .. } => parameters.iter().map(|parameter| parameter.element).collect::<Vec<_>>(),
+                    _ => Vec::new(),
+                };
                 let can_args: Vec<StaticArgument> = arguments
                     .iter()
-                    .map(|&argument| self.subst_scoped_to_static_argument(argument, depth, args, store))
-                    .collect::<Result<_, _>>()?;
+                    .enumerate()
+                    .map(|(index, &argument)| {
+                        let resolved = self.subst_scoped_to_static_argument(argument, depth, args, store)?;
+                        if let StaticArgument::Term(ty) = resolved
+                            && let Some(&element) = parameter_elements.get(index)
+                            && matches!(store.split_classifier(element), crate::static_domain::StaticValueDomain::ValueType(_))
+                            && let TypeData::Exact(value) = store.get(ty)
+                        {
+                            return Ok(StaticArgument::Value(*value));
+                        }
+                        Ok(resolved)
+                    })
+                    .collect::<Result<Vec<_>, BetaReductionError>>()?;
                 store
                     .apply_static_form_with_arena(self, can_origin, &can_args)
                     .map_err(BetaReductionError::Application)

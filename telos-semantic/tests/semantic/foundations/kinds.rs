@@ -312,7 +312,7 @@ fn source_type_data_publishes_a_nominal_type_kind() {
 #[test]
 fn source_generic_binder_resolves_named_data_bound_as_value_classifier() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from("data Shape { Scalar }\ndata Tensor<T: Type, S: Shape>()\n");
+    let source: Arc<str> = Arc::from("const data Shape { Scalar }\ndata Tensor<T: Type, S: Shape>()\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
@@ -331,7 +331,7 @@ fn source_generic_binder_resolves_associated_nested_data_as_nominal_type_member(
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar }\n\
-         class Container<T: Type> { data State { Ready } }\n\
+         class Container<T: Type> { const data State { Ready } }\n\
          data Holder<S: Container<Int>::State>()\n",
     );
     let parsed = telos_ast::parse(&source, 0);

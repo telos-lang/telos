@@ -19,7 +19,7 @@ from universe.system import System
 ///     min(maximum, initial * 2^retry)
 ///
 /// Exponential calculation saturates at `maximum` and must not overflow.
-export data Backoff {
+export const data Backoff {
   /// Performs retries without a delay.
   None
 

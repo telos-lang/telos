@@ -12,10 +12,6 @@ telos-common = { path = "../telos-common" }
 insta = "1"
 telos-type-meta = { path = "../telos-type-meta" }
 
-[[bin]]
-name = "c4_migrate"
-path = "src/bin/c4_migrate.rs"
-
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

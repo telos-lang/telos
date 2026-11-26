@@ -5,7 +5,7 @@
 
 from universe.text.errors import BoolParseError
 
-export native data Bool {
+export const native data Bool {
   /// The boolean value representing truth.
   True
   /// The boolean value representing falsehood.

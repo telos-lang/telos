@@ -715,12 +715,14 @@ impl CallableId {
     }
 }
 
-/// Canonical target of an invocation (behavioral callable, variant constructor, or data constructor).
+/// Canonical target of an invocation (behavioral callable, variant constructor,
+/// data constructor, or data component).
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum InvocationTargetId {
     Behavioral(CallableId),
     VariantConstructor(VariantConstructorId),
     DataConstructor(DataConstructorId),
+    DataComponent(DataComponentId),
 }
 
 impl InvocationTargetId {
@@ -736,10 +738,14 @@ impl InvocationTargetId {
         Self::DataConstructor(DataConstructorId::new(owner))
     }
 
+    pub fn data_component(component: DataComponentId) -> Self {
+        Self::DataComponent(component)
+    }
+
     pub fn callable_id(&self) -> Option<&CallableId> {
         match self {
             Self::Behavioral(c) => Some(c),
-            Self::VariantConstructor(_) | Self::DataConstructor(_) => None,
+            Self::VariantConstructor(_) | Self::DataConstructor(_) | Self::DataComponent(_) => None,
         }
     }
 }
@@ -759,6 +765,12 @@ impl From<VariantConstructorId> for InvocationTargetId {
 impl From<DataConstructorId> for InvocationTargetId {
     fn from(ctor: DataConstructorId) -> Self {
         Self::DataConstructor(ctor)
+    }
+}
+
+impl From<DataComponentId> for InvocationTargetId {
+    fn from(component: DataComponentId) -> Self {
+        Self::DataComponent(component)
     }
 }
 

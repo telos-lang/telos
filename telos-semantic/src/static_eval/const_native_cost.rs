@@ -68,7 +68,13 @@ pub(crate) fn cost(
             Ok(make_cost(add(1, add(copy_work, operation_work)?)?, int_bytes(result_bits)?))
         }
         Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare => {
-            let (left, right) = int_pair(values, receiver, argument(arguments, 0)?)?;
+            let right = argument(arguments, 0)?;
+            if operation == Op::NumberCompare
+                && matches!((data(values, receiver)?, data(values, right)?), (StaticValueData::Float(_), StaticValueData::Float(_)))
+            {
+                return Ok(make_cost(4, variant_bytes(0)?));
+            }
+            let (left, right) = int_pair(values, receiver, right)?;
             let comparison_work = left.limbs.max(right.limbs);
             let copy_work = add(left.limbs, right.limbs)?;
             let result_bytes = if operation == Op::NumberCompare { variant_bytes(0)? } else { NODE_BYTES };

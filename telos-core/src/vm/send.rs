@@ -312,6 +312,7 @@ impl VM {
     }
 
     /// Exact type/conformance environment carried by the active native call.
+    #[allow(unused)]
     pub(crate) fn current_native_environments(&self) -> Option<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
         let context = self.native_method_contexts.last()?;
         Some((context.type_environment, context.conformance_environment))
@@ -553,6 +554,7 @@ impl VM {
     /// The existing legacy primitives still use [`Self::call_method_legacy`].
     /// Shape-aware gateways enter through this path, which is the only path
     /// allowed to return `EnteredFrame` from a native primitive.
+    #[allow(unused)]
     pub(super) fn call_method_with_selector(
         &mut self,
         callee: &Value,
@@ -569,6 +571,7 @@ impl VM {
     // Keep activation inputs explicit: each field maps to a distinct VM
     // invariant (receiver window, selector shape, source span, authority).
     #[allow(clippy::too_many_arguments)]
+    #[allow(unused)]
     pub(crate) fn call_method_with_selector_as(
         &mut self,
         callee: &Value,
@@ -592,6 +595,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(unused)]
     pub(crate) fn call_method_with_selector_as_and_environment(
         &mut self,
         callee: &Value,
@@ -1340,6 +1344,7 @@ impl VM {
     }
 
     /// Compatibility entry point for ordinary exact sends.
+    #[allow(unused)]
     pub(super) fn call_method(&mut self, callee: &Value, method: ObjRef, arity: usize, source_range: SourceRange) -> VmDriveResult<()> {
         let selector = self.heap.method(method).signature.selector;
         self.call_method_with_selector(callee, method, arity, selector, None, source_range)
@@ -1348,6 +1353,7 @@ impl VM {
     /// Calls a selected method and reports whether it pushed a bytecode frame.
     /// Native forwarding gateways use this to flatten their target activation.
     #[allow(clippy::too_many_arguments)]
+    #[allow(unused)]
     pub(crate) fn dispatch_selected_method_as(
         &mut self,
         callee: &Value,
@@ -1372,6 +1378,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(unused)]
     pub(crate) fn dispatch_selected_method_as_with_environments(
         &mut self,
         callee: &Value,
@@ -1433,6 +1440,7 @@ impl VM {
     /// Dispatches the already-shaped stack window without entering a nested
     /// interpreter loop. This is the common target path for Function gateways,
     /// `perform`, and Family forwarding.
+    #[allow(unused)]
     pub(crate) fn dispatch_shape_at_as(
         &mut self,
         receiver_idx: usize,
@@ -2128,6 +2136,7 @@ impl VM {
         Err(RuntimeError::Message("captured MethodFamily has no method for this call shape".into()).into())
     }
 
+    #[allow(unused)]
     pub(crate) fn activate_family_with_kind(
         &mut self,
         view: ArgumentView,
@@ -2466,7 +2475,8 @@ impl VM {
                         self.get_or_intern(&callable.selector.to_string())
                     }
                     crate::modules::semantic_lowering::ExecutableInvocationTarget::VariantConstructor { .. }
-                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { .. } => unreachable!(),
+                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { .. }
+                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataComponent { .. } => unreachable!(),
                 };
                 self.stack[receiver_idx] = resolved.receiver;
                 self.dispatch_world_binding_with_selector_as(
@@ -2486,10 +2496,25 @@ impl VM {
                 self.stack.push(value);
                 Ok(CallOutcome::Returned(value))
             }
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::DataComponent { logical_index, .. } => {
+                let args: Vec<Value> = self.stack.drain(receiver_idx + 1..).collect();
+                if args.len() != 1 {
+                    return Err(RuntimeError::Message(format!(
+                        "data component associated family expects 1 argument, got {}",
+                        args.len()
+                    ))
+                    .into());
+                }
+                let value = self.get_data_component(args[0], logical_index)?;
+                self.stack.truncate(receiver_idx);
+                self.stack.push(value);
+                Ok(CallOutcome::Returned(value))
+            }
         }
     }
 
     /// Forwards a missed send to the receiver's `doesNotUnderstand(_)`
+    #[allow(unused)]
     pub(super) fn forward_does_not_understand(&mut self, receiver_idx: usize, selector: Symbol, source_range: SourceRange) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.forward_does_not_understand_as(receiver_idx, selector, source_range, caller_authority)
@@ -2497,6 +2522,7 @@ impl VM {
 
     /// Forwards a miss from a send site that carries boundary metadata, so a
     /// Checked site keeps the caller's own `A` and `R` (MSG-CALLER-TYPED).
+    #[allow(unused)]
     pub(super) fn forward_does_not_understand_at_site(
         &mut self,
         receiver_idx: usize,
@@ -2509,6 +2535,7 @@ impl VM {
     }
 
     /// Forwards a miss while preserving authority of code that initiated the send.
+    #[allow(unused)]
     pub(super) fn forward_does_not_understand_as(
         &mut self,
         receiver_idx: usize,
@@ -2519,6 +2546,7 @@ impl VM {
         self.forward_does_not_understand_with_site(receiver_idx, selector, source_range, caller_authority, None)
     }
 
+    #[allow(unused)]
     fn forward_does_not_understand_with_site(
         &mut self,
         receiver_idx: usize,
@@ -2704,7 +2732,7 @@ impl VM {
         )
     }
 
-    #[allow(too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     fn invoke_captured_method_with_selector_as(
         &mut self,
         method_id: ObjRef,

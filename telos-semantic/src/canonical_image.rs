@@ -1341,11 +1341,43 @@ impl ExternalSemanticQueryGeneration {
             .len()
             .saturating_add(self.snapshot.derived_conformance_rules.len())
     }
+
+    /// Exact `StaticConstant` dependency facts of this generation's final
+    /// static-constant authority. Dependency-only: no reusable `StaticConstant`
+    /// query root is created.
+    fn static_constant_facts<'a>(
+        &'a self,
+        projects: &'a telos_modules::ProjectUniverse,
+    ) -> impl Iterator<Item = Result<(&'a crate::static_constant::StaticConstantId, ProductFingerprint), CanonicalImageError>> + 'a {
+        self.snapshot.static_constants.iter().filter_map(move |(id, product)| {
+            if !product.is_authoritative_reduced_leaf(id) {
+                return None;
+            }
+            Some(
+                crate::db::fingerprint::static_constant_product_fingerprint(
+                    product,
+                    &self.snapshot.static_values,
+                    &self.snapshot.store,
+                    projects,
+                )
+                .map(|fingerprint| (id, fingerprint))
+                .map_err(CanonicalImageError::IncompletePublication),
+            )
+        })
+    }
 }
 
 impl ExternalSemanticQueryCatalogue {
     pub fn from_generations_with_allocation_budget(
         generations: Vec<ExternalSemanticQueryGeneration>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, CanonicalImageError> {
+        Self::from_generations_with_projects_with_allocation_budget(generations, None, allocations)
+    }
+
+    pub fn from_generations_with_projects_with_allocation_budget(
+        generations: Vec<ExternalSemanticQueryGeneration>,
+        projects: Option<&telos_modules::ProjectUniverse>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, CanonicalImageError> {
         let query_count = generations.iter().try_fold(0usize, |total, generation| {
@@ -1357,6 +1389,14 @@ impl ExternalSemanticQueryCatalogue {
             total
                 .checked_add(generation.dependency_fingerprints.iter().count())
                 .and_then(|total| total.checked_add(generation.conformance_dispatch_capacity()))
+                .and_then(|total| {
+                    let static_count = if projects.is_some() {
+                        generation.snapshot.static_constants.len()
+                    } else {
+                        0
+                    };
+                    total.checked_add(static_count)
+                })
                 .ok_or(CanonicalImageError::Allocation(telos_type_meta::allocation::AllocationError::Overflow))
         })?;
 
@@ -1372,6 +1412,13 @@ impl ExternalSemanticQueryCatalogue {
             }
             for (impl_id, fingerprint) in generation.conformance_dispatch_facts() {
                 evidence.push((QueryKey::ConformanceDispatch(impl_id.clone_with_allocation_budget(allocations)?), fingerprint));
+            }
+            if let Some(projects) = projects {
+                for fact in generation.static_constant_facts(projects) {
+                    let (id, fingerprint) = fact?;
+                    let key = QueryKey::StaticConstant(id.clone()).clone_with_allocation_budget(allocations)?;
+                    evidence.push((key, fingerprint));
+                }
             }
         }
 
@@ -1529,6 +1576,22 @@ impl CanonicalUniverseFormalImage {
             .map(|entry| entry.product_fingerprint)
             .or_else(|| self.dependency_fingerprints.get(key).copied())
             .or_else(|| aggregate_structural_fingerprint(&self.snapshot, key))
+            .or_else(|| {
+                let QueryKey::StaticConstant(id) = key else {
+                    return None;
+                };
+                let product = self.snapshot.static_constants.get(id)?;
+                if !product.is_authoritative_reduced_leaf(id) {
+                    return None;
+                }
+                crate::db::fingerprint::static_constant_product_fingerprint(
+                    product,
+                    &self.snapshot.static_values,
+                    &self.snapshot.store,
+                    &self.modules.linked().universe,
+                )
+                .ok()
+            })
     }
 
     /// Optional source-backed tooling capability; never used for canonical linking.

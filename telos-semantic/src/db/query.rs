@@ -2982,13 +2982,7 @@ fn imported_static_constant_leaf<'a>(
     id: &crate::static_constant::StaticConstantId,
 ) -> Option<&'a crate::static_constant::StaticConstantProduct> {
     let product = constants?.get(id)?.as_ref();
-    if &product.id != id || product.authority.is_none() {
-        return None;
-    }
-    let crate::static_eval::StaticEvalOutcome::Reduced(value) = &product.outcome else {
-        return None;
-    };
-    (product.value == Some(*value)).then_some(product)
+    product.is_authoritative_reduced_leaf(id).then_some(product)
 }
 
 /// Publishes or revalidates the canonical fingerprint owner for one dispatch

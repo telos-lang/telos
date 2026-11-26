@@ -210,6 +210,9 @@ impl<'vm> Compiler<'vm> {
             } => {
                 self.compile_data_constructor_thunk(&constructor, &operation, &construction, expr.range)?;
             }
+            CallableReferenceLoweringSpec::MakeDataComponentThunk { component, logical_index } => {
+                self.compile_data_component_thunk(&component, logical_index, expr.range)?;
+            }
             CallableReferenceLoweringSpec::MakeAssociatedFamily { descriptor } => {
                 let desc_idx = self
                     .functions
@@ -275,6 +278,9 @@ impl<'vm> Compiler<'vm> {
                     construction,
                 } => {
                     return self.compile_data_constructor_thunk(&constructor, &operation, &construction, range);
+                }
+                AssociatedLoweringSpec::MakeDataComponentThunk { component, logical_index } => {
+                    return self.compile_data_component_thunk(&component, logical_index, range);
                 }
                 AssociatedLoweringSpec::MakeResolvedBoundMethod { target } => {
                     let target_idx = self
@@ -517,6 +523,41 @@ impl<'vm> Compiler<'vm> {
         }
         callable.chunk.add_instruction(Bytecode::Return, range);
         callable.max_slots = (arity as usize) + 2;
+        cls.callable = std::rc::Rc::new(callable);
+
+        let const_idx = self.add_constant(Value::obj(closure), range)?;
+        self.emit(Bytecode::Closure(const_idx), range);
+
+        Ok(())
+    }
+
+    /// Emits a callable thunk that projects a declared data component from a single receiver argument.
+    fn compile_data_component_thunk(
+        &mut self,
+        component: &telos_semantic::identity::DataComponentId,
+        logical_index: u32,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let name_sym = self.vm.interner.intern(&format!("thunk::{}#{}", component.owner.name, component.index));
+        let closure = self.compile_block(
+            Vec::new(),
+            name_sym,
+            telos_ast::ast::ClosureParameters::fixed(vec!["_0".to_string()]),
+            false,
+            false,
+            None,
+        )?;
+
+        let cls = self.vm.heap.closure_mut(closure);
+        let mut callable = (*cls.callable).clone();
+        callable.chunk.code.clear();
+        callable.chunk.spans.clear();
+        callable.chunk.caches.clear();
+        callable.chunk.gcaches.clear();
+        callable.chunk.add_instruction(Bytecode::GetLocal(1), range);
+        callable.chunk.add_instruction(Bytecode::GetDataComponent(logical_index as u16), range);
+        callable.chunk.add_instruction(Bytecode::Return, range);
+        callable.max_slots = 3;
         cls.callable = std::rc::Rc::new(callable);
 
         let const_idx = self.add_constant(Value::obj(closure), range)?;
