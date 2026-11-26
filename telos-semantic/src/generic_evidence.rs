@@ -1496,7 +1496,14 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                             }
                                         }
                                     } else {
-                                        let impl_bindings = TypeSubstitution::from_bindings(head.impl_bindings.clone());
+                                        let impl_bindings = {
+                                            let store = context.store.as_deref_mut().unwrap();
+                                            let mut substitution = TypeSubstitution::new();
+                                            for (&parameter, &argument) in &head.impl_bindings {
+                                                substitution.bind_classified_term(store, parameter, argument);
+                                            }
+                                            substitution
+                                        };
                                         let constraints_vec = constraints.to_vec();
                                         let mut nested_evidences = Vec::with_capacity(constraints_vec.len());
                                         let mut failure_proof = None;

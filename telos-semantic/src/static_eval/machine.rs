@@ -6382,11 +6382,15 @@ impl<'a> StaticEvaluator<'a> {
                 Ok(GenericConformanceEvidence::Exact(std::sync::Arc::new(updated)))
             }
             GenericConformanceEvidence::Derived(derived) => {
-                let mut bindings = std::collections::HashMap::with_capacity(derived.impl_bindings.bindings().len());
+                let mut bindings = crate::types::substitution::TypeSubstitution::new();
                 for (parameter, ty) in derived.impl_bindings.bindings() {
                     let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
                     let normalized = self.normalize_specialized_type(substituted)?;
-                    bindings.insert(*parameter, normalized);
+                    let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    bindings.bind_classified_term(types, *parameter, normalized);
+                }
+                for (&parameter, &value) in derived.impl_bindings.value_bindings().iter() {
+                    bindings.bind_value(parameter, value);
                 }
                 let origin = match &derived.origin {
                     DerivedConformanceOrigin::ConditionalSource { exact_source } => DerivedConformanceOrigin::ConditionalSource {
@@ -6424,7 +6428,7 @@ impl<'a> StaticEvaluator<'a> {
                 }
                 Ok(GenericConformanceEvidence::Derived(std::sync::Arc::new(DerivedConformanceEvidence {
                     origin,
-                    impl_bindings: crate::types::substitution::TypeSubstitution::from_bindings(bindings),
+                    impl_bindings: bindings,
                     nested: nested.into_boxed_slice(),
                 })))
             }

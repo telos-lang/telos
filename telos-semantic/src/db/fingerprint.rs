@@ -1398,6 +1398,9 @@ pub(crate) fn hash_generic_conformance_evidence(
                 }
             }
             identity.type_substitution(derived.impl_bindings.bindings()).hash(hasher);
+            sequence(derived.impl_bindings.value_bindings().iter().map(|(parameter, value)| {
+                keyed(&identity.type_parameter(*parameter), identity.static_argument(&crate::types::store::StaticArgument::Value(*value)))
+            })).hash(hasher);
             for nested in derived.nested.iter() {
                 match nested {
                     crate::generic_evidence::NestedGenericEvidence::Conformance(nested) => {
