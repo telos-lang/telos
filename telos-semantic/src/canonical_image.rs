@@ -2880,10 +2880,21 @@ mod tests {
                 let contract = image.snapshot().callable_declaration_contracts.get(callable).expect("required declaration contract");
                 let signature = image.snapshot().callable_signatures.get(callable)
                     .unwrap_or_else(|| panic!("required declaration-contract root has no canonical signature: {callable:?}"));
+                let contract_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &image.snapshot().store);
                 assert_eq!(
-                    crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &image.snapshot().store),
+                    contract_fingerprint,
                     crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &image.snapshot().store),
                     "required declaration-contract root disagrees with its signature row: {callable:?}",
+                );
+                assert_eq!(entry.product_fingerprint, contract_fingerprint, "frozen contract disagrees with canonical row: {callable:?}");
+            }
+            if let QueryKey::CallableSignature(callable) = key {
+                let signature = image.snapshot().callable_signatures.get(callable)
+                    .unwrap_or_else(|| panic!("required signature root has no canonical signature: {callable:?}"));
+                assert_eq!(
+                    entry.product_fingerprint,
+                    crate::db::fingerprint::callable_signature_product_fingerprint(signature, &image.snapshot().store),
+                    "frozen signature disagrees with canonical row: {callable:?}",
                 );
             }
             assert!(db.is_current(key), "required canonical root must be current: {key:?}");
@@ -3511,7 +3522,7 @@ mod negative_fact_tests {
             let signature = snapshot.callable_signatures.get(&callable)
                 .unwrap_or_else(|| panic!("catalog-owned signature lost during settlement: {callable:?}"));
             assert!(signature.native_id.is_some());
-            assert_eq!(surface.get_callable_id(DispatchSide::Class, &selector), Some(&callable));
+            assert_eq!(surface.class.callables_by_selector.get(&selector), Some(&callable));
             assert!(snapshot.callable_definitions.get(&callable).is_none());
             let contract = snapshot.callable_declaration_contracts.get(&callable).expect("catalog declaration contract");
             let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
