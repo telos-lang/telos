@@ -17,16 +17,16 @@ from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import Pack, PositionalPackView
 
 /// Applies a bonus after reading the wrapped getter.
-data AddBonus(_ amount: Int)
+const data AddBonus(_ amount: Int)
 
 /// Calls the wrapped getter twice and adds the results.
-data RepeatGetter()
+const data RepeatGetter()
 
 /// Multiplies the first integer argument before resuming the method body.
-data ScaleArgument(_ factor: Int)
+const data ScaleArgument(_ factor: Int)
 
 /// Runs the selected method body twice through dynamic mediation.
-data RunTwice()
+const data RunTwice()
 
 impl Attribute for AddBonus {}
 impl Attribute for RepeatGetter {}

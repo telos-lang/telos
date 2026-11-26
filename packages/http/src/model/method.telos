@@ -5,7 +5,7 @@
 
 export class MethodSyntaxError is Error {}
 
-export data HttpMethod {
+export const data HttpMethod {
   Get,
   Head,
   Post,

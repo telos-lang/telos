@@ -13,63 +13,63 @@ from .suite import Suite
 ///
 /// Legacy discovery is library reflection over `Behavior.methods`; static
 /// registration additionally supports receiverless module callables.
-data test()
+const data test()
 impl Attribute for test {}
 
 /// Marks a nullary callable returning `Unit` as an executable usage example (`@example`).
 ///
 /// This is a primary runnable registration. Hypothesis' `@example(value)` is a
 /// separate property-policy attribute declared by the `hypothesis` package.
-data example()
+const data example()
 impl Attribute for example {}
 
 /// Marks a nullary callable as a microbenchmark (`@bench`).
-data bench()
+const data bench()
 impl Attribute for bench {}
 
 /// Canonical primary registration key and metadata for ordinary tests.
-export data TestRegistrationKey()
-export data TestRegistrationMetadata()
+export const data TestRegistrationKey()
+export const data TestRegistrationMetadata()
 
 /// Canonical primary registration key and metadata for executable examples.
-export data ExampleRegistrationKey()
-export data ExampleRegistrationMetadata()
+export const data ExampleRegistrationKey()
+export const data ExampleRegistrationMetadata()
 
 /// Canonical primary registration key and metadata for microbenchmarks.
-export data BenchRegistrationKey()
-export data BenchRegistrationMetadata()
+export const data BenchRegistrationKey()
+export const data BenchRegistrationMetadata()
 
 /// Repeatable static tag policy for one test declaration.
-data tag(_ value: Symbol)
+const data tag(_ value: Symbol)
 impl Attribute for tag {}
 
 /// Singleton timeout policy for one test declaration.
-data timeout(_ duration: Duration)
+const data timeout(_ duration: Duration)
 impl Attribute for timeout {}
 
 /// Execution isolation mode for one static test declaration.
-data TestIsolation {
+const data TestIsolation {
   InProcess,
   VirtualMachine,
   Subprocess,
 }
 
 /// Singleton isolation policy for one static test declaration.
-data isolate(_ mode: TestIsolation)
+const data isolate(_ mode: TestIsolation)
 impl Attribute for isolate {}
 
 /// Singleton static skip policy for one test declaration.
-data skip(_ reason: String)
+const data skip(_ reason: String)
 impl Attribute for skip {}
 
-export data TestTagKey()
-export data TestTagMetadata(_ value: Symbol)
-export data TestTimeoutKey()
-export data TestTimeoutMetadata(_ duration: Duration)
-export data TestIsolationKey()
-export data TestIsolationMetadata(_ mode: TestIsolation)
-export data TestSkipKey()
-export data TestSkipMetadata(_ reason: String)
+export const data TestTagKey()
+export const data TestTagMetadata(_ value: Symbol)
+export const data TestTimeoutKey()
+export const data TestTimeoutMetadata(_ duration: Duration)
+export const data TestIsolationKey()
+export const data TestIsolationMetadata(_ mode: TestIsolation)
+export const data TestSkipKey()
+export const data TestSkipMetadata(_ reason: String)
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for tag {
   register(

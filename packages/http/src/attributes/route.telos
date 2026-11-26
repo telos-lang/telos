@@ -7,9 +7,9 @@
 from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
 from http.model import HttpMethod
 
-export data RouteRegistration(method: HttpMethod, path: String)
+export const data RouteRegistration(method: HttpMethod, path: String)
 
-export data route(method: HttpMethod, path: String)
+export const data route(method: HttpMethod, path: String)
 impl Attribute for route {}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
@@ -21,13 +21,13 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
   }
 }
 
-export data get(path: String)
-export data post(path: String)
-export data put(path: String)
-export data patch(path: String)
-export data delete(path: String)
-export data head(path: String)
-export data options(path: String)
+export const data get(path: String)
+export const data post(path: String)
+export const data put(path: String)
+export const data patch(path: String)
+export const data delete(path: String)
+export const data head(path: String)
+export const data options(path: String)
 
 impl Attribute for get {}
 impl Attribute for post {}

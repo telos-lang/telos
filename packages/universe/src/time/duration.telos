@@ -10,7 +10,7 @@ from universe.diagnostic.argument import ArgumentError
 ///
 /// Construction is private so factories remain the ordinary validation and
 /// construction boundary while the value itself stays transparent data.
-data Duration private(_ nanoseconds: Int)
+const data Duration private(_ nanoseconds: Int)
 
 impl Duration {
   /// Creates a duration from whole nanoseconds.
