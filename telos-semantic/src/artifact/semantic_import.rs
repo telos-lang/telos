@@ -45,6 +45,10 @@ pub struct ImportedSemanticAggregates {
     pub declaration_owner_authority: Arc<[ImportedDeclarationOwnerAuthority]>,
     /// Intrinsic static-domain projections, including owners without declaration shells.
     pub intrinsic_static_domains: Arc<[(DeclarationId, crate::types::id::KindId)]>,
+    /// Explicit ordinary algebraic static-capability projections. Legacy worlds
+    /// are normalized to `DeclaredConst` here to preserve their historical
+    /// implicit-static semantics.
+    pub algebraic_static_capabilities: Arc<[(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)]>,
 }
 
 /// Runtime and intrinsic type-owner projections reconstructed independently.
@@ -76,9 +80,17 @@ pub(crate) fn reconstruct_structural_aggregates(
             .ok_or_else(|| referential("intrinsic static-domain kind is absent from the type graph"))?;
         intrinsic_static_domains.push((declaration, kind));
     }
+    let algebraic_static_capabilities = reconstruct_algebraic_static_capabilities(contracts, owners, allocations)?;
+    let capability_by_owner = algebraic_static_capabilities.iter().cloned().collect::<BTreeMap<_, _>>();
+
     let mut data_semantics = DataSemanticTable::new();
     for row in &contracts.data_contracts {
-        let info = reconstruct_data_info(row, types, owners, allocations)?;
+        let owner = declaration(&row.owner, owners)?;
+        let capability = capability_by_owner
+            .get(&owner)
+            .copied()
+            .ok_or_else(|| referential("data contract has no reconstructed algebraic static capability"))?;
+        let info = reconstruct_data_info(row, capability, types, owners, allocations)?;
         if data_semantics.get(&info.owner).is_some() {
             return Err(referential("duplicate reconstructed data declaration owner"));
         }
@@ -94,7 +106,12 @@ pub(crate) fn reconstruct_structural_aggregates(
         enum_semantics.insert_variant(Arc::new(info));
     }
     for row in &contracts.enum_contracts {
-        let info = reconstruct_enum_info(row, &enum_semantics, types, owners, allocations)?;
+        let owner = declaration(&row.owner, owners)?;
+        let capability = capability_by_owner
+            .get(&owner)
+            .copied()
+            .ok_or_else(|| referential("enum contract has no reconstructed algebraic static capability"))?;
+        let info = reconstruct_enum_info(row, capability, &enum_semantics, types, owners, allocations)?;
         if enum_semantics.enum_info(&info.owner).is_some() {
             return Err(referential("duplicate reconstructed enum declaration owner"));
         }
@@ -106,7 +123,47 @@ pub(crate) fn reconstruct_structural_aggregates(
         enum_semantics: Arc::new(enum_semantics),
         declaration_owner_authority,
         intrinsic_static_domains: allocations.arc_slice(intrinsic_static_domains).map_err(ArtifactError::Allocation)?,
+        algebraic_static_capabilities: allocations.arc_slice(algebraic_static_capabilities).map_err(ArtifactError::Allocation)?,
     })
+}
+
+fn reconstruct_algebraic_static_capabilities(
+    contracts: &wire::StructuralPrimaryContractsV2,
+    owners: &StableOwnerCatalog<'_>,
+    allocations: &mut AllocationBudget,
+) -> Result<Vec<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>, ArtifactError> {
+    let historical = crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst;
+    let mut rows = allocations
+        .vector::<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>(
+            contracts.data_contracts.len().saturating_add(contracts.enum_contracts.len()),
+        )
+        .map_err(ArtifactError::Allocation)?;
+    match contracts.algebraic_static_capabilities.rows() {
+        None => {
+            for owner in contracts
+                .data_contracts
+                .iter()
+                .map(|row| &row.owner)
+                .chain(contracts.enum_contracts.iter().map(|row| &row.owner))
+            {
+                rows.push((owners.declaration_with_allocation_budget(owner, allocations)?, historical));
+            }
+        }
+        Some(capabilities) => {
+            for row in capabilities {
+                let capability = match row.capability {
+                    wire::AlgebraicStaticCapabilityV1::RuntimeOnly => crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
+                    wire::AlgebraicStaticCapabilityV1::DeclaredConst => crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+                };
+                rows.push((owners.declaration_with_allocation_budget(&row.declaration, allocations)?, capability));
+            }
+        }
+    }
+    rows.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    if rows.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+        return Err(referential("algebraic static-capability owners collide after relocation"));
+    }
+    Ok(rows)
 }
 
 fn reconstruct_declaration_owner_authority(
@@ -180,6 +237,7 @@ fn import_intrinsic_type_owner(owner: wire::IntrinsicTypeOwnerV1) -> IntrinsicTy
 
 fn reconstruct_data_info(
     row: &wire::DataInfoV1,
+    static_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
     types: &super::type_import::ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
@@ -296,10 +354,7 @@ fn reconstruct_data_info(
         root_form,
         generic_signature,
         static_data,
-        // Artifacts predating explicit const-data capability were published
-        // under TDR-0098's implicit static-data contract. Preserve that
-        // behavior until the V21 capability lane is available.
-        static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+        static_capability,
         shape,
         components: allocations.boxed_slice(components).map_err(ArtifactError::Allocation)?,
         constructor: DataConstructorSignature {
@@ -317,6 +372,7 @@ fn reconstruct_data_info(
 
 fn reconstruct_enum_info(
     row: &wire::EnumInfoV1,
+    static_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
     variants: &EnumSemanticTable,
     types: &super::type_import::ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
@@ -368,9 +424,7 @@ fn reconstruct_enum_info(
         root_form,
         generic_signature,
         static_data,
-        // Legacy semantic worlds implicitly made every algebraic declaration
-        // static-capable; explicit capability is imported by the V21 lane.
-        static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+        static_capability,
         default_result_type,
         variants: allocations.boxed_slice(variant_ids).map_err(ArtifactError::Allocation)?,
         variant_families: allocations.boxed_slice(variant_families).map_err(ArtifactError::Allocation)?,
