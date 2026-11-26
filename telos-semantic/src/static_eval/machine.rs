@@ -2048,7 +2048,7 @@ impl<'a> StaticEvaluator<'a> {
         self.charge_value_size(crate::static_eval::value_cost::variant_shallow_bytes(fields.len()))?;
         let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let enum_info = enums
-            .get(&variant.owner)
+            .enum_info(&variant.owner)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if !enum_info.is_static_capable() {
             return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(variant.owner.clone())));
@@ -2057,7 +2057,7 @@ impl<'a> StaticEvaluator<'a> {
             .variant_info(variant)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        self.values.intern_variant(info, result_type, fields, types).map_err(Stop::from)
+        self.values.intern_variant(info, enum_info.static_capability, result_type, fields, types).map_err(Stop::from)
     }
 
     pub(crate) fn intern_structural_residual_node(&mut self, data: StaticResidualData) -> Result<StaticResidualRef, Stop> {
@@ -2304,7 +2304,7 @@ impl<'a> StaticEvaluator<'a> {
             }
             crate::identity::InvocationTargetId::VariantConstructor(constructor) => {
                 let enum_info = enums
-                    .get(&constructor.variant.owner)
+                    .enum_info(&constructor.variant.owner)
                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                 if !enum_info.is_static_capable() {
                     return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(constructor.variant.owner.clone())));
@@ -2352,7 +2352,7 @@ impl<'a> StaticEvaluator<'a> {
                         })
                         .collect::<Result<Vec<_>, Stop>>()?;
                     self.values
-                        .intern_variant(info, construction.result_type, values, types)
+                        .intern_variant(info, enum_info.static_capability, construction.result_type, values, types)
                         .map(StaticEvalTerm::Value)
                         .map_err(Stop::from)
                 }
@@ -5389,7 +5389,7 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         OperationalTarget::VariantConstructor(variant_id) => {
                             let enum_info = enums
-                                .get(&variant_id.owner)
+                                .enum_info(&variant_id.owner)
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             if !enum_info.is_static_capable() {
                                 return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(variant_id.owner.clone())));
@@ -5398,7 +5398,7 @@ impl<'a> StaticEvaluator<'a> {
                                 .variant_info(&variant_id)
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             let fields = info.fields.iter().zip(values).map(|(f, v)| (f.id.clone(), v)).collect();
-                            self.values.intern_variant(info, result_type, fields, types).map_err(Stop::from)?
+                            self.values.intern_variant(info, enum_info.static_capability, result_type, fields, types).map_err(Stop::from)?
                         }
                         OperationalTarget::Declaration(decl) => {
                             if let Some(info) = data.get(&decl) {

@@ -275,8 +275,23 @@ fn structural_static_values_are_canonical_typed_and_acyclic() {
         Err(StaticValueStoreError::InvalidDataIdentity)
     ));
 
-    let value_a = values.intern_variant(&info_a, exact_a, vec![], &types).unwrap();
-    let value_b = values.intern_variant(&info_b, exact_b, vec![], &types).unwrap();
+    assert!(matches!(
+        values.intern_variant(&info_a, telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly, exact_a, vec![], &types),
+        Err(StaticValueStoreError::RuntimeOnlyData)
+    ));
+    enum_table.insert_enum(Arc::new(telos_semantic::enum_semantics::EnumInfo {
+        owner: enum_owner.clone(),
+        root_form: enum_ty,
+        generic_signature: None,
+        static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+        default_result_type: enum_ty,
+        variants: vec![variant_a.clone(), variant_b.clone()].into_boxed_slice(),
+        variant_families: Box::new([]),
+        source: None,
+    }));
+    let value_a = values.intern_variant(&info_a, telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_a, vec![], &types).unwrap();
+    let value_b = values.intern_variant(&info_b, telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_b, vec![], &types).unwrap();
     assert!(
         !values.semantic_eq(value_a, value_b).unwrap(),
         "same family name does not erase exact VariantId"
@@ -292,7 +307,7 @@ fn structural_static_values_are_canonical_typed_and_acyclic() {
     let mut payload_info = info_a.clone();
     payload_info.fields = vec![field].into_boxed_slice();
     assert!(matches!(
-        values.intern_variant(&payload_info, exact_a, vec![], &types),
+        values.intern_variant(&payload_info, telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_a, vec![], &types),
         Err(StaticValueStoreError::InvalidVariantPayload)
     ));
 

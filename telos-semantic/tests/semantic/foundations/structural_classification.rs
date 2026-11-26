@@ -62,6 +62,7 @@ fn classifier_uses_canonical_forms_and_declaration_products() {
         root_form: sum_type,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         default_result_type: sum_type,
         variants: Box::new([]),
         variant_families: Box::new([]),

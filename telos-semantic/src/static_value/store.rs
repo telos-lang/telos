@@ -1343,13 +1343,19 @@ impl StaticValueStore {
     }
 
     /// Interns a value for one exact canonical enum variant identity.
+    /// The caller supplies the authenticated capability of `info.id.owner`;
+    /// case shape alone is not static construction authority.
     pub fn intern_variant(
         &mut self,
         info: &VariantInfo,
+        owner_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
         result_type: TypeId,
         fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
         types: &TypeStore,
     ) -> Result<StaticValueRef, StaticValueStoreError> {
+        if !owner_capability.is_static_capable() {
+            return Err(StaticValueStoreError::RuntimeOnlyData);
+        }
         self.check_children(fields.iter().map(|(_, value)| *value))?;
         let result_kind = self.checked_kind(result_type, types)?;
         if result_kind != KindId::TYPE {
@@ -1652,6 +1658,9 @@ impl StaticValueStore {
             StaticValueData::Data(id) => {
                 let node = self.get_data(id)?;
                 let info = data.data_info(&node.owner).ok_or(StaticValueStoreError::InvalidDataIdentity)?;
+                if !info.is_static_capable() {
+                    return Err(StaticValueStoreError::RuntimeOnlyData);
+                }
                 if info.owner != node.owner
                     || info.constructor.constructor != node.constructor
                     || info.components.len() != node.components.len()
@@ -1669,6 +1678,9 @@ impl StaticValueStore {
             StaticValueData::Variant(id) => {
                 let node = self.get_variant(id)?;
                 let info = enums.variant_info(&node.variant).ok_or(StaticValueStoreError::InvalidVariantPayload)?;
+                if !enums.enum_info(&node.variant.owner).is_some_and(|owner| owner.is_static_capable()) {
+                    return Err(StaticValueStoreError::RuntimeOnlyData);
+                }
                 if info.id != node.variant
                     || info.fields.len() != node.fields.len()
                     || info.fields.iter().zip(node.fields.iter()).any(|(expected, (actual, _))| expected.id != *actual)

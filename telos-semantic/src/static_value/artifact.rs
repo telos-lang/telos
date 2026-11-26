@@ -72,7 +72,7 @@ fn require_static_enum_owner(
     enums: &EnumSemanticTable,
     upstream: &dyn StaticValueContractLookup,
     owner: &DeclarationId,
-) -> Result<(), ArtifactError> {
+) -> Result<crate::algebraic_semantics::AlgebraicStaticCapability, ArtifactError> {
     let capability = enums
         .enum_info(owner)
         .map(|info| info.static_capability)
@@ -81,7 +81,7 @@ fn require_static_enum_owner(
     if !capability.is_static_capable() {
         return Err(referential("runtime-only variant owner cannot authorize a static value"));
     }
-    Ok(())
+    Ok(capability)
 }
 
 impl StaticRelocation {
@@ -1399,7 +1399,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     .variant_info(&variant)
                     .or_else(|| upstream.variant_info(&variant))
                     .ok_or_else(|| referential("static variant has no loaded contract"))?;
-                require_static_enum_owner(enums, upstream, &variant.owner)?;
+                let capability = require_static_enum_owner(enums, upstream, &variant.owner)?;
                 if wire.fields.len() != info.fields.len() {
                     return Err(referential("static variant field count disagrees with loaded contract"));
                 }
@@ -1411,7 +1411,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     ));
                 }
                 candidate
-                    .intern_variant(info, type_relocation.ty(wire.result_type)?, fields, types)
+                    .intern_variant(info, capability, type_relocation.ty(wire.result_type)?, fields, types)
                     .map_err(store_error)?
             }
             StaticValueV1::Pack { id } => {
@@ -1740,7 +1740,7 @@ mod shared_static_store_tests {
             visibility: VariantVisibility::default(),
             source: None,
         };
-        let value = values.intern_variant(&info, exact_case, Vec::new(), types).unwrap();
+        let value = values.intern_variant(&info, crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_case, Vec::new(), types).unwrap();
         (info, value)
     }
 
@@ -1760,6 +1760,17 @@ mod shared_static_store_tests {
         let component_types = [base_info.result_type_template, kind_info.result_type_template, slots_type];
         let mut enums = EnumSemanticTable::new();
         for variant in [base_info, kind_info, slot_info] {
+            enums.insert_enum(std::sync::Arc::new(crate::enum_semantics::EnumInfo {
+                owner: variant.id.owner.clone(),
+                root_form: variant.result_type_template,
+                generic_signature: None,
+                static_data: None,
+                static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+                default_result_type: variant.result_type_template,
+                variants: vec![variant.id.clone()].into_boxed_slice(),
+                variant_families: Box::new([]),
+                source: None,
+            }));
             enums.insert_variant(std::sync::Arc::new(variant));
         }
         let components: Vec<_> = ["base", "kind", "slots"]
@@ -1992,7 +2003,7 @@ mod shared_static_store_tests {
         };
         let mut values = StaticValueStore::new();
         let data_value = values.intern_data(&data_info, data_type, Vec::new(), &types).unwrap();
-        let variant_value = values.intern_variant(&variant_info, exact_case, Vec::new(), &types).unwrap();
+        let variant_value = values.intern_variant(&variant_info, crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_case, Vec::new(), &types).unwrap();
 
         let projects = telos_modules::ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);

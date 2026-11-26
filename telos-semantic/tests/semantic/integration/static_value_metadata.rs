@@ -455,7 +455,7 @@ fn static_value_metadata_data_and_variant() {
         visibility: VariantVisibility::default(),
         source: None,
     };
-    let variant_ref = store.intern_variant(&variant_info, exact_none, vec![], &types).unwrap();
+    let variant_ref = store.intern_variant(&variant_info, telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_none, vec![], &types).unwrap();
 
     let mut export_type = dummy_type_exporter();
     let mut exporter = StaticValueTableExporter::new(&store, context);
