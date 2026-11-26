@@ -5627,6 +5627,7 @@ pub(super) fn import_callable_resolution_authority(
     };
     use crate::checker::associated::{
         AssociatedResolution, AssociatedResolutionKind, BoundBehavioralMember, CallableReferenceResolution, CallableReferenceResolutionKind,
+        SpecializedAssociatedMember,
     };
     use telos_compiler_artifact::semantic::world as wire;
 
@@ -5883,51 +5884,116 @@ pub(super) fn import_callable_resolution_authority(
         .vector(record.callable_reference_resolutions.len())
         .map_err(allocation_error)?;
     for resolution in &record.callable_reference_resolutions {
-        let mut members = importer.allocations.vector(resolution.members.len()).map_err(allocation_error)?;
-        for member in &resolution.members {
-            let conditional_capability = member
-                .conditional_capability
-                .as_ref()
-                .map(|capability| -> Result<_, ArtifactError> {
-                    if member.conditional.as_ref() != Some(&capability.selection) || capability.selection.impl_id != capability.applicability.impl_id {
-                        return Err(referential("callable reference capability disagrees with its selected implementation"));
-                    }
-                    Ok(crate::dispatch::ConditionalSelectedCallCapability {
-                        selection: import_conditional_dispatch_selection(&capability.selection, importer.allocations)?,
-                        applicability: import_callable_inherent_specialization(&capability.applicability, &record.conformance_evidence, &mut importer)?,
+        let kind = match &resolution.kind {
+            wire::CallableReferenceResolutionKindV1::BoundFamily {
+                family_type,
+                spec,
+                members,
+            } => {
+                let mut imported_members = importer.allocations.vector(members.len()).map_err(allocation_error)?;
+                for member in members {
+                    let conditional_capability = member
+                        .conditional_capability
+                        .as_ref()
+                        .map(|capability| -> Result<_, ArtifactError> {
+                            if member.conditional.as_ref() != Some(&capability.selection)
+                                || capability.selection.impl_id != capability.applicability.impl_id
+                            {
+                                return Err(referential("callable reference capability disagrees with its selected implementation"));
+                            }
+                            Ok(crate::dispatch::ConditionalSelectedCallCapability {
+                                selection: import_conditional_dispatch_selection(&capability.selection, importer.allocations)?,
+                                applicability: import_callable_inherent_specialization(
+                                    &capability.applicability,
+                                    &record.conformance_evidence,
+                                    &mut importer,
+                                )?,
+                            })
+                        })
+                        .transpose()?;
+                    imported_members.push(BoundBehavioralMember {
+                        operation: import_family_operation_shape_with_allocation_budget(&member.operation, importer.allocations)?,
+                        member_kind: match member.member_kind {
+                            wire::CallableFamilyMemberKindV1::Value => crate::types::family::FamilyMemberTypeKind::Value,
+                            wire::CallableFamilyMemberKindV1::Callable => crate::types::family::FamilyMemberTypeKind::Callable,
+                        },
+                        target: import_invocation_target(&member.target, importer.allocations)?,
+                        callable_type: relocation.ty(member.callable_type)?,
+                        conditional: member
+                            .conditional
+                            .as_ref()
+                            .map(|selection| import_conditional_dispatch_selection(selection, importer.allocations))
+                            .transpose()?,
+                        conditional_capability,
+                        trait_dispatch: member
+                            .trait_dispatch
+                            .as_ref()
+                            .map(|selection| import_callable_trait_selection(selection, &record.conformance_evidence, &mut importer))
+                            .transpose()?,
+                    });
+                }
+                CallableReferenceResolutionKind::BoundFamily {
+                    family_type: relocation.ty(*family_type)?,
+                    spec: import_behavioral_family_spec_with_allocation_budget(spec, importer.allocations)?,
+                    members: importer.allocations.boxed_slice(imported_members).map_err(allocation_error)?,
+                }
+            }
+            wire::CallableReferenceResolutionKindV1::Associated { resolution: associated } => {
+                let family = associated
+                    .family
+                    .as_ref()
+                    .map(|family| -> Result<_, ArtifactError> {
+                        Ok(crate::identity::AssociatedFamilyId::new(
+                            import_stable_declaration_with_allocation_budget(&family.owner, importer.allocations)?,
+                            import_associated_selector_with_allocation_budget(&family.selector, importer.allocations)?,
+                        ))
                     })
-                })
-                .transpose()?;
-            members.push(BoundBehavioralMember {
-                operation: import_family_operation_shape_with_allocation_budget(&member.operation, importer.allocations)?,
-                member_kind: match member.member_kind {
-                    wire::CallableFamilyMemberKindV1::Value => crate::types::family::FamilyMemberTypeKind::Value,
-                    wire::CallableFamilyMemberKindV1::Callable => crate::types::family::FamilyMemberTypeKind::Callable,
-                },
-                target: import_invocation_target(&member.target, importer.allocations)?,
-                callable_type: relocation.ty(member.callable_type)?,
-                conditional: member
-                    .conditional
-                    .as_ref()
-                    .map(|selection| import_conditional_dispatch_selection(selection, importer.allocations))
-                    .transpose()?,
-                conditional_capability,
-                trait_dispatch: member
-                    .trait_dispatch
-                    .as_ref()
-                    .map(|selection| import_callable_trait_selection(selection, &record.conformance_evidence, &mut importer))
-                    .transpose()?,
-            });
-        }
+                    .transpose()?;
+                let associated_kind = match &associated.kind {
+                    wire::CallableReferenceAssociatedKindV1::ExactCallable {
+                        member,
+                        target,
+                        callable_type,
+                    } => AssociatedResolutionKind::ExactCallable {
+                        member: import_associated_member_with_allocation_budget(member, importer.allocations)?,
+                        target: import_invocation_target(target, importer.allocations)?,
+                        callable_type: relocation.ty(*callable_type)?,
+                    },
+                    wire::CallableReferenceAssociatedKindV1::Family {
+                        family_type,
+                        members,
+                    } => {
+                        let mut imported_members = importer.allocations.vector(members.len()).map_err(allocation_error)?;
+                        for member in members {
+                            imported_members.push(SpecializedAssociatedMember {
+                                member: import_associated_member_with_allocation_budget(&member.member, importer.allocations)?,
+                                operation: import_family_operation_shape_with_allocation_budget(&member.operation, importer.allocations)?,
+                                value_type: relocation.ty(member.value_type)?,
+                                target: member
+                                    .target
+                                    .as_ref()
+                                    .map(|target| import_invocation_target(target, importer.allocations))
+                                    .transpose()?,
+                            });
+                        }
+                        AssociatedResolutionKind::Family {
+                            family_type: relocation.ty(*family_type)?,
+                            members: importer.allocations.boxed_slice(imported_members).map_err(allocation_error)?,
+                        }
+                    }
+                };
+                let associated = AssociatedResolution {
+                    owner_form: relocation.ty(associated.owner_form)?,
+                    lookup_owner: import_stable_declaration_with_allocation_budget(&associated.lookup_owner, importer.allocations)?,
+                    family,
+                    kind: associated_kind,
+                };
+                CallableReferenceResolutionKind::Associated(importer.allocations.boxed(associated).map_err(allocation_error)?)
+            }
+        };
         references.push((
             expression(resolution.expression)?,
-            CallableReferenceResolution {
-                kind: CallableReferenceResolutionKind::BoundFamily {
-                    family_type: relocation.ty(resolution.family_type)?,
-                    spec: import_behavioral_family_spec_with_allocation_budget(&resolution.spec, importer.allocations)?,
-                    members: importer.allocations.boxed_slice(members).map_err(allocation_error)?,
-                },
-            },
+            CallableReferenceResolution { kind },
         ));
     }
     let callable_reference_resolutions = import_analysis_map(references, importer.allocations, "callable reference resolutions are not canonical")?;

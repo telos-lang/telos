@@ -3099,55 +3099,111 @@ fn export_callable_analysis_record(
             .expressions
             .get(expression)
             .ok_or_else(|| referential("callable reference resolution references an absent owner-local expression"))?;
-        let crate::checker::associated::CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } = &resolution.kind else {
-            return Err(referential("associated callable-reference resolution is outside the admitted portable profile"));
-        };
-        let spec = match spec {
-            crate::checker::associated::BehavioralFamilySpec::Exact(selector) => wire::BehavioralFamilySpecV1::Exact {
-                selector: export_exact_selector(selector),
-            },
-            crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => wire::BehavioralFamilySpecV1::Pattern {
-                pattern: export_selector_pattern(pattern),
-            },
-        };
-        let mut portable_members = Vec::with_capacity(members.len());
-        for member in members.iter() {
-            let conditional_capability = member
-                .conditional_capability
-                .as_ref()
-                .map(|capability| {
-                    if member.conditional.as_ref() != Some(&capability.selection) {
-                        return Err(referential("bound behavioral capability disagrees with its conditional selection"));
+        let kind = match &resolution.kind {
+            crate::checker::associated::CallableReferenceResolutionKind::BoundFamily {
+                family_type,
+                spec,
+                members,
+            } => {
+                let spec = match spec {
+                    crate::checker::associated::BehavioralFamilySpec::Exact(selector) => wire::BehavioralFamilySpecV1::Exact {
+                        selector: export_exact_selector(selector),
+                    },
+                    crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => wire::BehavioralFamilySpecV1::Pattern {
+                        pattern: export_selector_pattern(pattern),
+                    },
+                };
+                let mut portable_members = Vec::with_capacity(members.len());
+                for member in members.iter() {
+                    let conditional_capability = member
+                        .conditional_capability
+                        .as_ref()
+                        .map(|capability| {
+                            if member.conditional.as_ref() != Some(&capability.selection) {
+                                return Err(referential("bound behavioral capability disagrees with its conditional selection"));
+                            }
+                            conformance_export.conditional_capability(capability, 0)
+                        })
+                        .transpose()?;
+                    portable_members.push(wire::CallableBoundBehavioralMemberV1 {
+                        operation: export_family_operation_shape(&member.operation),
+                        member_kind: match member.member_kind {
+                            crate::types::family::FamilyMemberTypeKind::Value => wire::CallableFamilyMemberKindV1::Value,
+                            crate::types::family::FamilyMemberTypeKind::Callable => wire::CallableFamilyMemberKindV1::Callable,
+                        },
+                        target: export_invocation_target(&member.target, types.identity_context()),
+                        callable_type: types.ty(member.callable_type)?,
+                        conditional: member
+                            .conditional
+                            .as_ref()
+                            .map(|selection| export_conditional_dispatch_selection(selection, types.identity_context())),
+                        conditional_capability,
+                        trait_dispatch: member
+                            .trait_dispatch
+                            .as_ref()
+                            .map(|selection| conformance_export.trait_dispatch_selection(selection, 0))
+                            .transpose()?,
+                    });
+                }
+                wire::CallableReferenceResolutionKindV1::BoundFamily {
+                    family_type: types.ty(*family_type)?,
+                    spec,
+                    members: portable_members,
+                }
+            }
+            crate::checker::associated::CallableReferenceResolutionKind::Associated(associated) => {
+                let family = associated.family.as_ref().map(|family| wire::AssociatedFamilyIdentityV1 {
+                    owner: to_stable_declaration_with_context(&family.owner, types.identity_context()),
+                    selector: export_associated_selector(&family.base),
+                });
+                let associated_kind = match &associated.kind {
+                    crate::checker::associated::AssociatedResolutionKind::ExactCallable {
+                        member,
+                        target,
+                        callable_type,
+                    } => wire::CallableReferenceAssociatedKindV1::ExactCallable {
+                        member: export_associated_member(member, types.identity_context()),
+                        target: export_invocation_target(target, types.identity_context()),
+                        callable_type: types.ty(*callable_type)?,
+                    },
+                    crate::checker::associated::AssociatedResolutionKind::Family {
+                        family_type,
+                        members,
+                    } => {
+                        let mut portable_members = Vec::with_capacity(members.len());
+                        for member in members.iter() {
+                            portable_members.push(wire::CallableSpecializedAssociatedMemberV1 {
+                                member: export_associated_member(&member.member, types.identity_context()),
+                                operation: export_family_operation_shape(&member.operation),
+                                value_type: types.ty(member.value_type)?,
+                                target: member
+                                    .target
+                                    .as_ref()
+                                    .map(|target| export_invocation_target(target, types.identity_context())),
+                            });
+                        }
+                        wire::CallableReferenceAssociatedKindV1::Family {
+                            family_type: types.ty(*family_type)?,
+                            members: portable_members,
+                        }
                     }
-                    conformance_export.conditional_capability(capability, 0)
-                })
-                .transpose()?;
-            portable_members.push(wire::CallableBoundBehavioralMemberV1 {
-                operation: export_family_operation_shape(&member.operation),
-                member_kind: match member.member_kind {
-                    crate::types::family::FamilyMemberTypeKind::Value => wire::CallableFamilyMemberKindV1::Value,
-                    crate::types::family::FamilyMemberTypeKind::Callable => wire::CallableFamilyMemberKindV1::Callable,
-                },
-                target: export_invocation_target(&member.target, types.identity_context()),
-                callable_type: types.ty(member.callable_type)?,
-                conditional: member
-                    .conditional
-                    .as_ref()
-                    .map(|selection| export_conditional_dispatch_selection(selection, types.identity_context())),
-                conditional_capability,
-                trait_dispatch: member
-                    .trait_dispatch
-                    .as_ref()
-                    .map(|selection| conformance_export.trait_dispatch_selection(selection, 0))
-                    .transpose()?,
-            });
-        }
-        callable_reference_resolutions.push(wire::CallableReferenceResolutionV1 {
-            expression,
-            family_type: types.ty(*family_type)?,
-            spec,
-            members: portable_members,
-        });
+                    _ => {
+                        return Err(referential(
+                            "associated callable-reference contains a resolution kind outside the callable-reference contract",
+                        ));
+                    }
+                };
+                wire::CallableReferenceResolutionKindV1::Associated {
+                    resolution: wire::CallableReferenceAssociatedResolutionV1 {
+                        owner_form: types.ty(associated.owner_form)?,
+                        lookup_owner: to_stable_declaration_with_context(&associated.lookup_owner, types.identity_context()),
+                        family,
+                        kind: associated_kind,
+                    },
+                }
+            }
+        };
+        callable_reference_resolutions.push(wire::CallableReferenceResolutionV1 { expression, kind });
     }
     callable_reference_resolutions.sort_unstable_by_key(|resolution| resolution.expression);
 

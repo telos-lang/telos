@@ -859,12 +859,75 @@ record!(CallableBoundBehavioralMemberV1 {
     trait_dispatch: Option<CallableTraitDispatchSelectionV1>,
 });
 
-record!(CallableReferenceResolutionV1 {
-    expression: u32,
-    family_type: ArtifactTypeId,
-    spec: BehavioralFamilySpecV1,
-    members: Vec<CallableBoundBehavioralMemberV1>,
+record!(CallableSpecializedAssociatedMemberV1 {
+    member: AssociatedMemberV1,
+    operation: FamilyOperationShapeV1,
+    value_type: ArtifactTypeId,
+    target: Option<InvocationTargetV1>,
 });
+
+tagged!(CallableReferenceAssociatedKindV1 {
+    0 => ExactCallable {
+        member: AssociatedMemberV1,
+        target: InvocationTargetV1,
+        callable_type: ArtifactTypeId
+    },
+    1 => Family {
+        family_type: ArtifactTypeId,
+        members: Vec<CallableSpecializedAssociatedMemberV1>
+    },
+});
+
+record!(CallableReferenceAssociatedResolutionV1 {
+    owner_form: ArtifactTypeId,
+    lookup_owner: StableDeclarationRef,
+    family: Option<AssociatedFamilyIdentityV1>,
+    kind: CallableReferenceAssociatedKindV1,
+});
+
+tagged!(CallableReferenceResolutionKindV1 {
+    0 => BoundFamily {
+        family_type: ArtifactTypeId,
+        spec: BehavioralFamilySpecV1,
+        members: Vec<CallableBoundBehavioralMemberV1>
+    },
+    1 => Associated {
+        resolution: CallableReferenceAssociatedResolutionV1
+    },
+});
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableReferenceResolutionV1 {
+    pub expression: u32,
+    pub kind: CallableReferenceResolutionKindV1,
+}
+
+impl Wire for CallableReferenceResolutionV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.expression.write(out)?;
+        self.kind.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let expression = u32::read(input)?;
+            let kind = match input.semantic_world_schema {
+                Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V22 => {
+                    let family_type = ArtifactTypeId::read(input)?;
+                    let spec = BehavioralFamilySpecV1::read(input)?;
+                    let members = Vec::<CallableBoundBehavioralMemberV1>::read(input)?;
+                    CallableReferenceResolutionKindV1::BoundFamily {
+                        family_type,
+                        spec,
+                        members,
+                    }
+                }
+                _ => CallableReferenceResolutionKindV1::read(input)?,
+            };
+            Ok(Self { expression, kind })
+        })
+    }
+}
 
 tagged!(CallableFamilyApplicationKindV1 {
     0 => Associated,
@@ -3297,37 +3360,88 @@ impl SemanticWorldValidationView<'_> {
                 }
             }
             for resolution in analysis.callable_reference_resolutions {
-                self.validate_denotation_type(resolution.family_type)?;
-                if resolution.members.len() > limits.max_semantic_entries_per_family {
-                    return Err(invalid("callable reference member count exceeds its owner-local limit"));
-                }
-                match &resolution.spec {
-                    BehavioralFamilySpecV1::Exact { selector } => validate_static_case_selector(selector, limits)?,
-                    BehavioralFamilySpecV1::Pattern { pattern } => {
-                        validate_selector_base(&pattern.base, limits)?;
-                        validate_selector_slots(&pattern.prefix, limits)?;
-                        validate_selector_slots(&pattern.suffix, limits)?;
-                    }
-                }
-                for member in &resolution.members {
-                    validate_selector_slots(&member.operation.slots, limits)?;
-                    self.validate_denotation_type(member.callable_type)?;
-                    if let Some(conditional) = &member.conditional {
-                        self.validate_conditional_dispatch_selection(conditional)?;
-                    }
-                    if let Some(capability) = &member.conditional_capability {
-                        self.validate_conditional_dispatch_selection(&capability.selection)?;
-                        if member.conditional.as_ref() != Some(&capability.selection) || capability.selection.impl_id != capability.applicability.impl_id {
-                            return Err(invalid("bound behavioral capability disagrees with its conditional selection"));
+                match &resolution.kind {
+                    CallableReferenceResolutionKindV1::BoundFamily {
+                        family_type,
+                        spec,
+                        members,
+                    } => {
+                        self.validate_denotation_type(*family_type)?;
+                        if members.len() > limits.max_semantic_entries_per_family {
+                            return Err(invalid("callable reference member count exceeds its owner-local limit"));
                         }
-                        validate_witness_specialization(&capability.applicability, self.type_graph, limits)?;
-                    }
-                    if let Some(selection) = &member.trait_dispatch {
-                        self.validate_denotation_type(selection.exact_target)?;
-                        for argument in &selection.exact_trait_ref.arguments {
-                            self.validate_denotation_type(*argument)?;
+                        match spec {
+                            BehavioralFamilySpecV1::Exact { selector } => validate_static_case_selector(selector, limits)?,
+                            BehavioralFamilySpecV1::Pattern { pattern } => {
+                                validate_selector_base(&pattern.base, limits)?;
+                                validate_selector_slots(&pattern.prefix, limits)?;
+                                validate_selector_slots(&pattern.suffix, limits)?;
+                            }
                         }
-                        validate_callable_signature(&selection.signature, limits)?;
+                        for member in members {
+                            validate_family_operation_shape(&member.operation, limits)?;
+                            self.validate_invocation_target(&member.target)?;
+                            self.validate_denotation_type(member.callable_type)?;
+                            if let Some(conditional) = &member.conditional {
+                                self.validate_conditional_dispatch_selection(conditional)?;
+                            }
+                            if let Some(capability) = &member.conditional_capability {
+                                self.validate_conditional_dispatch_selection(&capability.selection)?;
+                                if member.conditional.as_ref() != Some(&capability.selection)
+                                    || capability.selection.impl_id != capability.applicability.impl_id
+                                {
+                                    return Err(invalid("bound behavioral capability disagrees with its conditional selection"));
+                                }
+                                validate_witness_specialization(&capability.applicability, self.type_graph, limits)?;
+                            }
+                            if let Some(selection) = &member.trait_dispatch {
+                                self.validate_denotation_type(selection.exact_target)?;
+                                for argument in &selection.exact_trait_ref.arguments {
+                                    self.validate_denotation_type(*argument)?;
+                                }
+                                validate_callable_signature(&selection.signature, limits)?;
+                            }
+                        }
+                    }
+                    CallableReferenceResolutionKindV1::Associated { resolution } => {
+                        self.validate_denotation_type(resolution.owner_form)?;
+                        if resolution.family.as_ref().is_some_and(|family| family.owner != resolution.lookup_owner) {
+                            return Err(invalid("associated callable-reference family belongs to another lookup owner"));
+                        }
+                        match &resolution.kind {
+                            CallableReferenceAssociatedKindV1::ExactCallable {
+                                member,
+                                target,
+                                callable_type,
+                            } => {
+                                self.validate_associated_member_owner(&resolution.lookup_owner, member)?;
+                                if !self.invocation_target_matches_associated_member(target, member) {
+                                    return Err(invalid("associated callable-reference target does not match its member"));
+                                }
+                                self.validate_invocation_target(target)?;
+                                self.validate_denotation_type(*callable_type)?;
+                            }
+                            CallableReferenceAssociatedKindV1::Family {
+                                family_type,
+                                members,
+                            } => {
+                                self.validate_denotation_type(*family_type)?;
+                                if members.len() > limits.max_semantic_entries_per_family {
+                                    return Err(invalid("associated callable-reference member count exceeds its owner-local limit"));
+                                }
+                                for member in members {
+                                    self.validate_associated_member_owner(&resolution.lookup_owner, &member.member)?;
+                                    validate_family_operation_shape(&member.operation, limits)?;
+                                    self.validate_denotation_type(member.value_type)?;
+                                    if let Some(target) = &member.target {
+                                        if !self.invocation_target_matches_associated_member(target, &member.member) {
+                                            return Err(invalid("associated callable-reference family target does not match its member"));
+                                        }
+                                        self.validate_invocation_target(target)?;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -4209,7 +4323,12 @@ pub const SEMANTIC_WORLD_SCHEMA_V20: u32 = 20;
 /// algebraic declaration. Earlier worlds predate `const data` and therefore
 /// retain the historical implicit-static interpretation on import.
 pub const SEMANTIC_WORLD_SCHEMA_V21: u32 = 21;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V21;
+/// Schema V22 transports the full prefix-`&` callable-reference ownership
+/// split. V8-V21 callable-reference rows are decoded as legacy bound families;
+/// current rows can additionally carry declaration-associated exact/family
+/// references without source reconstruction.
+pub const SEMANTIC_WORLD_SCHEMA_V22: u32 = 22;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V22;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -7446,10 +7565,16 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                     })
             })
             .and_then(|total| {
-                record
-                    .callable_reference_resolutions
-                    .iter()
-                    .try_fold(total, |total, resolution| total.checked_add(resolution.members.len()))
+                record.callable_reference_resolutions.iter().try_fold(total, |total, resolution| {
+                    let nested = match &resolution.kind {
+                        CallableReferenceResolutionKindV1::BoundFamily { members, .. } => members.len(),
+                        CallableReferenceResolutionKindV1::Associated { resolution } => match &resolution.kind {
+                            CallableReferenceAssociatedKindV1::ExactCallable { .. } => 0,
+                            CallableReferenceAssociatedKindV1::Family { members, .. } => members.len(),
+                        },
+                    };
+                    total.checked_add(nested)
+                })
             })
             .and_then(|total| {
                 record

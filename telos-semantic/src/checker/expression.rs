@@ -4183,31 +4183,34 @@ fn family_callable_application_target(
 ) -> Option<CallableApplicationTarget> {
     let target = captured_family_target(denotation, operation);
     if let Some(SemanticDenotation::BehavioralFamily(behavioral)) = denotation {
-        let Some(InvocationTargetId::Behavioral(callable)) = behavioral
-            .members
-            .iter()
-            .find(|member| &member.operation == operation)
-            .map(|member| &member.target)
-        else {
-            return None;
-        };
-        let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
-            behavioral.receiver_type,
-            behavioral.receiver_application,
-            behavioral.receiver_application.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
-            &callable.selector,
-            crate::dispatch::DispatchLookup::Normal,
-        ) else {
-            return None;
-        };
-        if resolved.callable != *callable {
-            return None;
+        let member = behavioral.members.iter().find(|member| &member.operation == operation)?;
+        match &member.target {
+            InvocationTargetId::Behavioral(callable) => {
+                let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+                    behavioral.receiver_type,
+                    behavioral.receiver_application,
+                    behavioral.receiver_application.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
+                    &callable.selector,
+                    crate::dispatch::DispatchLookup::Normal,
+                ) else {
+                    return None;
+                };
+                if resolved.callable != *callable {
+                    return None;
+                }
+                return Some(specialize_class_side_target(
+                    ctx,
+                    CallableApplicationTarget::from_dispatch(resolved),
+                    behavioral.receiver_application,
+                ));
+            }
+            // Data components are declaration-owned exact projection targets,
+            // not ordinary behavioral callables. Keep the captured target and
+            // let the structural callable-value path below supply the checked
+            // application signature without inventing a CallableId.
+            InvocationTargetId::DataComponent(_) => {}
+            InvocationTargetId::VariantConstructor(_) | InvocationTargetId::DataConstructor(_) => return None,
         }
-        return Some(specialize_class_side_target(
-            ctx,
-            CallableApplicationTarget::from_dispatch(resolved),
-            behavioral.receiver_application,
-        ));
     }
     if let Some(SemanticDenotation::AssociatedValue(assoc)) = denotation {
         match &**assoc {
