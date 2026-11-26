@@ -1227,9 +1227,12 @@ class Runner {
 /// their static argument identities, even when no runtime witness is needed.
 #[test]
 fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
-    let fixture = Fixture::new(
-        r#"
-from universe.pack import PositionalPack, CompletePack
+    // Unlike Fixture's isolated Universe-root analysis, a workspace session
+    // links the canonical Universe exports, including the Pack aliases.
+    use std::sync::Arc;
+    use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+
+    let source = r#"
 
 trait AcceptPack<G: PositionalPack<Type>> {}
 trait ApplyPack<G: PositionalPack<Type>, A: CompletePack<Type>> {}
@@ -1241,19 +1244,32 @@ class Probe {
     value
   }
 }
-"#,
-    );
-    fixture.assert_no_error_diagnostics();
+"#;
+    let location = SourceLocation {
+        source_id: SourceId("/tmp/telos-trait-pack-classifier-bounds.telos".into()),
+        display_path: "/tmp/telos-trait-pack-classifier-bounds.telos".into(),
+    };
+    let mut session = telos_semantic::SemanticWorkspaceSession::new();
+    let snapshot = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source: location,
+            text: Arc::from(source),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("publish pack classifier regression workspace")
+        .snapshot;
+    assert!(!snapshot.has_errors(), "diagnostics: {:#?}", snapshot.diagnostics);
 
-    let signature = fixture
-        .analysis
-        .snapshot
+    let (_, signature) = snapshot
         .callable_signatures
-        .get(&fixture.callable_id("Probe", "retain", DispatchSide::Class))
+        .iter()
+        .find(|(id, _)| id.owner.declaration().name.as_ref() == "Probe"
+            && matches!(&id.selector.base, SelectorBase::Named(name) if name == "retain"))
         .expect("retain signature");
     let generics = signature.generics.as_ref().expect("retain generic signature");
     assert_eq!(generics.parameters.len(), 3);
-    let store = &fixture.analysis.snapshot.store;
+    let store = &snapshot.store;
     let mut counts = Vec::new();
     for constraint in generics.constraints.iter() {
         if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
