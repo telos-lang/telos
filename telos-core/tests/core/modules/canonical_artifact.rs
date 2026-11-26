@@ -1293,6 +1293,19 @@ fn universe_error_keys(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeSet<
         .collect()
 }
 
+fn assert_canonical_universe_source_valid(snapshot: &telos_semantic::SemanticSnapshot) {
+    let errors = universe_error_keys(snapshot);
+    assert!(errors.is_empty(), "canonical source Universe errors ({}): {errors:#?}", errors.len());
+}
+
+// This test deliberately observes the complete source-produced image rather
+// than an imported artifact or the selected source closure of a user package.
+#[test]
+fn canonical_universe_source_has_no_blocking_diagnostics() {
+    let image = canonical_universe_formal_image().expect("canonical source semantic image");
+    assert_canonical_universe_source_valid(image.snapshot());
+}
+
 fn report_source_parity_failure(
     error: &ProgramCompileError,
     canonical: &telos_semantic::SemanticSnapshot,
@@ -1356,6 +1369,10 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
         slotmap_parity.is_empty() && runtime_tests_parity.is_empty(),
         "SlotMap parity: {slotmap_parity:#?}\nSlotMap runtime-test parity: {runtime_tests_parity:#?}"
     );
+
+    // A selected source closure can compile even if the complete Universe has
+    // errors outside that closure. Successful parity must not hide those errors.
+    assert_canonical_universe_source_valid(view.formal.snapshot());
 }
 
 #[test]
