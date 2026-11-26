@@ -114,7 +114,15 @@ impl TypeSubstitution {
             return Ok(ty);
         }
         match store.get(ty).clone() {
-            TypeData::Parameter(parameter) => Ok(self.bindings.get(&parameter).copied().unwrap_or(ty)),
+            TypeData::Parameter(parameter) => {
+                if let Some(&replacement) = self.bindings.get(&parameter) {
+                    Ok(replacement)
+                } else if let Some(&value) = self.value_bindings.get(&parameter) {
+                    Ok(store.intern_with_kind(TypeData::Exact(value), KindId::TYPE))
+                } else {
+                    Ok(ty)
+                }
+            },
             TypeData::CompleteTypePack { positionals, labeled } => {
                 let positionals = self.try_apply_with_arena(store, arena, positionals)?;
                 let labeled = self.try_apply_with_arena(store, arena, labeled)?;
@@ -328,6 +336,8 @@ impl TypeSubstitution {
             TypeData::Parameter(param_id) => {
                 if let Some(&replacement) = self.bindings.get(&param_id) {
                     replacement
+                } else if let Some(&value) = self.value_bindings.get(&param_id) {
+                    store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
                 } else {
                     ty
                 }
@@ -1004,7 +1014,8 @@ mod analysis_map_tests {
     use crate::identity::DeclarationId;
     use crate::types::id::{KindId, TypeId, TypeParameterId};
     use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
-    use crate::types::store::{TypeData, TypeStore};
+    use crate::static_value::StaticInt;
+    use crate::types::store::{StaticArgument, TypeData, TypeStore};
     use std::collections::HashMap;
     use telos_modules::identity::ModuleId;
     use telos_type_meta::allocation::AllocationBudget;
@@ -1047,6 +1058,31 @@ mod analysis_map_tests {
             }
             other => panic!("expected a substituted StaticApplication, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn value_binding_materializes_parameter_form_as_exact_static_value() {
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner_decl = DeclarationId::new(module.clone(), "SizedBy".into());
+        let int_type = store.nominal(DeclarationId::new(module, "Int".into()));
+        let parameter = store.intern_type_parameter(
+            TypeParameterData::new(TypeParameterOwner::Declaration(owner_decl), 0, "N", KindId::TYPE)
+                .with_value_classifier(int_type),
+        );
+        let parameter_form = store.parameter_form(parameter);
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+            panic!("modern Int arguments must use the paired static-value store");
+        };
+
+        let mut substitution = TypeSubstitution::new();
+        substitution.bind_value(parameter, value);
+
+        let applied = substitution.apply(&mut store, parameter_form);
+        assert!(matches!(store.get(applied), TypeData::Exact(actual) if *actual == value));
+
+        let applied = substitution.try_apply(&mut store, parameter_form).expect("value substitution should remain canonical");
+        assert!(matches!(store.get(applied), TypeData::Exact(actual) if *actual == value));
     }
 
     #[test]
