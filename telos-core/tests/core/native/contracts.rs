@@ -1,6 +1,7 @@
 //! Runtime and generated-metadata contracts for fixed-return `System` natives.
 
 use super::vm_support::native_vm;
+use telos_core::primitive::object::{object_invariant_enter, object_invariant_exit};
 use telos_core::primitive::string::{string_byte_at, string_byte_count, string_byte_slice, string_raw_byte_at};
 use telos_core::primitive::system::{system_class_print, system_gc};
 use telos_core::primitive::time::{system_clock_monotonic_nanoseconds, system_wall_clock_unix_nanoseconds};
@@ -54,6 +55,32 @@ fn system_native_metadata_matches_language_contracts() {
     let gc = native_record("gc");
     assert_eq!(gc.returns(), unit_type);
     assert_eq!(gc.callable().return_type, unit_type);
+}
+
+#[test]
+fn invariant_exit_native_contract_and_runtime_are_unit() {
+    let record = NATIVE_SURFACES
+        .iter()
+        .find(|record| record.owner() == UniverseKey::Object && record.selector() == "invariantExit()")
+        .expect("missing Object.invariantExit native");
+    assert_eq!(record.returns(), &EMPTY_TUPLE_TYPE);
+    assert_eq!(record.callable().return_type, &EMPTY_TUPLE_TYPE);
+
+    let mut vm = native_vm();
+    let first = Value::obj(vm.universe.classes.object_class);
+    let second = Value::obj(vm.universe.classes.system_class);
+
+    assert_eq!(object_invariant_enter(&mut vm, &first, &[]).expect("first entry"), Value::bool(true));
+    assert_eq!(object_invariant_enter(&mut vm, &first, &[]).expect("nested entry"), Value::bool(false));
+    assert_eq!(object_invariant_enter(&mut vm, &second, &[]).expect("second receiver entry"), Value::bool(true));
+
+    assert_eq!(object_invariant_exit(&mut vm, &first, &[]).expect("first exit"), Value::unit());
+    assert_eq!(object_invariant_enter(&mut vm, &second, &[]).expect("second receiver remains guarded"), Value::bool(false));
+    assert_eq!(object_invariant_enter(&mut vm, &first, &[]).expect("first receiver reentry"), Value::bool(true));
+
+    assert_eq!(object_invariant_exit(&mut vm, &first, &[]).expect("first cleanup"), Value::unit());
+    assert_eq!(object_invariant_exit(&mut vm, &second, &[]).expect("second cleanup"), Value::unit());
+    assert_eq!(object_invariant_exit(&mut vm, &Value::int(1), &[]).expect("non-heap cleanup"), Value::unit());
 }
 
 #[test]
