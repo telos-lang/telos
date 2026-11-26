@@ -306,10 +306,9 @@ impl<T> Chain<T> {
   ==(_ other: Any) -> Bool {
     if not Chain.hasInstance(other) { return false }
     let mut left: Chain<T> = self
-    // The ancestry guard establishes Chain, not its erased element type.
-    // Cross the dynamic boundary only for the guarded right-hand value.
-    let candidate: Dynamic = other
-    let mut right: Chain<Dynamic> = candidate
+    // Ancestry establishes Chain, not a particular generic specialization.
+    // Keep the guarded right cursor dynamic; each tail remains a Chain.
+    let mut right: Dynamic = other
     while true {
       let leftHead = left.first
       let rightHead = right.first
