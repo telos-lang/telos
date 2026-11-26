@@ -186,6 +186,8 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
 fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
     let canonical = crate::modules::canonical_universe_program().map_err(|error| format!("canonical Universe build failed: {error}"))?;
     let mut phase_timings = canonical.phase_timings().clone();
+    let metrics = telos_semantic::canonical_image::canonical_universe_source_build_metrics()
+        .ok_or_else(|| "cold Universe source build metrics were not captured".to_string())?;
 
     let t_encode = std::time::Instant::now();
     let built = build_full_universe_telosc(canonical, limits).map_err(|error| format!("Universe artifact build failed: {error}"))?;
@@ -199,6 +201,12 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>,
         bytes: built.bytes,
         stats: BuildStats {
             executable_modules_rebuilt: canonical.program().linked.modules.len(),
+            queries_recomputed: metrics.queries_recomputed.clone(),
+            queries_revalidated: metrics.queries_revalidated.clone(),
+            provider_invocations: metrics.provider_invocations.clone(),
+            provider_wall_time_ns: metrics.provider_wall_time_ns.clone(),
+            time_before_reuse_ns: metrics.time_before_reuse_ns.clone(),
+            invalidation_reasons: metrics.invalidation_reasons,
             phase_timings,
             ..BuildStats::default()
         },
@@ -273,13 +281,14 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             session.db_mut().begin_incremental_revision(std::sync::Arc::new(previous.clone()));
         }
         let t_sem = std::time::Instant::now();
-        let image = telos_semantic::canonical_image::rebuild_universe_formal_image(&provider, &mut session, module_graph_changed)
+        let (image, freeze_ns) = telos_semantic::canonical_image::rebuild_universe_formal_image_with_freeze_timing(&provider, &mut session, module_graph_changed)
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
         let sem_ns = t_sem.elapsed().as_nanos() as u64;
         // Universe owners are builtin, so an empty project universe suffices.
         let graph = telos_semantic::incremental::capture_incremental_graph(session.db(), &telos_modules::project::ProjectUniverse::new(), producer);
         incremental_graph = Some(graph.encode());
-        stats.phase_timings.semantic_ns = sem_ns;
+        stats.phase_timings.semantic_ns = sem_ns.saturating_sub(freeze_ns);
+        stats.phase_timings.freeze_ns = freeze_ns;
 
         let recomputed = session.db().revision_recomputed_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let revalidated = session.db().revision_revalidated_keys().cloned().collect::<std::collections::BTreeSet<_>>();
@@ -479,11 +488,17 @@ mod incremental_regressions {
         let canonical = crate::modules::canonical_universe_program().expect("cold Universe");
         eprintln!("cold semantic/projection: {:?}", started.elapsed());
         let started = std::time::Instant::now();
-        let cold = build_full_universe_telosc(canonical, &limits).expect("cold artifact");
-        eprintln!("cold encoding/executable capture: {:?}", started.elapsed());
+        let cold = cold_universe_candidate(&limits, None, PRODUCER.semantic.0).expect("cold artifact");
+        eprintln!("cold encoding/executable capture and validation: {:?}", started.elapsed());
+        assert!(cold.stats.queries_recomputed.values().sum::<usize>() > 0, "cold analysis must report recomputed query keys");
+        assert!(!cold.stats.provider_invocations.is_empty(), "cold analysis must report provider invocations");
+        assert!(cold.stats.phase_timings.semantic_ns > 0);
+        assert!(cold.stats.phase_timings.freeze_ns > 0);
+        assert!(cold.stats.queries_reused.is_empty());
+        assert!(cold.stats.queries_retired.is_empty());
         if let Some(path) = std::env::var_os("TELOS_TEST_INCREMENTAL_TELOSC_OUTPUT") {
-            super::super::canonical_artifact::write_full_universe_telosc(Path::new(&path), &cold)
-                .expect("save the freshly built cold fixture for focused consumer tests");
+            std::fs::write(Path::new(&path), &cold.bytes)
+                .expect("save the freshly built and validated cold fixture for focused consumer tests");
         }
         let sources = canonical
             .compiler_image_view()
@@ -618,6 +633,7 @@ mod incremental_regressions {
             );
             if disposition == Disposition::Incremental {
                 assert!(warmed.stats.queries_revalidated.values().sum::<usize>() > 0, "seeded queries were reused");
+                assert!(warmed.stats.phase_timings.freeze_ns > 0, "incremental publication must report freeze work");
             } else {
                 assert!(warmed.stats.queries_recomputed.is_empty(), "{disposition:?} must not rerun semantics");
             }
