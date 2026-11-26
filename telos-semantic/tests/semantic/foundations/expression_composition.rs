@@ -582,14 +582,24 @@ fn map_expansion_does_not_fabricate_record_row() {
         r#"
 class Probe {
   Self.run() -> Unit {
-    let source = { base: 1 }
+    let source = Map { base: 1 }
     let result = { **source, name: 2 }
   }
 }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let source = fixture.binding(run, "source").current.ty().expect("spread source must have a Map type");
+    assert_eq!(fixture.analysis.snapshot.store.format_type(source), "Map<Symbol, Int>");
+
+    let literal = fixture.expression(run, "{ **source, name: 2 }");
+    assert!(literal.knowledge.ty().is_none(), "Map spread must not publish a record type: {literal:#?}");
+    assert!(
+        matches!(literal.status, AnalysisStatus::Invalid(_)),
+        "Map spread into a Record must be invalid: {literal:#?}"
+    );
     assert!(matches!(fixture.binding(run, "result").current, TypeKnowledge::Unknown(_)));
+    fixture.assert_diagnostic(DiagnosticCode::RecordSpreadSourceUnsupported, 1);
 }
 
 #[test]
