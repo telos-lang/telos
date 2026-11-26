@@ -3856,16 +3856,11 @@ fn match_conformance_argument(
             let TypeData::Parameter(parameter) = *store.get(term) else {
                 return matches!(store.get(term), TypeData::Exact(actual) if *actual == value);
             };
-            let Some(classifier) = store.type_parameter(parameter).value_classifier else {
-                return false;
-            };
-            // A missing hierarchy must not prove two implementation domains disjoint.
-            // Directional matching checks membership again at the binder boundary.
-            if matches!(mode, ConformanceMatchMode::Directional { .. })
-                && matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, StaticArgument::Value(value), classifier), crate::types::fits::Fit::No(_))
-            {
+            if store.type_parameter(parameter).value_classifier.is_none() {
                 return false;
             }
+            // Directional matching validates membership at the binder boundary;
+            // overlap must not use an incomplete hierarchy to prove disjointness.
             let exact = store.intern_with_kind(TypeData::Exact(value), KindId::TYPE);
             match_conformance_head_with_mode(store, term, exact, mode, bindings)
         }
@@ -3923,7 +3918,11 @@ fn match_conformance_head_with_mode(
             if let TypeData::Parameter(p) = store.get(left) {
                 if store.type_parameter(*p).owner == TypeParameterOwner::Impl((*impl_id).clone()) {
                     let parameter = *p;
-                    if let Some(classifier) = store.type_parameter(parameter).value_classifier {
+                    let classifier = store.type_parameter(parameter).value_classifier;
+                    if classifier.is_none() && matches!(store.get(right), TypeData::Exact(_)) {
+                        return false;
+                    }
+                    if let Some(classifier) = classifier {
                         let argument = match store.get(right) {
                             TypeData::Exact(value) => StaticArgument::Value(*value),
                             _ => StaticArgument::Term(right),
@@ -7834,6 +7833,47 @@ mod completeness_tests {
 
     fn impl_id() -> ImplId {
         ImplId::new(ModuleId::resolved(ResolvedProjectId::from_raw(9), ModulePath::root()), ImplLocalId(4))
+    }
+
+    #[test]
+    fn directional_value_binder_is_rigid_and_candidate_failure_is_atomic() {
+        use crate::static_value::StaticInt;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::store::{StaticArgument, TypeData, TypeStore};
+        use std::collections::HashMap;
+
+        let mut store = TypeStore::new();
+        let id = impl_id();
+        let classifier = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let n = store.intern_type_parameter(
+            TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier),
+        );
+        let m = store.intern_type_parameter(
+            TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "M", KindId::TYPE).with_value_classifier(classifier),
+        );
+        let n_form = store.parameter_form(n);
+        let m_form = store.parameter_form(m);
+        let StaticArgument::Value(three) = store.int_argument(StaticInt::new(3)) else { panic!("expected exact Int") };
+        let StaticArgument::Value(four) = store.int_argument(StaticInt::new(4)) else { panic!("expected exact Int") };
+        let three = store.intern_with_kind(TypeData::Exact(three), KindId::TYPE);
+        let four = store.intern_with_kind(TypeData::Exact(four), KindId::TYPE);
+
+        let mut symbolic = HashMap::new();
+        assert!(super::match_impl_domain_head(&mut store, n_form, m_form, &id, &mut symbolic));
+        assert!(!super::match_impl_domain_head(&mut store, n_form, three, &id, &mut symbolic));
+        assert_eq!(symbolic.get(&n), Some(&m_form));
+        assert!(!symbolic.contains_key(&m));
+
+        let mut concrete = HashMap::new();
+        assert!(super::match_impl_domain_head(&mut store, n_form, three, &id, &mut concrete));
+        assert!(super::match_impl_domain_head(&mut store, n_form, three, &id, &mut concrete));
+        assert!(!super::match_impl_domain_head(&mut store, n_form, four, &id, &mut concrete));
+        assert_eq!(concrete.get(&n), Some(&three));
+        let substitution = super::ConformanceMatchMode::Directional { impl_id: &id };
+        assert!(!super::match_conformance_head_with_mode(&mut store, three, four, substitution, &mut HashMap::new()));
+        assert!(!super::unify_conformance_head(&mut store, three, four, &mut HashMap::new()));
+        assert!(super::unify_conformance_head(&mut store, n_form, three, &mut HashMap::new()));
     }
 
     #[test]

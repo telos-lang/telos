@@ -1267,11 +1267,8 @@ class Probe {
 /// Proper Pack value classifiers in trait headers must not be mistaken for
 /// legacy kinded type-pack binders. Generic conformance bounds must retain
 /// their static argument identities, even when no runtime witness is needed.
-// F007.07a: keep this positive acceptance oracle intact, but do not require
-// an unimplemented language feature in the ordinary feat-attributes suite.
-// Remove this ignore when generalized static trait evidence is integrated.
+// F007.07a: generalized static trait evidence now owns this acceptance oracle.
 #[test]
-#[ignore = "F007.07a: blocked on generalized static trait evidence; run explicitly with --ignored"]
 fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
     // Use the canonical structural Pack classifier directly. Synthetic
     // workspaces do not necessarily link source-owned Universe aliases.

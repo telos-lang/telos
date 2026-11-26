@@ -238,6 +238,18 @@ fn structural_static_values_are_canonical_typed_and_acyclic() {
     assert!(matches!(values.intern_tuple(vec![foreign]), Err(StaticValueStoreError::StoreMismatch { .. })));
     assert_eq!(values.intern_tuple(Vec::new()).unwrap(), values.intern_unit());
 
+    let mut runtime_only = data_info.clone();
+    runtime_only.static_capability = telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly;
+    assert!(matches!(
+        values.intern_data(
+            &runtime_only,
+            pair_ty,
+            vec![(left_component.id.clone(), one), (right_component.id.clone(), two)],
+            &types,
+        ),
+        Err(StaticValueStoreError::RuntimeOnlyData)
+    ));
+
     let pair = values
         .intern_data(
             &data_info,

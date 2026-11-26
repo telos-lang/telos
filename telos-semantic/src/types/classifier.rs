@@ -219,7 +219,7 @@ fn check_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax, c
             );
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax);
         }
-        if is_provably_empty(cx.store, cx.builtins, classifier) {
+        if is_provably_empty(cx.store, cx.builtins, cx.declarations, classifier) {
             cx.diagnostics.push(SemanticDiagnostic::error_in(
                 cx.site.module.clone(),
                 DiagnosticCode::DomainNoStaticInhabitants,
@@ -249,15 +249,21 @@ fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<Typ
     })
 }
 
-/// Whether `classifier` is provably empty of static values: `Never`, callables, or unions of those.
-///
-/// Class-category nominals are not detected yet; that needs the declaration category on
-/// `DeclarationTypeTable`.
-fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, classifier: TypeId) -> bool {
+/// Whether a classifier provably has no static inhabitants. A runtime-only
+/// nominal contributes the empty static domain, including inside unions.
+/// Unknown declaration authority and unresolved projections are not evidence
+/// that a domain is empty.
+fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, declarations: &DeclarationTypeTable, classifier: TypeId) -> bool {
+    if let Some((declaration, _)) = store.applied_nominal_static_parts(classifier)
+        && declarations.algebraic_static_capability(&declaration)
+            == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
+    {
+        return true;
+    }
     match store.get(classifier) {
         TypeData::Never | TypeData::Callable(_) => true,
         TypeData::Nominal { declaration } => builtins.classify(declaration) == Some(TypingBuiltin::Never),
-        TypeData::Union(members) => !members.is_empty() && members.iter().all(|member| is_provably_empty(store, builtins, *member)),
+        TypeData::Union(members) => !members.is_empty() && members.iter().all(|member| is_provably_empty(store, builtins, declarations, *member)),
         _ => false,
     }
 }
