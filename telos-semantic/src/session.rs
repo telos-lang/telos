@@ -8542,7 +8542,7 @@ impl SemanticWorkspaceSession {
                         if signature.native_id.is_none()
                             || signature.source.is_some()
                             || self.base_callable_signatures.get(callable) != Some(signature)
-                            || primary_surface.surface(signature.side).get_callable(&signature.selector).is_some()
+                            || primary_surface.surface(signature.side).callable_signatures.contains_key(&signature.selector)
                         {
                             continue;
                         }
