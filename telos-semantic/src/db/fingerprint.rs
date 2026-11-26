@@ -2350,7 +2350,7 @@ pub fn attribute_publication_input_fingerprint(
     static_values: &crate::static_value::StaticValueStore,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    "AttributePublicationInput/v1".hash(&mut hasher);
+    "AttributePublicationInput/v2".hash(&mut hasher);
     let preview = crate::attribute_publication::build_single_attribute_publication(
         owner,
         attribute_analyses,
@@ -2362,13 +2362,26 @@ pub fn attribute_publication_input_fingerprint(
         static_values,
     );
     preview.product_digest.hash(&mut hasher);
-    // Also fold body ranges/status for attribute argument analyses belonging to `owner`
-    // so range/diagnostic changes invalidate dependents even if normalized metadata is identical.
+    // Runtime-retained publications contain no absolute source ranges. Their
+    // source ordering is already represented by the normalized product digest;
+    // moving an unchanged declaration must not invalidate its publication.
     for (id, analysis) in attribute_analyses {
         if crate::attribute_publication::owner_matches_declaration(id, owner) {
             id.hash(&mut hasher);
-            hash_range(analysis.analysis.body_range, &mut hasher);
             analysis.analysis.status.is_complete().hash(&mut hasher);
+        }
+    }
+    // Privileged publications still embed the staged application, including
+    // source provenance and diagnostics. Keep that attachment current until
+    // it is separated from the reusable semantic product.
+    for (id, application) in privileged_attributes {
+        if crate::attribute_publication::owner_matches_declaration(id, owner) {
+            id.hash(&mut hasher);
+            hash_range(application.range, &mut hasher);
+            application.diagnostics.len().hash(&mut hasher);
+            for diagnostic in application.diagnostics.iter() {
+                hash_semantic_diagnostic(diagnostic, &mut hasher);
+            }
         }
     }
     finish_input(hasher)

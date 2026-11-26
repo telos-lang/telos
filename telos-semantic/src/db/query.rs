@@ -6340,6 +6340,27 @@ pub fn query_attribute_publication(
         static_values,
     );
 
+    // Publication runs after the session has settled the current structural
+    // and attribute-analysis inputs. Unchanged prerequisites may still carry
+    // an older validation revision because their providers were not scheduled.
+    // Validate retained observations before deciding whether to discard the
+    // publication; never replace an observed fingerprint to manufacture a hit.
+    if db.query_state(&key).and_then(QueryState::input_fingerprint) == Some(input_fingerprint) {
+        let retained_dependencies = db
+            .index()
+            .dependencies_of(&key)
+            .unwrap_or_default()
+            .iter()
+            .map(|edge| edge.dependency.clone())
+            .collect::<Vec<_>>();
+        let mut visiting = BTreeSet::new();
+        for dependency in retained_dependencies {
+            if !db.is_dependency_current(&dependency) {
+                let _ = revalidate_existing_query_dependency(db, &dependency, &mut visiting);
+            }
+        }
+    }
+
     if validate_reuse_timed(db, &key, input_fingerprint, query_start)
         && let Some(cached) = db.product(&key).and_then(|product| product.as_attribute_publication())
     {

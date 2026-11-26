@@ -952,6 +952,24 @@ class Second {
             ),
             "unchanged declaration AttributePublication must hit incremental query cache cleanly"
         );
+        let second_key = crate::db::QueryKey::AttributePublication(second.clone());
+        assert!(
+            !session.db().revision_recomputed_keys().any(|key| key == &second_key),
+            "relocated unchanged publication must not invoke its provider"
+        );
+        let second_input = |snapshot: &crate::snapshot::SemanticSnapshot| {
+            crate::db::fingerprint::attribute_publication_input_fingerprint(
+                &second,
+                &snapshot.attribute_analyses,
+                &snapshot.privileged_attributes,
+                &snapshot.attribute_argument_packs,
+                &snapshot.class_wide_attribute_targets,
+                &snapshot.pending_attribute_providers,
+                &snapshot.store,
+                &snapshot.static_values,
+            )
+        };
+        assert_eq!(second_input(&snap1), second_input(&snap2), "source relocation is not a semantic publication input");
         let fp1_first = crate::db::fingerprint::attribute_publication_input_fingerprint(
             &first,
             &snap1.attribute_analyses,
@@ -1047,6 +1065,10 @@ export class Unrelated {
             .expect("Decorated AttributePublication remains ready on unrelated edit")
             .clone();
         assert!(Arc::ptr_eq(&pub1, &pub2), "unrelated body edit must reuse cached AttributePublication product");
+        assert!(
+            !session.db().revision_recomputed_keys().any(|recomputed| recomputed == &key),
+            "unrelated body edit must not invoke the publication provider"
+        );
 
         // Editing attributes on Decorated must invalidate Decorated's AttributePublication.
         let source_v3 = r#"
@@ -1077,6 +1099,11 @@ export class Unrelated {
         assert!(
             !Arc::ptr_eq(&pub2, &pub3),
             "attribute argument edit must invalidate and recompute AttributePublication"
+        );
+        assert_eq!(pub3.applications.len(), 2);
+        assert!(
+            session.db().revision_recomputed_keys().any(|recomputed| recomputed == &key),
+            "changed attribute input must execute the publication provider"
         );
     }
 }

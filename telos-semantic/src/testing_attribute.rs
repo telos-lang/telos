@@ -2134,9 +2134,21 @@ mod tests {
             store.unit(),
             crate::types::evidence::EvidenceOrigin::CallableSignature,
         ));
-        assert!(
-            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store).is_ok(),
-            "unannotated callable inferring Unit must be accepted"
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget,
+            "body-inferred Unit must not substitute for an absent declared return contract"
+        );
+
+        unannotated_sig.declared_return = DeclaredTypeFact::unknown(crate::types::evidence::UnknownReason::SuppressedByInvalidCause);
+        assert_eq!(
+            validate_primary_registration_shape(TestRegistrationKind::Test, &unannotated_id, &unannotated_sig, &store)
+                .unwrap_err()
+                .0,
+            DiagnosticCode::TestingIllegalTestTarget,
+            "body-inferred Unit must not repair an invalid declared return contract"
         );
     }
 
