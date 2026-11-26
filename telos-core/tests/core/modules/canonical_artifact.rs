@@ -1271,6 +1271,50 @@ fn compile_from_universe_source(entry: EntrySelection) -> Result<telos_core::mod
     ProgramCompiler::compile_analyzed(&analyzed)
 }
 
+/// Compare source-side errors by semantic owner, diagnostic code and source
+/// location. The portable image does not retain the aggregate diagnostic map,
+/// so successful loading alone cannot establish source semantic correctness.
+fn universe_error_keys(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeSet<String> {
+    snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| {
+            diagnostic.primary.module.project.is_universe()
+                && diagnostic.severity == telos_semantic::DiagnosticSeverity::Error
+        })
+        .map(|diagnostic| {
+            format!(
+                "{}: {} at {:?}: {}",
+                diagnostic.primary.module,
+                diagnostic.code.as_str(),
+                diagnostic.primary_range,
+                diagnostic.message
+            )
+        })
+        .collect()
+}
+
+fn report_source_parity_failure(
+    error: &ProgramCompileError,
+    canonical: &telos_semantic::SemanticSnapshot,
+    imported: &telos_semantic::SemanticSnapshot,
+) {
+    let canonical_errors = universe_error_keys(canonical);
+    let imported_errors = universe_error_keys(imported);
+    eprintln!("canonical source Universe errors ({}): {canonical_errors:#?}", canonical_errors.len());
+    eprintln!("imported Universe aggregate errors ({}): {imported_errors:#?}", imported_errors.len());
+    if let ProgramCompileError::Semantic(diagnostics) = error
+        && let Some(snapshot) = diagnostics.snapshot.as_ref()
+    {
+        let mixed_errors = universe_error_keys(snapshot);
+        let shared = mixed_errors.intersection(&canonical_errors).collect::<Vec<_>>();
+        let mixed_only = mixed_errors.difference(&canonical_errors).collect::<Vec<_>>();
+        let canonical_only = canonical_errors.difference(&mixed_errors).collect::<Vec<_>>();
+        eprintln!("mixed source/canonical shared errors ({}): {shared:#?}", shared.len());
+        eprintln!("mixed source only errors ({}): {mixed_only:#?}", mixed_only.len());
+        eprintln!("canonical source only errors ({}): {canonical_only:#?}", canonical_only.len());
+    }
+}
+
 #[test]
 fn source_backed_and_artifact_backed_compiler_program_parity() {
     let program = canonical_universe_program().expect("canonical universe program");
@@ -1281,7 +1325,10 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     let slotmap_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/slotmap");
     assert!(slotmap_pkg.exists(), "packages/slotmap must exist");
     let entry = EntrySelection::Project(slotmap_pkg);
-    let src_slotmap = compile_from_universe_source(entry.clone()).expect("source compilation of packages/slotmap");
+    let src_slotmap = compile_from_universe_source(entry.clone()).unwrap_or_else(|error| {
+        report_source_parity_failure(&error, view.formal.snapshot(), loaded.formal_image.snapshot());
+        panic!("source compilation of packages/slotmap: {error:?}");
+    });
     let art_slotmap = loaded.compile_user_entry(entry).expect("artifact compilation of packages/slotmap");
     assert_eq!(src_slotmap.modules.len(), 4);
     assert_eq!(art_slotmap.modules.len(), 4);
@@ -1294,7 +1341,10 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     // 2. The real registered SlotMap test bodies through an explicit executable adapter.
     let fixture = slotmap_runtime_project(&repository_slotmap_path());
     let entry = EntrySelection::Project(fixture.path().to_path_buf());
-    let src_tests = compile_from_universe_source(entry.clone()).expect("source compilation of slotmap runtime tests");
+    let src_tests = compile_from_universe_source(entry.clone()).unwrap_or_else(|error| {
+        report_source_parity_failure(&error, view.formal.snapshot(), loaded.formal_image.snapshot());
+        panic!("source compilation of slotmap runtime tests: {error:?}");
+    });
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
     assert_slotmap_runtime_coverage(&src_tests);
     assert_slotmap_runtime_coverage(&art_tests);
@@ -1338,7 +1388,7 @@ let list = List.withCapacity("not an int");
         .into(),
     );
 
-    let src_res = ProgramCompiler::compile_entry_selection(invalid_entry.clone());
+    let src_res = compile_from_universe_source(invalid_entry.clone());
     let art_res = loaded.compile_user_entry(invalid_entry);
 
     let src_err = src_res.expect_err("source compilation must fail on type mismatch with canonical Option");
@@ -1508,7 +1558,7 @@ fn entry_local_diagnostics(diagnostics: &ProgramSemanticDiagnostics) -> ProgramS
 fn assert_negative_diagnostic_parity_for_source(source: &str, expected_code: DiagnosticCode) {
     let loaded = load_parity_universe();
     let invalid_entry = EntrySelection::Inline(source.into());
-    let src_res = ProgramCompiler::compile_entry_selection(invalid_entry.clone());
+    let src_res = compile_from_universe_source(invalid_entry.clone());
     let art_res = loaded.compile_user_entry(invalid_entry);
 
     let src_err = src_res.expect_err("source compilation must fail");
