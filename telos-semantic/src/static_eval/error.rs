@@ -36,6 +36,8 @@ pub enum StaticEvalError {
     InvalidOperationOperands,
     #[error("static expression form is not supported by this evaluator slice")]
     UnsupportedExpression,
+    #[error("ordinary data declaration {0:?} is runtime-only; use `const data` to construct or project it during static evaluation")]
+    RuntimeOnlyData(DeclarationId),
     #[error("static control operation requires a Bool value")]
     ExpectedBool,
     #[error("static value store rejected an operation: {0}")]
