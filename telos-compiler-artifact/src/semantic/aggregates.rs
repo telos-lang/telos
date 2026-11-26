@@ -727,7 +727,7 @@ impl StructuralPrimaryContractsV2 {
             .len()
             .checked_add(self.intrinsic_static_domains.len())
             .and_then(|n| n.checked_add(self.intrinsic_type_owners.len()))
-            .and_then(|n| n.checked_add(self.algebraic_static_capabilities.rows().map_or(0, <[_]>::len)))
+            .and_then(|n| n.checked_add(self.algebraic_static_capabilities.rows().map_or(0, |rows| rows.len())))
             .and_then(|n| n.checked_add(self.hierarchy_edges.len()))
             .and_then(|n| n.checked_add(self.type_aliases.len()))
             .and_then(|n| n.checked_add(self.generic_signatures.len()))
