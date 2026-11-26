@@ -188,6 +188,24 @@ fn report_retired_spelling(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSy
 
 /// Post-elaboration checks, in the order of the specification.
 fn check_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax, classifier: TypeId) -> TypeFormationOutcome<TypeId> {
+    if let Some((declaration, _)) = cx.store.applied_nominal_static_parts(classifier)
+        && cx.declarations.algebraic_static_capability(&declaration)
+            == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
+    {
+        cx.diagnostics.push(
+            SemanticDiagnostic::error_in(
+                cx.site.module.clone(),
+                DiagnosticCode::DomainNoStaticInhabitants,
+                format!(
+                    "data declaration `{}` is runtime-only and cannot classify static values",
+                    declaration.name
+                ),
+                syntax.range(),
+            )
+            .with_help("declare the type with `const data` when its values and component projections are valid at compile time"),
+        );
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+    }
     if cx.position == ClassifierPosition::Binder {
         if let Some(builtin) = refined_carrier(cx, classifier) {
             cx.diagnostics.push(
