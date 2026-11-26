@@ -446,8 +446,9 @@ fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity
     let mut session = SemanticWorkspaceSession::new();
     // Keep the declaration body, parameter name, capture mode and owner fixed.
     // The only semantic change is the explicitly declared aggregate domain.
-    let source_a = "class Holder<**Ps> where Ps: LabeledTypePack {}";
+    let source_a = "class Holder<**Ps> {}";
     let source_b = "class Holder<**Ps> where Ps: RecordFields {}";
+    let source_explicit = "class Holder<**Ps> where Ps: LabeledTypePack {}";
     let mut observations = Vec::new();
     let mut retained = Vec::new();
 
@@ -455,6 +456,7 @@ fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity
         (1, source_a, KindId::LABELED_TYPE_PACK),
         (2, source_b, KindId::RECORD_ROW),
         (3, source_a, KindId::LABELED_TYPE_PACK),
+        (4, source_explicit, KindId::LABELED_TYPE_PACK),
     ] {
         let update = session.update(single_module_input(module.clone(), source, revision))
             .expect("aggregate kind edit must complete");
@@ -484,6 +486,7 @@ fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity
     assert_ne!(observations[0].1, observations[1].1, "kind change must version the constructor");
     assert_ne!(observations[0].2, observations[1].2, "kind change must invalidate the shell contract");
     assert_eq!(observations[0], observations[2], "restored kind must recover historical identity and shell semantics");
+    assert_eq!(observations[0], observations[3], "explicit default kind must preserve binder, constructor and shell semantics");
     assert_eq!(retained[0].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
     assert_eq!(retained[1].store.type_parameter(observations[1].0).kind, KindId::RECORD_ROW);
     assert_eq!(retained[2].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
