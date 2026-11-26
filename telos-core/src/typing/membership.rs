@@ -2094,6 +2094,41 @@ mod tests {
     }
 
     #[test]
+    fn keyed_record_metadata_membership_checks_extra_keys_and_values() {
+        let mut vm = VM::new();
+        let int_decl = to_stable_declaration(&universe_declaration(UniverseKey::Int));
+        let str_decl = to_stable_declaration(&universe_declaration(UniverseKey::String));
+        vm.typing_registry.register_nominal_binding(int_decl.clone(), vm.universe.classes.int_class);
+        vm.typing_registry.register_nominal_binding(str_decl.clone(), vm.universe.classes.string_class);
+        let mut b = MetaBuilder::new();
+        let int_t = b.add_type(TypeNode::Nominal { declaration: int_decl });
+        let str_t = b.add_type(TypeNode::Nominal { declaration: str_decl });
+        let open = b.add_type(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([]),
+            remainder: AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: int_t },
+        }));
+        let typed = b.add_type(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([]),
+            remainder: AnonymousRecordRemainderRef::KeyedTyped { key_type: int_t, value_type: str_t },
+        }));
+        let pool = b.register_into(&mut vm);
+        let hi = Value::obj(vm.heap.alloc_string("hi".into()));
+        let good = make_record(&mut vm, vec![(FieldKey::int(telos_semantic::scalar::StaticInt::Small(1)), hi)]);
+        let wrong_key = make_record(&mut vm, vec![(FieldKey::string("1"), hi)]);
+        let wrong_value = make_record(&mut vm, vec![(FieldKey::int(telos_semantic::scalar::StaticInt::Small(1)), Value::int(7))]);
+        for (value, ty, expected) in [
+            (good, open, ReflectedMembership::Member),
+            (good, typed, ReflectedMembership::Member),
+            (wrong_key, open, ReflectedMembership::NotMember),
+            (wrong_key, typed, ReflectedMembership::NotMember),
+            (wrong_value, open, ReflectedMembership::Member),
+            (wrong_value, typed, ReflectedMembership::NotMember),
+        ] {
+            assert_eq!(reflected_value_membership(&mut vm, value, RuntimeTypeRef::Base { pool, node: ty }), expected);
+        }
+    }
+
+    #[test]
     fn callable_membership_distinguishes_bound_method_and_unbound_method() {
         fn noop_prim(_: &mut VM, _: &Value, _: &[Value]) -> crate::error::VmDriveResult<Value> {
             Ok(Value::unit())
