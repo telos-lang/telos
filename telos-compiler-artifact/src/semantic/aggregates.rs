@@ -135,6 +135,59 @@ record!(IntrinsicTypeOwnerRecordV1 {
     owner: IntrinsicTypeOwnerV1,
 });
 
+tagged!(AlgebraicStaticCapabilityV1 {
+    0 => RuntimeOnly,
+    1 => DeclaredConst,
+});
+
+record!(AlgebraicStaticCapabilityRecordV1 {
+    declaration: StableDeclarationRef,
+    capability: AlgebraicStaticCapabilityV1,
+});
+
+/// Explicit static-capability rows for ordinary algebraic declarations.
+///
+/// Semantic worlds before V21 predate `const data`; their absence means the
+/// historical implicit-static policy, not runtime-only. Current worlds always
+/// carry a complete row set for their owned data/enum contracts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AlgebraicStaticCapabilityRowsV1 {
+    LegacyImplicit,
+    Available(Vec<AlgebraicStaticCapabilityRecordV1>),
+}
+
+impl AlgebraicStaticCapabilityRowsV1 {
+    pub fn rows(&self) -> Option<&[AlgebraicStaticCapabilityRecordV1]> {
+        match self {
+            Self::LegacyImplicit => None,
+            Self::Available(rows) => Some(rows),
+        }
+    }
+
+    pub fn current_rows(&self) -> Result<&[AlgebraicStaticCapabilityRecordV1], ArtifactError> {
+        self.rows().ok_or_else(|| invalid("current semantic world requires algebraic static-capability rows"))
+    }
+}
+
+impl Wire for AlgebraicStaticCapabilityRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::LegacyImplicit => Err(invalid("current semantic worlds require algebraic static-capability rows")),
+            Self::Available(rows) => rows.write(out),
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input
+            .semantic_world_schema
+            .is_some_and(|schema| schema < crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V21)
+        {
+            return Ok(Self::LegacyImplicit);
+        }
+        Ok(Self::Available(Vec::<AlgebraicStaticCapabilityRecordV1>::read(input)?))
+    }
+}
+
 record!(HierarchyEdgeRecordV1 {
     declaration: StableDeclarationRef,
     superclass: Option<StableDeclarationRef>,
@@ -418,6 +471,31 @@ impl StructuralPrimaryContractsV1 {
         Ok(contracts)
     }
 
+    /// Current worlds require one capability row for every owned ordinary
+    /// data/enum contract and no rows for unrelated declarations.
+    pub fn validate_current_algebraic_static_capability_coverage(&self) -> Result<(), ArtifactError> {
+        let rows = self.algebraic_static_capabilities.current_rows()?;
+        let mut expected = self
+            .data_contracts
+            .iter()
+            .map(|row| &row.owner)
+            .chain(self.enum_contracts.iter().map(|row| &row.owner))
+            .collect::<Vec<_>>();
+        expected.sort_unstable();
+        if expected.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid("algebraic declaration is duplicated across data and enum contracts"));
+        }
+        if rows.len() != expected.len()
+            || rows
+                .iter()
+                .zip(expected)
+                .any(|(row, expected_owner)| &row.declaration != expected_owner)
+        {
+            return Err(invalid("algebraic static-capability rows do not exactly cover data and enum contracts"));
+        }
+        Ok(())
+    }
+
     /// Validates row-local ordering, owner identity, declared-order preservation,
     /// and bounded cross references. Graph references into the type/static
     /// graphs are checked against those graphs by the semantic loader.
@@ -555,11 +633,14 @@ pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2: u32 = 2;
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3: u32 = 3;
 /// Schema V4 carries hierarchy policy rows using `HierarchyEdgeRecordV2`.
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4: u32 = 4;
+/// Schema V5 carries explicit ordinary algebraic static-capability rows.
+pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5: u32 = 5;
 
 record!(StructuralPrimaryContractsV2 {
     declaration_shells: Vec<DeclarationShellV2>,
     intrinsic_static_domains: Vec<IntrinsicStaticDomainRecordV1>,
     intrinsic_type_owners: Vec<IntrinsicTypeOwnerRecordV1>,
+    algebraic_static_capabilities: AlgebraicStaticCapabilityRowsV1,
     hierarchy_edges: Vec<HierarchyEdgeRecordV2>,
     type_aliases: Vec<TypeAliasRecordV1>,
     generic_signatures: Vec<GenericSignatureV1>,
@@ -574,7 +655,7 @@ impl StructuralPrimaryContractsV2 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4);
+        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -598,11 +679,15 @@ impl StructuralPrimaryContractsV2 {
         let schema = input.reader.read_u32()?;
         if !matches!(
             schema,
-            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2
+                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3
+                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4
+                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5
         ) {
             return Err(invalid("unsupported structural contract schema"));
         }
         input.semantic_world_schema = Some(match schema {
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5 => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V21,
             STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17,
             STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12,
             _ => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V11,
@@ -615,8 +700,11 @@ impl StructuralPrimaryContractsV2 {
             contracts.normalize_legacy_hierarchy_policy_rows(input.allocations)?;
         }
         contracts.validate(limits)?;
-        if schema == STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 {
+        if schema >= STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 {
             contracts.validate_current_hierarchy_policy_coverage()?;
+        }
+        if schema == STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5 {
+            contracts.validate_current_algebraic_static_capability_coverage()?;
         }
         Ok(contracts)
     }
@@ -639,6 +727,7 @@ impl StructuralPrimaryContractsV2 {
             .len()
             .checked_add(self.intrinsic_static_domains.len())
             .and_then(|n| n.checked_add(self.intrinsic_type_owners.len()))
+            .and_then(|n| n.checked_add(self.algebraic_static_capabilities.rows().map_or(0, <[_]>::len)))
             .and_then(|n| n.checked_add(self.hierarchy_edges.len()))
             .and_then(|n| n.checked_add(self.type_aliases.len()))
             .and_then(|n| n.checked_add(self.generic_signatures.len()))
@@ -676,6 +765,14 @@ impl StructuralPrimaryContractsV2 {
         }
         if self.intrinsic_type_owners.windows(2).any(|pair| pair[0].declaration >= pair[1].declaration) {
             return Err(invalid("intrinsic type owners must be unique and sorted by owner"));
+        }
+        if let Some(rows) = self.algebraic_static_capabilities.rows() {
+            for record in rows {
+                validate_owner(&record.declaration, limits)?;
+            }
+            if rows.windows(2).any(|pair| pair[0].declaration >= pair[1].declaration) {
+                return Err(invalid("algebraic static-capability rows must be unique and sorted by owner"));
+            }
         }
         for hierarchy in &self.hierarchy_edges {
             validate_owner(&hierarchy.declaration, limits)?;
