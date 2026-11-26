@@ -4139,6 +4139,7 @@ mod tests {
     #[test]
     fn type_lambda_record_fields_application_splices_rows_and_rebases_fixed_prefix() {
         use crate::field_key::FieldKey;
+        use crate::types::parameter::GenericParameterMode;
         use crate::types::row::StructuralMemberPresence;
         use crate::types::type_lambda::{ScopedOpenRecord, ScopedRecordField, ScopedRecordTail, ScopedTypeData};
 
@@ -4151,7 +4152,8 @@ mod tests {
                 key: FieldKey::symbol("id"),
                 ty: bound,
                 presence: StructuralMemberPresence::Required,
-            }].into_boxed_slice(),
+            }]
+            .into_boxed_slice(),
             tail: ScopedRecordTail::Bound { depth: 0, index: 1 },
         }));
         let lambda = store.arena_mut().intern_lambda_with_modes(
