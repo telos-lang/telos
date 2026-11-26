@@ -2040,14 +2040,7 @@ impl TypeStore {
 
         // If origin is a TypeLambda, perform beta-reduction directly
         if let TypeData::Lambda(lambda_id) = self.get(origin).clone() {
-            let mut type_arguments = Vec::with_capacity(arguments.len());
-            for argument in arguments {
-                let StaticArgument::Term(argument) = argument else {
-                    return Err(TypeApplicationError::MalformedLambda);
-                };
-                type_arguments.push(*argument);
-            }
-            let res = arena.beta_reduce(lambda_id, &type_arguments, self);
+            let res = arena.beta_reduce_static(lambda_id, arguments, self);
             match res {
                 Ok(BetaResult::Canonical(can)) => return Ok(can),
                 Ok(BetaResult::ResidualLambda(res_id)) => {
@@ -4141,6 +4134,55 @@ mod tests {
             store.applied_nominal_static_parts(applied),
             Some((owner, vec![StaticArgument::Term(int), StaticArgument::RecordRow(row)]))
         );
+    }
+
+    #[test]
+    fn type_lambda_record_fields_application_splices_rows_and_rebases_fixed_prefix() {
+        use crate::field_key::FieldKey;
+        use crate::types::row::StructuralMemberPresence;
+        use crate::types::type_lambda::{ScopedOpenRecord, ScopedRecordField, ScopedRecordTail, ScopedTypeData};
+
+        let mut store = TypeStore::new();
+        let int = store.nominal_type(test_decl("Int"));
+        let string = store.nominal_type(test_decl("String"));
+        let bound = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let body = store.arena_mut().intern_scoped(ScopedTypeData::OpenRecord(ScopedOpenRecord {
+            fields: vec![ScopedRecordField {
+                key: FieldKey::symbol("id"),
+                ty: bound,
+                presence: StructuralMemberPresence::Required,
+            }].into_boxed_slice(),
+            tail: ScopedRecordTail::Bound { depth: 0, index: 1 },
+        }));
+        let lambda = store.arena_mut().intern_lambda_with_modes(
+            vec![KindId::TYPE, KindId::RECORD_ROW].into_boxed_slice(),
+            vec![GenericParameterMode::Single, GenericParameterMode::LabeledPack].into_boxed_slice(),
+            body,
+            KindId::TYPE,
+            None,
+        );
+        let form = store.type_lambda(lambda);
+        let field = |name, ty, presence| RecordTypeField { key: FieldKey::symbol(name), ty, presence };
+        let id = field("id", int, StructuralMemberPresence::Required);
+        let z = field("z", int, StructuralMemberPresence::Required);
+        let a = field("a", string, StructuralMemberPresence::Optional);
+        let row = store.record_row_checked(vec![z.clone(), a.clone()], RecordRowTail::Closed).unwrap();
+        let expected = store.record_row_type_checked(vec![id.clone(), a, z], RecordRowTail::Closed).unwrap();
+
+        assert_eq!(store.apply_static_form(form, &[StaticArgument::Term(int), StaticArgument::RecordRow(row)]).unwrap(), expected);
+        let partial = store.apply_type_form(form, &[int]).unwrap();
+        assert_eq!(store.apply_static_form(partial, &[StaticArgument::RecordRow(row)]).unwrap(), expected);
+
+        let empty = store.record_row_checked(Vec::new(), RecordRowTail::Closed).unwrap();
+        let prefix = store.record_row_type_checked(vec![id.clone()], RecordRowTail::Closed).unwrap();
+        assert_eq!(store.apply_static_form(partial, &[StaticArgument::RecordRow(empty)]).unwrap(), prefix);
+
+        let duplicate = store.record_row_checked(vec![id], RecordRowTail::Closed).unwrap();
+        assert!(matches!(store.apply_static_form(partial, &[StaticArgument::RecordRow(duplicate)]), Err(TypeApplicationError::MalformedLambda)));
+        assert!(matches!(
+            store.apply_static_form(partial, &[StaticArgument::Term(expected)]),
+            Err(TypeApplicationError::ArgumentKindMismatch { expected: KindId::RECORD_ROW, actual: KindId::TYPE, .. })
+        ));
     }
 
     #[test]

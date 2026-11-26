@@ -673,6 +673,18 @@ impl TypeLambdaArena {
     /// If fewer arguments are supplied than parameters, returns a residual `TypeLambdaId` or canonical constructor.
     /// If fully applied, converts the scoped body back to a canonical `TypeId` in `store`.
     pub fn beta_reduce(&mut self, lambda_id: TypeLambdaId, args: &[TypeId], store: &mut TypeStore) -> Result<BetaResult, BetaReductionError> {
+        let arguments = args.iter().copied().map(StaticArgument::Term).collect::<Vec<_>>();
+        self.beta_reduce_static(lambda_id, &arguments, store)
+    }
+
+    /// Reduces type-level terms and RecordFields arguments without converting
+    /// a row identity into a proper type.
+    pub(crate) fn beta_reduce_static(
+        &mut self,
+        lambda_id: TypeLambdaId,
+        args: &[StaticArgument],
+        store: &mut TypeStore,
+    ) -> Result<BetaResult, BetaReductionError> {
         let lambda = self.get_lambda(lambda_id).clone();
         if args.len() > lambda.parameter_kinds.len() {
             return Err(BetaReductionError::TooManyArguments {
@@ -683,7 +695,11 @@ impl TypeLambdaArena {
 
         // Validate argument kinds against parameter kinds
         for (i, (&arg, &expected_kind)) in args.iter().zip(lambda.parameter_kinds.iter()).enumerate() {
-            let actual_kind = store.kind_of(arg);
+            let actual_kind = match arg {
+                StaticArgument::Term(ty) => store.kind_of(ty),
+                StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
+                StaticArgument::DynamicType | StaticArgument::Value(_) => return Err(BetaReductionError::UnsupportedRecordRowArgument),
+            };
             if actual_kind != expected_kind {
                 return Err(BetaReductionError::KindMismatch {
                     parameter_index: i as u32,
@@ -699,10 +715,49 @@ impl TypeLambdaArena {
         } else {
             let residual_kinds = lambda.parameter_kinds[args.len()..].to_vec().into_boxed_slice();
             let residual_modes = lambda.parameter_modes[args.len()..].to_vec().into_boxed_slice();
-            let shifted_body = self.subst_scoped_partial(lambda.body, 0, args, store);
+            let type_args = Self::partial_type_arguments(args)?;
+            let shifted_body = self.subst_scoped_partial(lambda.body, 0, &type_args, store);
             let residual_id = self.intern_lambda_with_modes(residual_kinds, residual_modes, shifted_body, lambda.result_kind, None);
             Ok(BetaResult::ResidualLambda(residual_id))
         }
+    }
+
+    // Partial application of the fixed prefix uses the existing term-only
+    // scoped substitution. A row binder at the end is consumed at saturation.
+    // Capturing a supplied row inside a residual/nested lambda needs separate
+    // scoped row substitution; do not silently coerce it to a proper type.
+    fn partial_type_arguments(args: &[StaticArgument]) -> Result<Vec<TypeId>, BetaReductionError> {
+        args.iter()
+            .map(|arg| arg.as_type_id().ok_or(BetaReductionError::UnsupportedRecordRowArgument))
+            .collect()
+    }
+
+    fn bound_argument(args: &[StaticArgument], depth: u32, bound_depth: u32, index: u32) -> Result<StaticArgument, BetaReductionError> {
+        if depth == bound_depth {
+            if let Some(argument) = args.get(index as usize) {
+                return Ok(*argument);
+            }
+        }
+        Err(BetaReductionError::UnboundVariable { depth: bound_depth, index })
+    }
+
+    /// Splices the exact supplied row into a canonical record prefix. The
+    /// caller forms the combined row through the checked store constructor,
+    /// preserving presence and tail identity and rejecting duplicate keys.
+    fn splice_bound_record_row(
+        fields: &mut Vec<super::store::RecordTypeField>,
+        args: &[StaticArgument],
+        depth: u32,
+        bound_depth: u32,
+        index: u32,
+        store: &TypeStore,
+    ) -> Result<RecordRowTail, BetaReductionError> {
+        let StaticArgument::RecordRow(row) = Self::bound_argument(args, depth, bound_depth, index)? else {
+            return Err(BetaReductionError::UnsupportedRecordRowArgument);
+        };
+        let row = store.record_row(row);
+        fields.extend(row.fields.iter().cloned());
+        Ok(row.tail)
     }
 
     /// Substitutes canonical free types captured by a lambda while preserving
@@ -983,14 +1038,16 @@ impl TypeLambdaArena {
         }
     }
 
-    fn subst_scoped_to_canonical(&mut self, scoped: ScopedTypeId, depth: u32, args: &[TypeId], store: &mut TypeStore) -> Result<TypeId, BetaReductionError> {
+    fn subst_scoped_to_canonical(
+        &mut self,
+        scoped: ScopedTypeId,
+        depth: u32,
+        args: &[StaticArgument],
+        store: &mut TypeStore,
+    ) -> Result<TypeId, BetaReductionError> {
         match self.get_scoped(scoped).clone() {
             ScopedTypeData::Bound { depth: d, index: idx } => {
-                if d == depth && (idx as usize) < args.len() {
-                    Ok(args[idx as usize])
-                } else {
-                    Err(BetaReductionError::UnboundVariable { depth: d, index: idx })
-                }
+                Self::bound_argument(args, depth, d, idx)?.as_type_id().ok_or(BetaReductionError::UnsupportedRecordRowArgument)
             }
             ScopedTypeData::Free(ty) => Ok(ty),
             ScopedTypeData::Applied { origin, arguments } => {
@@ -1057,7 +1114,7 @@ impl TypeLambdaArena {
                     .map_err(BetaReductionError::RecordRowFormation)?)
             }
             ScopedTypeData::OpenRecord(record) => {
-                let can_fields = record
+                let mut can_fields = record
                     .fields
                     .iter()
                     .map(|field| {
@@ -1079,7 +1136,9 @@ impl TypeLambdaArena {
                         let v = self.subst_scoped_to_canonical(value_type, depth, args, store)?;
                         RecordRowTail::Anonymous(super::row::AnonymousRecordRemainder::Typed { key_type: k, value_type: v })
                     }
-                    ScopedRecordTail::Bound { .. } => return Err(BetaReductionError::UnsupportedRecordRowArgument),
+                    ScopedRecordTail::Bound { depth: bound_depth, index } => {
+                        Self::splice_bound_record_row(&mut can_fields, args, depth, bound_depth, index, store)?
+                    }
                 };
                 store.record_row_type_checked(can_fields, tail).map_err(BetaReductionError::RecordRowFormation)
             }
@@ -1205,11 +1264,7 @@ impl TypeLambdaArena {
                 let subject = match proj.subject {
                     ScopedProjectionSubject::Type(ty) => ProjectionSubject::Type(self.subst_scoped_to_canonical(ty, depth, args, store)?),
                     ScopedProjectionSubject::RecordRow(row) => {
-                        let resolved = self.subst_scoped_to_canonical(row, depth, args, store)?;
-                        match *store.get(resolved) {
-                            TypeData::Record(row_id) => ProjectionSubject::RecordRow(row_id),
-                            _ => return Err(BetaReductionError::UnsupportedRecordRowArgument),
-                        }
+                        ProjectionSubject::RecordRow(self.subst_scoped_projection_row(row, depth, args, store)?)
                     }
                 };
                 let arguments = proj
@@ -1218,11 +1273,7 @@ impl TypeLambdaArena {
                     .map(|arg| match arg {
                         ScopedTypeMemberArgument::Type(ty) => Ok(TypeMemberArgument::Type(self.subst_scoped_to_canonical(*ty, depth, args, store)?)),
                         ScopedTypeMemberArgument::RecordRow(row) => {
-                            let resolved = self.subst_scoped_to_canonical(*row, depth, args, store)?;
-                            match *store.get(resolved) {
-                                TypeData::Record(row_id) => Ok(TypeMemberArgument::RecordRow(row_id)),
-                                _ => Err(BetaReductionError::UnsupportedRecordRowArgument),
-                            }
+                            Ok(TypeMemberArgument::RecordRow(self.subst_scoped_projection_row(*row, depth, args, store)?))
                         }
                         ScopedTypeMemberArgument::Const(c) => Ok(TypeMemberArgument::Const(c.clone())),
                     })
@@ -1256,7 +1307,8 @@ impl TypeLambdaArena {
                 // substituted. Converting through `subst_scoped_to_canonical`
                 // would incorrectly reject those bound de Bruijn nodes as
                 // unbound once the enclosing lambda is saturated.
-                let scoped_body = self.subst_scoped_partial(nested.body, depth + 1, args, store);
+                let type_args = Self::partial_type_arguments(args)?;
+                let scoped_body = self.subst_scoped_partial(nested.body, depth + 1, &type_args, store);
                 let parameter_kinds = nested.parameter_kinds.clone();
                 let new_lid = self.intern_lambda_with_modes(parameter_kinds.clone(), nested.parameter_modes, scoped_body, nested.result_kind, None);
                 // Keep the new lambda ID in this same active arena. The
@@ -1276,14 +1328,16 @@ impl TypeLambdaArena {
         &mut self,
         scoped: ScopedTypeId,
         depth: u32,
-        args: &[TypeId],
+        args: &[StaticArgument],
         store: &mut TypeStore,
     ) -> Result<StaticArgument, BetaReductionError> {
-        let ScopedTypeData::RecordRow(row) = self.get_scoped(scoped).clone() else {
-            return self.subst_scoped_to_canonical(scoped, depth, args, store).map(StaticArgument::Term);
+        let row = match self.get_scoped(scoped).clone() {
+            ScopedTypeData::Bound { depth: bound_depth, index } => return Self::bound_argument(args, depth, bound_depth, index),
+            ScopedTypeData::RecordRow(row) => row,
+            _ => return self.subst_scoped_to_canonical(scoped, depth, args, store).map(StaticArgument::Term),
         };
 
-        let fields = row
+        let mut fields = row
             .fields
             .iter()
             .map(|field| {
@@ -1296,7 +1350,9 @@ impl TypeLambdaArena {
             .collect::<Result<Vec<_>, BetaReductionError>>()?;
         let tail = match row.tail {
             ScopedRecordRowTail::Closed => RecordRowTail::Closed,
-            ScopedRecordRowTail::Bound { .. } => return Err(BetaReductionError::UnsupportedRecordRowArgument),
+            ScopedRecordRowTail::Bound { depth: bound_depth, index } => {
+                Self::splice_bound_record_row(&mut fields, args, depth, bound_depth, index, store)?
+            }
             ScopedRecordRowTail::FreeParameter(parameter) => RecordRowTail::Parameter(parameter),
             ScopedRecordRowTail::Projection(projection) => RecordRowTail::Projection(projection),
             ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
@@ -1311,6 +1367,26 @@ impl TypeLambdaArena {
         };
         let row = store.record_row_checked(fields, tail).map_err(BetaReductionError::RecordRowFormation)?;
         Ok(StaticArgument::RecordRow(row))
+    }
+
+    // Projection rows can be represented as a row-valued scoped node or as a
+    // structural Record proper type. Only the projection boundary unwraps
+    // the latter; ordinary bound terms still cannot consume row arguments.
+    fn subst_scoped_projection_row(
+        &mut self,
+        scoped: ScopedTypeId,
+        depth: u32,
+        args: &[StaticArgument],
+        store: &mut TypeStore,
+    ) -> Result<super::id::RecordRowId, BetaReductionError> {
+        match self.subst_scoped_to_static_argument(scoped, depth, args, store)? {
+            StaticArgument::RecordRow(row) => Ok(row),
+            StaticArgument::Term(ty) => match *store.get(ty) {
+                TypeData::Record(row) => Ok(row),
+                _ => Err(BetaReductionError::UnsupportedRecordRowArgument),
+            },
+            _ => Err(BetaReductionError::UnsupportedRecordRowArgument),
+        }
     }
 
     #[allow(clippy::only_used_in_recursion)]
@@ -1392,6 +1468,12 @@ impl TypeLambdaArena {
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 let tail = match record.tail {
+                    ScopedRecordTail::Bound { depth: bound_depth, index } if bound_depth == depth && index >= args.len() as u32 => {
+                        ScopedRecordTail::Bound {
+                            depth: bound_depth,
+                            index: index - args.len() as u32,
+                        }
+                    }
                     ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
                         ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained {
                             key_type: self.subst_scoped_partial(key_type, depth, args, store),
@@ -1653,7 +1735,7 @@ impl TypeLambdaArena {
         &mut self,
         row: &ScopedSurfaceRow,
         depth: u32,
-        args: &[TypeId],
+        args: &[StaticArgument],
         store: &mut TypeStore,
     ) -> Result<super::id::SurfaceRowId, BetaReductionError> {
         let mut entries = row
@@ -1708,7 +1790,7 @@ impl TypeLambdaArena {
             ScopedSurfaceRowTail::FreeParameter(p) => SurfaceRowTail::Parameter(p),
             ScopedSurfaceRowTail::Bound { depth: d, index: idx } => {
                 if d == depth && (idx as usize) < args.len() {
-                    let arg_ty = args[idx as usize];
+                    let arg_ty = args[idx as usize].as_type_id().ok_or(BetaReductionError::UnsupportedRecordRowArgument)?;
                     match *store.get(arg_ty) {
                         TypeData::Parameter(p) => SurfaceRowTail::Parameter(p),
                         _ => SurfaceRowTail::Projection(arg_ty),
