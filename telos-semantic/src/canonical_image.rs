@@ -3503,6 +3503,7 @@ mod negative_fact_tests {
         let image = canonical_universe_formal_image().expect("formal bootstrap");
         let snapshot = image.snapshot();
         let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool);
+        let reader = image.reader().expect("valid canonical query reader");
         let surface = snapshot.dispatch.get_surface(&owner).expect("final Bool surface");
         for slots in [vec![], vec![SelectorSlot::Positional]] {
             let selector = Selector::method("call", slots).unwrap();
@@ -3517,9 +3518,9 @@ mod negative_fact_tests {
             let signature_key = QueryKey::CallableSignature(callable);
             let contract_fingerprint = fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store);
             assert_eq!(contract_fingerprint, fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &snapshot.store));
-            assert_eq!(image.query_image().product_fingerprint(&contract_key), Some(contract_fingerprint));
+            assert_eq!(reader.product_fingerprint(&contract_key), Some(contract_fingerprint));
             assert_eq!(
-                image.query_image().product_fingerprint(&signature_key),
+                reader.product_fingerprint(&signature_key),
                 Some(fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
             );
         }
