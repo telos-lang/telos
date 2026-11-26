@@ -263,10 +263,14 @@ pub struct DeclarationTypeTable {
     frozen: Option<Arc<BudgetedSortedMap<DeclarationId, DeclarationTypeInfo>>>,
     frozen_intrinsic_static_domains: Option<Arc<BudgetedSortedMap<DeclarationId, KindId>>>,
     frozen_intrinsic_type_owners: Option<Arc<BudgetedSortedMap<DeclarationId, IntrinsicTypeOwner>>>,
+    frozen_algebraic_static_capabilities:
+        Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>,
     frozen_intrinsic_authority_installed: bool,
+    frozen_algebraic_static_capabilities_installed: bool,
     entries: HashMap<DeclarationId, DeclarationTypeInfo>,
     intrinsic_static_domains: HashMap<DeclarationId, KindId>,
     intrinsic_type_owners: HashMap<DeclarationId, IntrinsicTypeOwner>,
+    algebraic_static_capabilities: HashMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>,
     module_declarations: HashMap<ModuleId, std::collections::BTreeSet<DeclarationId>>,
 }
 
@@ -300,8 +304,10 @@ pub(crate) enum FrozenDeclarationTypeTableError {
     DuplicateDeclaration,
     DuplicateIntrinsicStaticDomain,
     DuplicateIntrinsicTypeOwner,
+    DuplicateAlgebraicStaticCapability,
     ConflictingIntrinsicTypeOwner(IntrinsicOwnerRegistrationError),
     FrozenAuthorityAlreadyInstalled,
+    FrozenAlgebraicStaticCapabilitiesAlreadyInstalled,
 }
 
 impl DeclarationTypeTable {
@@ -316,10 +322,13 @@ impl DeclarationTypeTable {
             frozen: None,
             frozen_intrinsic_static_domains: None,
             frozen_intrinsic_type_owners: None,
+            frozen_algebraic_static_capabilities: None,
             frozen_intrinsic_authority_installed: false,
+            frozen_algebraic_static_capabilities_installed: false,
             entries: HashMap::new(),
             intrinsic_static_domains: HashMap::new(),
             intrinsic_type_owners: HashMap::new(),
+            algebraic_static_capabilities: HashMap::new(),
             module_declarations: HashMap::new(),
         }
     }
@@ -364,6 +373,24 @@ impl DeclarationTypeTable {
         self.frozen_intrinsic_static_domains = frozen_domains;
         self.frozen_intrinsic_type_owners = frozen_owners;
         self.frozen_intrinsic_authority_installed = true;
+        Ok(())
+    }
+
+    /// Installs explicit static capability for imported algebraic declarations.
+    /// This is independent of nominal identity and intrinsic static-domain
+    /// ownership: ordinary `data` can be runtime-only while retaining exactly
+    /// the same type form.
+    pub(crate) fn install_frozen_algebraic_static_capabilities_with_allocation_budget(
+        &mut self,
+        capabilities: Vec<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(), FrozenDeclarationTypeTableError> {
+        if self.frozen_algebraic_static_capabilities_installed || self.frozen_algebraic_static_capabilities.is_some() {
+            return Err(FrozenDeclarationTypeTableError::FrozenAlgebraicStaticCapabilitiesAlreadyInstalled);
+        }
+        self.frozen_algebraic_static_capabilities =
+            build_frozen_algebraic_static_capabilities(capabilities, allocations)?;
+        self.frozen_algebraic_static_capabilities_installed = true;
         Ok(())
     }
 
@@ -481,6 +508,57 @@ impl DeclarationTypeTable {
     pub fn register_intrinsic_type_owner(&mut self, declaration: DeclarationId, owner: IntrinsicTypeOwner) {
         self.try_register_intrinsic_type_owner(declaration, owner)
             .expect("intrinsic type owner registration must preserve canonical uniqueness");
+    }
+
+    /// Records the explicit source phase contract of an ordinary algebraic
+    /// declaration. Re-registration by the same owner replaces the prior
+    /// generation's local projection.
+    pub fn register_algebraic_static_capability(
+        &mut self,
+        declaration: DeclarationId,
+        capability: crate::algebraic_semantics::AlgebraicStaticCapability,
+    ) {
+        self.algebraic_static_capabilities.insert(declaration, capability);
+    }
+
+    /// Returns `None` for non-algebraic declarations. This tri-state is
+    /// intentional: primitive/native value classifiers such as `Int` remain
+    /// governed by their own static contracts.
+    pub fn algebraic_static_capability(
+        &self,
+        declaration: &DeclarationId,
+    ) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
+        self.algebraic_static_capabilities
+            .get(declaration)
+            .copied()
+            .or_else(|| {
+                self.frozen_algebraic_static_capabilities
+                    .as_ref()
+                    .and_then(|capabilities| capabilities.get(declaration))
+                    .copied()
+            })
+            .or_else(|| self.parent.as_ref().and_then(|parent| parent.algebraic_static_capability(declaration)))
+    }
+
+    pub fn algebraic_static_capability_declarations(&self) -> impl Iterator<Item = &DeclarationId> {
+        let mut tables = Vec::new();
+        let mut current = Some(self);
+        while let Some(table) = current {
+            tables.push(table);
+            current = table.parent.as_deref();
+        }
+        tables.into_iter().rev().flat_map(|table| {
+            table
+                .algebraic_static_capabilities
+                .keys()
+                .chain(table.frozen_algebraic_static_capabilities.iter().flat_map(move |capabilities| {
+                    capabilities
+                        .as_entries()
+                        .iter()
+                        .filter(move |(declaration, _)| !table.algebraic_static_capabilities.contains_key(declaration))
+                        .map(|(declaration, _)| declaration)
+                }))
+        })
     }
 
     /// Installs an independently transported intrinsic static-domain
@@ -642,6 +720,7 @@ impl DeclarationTypeTable {
     pub fn remove(&mut self, declaration: &DeclarationId) -> Option<DeclarationTypeInfo> {
         self.intrinsic_static_domains.remove(declaration);
         self.intrinsic_type_owners.remove(declaration);
+        self.algebraic_static_capabilities.remove(declaration);
         if let Some(set) = self.module_declarations.get_mut(&declaration.module) {
             set.remove(declaration);
         }
@@ -787,6 +866,24 @@ fn build_frozen_intrinsic_static_domains(
         SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
     })?;
     Ok(Some(allocations.arc(static_domains).map_err(FrozenDeclarationTypeTableError::Allocation)?))
+}
+
+fn build_frozen_algebraic_static_capabilities(
+    mut capabilities: Vec<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>,
+    allocations: &mut AllocationBudget,
+) -> Result<
+    Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>,
+    FrozenDeclarationTypeTableError,
+> {
+    if capabilities.is_empty() {
+        return Ok(None);
+    }
+    capabilities.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    let capabilities = BudgetedSortedMap::from_sorted_entries(capabilities).map_err(|error| match error {
+        SortedMapEntriesError::DuplicateKey => FrozenDeclarationTypeTableError::DuplicateAlgebraicStaticCapability,
+        SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
+    })?;
+    Ok(Some(allocations.arc(capabilities).map_err(FrozenDeclarationTypeTableError::Allocation)?))
 }
 
 fn build_frozen_intrinsic_type_owners(
