@@ -496,22 +496,33 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
 }
 
 #[test]
-fn snapshot_metadata_round_trip_preserves_static_catalog_and_associated_term_identity() {
+fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
+    use telos_semantic::static_constant::StaticConstantId;
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::identity::StableStaticDomainDeclarationRef;
+    use telos_type_meta::static_value::StaticValueNode;
 
     let module = ModuleId::universe_root();
+    // TDR-0098: ordinary data declarations are proper types, and their
+    // statically evaluated cases live in the value graph, not StaticData
+    // aliases or declaration-owned static-domain catalogs.
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar; Empty() }\n\
          data ShapeSingleton { Empty }\n\
-         class Container<T: Type> { data State { Ready; Done } }\n\
-         type CurrentState = Container<Int>::State::Ready\n",
+         const ExplicitEmpty: Shape = Shape::Empty()\n\
+         const SingletonEmpty: ShapeSingleton = ShapeSingleton::Empty\n",
     );
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-    let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     assert!(!analysis.snapshot.has_errors(), "semantic diagnostics: {:?}", analysis.snapshot.diagnostics);
 
+    for name in ["ExplicitEmpty", "SingletonEmpty"] {
+        let product = analysis.snapshot.static_constant(&StaticConstantId::new(module.clone(), name)).expect("static constant product");
+        assert!(product.is_successful(), "{name} must reduce: {:?}", product.outcome);
+    }
+
+    let projects = ProjectUniverse::new();
     let bundle = MetadataExporter::new(
         &analysis.snapshot.store,
         Some(&analysis.snapshot.declarations),
@@ -519,58 +530,51 @@ fn snapshot_metadata_round_trip_preserves_static_catalog_and_associated_term_ide
         None,
         MetadataProfile::RuntimePublic,
     )
+    .with_project_universe(&projects)
     .with_algebraic_semantics(&analysis.snapshot.data_semantics, &analysis.snapshot.enum_semantics)
     .with_associated_static_domains(analysis.snapshot.associated_static_domains.as_ref())
     .with_aliases(&analysis.snapshot.type_aliases)
+    .with_static_constant_table(&analysis.snapshot.static_constants, analysis.snapshot.static_values())
     .build_bundle(&[])
-    .expect("snapshot-backed static metadata");
+    .expect("snapshot-backed static value metadata");
 
-    let shape_catalog = bundle
-        .static_domains
-        .iter()
-        .find(|record| {
-            matches!(&record.declaration,
-            StableStaticDomainDeclarationRef::Nominal(declaration)
-                if declaration.path.last().is_some_and(|name| name.as_ref() == "Shape"))
-        })
-        .expect("Shape catalog");
-    assert!(shape_catalog.cases.iter().any(|case| case.name.as_ref() == "Empty()"));
-    assert!(!shape_catalog.cases.iter().any(|case| case.name.as_ref() == "Empty"));
-    let singleton_catalog = bundle
-        .static_domains
-        .iter()
-        .find(|record| {
-            matches!(&record.declaration,
-            StableStaticDomainDeclarationRef::Nominal(declaration)
-                if declaration.path.last().is_some_and(|name| name.as_ref() == "ShapeSingleton"))
-        })
-        .expect("singleton Shape catalog");
-    assert!(singleton_catalog.cases.iter().any(|case| case.name.as_ref() == "Empty"));
-    assert_ne!(
-        singleton_catalog.cases[0].name,
-        shape_catalog.cases.iter().find(|case| case.name.as_ref() == "Empty()").unwrap().name,
-        "singleton Empty and explicit-empty Empty() need distinct stable selectors",
-    );
+    for name in ["Shape", "ShapeSingleton"] {
+        let declaration = bundle.declarations.iter().find(|record| record.declaration.path.last().is_some_and(|part| part.as_ref() == name))
+            .expect("ordinary data declaration metadata");
+        assert_eq!(declaration.algebraic, Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
+            phase: AlgebraicPhaseRef::Runtime,
+            shape: AlgebraicShapeRef::Sum,
+        }));
+        assert!(!bundle.static_domains.iter().any(|record| matches!(&record.declaration,
+            StableStaticDomainDeclarationRef::Nominal(owner) if owner == &declaration.declaration)),
+            "ordinary data must not publish a legacy static-domain catalog");
+    }
 
-    let alias_target = |name: &str| {
-        let alias = bundle
-            .aliases
-            .iter()
-            .find(|alias| alias.declaration.path.last().is_some_and(|component| component.as_ref() == name))
-            .unwrap_or_else(|| panic!("missing alias metadata for {name}"));
-        &bundle.types[alias.target.0 as usize].form
+    let variant = |name: &str| {
+        let constant = bundle.static_constants.iter().find(|record| record.id.name.as_ref() == name)
+            .unwrap_or_else(|| panic!("missing static constant metadata for {name}"));
+        let StaticValueNode::Variant { variant, result_type, fields } = &bundle.static_values[constant.value.0 as usize].node else {
+            panic!("expected canonical static variant for {name}");
+        };
+        assert!(fields.is_empty());
+        let TypeNode::Nominal { declaration } = &bundle.types[result_type.0 as usize].form else {
+            panic!("expected nominal result type for {name}");
+        };
+        assert_eq!(&variant.owner, declaration);
+        (constant.value, variant.clone())
     };
-    assert!(matches!(alias_target("CurrentState"), TypeNode::StaticData(data)
-        if matches!(&data.domain, StaticDomainRef::Associated { declaration, owner_environment }
-            if declaration.name.as_ref() == "State"
-                && declaration.owner.path.last().is_some_and(|part| part.as_ref() == "Container")
-                && owner_environment.len() == 1)
-            && data.constructor.case_name.as_ref() == "Ready"));
+    let (explicit_value, explicit) = variant("ExplicitEmpty");
+    let (singleton_value, singleton) = variant("SingletonEmpty");
+    assert_eq!(explicit.owner.path.last().map(AsRef::as_ref), Some("Shape"));
+    assert_eq!(singleton.owner.path.last().map(AsRef::as_ref), Some("ShapeSingleton"));
+    assert_eq!(explicit.selector.as_ref(), Selector::method("Empty", []).unwrap().encode());
+    assert_eq!(singleton.selector.as_ref(), Selector::getter("Empty").unwrap().encode());
+    assert_ne!(explicit_value, singleton_value, "distinct constructor identities must survive static value export");
 
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("snapshot metadata validates");
     let json = encode_metadata_json(&bundle).expect("encode snapshot metadata");
     let decoded = decode_metadata_json(&json, &ValidationLimits::default()).expect("decode snapshot metadata");
-    assert_eq!(decoded, bundle, "static catalogs and associated static identities round-trip");
+    assert_eq!(decoded, bundle, "static variant identities round-trip");
 }
 
 #[test]
