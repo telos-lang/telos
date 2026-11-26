@@ -3005,6 +3005,20 @@ pub fn resolve_conformance_evidence_with_surfaces(
     let Some(trait_surface) = trait_surfaces.get(&trait_ref.declaration) else {
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
+    if let Some(signature) = &trait_surface.generic_signature {
+        if signature.parameters.len() != trait_ref.arguments.len() {
+            return ConformanceResolution::NotDeclared;
+        }
+        let mut substitution = TypeSubstitution::new();
+        for (&parameter, &argument) in signature.parameters.iter().zip(trait_ref.arguments.iter()) {
+            substitution.bind_classified_term(store, parameter, argument);
+        }
+        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &substitution) {
+            crate::types::fits::Fit::Yes => {}
+            crate::types::fits::Fit::No(_) => return ConformanceResolution::NotDeclared,
+            crate::types::fits::Fit::Unknown => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        }
+    }
     let matches = index.query_exact(store, target, trait_ref);
     if let Some(incomplete) = matches.iter().find(|head| !index.unbound_impl_parameters(head).is_empty()) {
         return ConformanceResolution::InternalFailure(
@@ -3137,6 +3151,17 @@ pub fn resolve_conformance_evidence_with_surfaces(
             .any(|selection| matches!(selection, RequirementSelectionTemplate::ConditionalInherent { .. }));
         if !has_deferred_selection {
             return resolution;
+        }
+    }
+    if let Some(signature) = &plan.generic_signature {
+        let mut substitution = TypeSubstitution::new();
+        for (&parameter, &argument) in &head.impl_bindings {
+            substitution.bind_classified_term(store, parameter, argument);
+        }
+        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &substitution) {
+            crate::types::fits::Fit::Yes => {}
+            crate::types::fits::Fit::No(_) => return ConformanceResolution::NotDeclared,
+            crate::types::fits::Fit::Unknown => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
         }
     }
     let environment = conformance_environment(store, Some(declarations), trait_surface, &head.exact_trait_ref, target, &head.impl_bindings);
@@ -3479,26 +3504,31 @@ fn specialize_inherent_applicability(
     applicability: &InherentImplSpecialization,
     environment: &TypeEnvironment,
 ) -> InherentImplSpecialization {
-    let mut materialize = |ty| crate::types::environment::TypeView::new(ty, environment.clone()).materialize(store);
-    let bindings = applicability.bindings.iter().map(|(&parameter, &ty)| (parameter, materialize(ty))).collect();
+    let materialize = |store: &mut TypeStore, ty| crate::types::environment::TypeView::new(ty, environment.clone()).materialize(store);
+    let bindings = applicability.bindings.iter().map(|(&parameter, &ty)| (parameter, materialize(store, ty))).collect();
     let mut specialized_environment = TypeEnvironment::new();
     for (&parameter, &ty) in &applicability.environment.bindings {
-        specialized_environment
-            .bind_param(parameter, materialize(ty))
-            .expect("new type environment is mutable");
+        let specialized = materialize(store, ty);
+        bind_classified_environment_term(store, &mut specialized_environment, parameter, specialized);
+    }
+    for (&parameter, &value) in &applicability.environment.value_bindings {
+        specialized_environment.bind_value(parameter, value).expect("new type environment is mutable");
+    }
+    for &parameter in &applicability.environment.dynamic_bindings {
+        specialized_environment.bind_dynamic(parameter).expect("new type environment is mutable");
     }
     for (&parameter, &row) in &applicability.environment.row_bindings {
         specialized_environment.bind_row(parameter, row).expect("new type environment is mutable");
     }
     if let Some(self_binding) = applicability.environment.self_binding {
         specialized_environment
-            .bind_self(materialize(self_binding))
+            .bind_self(materialize(store, self_binding))
             .expect("new type environment is mutable");
     }
     InherentImplSpecialization {
         impl_id: applicability.impl_id.clone(),
-        receiver: materialize(applicability.receiver),
-        owner_view: materialize(applicability.owner_view),
+        receiver: materialize(store, applicability.receiver),
+        owner_view: materialize(store, applicability.owner_view),
         bindings,
         environment: specialized_environment,
         conformance_provenance: applicability.conformance_provenance.clone(),
@@ -3821,7 +3851,6 @@ fn bind_conformance_parameter(store: &mut TypeStore, parameter: TypeParameterId,
     let value_classified = store.type_parameter(parameter).value_classifier.is_some();
     match store.get(ty) {
         TypeData::Parameter(other) if store.type_parameter(*other).value_classifier.is_some() != value_classified => return false,
-        TypeData::Exact(_) if !value_classified => return false,
         _ => {}
     }
     if let Some(&existing) = bindings.get(&parameter) {
@@ -3919,9 +3948,6 @@ fn match_conformance_head_with_mode(
                 if store.type_parameter(*p).owner == TypeParameterOwner::Impl((*impl_id).clone()) {
                     let parameter = *p;
                     let classifier = store.type_parameter(parameter).value_classifier;
-                    if classifier.is_none() && matches!(store.get(right), TypeData::Exact(_)) {
-                        return false;
-                    }
                     if let Some(classifier) = classifier {
                         let argument = match store.get(right) {
                             TypeData::Exact(value) => StaticArgument::Value(*value),
@@ -5776,7 +5802,14 @@ pub fn check_impl_domain_constraints(
 ) -> ImplConstraintResult {
     let mut subst = TypeSubstitution::new();
     for (&p, &t) in bindings {
-        subst.bind(p, t);
+        subst.bind_classified_term(store, p, t);
+    }
+    if let Some(signature) = &domain.generic_signature {
+        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &subst) {
+            crate::types::fits::Fit::Yes => {}
+            crate::types::fits::Fit::No(_) => return ImplConstraintResult::NotApplicable,
+            crate::types::fits::Fit::Unknown => return ImplConstraintResult::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        }
     }
 
     for constraint in domain.constraints.iter() {
@@ -5945,7 +5978,7 @@ pub fn check_impl_domain_applicability(
 
     let mut env = TypeEnvironment::new();
     for (&p, &t) in &bindings {
-        env.bind_param(p, t).expect("new type environment is mutable");
+        bind_classified_environment_term(store, &mut env, p, t);
     }
     env.bind_self(owner_view).expect("new type environment is mutable");
 

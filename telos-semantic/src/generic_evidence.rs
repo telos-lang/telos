@@ -1025,9 +1025,49 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
 }
 
 /// Evaluates a generic obligation constraint under the current proof session.
+fn try_substitute_generic_constraint(
+    constraint: &GenericConstraint,
+    substitution: &TypeSubstitution,
+    store: &mut TypeStore,
+) -> Result<GenericConstraint, crate::types::substitution::TypeSubstitutionError> {
+    let term = |store: &mut TypeStore, term: &TypeTerm| -> Result<TypeTerm, crate::types::substitution::TypeSubstitutionError> {
+        match term {
+            TypeTerm::Canonical(ty) => Ok(TypeTerm::Canonical(substitution.try_apply(store, *ty)?)),
+            other => Ok(other.clone()),
+        }
+    };
+    Ok(match constraint {
+        GenericConstraint::Conforms { subject, trait_ref } => GenericConstraint::Conforms {
+            subject: term(store, subject)?,
+            trait_ref: TraitRef::new(
+                trait_ref.declaration.clone(),
+                trait_ref.arguments.iter().map(|&arg| substitution.try_apply(store, arg)).collect::<Result<Vec<_>, _>>()?,
+            ),
+        },
+        GenericConstraint::Equivalent { left, right } => GenericConstraint::Equivalent {
+            left: term(store, left)?,
+            right: term(store, right)?,
+        },
+        GenericConstraint::Subtype { lower, upper } => GenericConstraint::Subtype {
+            lower: term(store, lower)?,
+            upper: term(store, upper)?,
+        },
+    })
+}
+
 pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubstitution, context: &mut ConformanceProofContext) -> GenericObligationProof {
     let subst_constraint = if let Some(store) = context.store.as_deref_mut() {
-        substitute_generic_constraint(constraint, substitution, store)
+        match try_substitute_generic_constraint(constraint, substitution, store) {
+            Ok(constraint) => constraint,
+            Err(error) => {
+                let message = format!("generic obligation specialization failed: {error}");
+                return match constraint {
+                    GenericConstraint::Conforms { .. } => GenericObligationProof::Conformance(GenericConformanceProof::InternalFailure(message.into_boxed_str())),
+                    GenericConstraint::Equivalent { .. } => GenericObligationProof::Equivalent(GenericEquivalenceProof::InternalFailure(message.into_boxed_str())),
+                    GenericConstraint::Subtype { .. } => GenericObligationProof::Subtype(RelationOutcome::InternalFailure(message)),
+                };
+            }
+        }
     } else {
         constraint.clone()
     };

@@ -91,9 +91,65 @@ pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argum
     }
 }
 
+/// Checks classified value bindings against their specialized telescope using
+/// the proof site's hierarchy. Identity formation and candidate matching may
+/// retain residual obligations, but exact evidence must discharge them.
+pub fn value_bindings_fit(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    parameters: &[super::id::TypeParameterId],
+    substitution: &super::substitution::TypeSubstitution,
+) -> Fit {
+    let mut residual = false;
+    let mut preceding = super::substitution::TypeSubstitution::new();
+    for &parameter in parameters {
+        let classifier = store.type_parameter(parameter).value_classifier;
+        let argument = if let Some(value) = substitution.get_value(parameter) {
+            StaticArgument::Value(value)
+        } else if let Some(term) = substitution.get(parameter) {
+            StaticArgument::Term(term)
+        } else {
+            if classifier.is_some() {
+                residual = true;
+            }
+            continue;
+        };
+        if let Some(classifier) = classifier {
+            let Ok(classifier) = preceding.try_apply(store, classifier) else {
+                return Fit::Unknown;
+            };
+            match argument_fits(store, hierarchy, argument, classifier) {
+                Fit::Yes => {}
+                Fit::Unknown => residual = true,
+                Fit::No(failure) => return Fit::No(failure),
+            }
+        }
+        match argument {
+            StaticArgument::Value(value) => preceding.bind_value(parameter, value),
+            StaticArgument::Term(term) => preceding.bind_classified_term(store, parameter, term),
+            _ => unreachable!("type substitution has only term and value lanes"),
+        }
+    }
+    if residual { Fit::Unknown } else { Fit::Yes }
+}
+
 /// A static value of the paired store against `classifier` (P2 §5.1): a type-level value fits
 /// as its type-level entity; any other value fits a value classifier through its own type.
 fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: StaticValueId, classifier: TypeId) -> Fit {
+    if let super::store::TypeData::Exact(expected) = store.get(classifier) {
+        return if *expected == value { Fit::Yes } else { Fit::No(FitFailure::NotInClassifier { expected: classifier }) };
+    }
+    if let super::store::TypeData::Union(members) = store.get(classifier).clone() {
+        let mut residual = false;
+        for member in members.iter().copied() {
+            match value_fits(store, hierarchy, value, member) {
+                Fit::Yes => return Fit::Yes,
+                Fit::Unknown => residual = true,
+                Fit::No(_) => {}
+            }
+        }
+        return if residual { Fit::Unknown } else { Fit::No(FitFailure::NotInClassifier { expected: classifier }) };
+    }
     if let Some(StaticValueData::Type(term)) = store.value_data(value).cloned() {
         return term_fits(store, hierarchy, term, classifier);
     }
