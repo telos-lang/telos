@@ -193,7 +193,9 @@ class Probe {
 /// Analyzes `source` as a workspace client of the canonical Universe, so
 /// `universe.callable.dispatch` imports resolve.
 fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, telos_modules::ModuleId) {
+    let image_started = std::time::Instant::now();
     let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("canonical Universe image");
+    let image_elapsed = image_started.elapsed();
     let root = tempfile::tempdir().expect("workspace tempdir");
     std::fs::write(root.path().join(".telos"), "").expect("workspace package marker");
     let path = root.path().join("main.telos");
@@ -202,14 +204,35 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         display_path: path,
     };
     let source: std::sync::Arc<str> = std::sync::Arc::from(source);
-    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image.clone())
-        .apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
-            source: location.clone(),
-            text: std::sync::Arc::clone(&source),
-            revision: telos_modules::SourceRevision(1),
-            recovered_program: None,
-        }])
-        .expect("canonical Universe workspace analysis");
+    let session_started = std::time::Instant::now();
+    let mut session = telos_semantic::session::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image.clone());
+    let session_elapsed = session_started.elapsed();
+    let update_started = std::time::Instant::now();
+    let result = session.apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
+        source: location.clone(),
+        text: std::sync::Arc::clone(&source),
+        revision: telos_modules::SourceRevision(1),
+        recovered_program: None,
+    }]);
+    eprintln!(
+        "canonical client {:?}: image acquisition (including bootstrap/wait) {:?}; session construction {:?}; local update {:?}",
+        std::thread::current().name(),
+        image_elapsed,
+        session_elapsed,
+        update_started.elapsed(),
+    );
+    let publication = result.expect("canonical Universe workspace analysis");
+    assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 1);
+    assert_eq!(telos_semantic::canonical_image::canonical_universe_complete_update_count(), 1);
+    let signatures = &publication.snapshot.callable_signatures;
+    assert!(std::sync::Arc::ptr_eq(
+        signatures.parent().expect("immutable parent signature table"),
+        &image.snapshot().callable_signatures,
+    ));
+    assert!(signatures.iter_local().all(|(callable, _)| !callable.module().project.is_universe()));
+    assert!(publication.snapshot.trait_surfaces.iter_local().all(|(declaration, _)| !declaration.module.project.is_universe()));
+    assert!(session.db().query_keys().all(|key| image.query_image().product(key).is_none()),
+        "canonical query roots must not be republished in local state");
     let module = publication
         .snapshot
         .module_for_source(&location.source_id)

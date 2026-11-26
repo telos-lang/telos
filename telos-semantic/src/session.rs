@@ -6488,7 +6488,11 @@ impl SemanticWorkspaceSession {
         // the already-published trait surface signature. The body provider
         // publishes validation into the canonical effective signature, while
         // TraitSurface remains a declaration-contract projection.
-        for (_, surface) in trait_surfaces.iter() {
+        //
+        // Only this workspace's trait surfaces own signature publication.
+        // Parent surfaces already have immutable effective signatures in the
+        // canonical aggregate and must not be replayed or inserted locally.
+        for (_, surface) in trait_surfaces.iter_local() {
             for (_, member) in surface.iter() {
                 // The original trait owns default-body contracts, never a
                 // specialized inherited requirement view in a child trait.
