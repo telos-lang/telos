@@ -6059,6 +6059,58 @@ fn export_structural_primary_contracts_v2(
         .map(|(declaration, owner)| wire::IntrinsicTypeOwnerRecordV1 { declaration, owner })
         .collect();
 
+    let mut algebraic_static_capabilities_by_owner = BTreeMap::new();
+    for (declaration, info) in snapshot
+        .data_semantics
+        .data_decls
+        .iter()
+        .filter(|(id, _)| scope.owns_declaration(id))
+    {
+        let capability = snapshot
+            .declarations
+            .algebraic_static_capability(declaration)
+            .ok_or_else(|| referential("data contract has no algebraic static-capability projection"))?;
+        if capability != info.static_capability {
+            return Err(referential("data contract static capability disagrees with declaration projection"));
+        }
+        let stable = to_stable_declaration_with_context(declaration, types.identity_context());
+        let wire_capability = match capability {
+            crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly => wire::AlgebraicStaticCapabilityV1::RuntimeOnly,
+            crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst => wire::AlgebraicStaticCapabilityV1::DeclaredConst,
+        };
+        if algebraic_static_capabilities_by_owner.insert(stable, wire_capability).is_some() {
+            return Err(referential("duplicate data static-capability owner"));
+        }
+    }
+    for (declaration, info) in snapshot
+        .enum_semantics
+        .enums
+        .iter()
+        .filter(|(id, _)| scope.owns_declaration(id))
+    {
+        let capability = snapshot
+            .declarations
+            .algebraic_static_capability(declaration)
+            .ok_or_else(|| referential("enum contract has no algebraic static-capability projection"))?;
+        if capability != info.static_capability {
+            return Err(referential("enum contract static capability disagrees with declaration projection"));
+        }
+        let stable = to_stable_declaration_with_context(declaration, types.identity_context());
+        let wire_capability = match capability {
+            crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly => wire::AlgebraicStaticCapabilityV1::RuntimeOnly,
+            crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst => wire::AlgebraicStaticCapabilityV1::DeclaredConst,
+        };
+        if algebraic_static_capabilities_by_owner.insert(stable, wire_capability).is_some() {
+            return Err(referential("algebraic owner is duplicated across data and enum contracts"));
+        }
+    }
+    let algebraic_static_capabilities = wire::AlgebraicStaticCapabilityRowsV1::Available(
+        algebraic_static_capabilities_by_owner
+            .into_iter()
+            .map(|(declaration, capability)| wire::AlgebraicStaticCapabilityRecordV1 { declaration, capability })
+            .collect(),
+    );
+
     let mut hierarchy_ids = BTreeMap::<crate::identity::DeclarationId, Option<crate::identity::DeclarationId>>::new();
     for (declaration, superclass) in snapshot.hierarchy.iter_superclasses().filter(|(id, _)| scope.owns_declaration(id)) {
         hierarchy_ids.insert(declaration.clone(), Some(superclass.clone()));
@@ -6128,6 +6180,7 @@ fn export_structural_primary_contracts_v2(
         declaration_shells,
         intrinsic_static_domains,
         intrinsic_type_owners,
+        algebraic_static_capabilities,
         hierarchy_edges,
         type_aliases,
         generic_signatures: base.generic_signatures,
