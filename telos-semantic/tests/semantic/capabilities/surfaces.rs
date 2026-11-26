@@ -231,8 +231,11 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
     ));
     assert!(signatures.iter_local().all(|(callable, _)| !callable.module().project.is_universe()));
     assert!(publication.snapshot.trait_surfaces.iter_local().all(|(declaration, _)| !declaration.module.project.is_universe()));
-    assert!(session.db().query_keys().all(|key| image.query_image().product(key).is_none()),
-        "canonical query roots must not be republished in local state");
+    let reader = image.reader().expect("validated canonical query reader");
+    assert!(
+        session.db().query_keys().all(|key| reader.product(key).is_none()),
+        "canonical query roots must not be republished in local state"
+    );
     let module = publication
         .snapshot
         .module_for_source(&location.source_id)
