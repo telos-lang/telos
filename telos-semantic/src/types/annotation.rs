@@ -6242,19 +6242,6 @@ pub fn resolve_generic_binder_header_with_context(
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::UnsupportedRecordRowBinderSite);
         }
-        let uses_user_static_domain = matches!(store.get_kind(kind), KindData::StaticDomain(domain)
-            if matches!(store.static_domain(*domain),
-                Some(super::store::StaticDomainData::Nominal { .. } | super::store::StaticDomainData::Associated { .. })))
-            || value_classifier.is_some_and(|ty| !matches!(store.get(ty), TypeData::Nominal { .. }));
-        if binder_site == GenericBinderSite::Trait && uses_user_static_domain {
-            diagnostics.push(SemanticDiagnostic::error_in(
-                current_module.clone(),
-                DiagnosticCode::AnnotationUnsupported,
-                "trait generic parameters over user-defined static domains are unsupported until trait evidence is generalized",
-                p.range,
-            ));
-            return TypeFormationOutcome::Invalid(TypeFormationInvalid::UnsupportedTraitStaticDomainBinder);
-        }
         if !matches!(binder_site, GenericBinderSite::NominalDeclaration | GenericBinderSite::Trait) && variance != Variance::Invariant {
             diagnostics.push(SemanticDiagnostic::error_in(
                 current_module.clone(),
