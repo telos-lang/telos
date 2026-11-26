@@ -1538,7 +1538,8 @@ impl<'source> Parser<'source> {
         }
         let modifiers = if let Some(range) = export_range {
             self.advance();
-            let binding_start = matches!(self.peek(), Token::Let) || (matches!(self.peek(), Token::Const) && !self.is_module_function_start());
+            let binding_start = matches!(self.peek(), Token::Let)
+                || (matches!(self.peek(), Token::Const) && !self.is_module_function_start() && !self.is_data_declaration_start());
             if binding_start {
                 let kind = if matches!(self.peek(), Token::Const) {
                     BindingKind::Const
@@ -1552,14 +1553,20 @@ impl<'source> Parser<'source> {
             // Other declaration modifiers, such as `const` or `native`, may
             // follow `export`. Continue through the ordinary declaration path
             // so its placement and implementation checks remain shared.
-            let mut modifiers = if self.is_module_function_start() || (self.is_modifier_start() && !self.module_expression_starts_here()) {
+            let mut modifiers = if self.is_module_function_start()
+                || self.is_data_declaration_start()
+                || (self.is_modifier_start() && !self.module_expression_starts_here())
+            {
                 self.parse_declaration_modifiers()?
             } else {
                 ParsedModifiers::default()
             };
             modifiers.export_range = Some(range);
             modifiers
-        } else if self.is_module_function_start() || (self.is_modifier_start() && !self.module_expression_starts_here()) {
+        } else if self.is_module_function_start()
+            || self.is_data_declaration_start()
+            || (self.is_modifier_start() && !self.module_expression_starts_here())
+        {
             self.parse_declaration_modifiers()?
         } else {
             ParsedModifiers::default()
@@ -5027,6 +5034,20 @@ impl<'source> Parser<'source> {
         }
     }
 
+    /// Recognizes an ordinary or modified `data` declaration without
+    /// consuming it. This disambiguates `const data Name` from a
+    /// `const name = value` binding.
+    fn is_data_declaration_start(&self) -> bool {
+        let mut lookahead = 0;
+        loop {
+            match self.peek_at(lookahead) {
+                Token::Data => return true,
+                token if Self::is_declaration_modifier_token(token) => lookahead += 1,
+                _ => return false,
+            }
+        }
+    }
+
     fn function_not_top_level_error(&self) -> SyntaxError {
         let mut lookahead = 0;
         while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
@@ -5746,12 +5767,17 @@ impl<'source> Parser<'source> {
                 Token::Eof => return Err(self.error_here(strs(&["\"}\""]))),
                 _ => {}
             }
-            if matches!(self.peek(), Token::Data) || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
+            if self.is_data_declaration_start() || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
                 let attrs = std::mem::take(&mut pending_attrs);
-                let statement = if matches!(self.peek(), Token::Data) {
-                    self.parse_data(attrs, ParsedModifiers::default())?
+                let modifiers = if self.is_data_declaration_start() {
+                    self.parse_declaration_modifiers()?
                 } else {
-                    self.parse_retired_type_data(attrs, ParsedModifiers::default())?
+                    ParsedModifiers::default()
+                };
+                let statement = if matches!(self.peek(), Token::Data) {
+                    self.parse_data(attrs, modifiers)?
+                } else {
+                    self.parse_retired_type_data(attrs, modifiers)?
                 };
                 let Statement::Data(declaration) = statement else {
                     unreachable!("data parsing always returns a data declaration")
@@ -5819,7 +5845,12 @@ impl<'source> Parser<'source> {
     }
 
     fn parse_data_inner(&mut self, header_attrs: Vec<Attribute>, modifiers: ParsedModifiers, kw_start: usize) -> ParserResult<Statement> {
-        let start = modifiers.export_range.or(modifiers.implementation_range).map(|r| r.start).unwrap_or(kw_start);
+        let start = [modifiers.export_range, modifiers.const_range, modifiers.implementation_range]
+            .into_iter()
+            .flatten()
+            .map(|range| range.start)
+            .min()
+            .unwrap_or(kw_start);
         self.expect(&Token::Data, &["\"data\""])?;
         let name_start = self.cur_start();
         let name = self.expect_identifier(&["identifier"])?;
@@ -5872,6 +5903,8 @@ impl<'source> Parser<'source> {
             name,
             export_range: modifiers.export_range,
             name_range,
+            is_const: modifiers.is_const,
+            const_range: modifiers.const_range,
             domain_facade: false,
             implementation: modifiers.implementation,
             implementation_range: modifiers.implementation_range,
@@ -5991,12 +6024,17 @@ impl<'source> Parser<'source> {
                     range: start..end,
                 });
             }
-            if matches!(self.peek(), Token::Data) || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
+            if self.is_data_declaration_start() || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
                 let attrs = std::mem::take(&mut pending_attrs);
-                let statement = if matches!(self.peek(), Token::Data) {
-                    self.parse_data(attrs, ParsedModifiers::default())?
+                let modifiers = if self.is_data_declaration_start() {
+                    self.parse_declaration_modifiers()?
                 } else {
-                    self.parse_retired_type_data(attrs, ParsedModifiers::default())?
+                    ParsedModifiers::default()
+                };
+                let statement = if matches!(self.peek(), Token::Data) {
+                    self.parse_data(attrs, modifiers)?
+                } else {
+                    self.parse_retired_type_data(attrs, modifiers)?
                 };
                 let Statement::Data(declaration) = statement else {
                     unreachable!("data parsing always returns a data declaration")
@@ -9260,8 +9298,9 @@ impl<'source> Parser<'source> {
                 // spelling for `self.class` and must continue through small
                 // statement parsing below. `@` keeps its existing decorated
                 // class-declaration path.
-                Token::At | Token::Class | Token::Data | Token::Trait | Token::Impl | Token::TypeKw | Token::Identifier(_)
+                Token::At | Token::Class | Token::Data | Token::Const | Token::Trait | Token::Impl | Token::TypeKw | Token::Identifier(_)
                     if matches!(self.peek(), Token::At)
+                        || self.is_data_declaration_start()
                         || (matches!(self.peek(), Token::Class | Token::Data | Token::Trait) && matches!(self.peek_next(), Token::Identifier(_)))
                         || matches!(self.peek(), Token::Impl)
                         || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data))
@@ -9275,6 +9314,12 @@ impl<'source> Parser<'source> {
                     if self.is_module_function_start() {
                         return Err(self.function_not_top_level_error());
                     }
+                    let data_start = self.is_data_declaration_start();
+                    let data_modifiers = if data_start {
+                        self.parse_declaration_modifiers()?
+                    } else {
+                        ParsedModifiers::default()
+                    };
                     let is_data = matches!(self.peek(), Token::Data);
                     let is_type_data = matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data);
                     let is_trait = matches!(self.peek(), Token::Trait);
@@ -9283,7 +9328,7 @@ impl<'source> Parser<'source> {
                     let stmt = if is_type_data {
                         self.parse_retired_type_data(header_attrs, ParsedModifiers::default())?
                     } else if is_data {
-                        self.parse_data(header_attrs, ParsedModifiers::default())?
+                        self.parse_data(header_attrs, data_modifiers)?
                     } else if is_impl {
                         self.parse_impl(header_attrs)?
                     } else if is_trait {
