@@ -2092,8 +2092,20 @@ fn lower_scoped_type_form(
                     if expansion.mode != ExpansionMode::Labeled {
                         return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
                     }
+                    // Lexical lambda binders take precedence over enclosing
+                    // declaration bindings. Forward their row identity rather
+                    // than lowering them as an ordinary scoped type term.
                     let row = if let TypeAnnotationExpr::Reference(reference) = &expansion.operand.expr
                         && reference.members.is_empty()
+                        && let Some((depth, index, KindId::RECORD_ROW)) = binders.resolve(reference.leaf_name())
+                    {
+                        store.arena_mut().intern_scoped(ScopedTypeData::RecordRow(ScopedRecordRow {
+                            fields: Box::new([]),
+                            tail: ScopedRecordRowTail::Bound { depth, index },
+                        }))
+                    } else if let TypeAnnotationExpr::Reference(reference) = &expansion.operand.expr
+                        && reference.members.is_empty()
+                        && binders.resolve(reference.leaf_name()).is_none()
                         && let Some(TypeLevelBinding::RecordRow(parameter)) = site.resolve_type_level_binding(resolver, reference.leaf_name())
                     {
                         store.arena_mut().intern_scoped(ScopedTypeData::RecordRow(ScopedRecordRow {

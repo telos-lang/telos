@@ -628,7 +628,8 @@ fn imported_aggregate_capture_aliases_preserve_order_and_record_identity_without
             ("api.telos", r#"
 type Ordered<**Ps> = (id: Int, **Ps)
 type Fields<**Fs> where Fs: RecordFields = { id: Int, **Fs }
-export Ordered, Fields
+type Forwarded<**Fs> where Fs: RecordFields = Fields<**Fs>
+export Ordered, Fields, Forwarded
 "#),
             ("main.telos", ""),
         ],
@@ -645,7 +646,7 @@ export Ordered, Fields
         &[
             (".telos", "expose .main\n"),
             ("main.telos", r#"
-from aggregateprovider.api import Ordered, Fields
+from aggregateprovider.api import Ordered, Fields, Forwarded
 
 class OrderedZA {
     Self.identity(_ value: Ordered<**(z: Int, a: String)>) -> (id: Int, z: Int, a: String) { value }
@@ -659,7 +660,10 @@ class FieldsZA {
 class FieldsAZ {
     Self.identity(_ value: Fields<**{ a: String, z: Int }>) -> { id: Int, z: Int, a: String } { value }
 }
-export OrderedZA, OrderedAZ, FieldsZA, FieldsAZ
+class ForwardedFields {
+    Self.identity(_ value: Forwarded<**{ a: String, z: Int }>) -> { id: Int, z: Int, a: String } { value }
+}
+export OrderedZA, OrderedAZ, FieldsZA, FieldsAZ, ForwardedFields
 System.print(42)
 "#),
         ],
@@ -697,6 +701,7 @@ System.print(42)
     let fields_za = parameter_type("FieldsZA");
     let fields_az = parameter_type("FieldsAZ");
     assert_eq!(fields_za, fields_az, "record capture canonicalizes field order");
+    assert_eq!(parameter_type("ForwardedFields"), fields_za, "imported row forwarding must preserve the exact canonical record");
     let TypeV1::Record { row } = &world.type_graph.types[fields_za.0 as usize].form else {
         panic!("record capture must materialize a record");
     };
