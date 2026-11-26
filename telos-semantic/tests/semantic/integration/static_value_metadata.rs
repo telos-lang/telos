@@ -395,6 +395,7 @@ fn static_value_metadata_data_and_variant() {
         root_form: point_ty,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         shape: DataShape::Tuple,
         components: Box::new([comp_x.clone(), comp_y.clone()]),
         constructor: DataConstructorSignature {
