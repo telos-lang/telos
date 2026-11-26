@@ -511,6 +511,11 @@ pub struct AlgebraicDef {
     /// Source range of an inline top-level `export` modifier, if present.
     pub export_range: Option<SourceRange>,
     pub name_range: SourceRange,
+    /// Whether this declaration explicitly opts into compile-time construction
+    /// and component projection through the `const data` contract.
+    pub is_const: bool,
+    /// Exact source range of the `const` modifier, when present.
+    pub const_range: Option<SourceRange>,
     /// Whether this is a bodiless `intrinsic type data` pack or row domain facade awaiting deletion by the classifier plan.
     pub domain_facade: bool,
     pub implementation: ImplementationKind,
