@@ -1761,6 +1761,47 @@ impl ImagePhase {
 
 static IMAGE: OnceLock<Arc<CanonicalUniverseFormalImage>> = OnceLock::new();
 static IMAGE_GRAPH: OnceLock<Arc<crate::incremental::IncrementalQueryGraphV1>> = OnceLock::new();
+static IMAGE_BUILD_METRICS: OnceLock<CanonicalSourceBuildMetrics> = OnceLock::new();
+
+/// Observations of the successful builtin source-image construction.
+/// Not semantic authority, not persisted in the artifact, and not a cache-hit report.
+#[derive(Clone, Debug, Default)]
+pub struct CanonicalSourceBuildMetrics {
+    pub queries_recomputed: BTreeMap<QueryKind, usize>,
+    pub queries_revalidated: BTreeMap<QueryKind, usize>,
+    pub provider_invocations: BTreeMap<QueryKind, u64>,
+    pub provider_wall_time_ns: BTreeMap<QueryKind, u64>,
+    pub time_before_reuse_ns: BTreeMap<QueryKind, u64>,
+    pub invalidation_reasons: crate::db::InvalidationReasonCounts,
+    pub freeze_ns: u64,
+}
+
+impl CanonicalSourceBuildMetrics {
+    fn capture(db: &SemanticDb, freeze_ns: u64) -> Self {
+        fn counts<'a>(keys: impl Iterator<Item = &'a QueryKey>) -> BTreeMap<QueryKind, usize> {
+            let mut result = BTreeMap::new();
+            for key in keys {
+                *result.entry(key.kind()).or_default() += 1;
+            }
+            result
+        }
+        Self {
+            queries_recomputed: counts(db.revision_recomputed_keys()),
+            queries_revalidated: counts(db.revision_revalidated_keys()),
+            provider_invocations: db.metrics().provider_invocations(),
+            provider_wall_time_ns: db.metrics().provider_wall_time_ns(),
+            time_before_reuse_ns: db.metrics().time_before_reuse_ns(),
+            invalidation_reasons: db.metrics().invalidation_reason_counts(),
+            freeze_ns,
+        }
+    }
+}
+
+/// Metrics for the process-shared builtin source image, once successfully built.
+pub fn canonical_universe_source_build_metrics() -> Option<&'static CanonicalSourceBuildMetrics> {
+    IMAGE.get()?;
+    IMAGE_BUILD_METRICS.get()
+}
 static INITIALIZE: Mutex<()> = Mutex::new(());
 static BUILDS: AtomicUsize = AtomicUsize::new(0);
 static COMPLETE_UPDATES: AtomicUsize = AtomicUsize::new(0);
@@ -1899,8 +1940,9 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
     };
     let mut session = SemanticWorkspaceSession::from_baseline(foundation, WorkspaceId::from_raw(1))
         .with_product_request(crate::request::SemanticProductRequest::canonical_compiler_image());
-    let image = build_with_session(provider, &mut session, false)?;
+    let (image, freeze_ns) = build_with_session(provider, &mut session, false)?;
     if provider.is_canonical() {
+        let _ = IMAGE_BUILD_METRICS.set(CanonicalSourceBuildMetrics::capture(session.db(), freeze_ns));
         // Universe owners are builtin, so an empty project universe suffices.
         let graph = crate::incremental::capture_incremental_graph(session.db(), &telos_modules::project::ProjectUniverse::new(), [0; 32]);
         let _ = IMAGE_GRAPH.set(Arc::new(graph));
@@ -1917,6 +1959,16 @@ pub fn rebuild_universe_formal_image(
     session: &mut SemanticWorkspaceSession,
     module_graph_changed: bool,
 ) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
+    rebuild_universe_formal_image_with_freeze_timing(provider, session, module_graph_changed).map(|(image, _)| image)
+}
+
+/// As above, returning the time spent freezing the committed canonical image
+/// and collecting its dependency evidence, independently of semantic analysis.
+pub fn rebuild_universe_formal_image_with_freeze_timing(
+    provider: &UniverseSourceProvider,
+    session: &mut SemanticWorkspaceSession,
+    module_graph_changed: bool,
+) -> Result<(Arc<CanonicalUniverseFormalImage>, u64), CanonicalImageError> {
     let _guard = BootstrapGuard::enter()?;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_with_session(provider, session, module_graph_changed)))
         .map_err(|_| CanonicalImageError::BootstrapPanicked)?
@@ -1926,7 +1978,7 @@ fn build_with_session(
     provider: &UniverseSourceProvider,
     session: &mut SemanticWorkspaceSession,
     module_graph_changed: bool,
-) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
+) -> Result<(Arc<CanonicalUniverseFormalImage>, u64), CanonicalImageError> {
     let modules = Arc::new(
         CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider)).map_err(CanonicalImageError::ModuleProducts)?,
     );
@@ -1981,6 +2033,7 @@ fn build_with_session(
             &crate::request::SemanticProductRequest::canonical_compiler_image(),
         )
     })?;
+    let t_freeze = std::time::Instant::now();
     let queries = Arc::new(image_span(ImagePhase::QueryFreeze, || {
         CanonicalSemanticQueryImage::freeze(session.db(), world.clone(), &snapshot, modules.external())
     })?);
@@ -2003,8 +2056,9 @@ fn build_with_session(
         BUILDS.fetch_add(1, Ordering::Relaxed);
     }
     image_counter!(CanonicalImageBuilds, 1);
+    let freeze_ns = t_freeze.elapsed().as_nanos() as u64;
     crate::prelude::PreludeTypeMap::initialize_from_snapshot(&image.snapshot);
-    Ok(image)
+    Ok((image, freeze_ns))
 }
 
 pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key: &QueryKey) -> Option<ProductFingerprint> {
