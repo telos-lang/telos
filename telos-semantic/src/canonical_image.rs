@@ -1825,23 +1825,30 @@ impl Drop for BootstrapGuard {
 /// Builtin provider access. Failed initialization is never cached; compatible
 /// concurrent callers share one successful build. No callbacks can reenter it.
 pub fn canonical_universe_formal_image() -> Result<&'static Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
+    canonical_universe_formal_image_with_build_metrics().map(|(image, _)| image)
+}
+
+/// Reports construction metrics only to the caller that initialized the
+/// process-shared source image; cache hits perform no source analysis.
+pub fn canonical_universe_formal_image_with_build_metrics(
+) -> Result<(&'static Arc<CanonicalUniverseFormalImage>, Option<&'static CanonicalSourceBuildMetrics>), CanonicalImageError> {
     if std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_some() {
         panic!("Canonical source bootstrap attempted while denied by TELOS_DENY_SOURCE_BOOTSTRAP");
     }
     image_span(ImagePhase::CacheLookup, || {
         if let Some(image) = IMAGE.get() {
             image_counter!(CanonicalImageCacheHits, 1);
-            return Ok(image);
+            return Ok((image, None));
         }
         let _guard = BootstrapGuard::enter()?;
         let _initialize = INITIALIZE.lock().unwrap_or_else(|poison| poison.into_inner());
         if let Some(image) = IMAGE.get() {
             image_counter!(CanonicalImageCacheHits, 1);
-            return Ok(image);
+            return Ok((image, None));
         }
         let image = build_catching_panics(&UniverseSourceProvider::new())?;
         let _ = IMAGE.set(image);
-        Ok(IMAGE.get().expect("successful initializer publishes image"))
+        Ok((IMAGE.get().expect("successful initializer publishes image"), IMAGE_BUILD_METRICS.get()))
     })
 }
 
@@ -1942,10 +1949,11 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
         .with_product_request(crate::request::SemanticProductRequest::canonical_compiler_image());
     let (image, freeze_ns) = build_with_session(provider, &mut session, false)?;
     if provider.is_canonical() {
-        let _ = IMAGE_BUILD_METRICS.set(CanonicalSourceBuildMetrics::capture(session.db(), freeze_ns));
+        let metrics = CanonicalSourceBuildMetrics::capture(session.db(), freeze_ns);
         // Universe owners are builtin, so an empty project universe suffices.
         let graph = crate::incremental::capture_incremental_graph(session.db(), &telos_modules::project::ProjectUniverse::new(), [0; 32]);
         let _ = IMAGE_GRAPH.set(Arc::new(graph));
+        let _ = IMAGE_BUILD_METRICS.set(metrics);
     }
     Ok(image)
 }
