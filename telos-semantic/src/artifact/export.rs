@@ -3711,6 +3711,7 @@ fn export_static_call_contract(contract: crate::signature::StaticCallContract) -
 
 fn export_callable_definition(
     definition: &crate::impls::EffectiveCallableDefinition,
+    canonical_signature: &CallableSignatureRecordV1,
     store: &crate::types::store::TypeStore,
     types: &TypeExportContext<'_>,
 ) -> Result<CallableDefinitionRecordV1, ArtifactError> {
@@ -3718,6 +3719,9 @@ fn export_callable_definition(
 
     if definition.callable != definition.contract.callable {
         return Err(referential("accepted callable definition key disagrees with its declaration contract"));
+    }
+    if canonical_signature.callable != to_stable_callable_with_context(&definition.callable, types.identity_context()) {
+        return Err(referential("accepted callable definition key disagrees with its canonical signature row"));
     }
     let origin = match &definition.origin {
         CallableDefinitionOrigin::PrimaryDeclaration => CallableDefinitionOriginV1::PrimaryDeclaration,
@@ -3831,7 +3835,10 @@ fn export_callable_definition(
         callable: to_stable_callable_with_context(&definition.callable, types.identity_context()),
         origin,
         source_member_index: u32::try_from(definition.source_member_index).map_err(|_| referential("callable source member index exceeds portable range"))?,
-        signature: export_callable_signature(&definition.contract.to_initial_effective_signature(), types)?,
+        // The wire format duplicates the full effective signature, not just
+        // the declaration contract. Reuse the exact canonical row; the
+        // imported definition still reconstructs only its declaration contract.
+        signature: canonical_signature.clone(),
         body_provenance,
         inherent_body_context,
     })
@@ -5133,9 +5140,15 @@ pub fn export_semantic_world_scoped(
             .callable_signatures
             .get(callable)
             .ok_or_else(|| referential("callable definition has no canonical signature row"))?;
+        let stable_callable = to_stable_callable_with_context(callable, types.identity_context());
+        let canonical_row = callable_signatures
+            .binary_search_by(|row| row.callable.cmp(&stable_callable))
+            .ok()
+            .map(|index| &callable_signatures[index])
+            .ok_or_else(|| referential("callable definition has no exported canonical signature row"))?;
         let mut synchronized = definition.clone();
         synchronized.contract = canonical_sig.declaration_contract();
-        callable_definitions.push(export_callable_definition(&synchronized, &snapshot.store, types)?);
+        callable_definitions.push(export_callable_definition(&synchronized, canonical_row, &snapshot.store, types)?);
     }
     callable_definitions.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
 
@@ -8493,6 +8506,84 @@ mod package_owned_identity_tests {
             .filter(|site| matches!(site, crate::trait_dispatch::TraitDispatchSite::Existential(_)))
             .collect();
         assert_eq!(imported_sites.len(), 1, "re-imported snapshot retains the existential dispatch site");
+    }
+
+    #[test]
+    fn callable_definition_export_preserves_canonical_effective_signature() {
+        use crate::identity::{CallableId, DeclarationId, DispatchSide};
+        use crate::signature::ReturnContractValidation;
+        use crate::types::evidence::EvidenceStatus;
+        use telos_compiler_artifact::semantic::world::SemanticWorldV4;
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("callable_definition_probe").unwrap()]));
+        let source: Arc<str> = Arc::from("class Api { Self.value() -> Int { 1 } }\n");
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(!snapshot.has_errors());
+        let callable = CallableId::new(
+            DeclarationId::new(module.clone(), "Api".into()),
+            telos_common::selector::Selector::method("value", []).unwrap(),
+            DispatchSide::Class,
+        );
+        let signature = snapshot.callable_signatures.get(&callable).expect("canonical effective signature");
+        let definition = snapshot.callable_definitions.get(&callable).expect("accepted definition");
+        assert_eq!(signature.return_validation, ReturnContractValidation::Satisfied(EvidenceStatus::Established));
+        assert_ne!(signature.return_validation, definition.contract.initial_return_validation());
+        let original_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(definition, &snapshot.store);
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
+            .expect("certified callable definition exports");
+        let stable = to_stable_callable_with_context(&callable, &identity);
+        let row = world.callable_signatures.iter().find(|row| row.callable == stable).unwrap();
+        let definition_row = world.callable_definitions.iter().find(|row| row.callable == stable).unwrap();
+        assert_eq!(&definition_row.signature, row);
+        assert_eq!(row.return_validation, export_return_validation(signature.return_validation));
+
+        let bytes = world.encode().unwrap();
+        let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();
+        assert_eq!(decoded.callable_definitions, world.callable_definitions);
+        assert_eq!(decoded.callable_signatures, world.callable_signatures);
+
+        // Strict equality remains an integrity boundary even though the native
+        // definition owns only the declaration contract.
+        let mut malformed = decoded.clone();
+        let bad = malformed.callable_definitions.iter_mut().find(|row| row.callable == stable).unwrap();
+        bad.signature.return_validation = export_return_validation(definition.contract.initial_return_validation());
+        let error = malformed.validate(&limits).expect_err("mismatched effective signature must be rejected");
+        assert!(matches!(&error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(_))));
+        assert!(error.to_string().contains("return_validation"));
+
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let imported_signature = imported.snapshot.callable_signatures.get(&callable).unwrap();
+        let imported_definition = imported.snapshot.callable_definitions.get(&callable).unwrap();
+        assert_eq!(imported_signature.return_validation, signature.return_validation);
+        assert_eq!(imported_definition.contract, imported_signature.declaration_contract());
+        assert_eq!(
+            crate::db::fingerprint::callable_definition_product_fingerprint(imported_definition, &imported.snapshot.store),
+            original_fingerprint,
+        );
     }
 
     #[test]

@@ -2907,7 +2907,16 @@ impl SemanticWorldValidationView<'_> {
                 .binary_search_by(|signature| signature.callable.cmp(&definition.callable))
                 && self.callable_signatures[index] != definition.signature
             {
-                return Err(invalid("callable definition signature disagrees with the canonical signature row"));
+                let canonical = &self.callable_signatures[index];
+                let embedded = &definition.signature;
+                return Err(crate::ValidationError::ReferentialIntegrity(format!(
+                    "callable definition signature disagrees with the canonical signature row for {:?}: return_validation canonical={:?} embedded={:?}; inferred_return differs={}; declaration fields differ={}",
+                    definition.callable,
+                    canonical.return_validation,
+                    embedded.return_validation,
+                    canonical.inferred_return != embedded.inferred_return,
+                    !same_callable_declaration_fields(canonical, embedded),
+                )).into());
             }
         }
         if self.trait_surfaces.windows(2).any(|pair| pair[0].declaration >= pair[1].declaration) {
@@ -5645,6 +5654,28 @@ fn validate_callable_signature(signature: &CallableSignatureRecordV1, limits: &V
     validate_effects(&signature.effects, limits)?;
     validate_raises(&signature.raises, limits)?;
     Ok(())
+}
+
+// Used only for failure diagnostics. The validation itself still compares
+// the entire wire record, including body-derived fields.
+fn same_callable_declaration_fields(left: &CallableSignatureRecordV1, right: &CallableSignatureRecordV1) -> bool {
+    left.callable == right.callable
+        && left.owner == right.owner
+        && left.side == right.side
+        && left.selector == right.selector
+        && left.generics == right.generics
+        && left.parameters == right.parameters
+        && left.declared_return == right.declared_return
+        && left.source == right.source
+        && left.implementation == right.implementation
+        && left.native_id == right.native_id
+        && left.effects == right.effects
+        && left.raises == right.raises
+        && left.flow == right.flow
+        && left.lifecycle == right.lifecycle
+        && left.static_call_contract == right.static_call_contract
+        && left.is_final == right.is_final
+        && left.is_intrinsic == right.is_intrinsic
 }
 
 fn validate_callable_definition(definition: &CallableDefinitionRecordV1, type_graph: &TypeGraphV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
