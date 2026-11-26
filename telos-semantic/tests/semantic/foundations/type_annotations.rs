@@ -1500,7 +1500,7 @@ fn canonical_record_bootstrap_and_contextual_binder_select_same_parameter() {
 }
 
 #[test]
-fn record_fields_generic_binder_defaults_without_creating_type_parameter_form() {
+fn explicit_record_fields_binder_does_not_create_type_parameter_form() {
     let mut env = setup();
     let owner_decl = DeclarationId::new(env.module.clone(), "RowContainer".into());
     let owner_callable = CallableId::new(owner_decl, Selector::getter("row").unwrap(), DispatchSide::Instance);
@@ -1515,6 +1515,15 @@ fn record_fields_generic_binder_defaults_without_creating_type_parameter_form() 
         bounds: Vec::new(),
         range: RANGE,
     }];
+    let where_clause = telos_ast::ast::WhereClauseSyntax {
+        constraints: vec![telos_ast::ast::GenericConstraintSyntax::KindFact {
+            subject: "R".into(),
+            subject_range: RANGE,
+            kind: ClassifierSyntax::named("RecordFields", RANGE),
+            range: RANGE,
+        }],
+        range: RANGE,
+    };
     let mut diags = Vec::new();
     let signature = telos_semantic::types::annotation::resolve_generic_signature(
         &mut env.store,
@@ -1524,7 +1533,7 @@ fn record_fields_generic_binder_defaults_without_creating_type_parameter_form() 
         owner,
         telos_semantic::types::annotation::GenericBinderSite::Callable,
         &params,
-        None,
+        Some(&where_clause),
         &mut diags,
     );
     assert!(diags.is_empty());
@@ -1687,7 +1696,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
         ]
     );
     assert_eq!(env.store.type_parameter(signature.parameters[0]).kind, KindId::TYPE_PACK);
-    assert_eq!(env.store.type_parameter(signature.parameters[1]).kind, KindId::RECORD_ROW);
+    assert_eq!(env.store.type_parameter(signature.parameters[1]).kind, KindId::LABELED_TYPE_PACK);
     assert_eq!(env.store.type_parameter(signature.parameters[2]).kind, KindId::COMPLETE_TYPE_PACK);
 
     // Inline Type classifies each member; the where fact selects the aggregate.

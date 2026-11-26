@@ -2,10 +2,9 @@
 
 This is an implementation transition towards TDR-0095, not an amendment to the
 accepted long-term domain model. Compatibility kind spellings are retained
-until the domain-model cutover. The eventual default for kinded labeled
-capture is LabeledTypePack; the existing RecordFields default remains active
-until canonical bootstrap, static definitions, constructor application and
-source migration are ready.
+until the domain-model cutover. The default for kinded labeled capture is now
+`LabeledTypePack`. An unordered record-row binder must select `RecordFields`
+explicitly; a record-shaped body does not change the binder's classification.
 
 - Expansion syntax selects the captured argument lane.
 - A variadic inline classifier classifies each captured element.

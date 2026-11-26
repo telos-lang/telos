@@ -137,7 +137,8 @@ fn static_definition_kinded_capture_domain_agrees_with_generic_parameter() {
     let mut env = setup();
     for (name, mode, aggregate, expected) in [
         ("Positional", ExpansionMode::Positional, None, KindId::TYPE_PACK),
-        ("Labeled", ExpansionMode::Labeled, Some("LabeledTypePack"), KindId::LABELED_TYPE_PACK),
+        ("LabeledDefault", ExpansionMode::Labeled, None, KindId::LABELED_TYPE_PACK),
+        ("LabeledExplicit", ExpansionMode::Labeled, Some("LabeledTypePack"), KindId::LABELED_TYPE_PACK),
         ("Complete", ExpansionMode::Complete, None, KindId::COMPLETE_TYPE_PACK),
         ("Row", ExpansionMode::Labeled, Some("RecordFields"), KindId::RECORD_ROW),
     ] {

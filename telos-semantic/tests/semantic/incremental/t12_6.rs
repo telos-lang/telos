@@ -66,6 +66,7 @@ fn t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis() {
     let module = module("t12_6_pack_edits");
     let revisions = [
         "type Shape<*Ps> = (Int, *Ps)\n",
+        "type Shape<**Ps> = (id: Int, **Ps)\n",
         "type Shape<**Ps> where Ps: LabeledTypePack = (id: Int, **Ps)\n",
         "type Shape<***Ps> = (Int, ***Ps)\n",
         "type Shape<**Fs> where Fs: RecordFields = { id: Int, **Fs }\n",

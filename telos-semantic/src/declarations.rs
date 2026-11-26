@@ -1266,7 +1266,7 @@ mod tests {
 
         let mut store = TypeStore::new();
         let mut table = DeclarationTypeTable::new();
-        let declaration = DeclarationId::new(ModuleId::universe_root(), "OrderedBootstrapProbe".into());
+        let declaration = DeclarationId::new(ModuleId::universe_root(), "RowBootstrapProbe".into());
         let range = SourceRange { start: 0, end: 1 };
         let parameters = [GenericParameterSyntax {
             mode: Some(ExpansionMode::Labeled),
@@ -1282,7 +1282,7 @@ mod tests {
             constraints: vec![GenericConstraintSyntax::KindFact {
                 subject: "Ps".into(),
                 subject_range: range,
-                kind: ClassifierSyntax::named("LabeledTypePack", range),
+                kind: ClassifierSyntax::named("RecordFields", range),
                 range,
             }],
             range,
@@ -1290,17 +1290,17 @@ mod tests {
 
         assert_eq!(
             source_parameter_contracts(&mut store, &parameters, None),
-            vec![(GenericParameterMode::LabeledPack.default_aggregate_kind(), None, GenericParameterMode::LabeledPack)]
+            vec![(KindId::LABELED_TYPE_PACK, None, GenericParameterMode::LabeledPack)]
         );
         assert_eq!(
             source_parameter_contracts(&mut store, &parameters, Some(&where_clause)),
-            vec![(KindId::LABELED_TYPE_PACK, None, GenericParameterMode::LabeledPack)]
+            vec![(KindId::RECORD_ROW, None, GenericParameterMode::LabeledPack)]
         );
         insert_source_nominal(&mut table, &mut store, declaration.clone(), &parameters, Some(&where_clause));
         let header = table.get(&declaration).unwrap().generic_binder_header.as_ref().unwrap();
-        assert_eq!(header.parameter_kinds.as_ref(), &[KindId::LABELED_TYPE_PACK]);
+        assert_eq!(header.parameter_kinds.as_ref(), &[KindId::RECORD_ROW]);
         assert_eq!(header.parameter_modes.as_ref(), &[GenericParameterMode::LabeledPack]);
-        assert_eq!(store.type_parameter(header.parameters[0]).kind, KindId::LABELED_TYPE_PACK);
+        assert_eq!(store.type_parameter(header.parameters[0]).kind, KindId::RECORD_ROW);
     }
 
     #[test]

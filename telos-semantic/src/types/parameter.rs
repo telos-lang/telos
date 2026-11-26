@@ -49,12 +49,12 @@ impl GenericParameterMode {
     }
 
     /// Compatibility-era default for kinded binders, not a static value-pack domain.
-    /// Keep labeled capture as RecordFields until explicit row migration is complete.
+    /// Labeled capture is ordered by default; record rows require an explicit kind fact.
     pub(crate) fn default_aggregate_kind(self) -> KindId {
         match self {
             Self::Single => KindId::TYPE,
             Self::PositionalPack => KindId::TYPE_PACK,
-            Self::LabeledPack => KindId::RECORD_ROW,
+            Self::LabeledPack => KindId::LABELED_TYPE_PACK,
             Self::CompletePack => KindId::COMPLETE_TYPE_PACK,
         }
     }
