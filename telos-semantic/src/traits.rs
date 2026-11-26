@@ -12,11 +12,12 @@ use crate::parent_map::{FrozenParentMapError, ParentMap};
 use crate::signature::{CallableParameterSemantic, CallableSemanticSignature};
 use crate::surface::MemberVisibility;
 use crate::types::environment::{TypeEnvironment, TypeView};
-use crate::types::id::{KindId, TypeId};
+use crate::types::fits::{Fit, FitFailure, argument_fits};
+use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::parameter::GenericSignature;
 use crate::types::parameter::{GenericConstraint, TypeTerm};
 use crate::types::relation::{TypeHierarchy, is_subtype};
-use crate::types::store::TypeStore;
+use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use telos_ast::ast::{BehaviorMember, TraitDef, TraitMember, TraitPropertyRequirement};
@@ -46,6 +47,8 @@ pub enum TraitRefFormationError {
     },
     #[error("trait argument kind mismatch at index {index}: expected {expected:?}, got {actual:?}")]
     Kind { index: usize, expected: KindId, actual: KindId },
+    #[error("trait argument at index {index} does not inhabit classifier {expected:?}")]
+    Classifier { index: usize, expected: TypeId },
     #[error("trait argument at index {index} is not a valid canonical type")]
     InvalidArgument { index: usize },
     #[error("trait generic constraint {index} is not satisfied")]
@@ -76,7 +79,7 @@ impl TraitRef {
     /// Forms a canonical trait reference verifying declaration identity, arity,
     /// and argument kinds without checking or discharging trait generic constraints.
     pub fn form_identity(
-        store: &TypeStore,
+        store: &mut TypeStore,
         headers: &TraitHeaderTable,
         declaration: DeclarationId,
         arguments: &[TypeId],
@@ -101,19 +104,20 @@ impl TraitRef {
         }
 
         if let Some(signature) = &header.generic_signature {
-            for (index, &argument) in arguments.iter().enumerate() {
-                let expected_kind = signature
-                    .parameter_kinds
-                    .get(index)
-                    .copied()
-                    .unwrap_or_else(|| store.type_parameter(signature.parameters[index]).kind);
-                let actual_kind = store.kind_of(argument);
-                if actual_kind != expected_kind {
-                    return Err(TraitRefFormationError::Kind {
-                        index,
-                        expected: expected_kind,
-                        actual: actual_kind,
-                    });
+            for (index, (&parameter, &argument)) in signature.parameters.iter().zip(arguments.iter()).enumerate() {
+                let parameter_data = store.type_parameter(parameter).clone();
+                let classifier = parameter_data
+                    .value_classifier
+                    .unwrap_or_else(|| store.classifier_of_kind(parameter_data.kind));
+                let argument = trait_argument_for_parameter(store, parameter, argument);
+                match argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier) {
+                    Fit::Yes | Fit::Unknown => {}
+                    Fit::No(FitFailure::KindMismatch { expected, actual }) => {
+                        return Err(TraitRefFormationError::Kind { index, expected, actual });
+                    }
+                    Fit::No(FitFailure::NotInClassifier { expected }) => {
+                        return Err(TraitRefFormationError::Classifier { index, expected });
+                    }
                 }
             }
         }
@@ -1537,6 +1541,31 @@ impl TraitRequirementId {
     }
 }
 
+fn trait_argument_for_parameter(store: &TypeStore, parameter: TypeParameterId, argument: TypeId) -> StaticArgument {
+    if store.type_parameter(parameter).value_classifier.is_some()
+        && let TypeData::Exact(value) = store.get(argument)
+    {
+        StaticArgument::Value(*value)
+    } else {
+        StaticArgument::Term(argument)
+    }
+}
+
+fn bind_trait_argument(
+    substitution: &mut crate::types::substitution::TypeSubstitution,
+    store: &TypeStore,
+    parameter: TypeParameterId,
+    argument: TypeId,
+) {
+    if store.type_parameter(parameter).value_classifier.is_some()
+        && let TypeData::Exact(value) = store.get(argument)
+    {
+        substitution.bind_value(parameter, *value);
+    } else {
+        substitution.bind(parameter, argument);
+    }
+}
+
 fn validate_constraints(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -1545,7 +1574,7 @@ fn validate_constraints(
 ) -> Result<(), TraitRefFormationError> {
     let mut substitution = crate::types::substitution::TypeSubstitution::new();
     for (&parameter, &argument) in signature.parameters.iter().zip(arguments.iter()) {
-        substitution.bind(parameter, argument);
+        bind_trait_argument(&mut substitution, store, parameter, argument);
     }
 
     for (index, constraint) in signature.constraints.iter().enumerate() {
@@ -1751,7 +1780,7 @@ pub fn instantiate_trait_generic_contract_for_term(
 ) -> Vec<GenericConstraint> {
     let mut subst = crate::types::substitution::TypeSubstitution::new();
     for (&param_id, &arg) in signature.parameters.iter().zip(trait_ref.arguments.iter()) {
-        subst.bind(param_id, arg);
+        bind_trait_argument(&mut subst, store, param_id, arg);
     }
     signature
         .constraints
@@ -1787,6 +1816,8 @@ fn substitute_type_id_self_and_params(store: &mut TypeStore, ty: TypeId, subject
         crate::types::store::TypeData::Parameter(p) => {
             if let Some(replacement) = subst.get(p) {
                 TypeTerm::Canonical(replacement)
+            } else if let Some(value) = subst.get_value(p) {
+                TypeTerm::Canonical(store.intern_with_kind(TypeData::Exact(value), KindId::TYPE))
             } else {
                 TypeTerm::Canonical(ty)
             }
