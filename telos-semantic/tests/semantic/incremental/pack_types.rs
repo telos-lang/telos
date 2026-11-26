@@ -243,9 +243,7 @@ class Unrelated {
     let sig_unrelated_a = update_a.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig A");
     let unrelated_fp_a = callable_signature_product_fingerprint(sig_unrelated_a, &update_a.snapshot.store);
 
-    // Switch from positional capture to complete capture. Bare `**Ts`
-    // currently denotes a RecordFields binder, not an ordered labeled pack.
-    // Complete capture exercises both pack lanes without that ambiguity.
+    // Switch from positional capture to complete capture, exercising both pack lanes.
     let source_b = r#"
 type Worker<***Ts> = Pack<***Ts>
 
@@ -309,8 +307,74 @@ class Unrelated {
         snapshot.store.format_type(form)
     };
     assert_eq!(payload(&update_b.snapshot), payload(&cold.snapshot));
+
+    // Restore coverage of bare labeled capture after the default-kind cutover.
+    // The second labeled revision changes only encounter order at the application site.
+    let source_c = r#"
+type Worker<**Ts> = Pack<**Ts>
+
+class Consumer {
+  Self.use(_ p: Worker<**(z: Int, y: String)>) -> Int { 1 }
+}
+
+class Unrelated {
+  Self.keep() -> Int { 99 }
+}
+"#;
+    let source_d = source_c.replace("z: Int, y: String", "y: String, z: Int");
+    let mut previous_consumer_fp = consumer_fp_b;
+    for (index, (source, reversed)) in [(source_c, false), (source_d.as_str(), true)].into_iter().enumerate() {
+        let update = session
+            .update(single_module_input(module.clone(), source, 3 + index as u64))
+            .expect("labeled capture update");
+        let snapshot = &update.snapshot;
+        assert!(!snapshot.has_errors(), "labeled revision {index}: {:?}", snapshot.diagnostics_for(&module));
+        let definition = snapshot.static_definition(&worker_id).expect("labeled Worker definition");
+        assert_eq!(definition.definition.signature.parameters[0].mode, GenericParameterMode::LabeledPack);
+        assert!(definition.alias_info.is_some(), "labeled capture must lower as a transparent alias");
+
+        let definition_fp = static_definition_product_fingerprint(
+            definition, &snapshot.store, snapshot.static_values(), &snapshot.module_products.universe,
+        ).unwrap();
+        assert_ne!(def_fp_b, definition_fp, "complete and labeled capture have different definition contracts");
+
+        let signature = snapshot.callable_signatures.get(&consumer_id).expect("labeled consumer signature");
+        let consumer_fp = callable_signature_product_fingerprint(signature, &snapshot.store);
+        assert_ne!(previous_consumer_fp, consumer_fp, "capture mode or label order changes the application");
+        previous_consumer_fp = consumer_fp;
+
+        let unrelated = snapshot.callable_signatures.get(&unrelated_id).expect("unrelated signature");
+        assert_eq!(unrelated_fp_a, callable_signature_product_fingerprint(unrelated, &snapshot.store));
+
+        let check_payload = |snapshot: &SemanticSnapshot| {
+            let signature = snapshot.callable_signatures.get(&consumer_id).expect("labeled consumer signature");
+            let form = signature.parameters[0].declared_type.canonical_type().expect("checked labeled Pack parameter");
+            assert!(matches!(snapshot.store.get(form), TypeData::Pack(_)));
+            let mut store = snapshot.store.as_ref().clone();
+            let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+            let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+            let mut entries = vec![
+                PackTypeElement { label: Some("z".into()), ty: int },
+                PackTypeElement { label: Some("y".into()), ty: string },
+            ];
+            if reversed {
+                entries.reverse();
+            }
+            let expected = store.pack(entries.into_boxed_slice()).expect("concrete labeled Pack");
+            assert_eq!(form, expected, "labeled capture preserves encounter order");
+            snapshot.store.format_type(form)
+        };
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, 1))
+            .expect("cold labeled capture analysis");
+        assert!(!cold.snapshot.has_errors(), "cold labeled diagnostics: {:?}", cold.snapshot.diagnostics);
+        assert_eq!(check_payload(snapshot), check_payload(&cold.snapshot));
+    }
+
     assert_eq!(def_a.definition.signature.parameters[0].mode, GenericParameterMode::PositionalPack,
         "retained snapshot must preserve the previous capture mode");
+    assert_eq!(def_b.definition.signature.parameters[0].mode, GenericParameterMode::CompletePack,
+        "retained snapshot must preserve complete capture after the labeled revisions");
 }
 
 #[test]
