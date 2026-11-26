@@ -3368,7 +3368,7 @@ pub(crate) fn specialize_conformance_target_type(
 ) -> TypeId {
     let mut environment = TypeEnvironment::new();
     for (&parameter, &binding) in impl_bindings {
-        environment.bind_param(parameter, binding).expect("new type environment is mutable");
+        bind_classified_environment_term(store, &mut environment, parameter, binding);
     }
     bind_target_declaration_parameters(store, declarations, target, &mut environment);
     crate::types::environment::TypeView::new(ty, environment).materialize(store)
@@ -3384,7 +3384,7 @@ fn conformance_environment(
 ) -> TypeEnvironment {
     let mut environment = TypeEnvironment::new();
     for (&parameter, &binding) in impl_bindings {
-        environment.bind_param(parameter, binding).expect("new type environment is mutable");
+        bind_classified_environment_term(store, &mut environment, parameter, binding);
     }
     if let Some(declarations) = declarations {
         bind_target_declaration_parameters(store, declarations, target, &mut environment);
@@ -3397,11 +3397,21 @@ fn conformance_environment(
                 let substitution = environment.to_substitution();
                 substitution.apply(store, argument)
             };
-            environment.bind_param(parameter, argument).expect("new type environment is mutable");
+            bind_classified_environment_term(store, &mut environment, parameter, argument);
         }
     }
     environment.bind_self(target).expect("new type environment is mutable");
     environment
+}
+
+fn bind_classified_environment_term(store: &TypeStore, environment: &mut TypeEnvironment, parameter: TypeParameterId, argument: TypeId) {
+    if store.type_parameter(parameter).value_classifier.is_some()
+        && let TypeData::Exact(value) = store.get(argument)
+    {
+        environment.bind_value(parameter, *value).expect("new type environment is mutable");
+    } else {
+        environment.bind_param(parameter, argument).expect("new type environment is mutable");
+    }
 }
 
 fn bind_target_declaration_parameters(store: &mut TypeStore, declarations: &DeclarationTypeTable, mut target: TypeId, environment: &mut TypeEnvironment) {
@@ -3419,10 +3429,14 @@ fn bind_target_declaration_parameters(store: &mut TypeStore, declarations: &Decl
     };
     let substitution = environment.to_substitution();
     for (&parameter, argument) in signature.parameters.iter().zip(arguments.iter()) {
-        if let Some(argument) = argument.as_type_id() {
-            environment
-                .bind_param(parameter, substitution.apply(store, argument))
-                .expect("new type environment is mutable");
+        match *argument {
+            StaticArgument::Term(term) => {
+                let specialized = substitution.apply(store, term);
+                bind_classified_environment_term(store, environment, parameter, specialized);
+            }
+            StaticArgument::Value(value) => environment.bind_value(parameter, value).expect("new type environment is mutable"),
+            StaticArgument::RecordRow(row) => environment.bind_row(parameter, row).expect("new type environment is mutable"),
+            StaticArgument::DynamicType => environment.bind_dynamic(parameter).expect("new type environment is mutable"),
         }
     }
 }
