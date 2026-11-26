@@ -1,6 +1,8 @@
 //! Semantic analysis and product construction for unified algebraic declarations.
 
-use crate::algebraic_semantics::{AlgebraicDeclarationInfo, AlgebraicRepresentation, AlgebraicSumInfo, StaticAlgebraicDeclarationInfo};
+use crate::algebraic_semantics::{
+    AlgebraicDeclarationInfo, AlgebraicRepresentation, AlgebraicStaticCapability, AlgebraicSumInfo, StaticAlgebraicDeclarationInfo,
+};
 use crate::data_semantics::{
     DataComponentSemantic, DataConstructorParameter, DataConstructorParameterContribution, DataConstructorSignature, DataConstructorTemplate, DataInfo,
     DataProductContribution, DataProductExpansionSemantic, DataProductShapeTemplate, DataShape,
@@ -68,6 +70,11 @@ pub fn build_algebraic_semantics_with_static_products(
         return None;
     }
     let mut diagnostics = Vec::new();
+    let static_capability = if def.is_const {
+        AlgebraicStaticCapability::DeclaredConst
+    } else {
+        AlgebraicStaticCapability::RuntimeOnly
+    };
 
     let generic_sig = declarations.generic_signature(owner).cloned();
     let generic_params: Vec<TypeParameterId> = generic_sig.as_ref().map(|sig| sig.parameters.to_vec()).unwrap_or_default();
@@ -298,6 +305,7 @@ pub fn build_algebraic_semantics_with_static_products(
             root_form,
             generic_signature: generic_sig.clone(),
             static_data: None,
+            static_capability,
             shape,
             components: component_semantics.into_boxed_slice(),
             constructor,
@@ -679,6 +687,7 @@ pub fn build_algebraic_semantics_with_static_products(
             root_form,
             generic_signature: generic_sig.clone(),
             static_data: None,
+            static_capability,
             default_result_type,
             variants: variant_ids.into_boxed_slice(),
             variant_families: variant_families.into_boxed_slice(),
@@ -710,6 +719,7 @@ pub fn build_algebraic_semantics_with_static_products(
         owner: owner.clone(),
         domain_facade: def.domain_facade,
         implementation: def.implementation,
+        static_capability,
         generic_signature: generic_sig,
         representation,
         static_data,
