@@ -1227,18 +1227,18 @@ class Runner {
 /// their static argument identities, even when no runtime witness is needed.
 #[test]
 fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
-    // Unlike Fixture's isolated Universe-root analysis, a workspace session
-    // links the canonical Universe exports, including the Pack aliases.
+    // Use the canonical structural Pack classifier directly. Synthetic
+    // workspaces do not necessarily link source-owned Universe aliases.
+    // PositionalPack<Type> and CompletePack<Type> expand to these forms.
     use std::sync::Arc;
     use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 
     let source = r#"
-
-trait AcceptPack<G: PositionalPack<Type>> {}
-trait ApplyPack<G: PositionalPack<Type>, A: CompletePack<Type>> {}
+trait AcceptPack<G: Pack<*: Type>> {}
+trait ApplyPack<G: Pack<*: Type>, A: Pack<***: Type>> {}
 
 class Probe {
-  Self.retain<G: PositionalPack<Type>, A: CompletePack<Type>, T>(_ value: T) -> T
+  Self.retain<G: Pack<*: Type>, A: Pack<***: Type>, T>(_ value: T) -> T
     where T |= AcceptPack<G>, T |= ApplyPack<G, A>
   {
     value
@@ -1264,8 +1264,11 @@ class Probe {
     let (_, signature) = snapshot
         .callable_signatures
         .iter()
-        .find(|(id, _)| id.owner.declaration().name.as_ref() == "Probe"
-            && matches!(&id.selector.base, SelectorBase::Named(name) if name == "retain"))
+        .find(|(id, _)| {
+            id.owner.declaration().name.as_ref() == "Probe"
+                && id.side == DispatchSide::Class
+                && matches!(&id.selector.base, SelectorBase::Named(name) if name == "retain")
+        })
         .expect("retain signature");
     let generics = signature.generics.as_ref().expect("retain generic signature");
     assert_eq!(generics.parameters.len(), 3);
