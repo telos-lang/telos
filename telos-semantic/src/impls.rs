@@ -7887,8 +7887,8 @@ mod completeness_tests {
         );
         let n_form = store.parameter_form(n);
         let m_form = store.parameter_form(m);
-        let StaticArgument::Value(three) = store.int_argument(StaticInt::new(3)) else { panic!("expected exact Int") };
-        let StaticArgument::Value(four) = store.int_argument(StaticInt::new(4)) else { panic!("expected exact Int") };
+        let StaticArgument::Value(three) = store.int_argument(StaticInt::new(3.into())) else { panic!("expected exact Int") };
+        let StaticArgument::Value(four) = store.int_argument(StaticInt::new(4.into())) else { panic!("expected exact Int") };
         let three = store.intern_with_kind(TypeData::Exact(three), KindId::TYPE);
         let four = store.intern_with_kind(TypeData::Exact(four), KindId::TYPE);
 

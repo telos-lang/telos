@@ -23,6 +23,8 @@ use crate::impls::{AssociatedTypeBindingValue, ExactAssociatedTypeBinding};
 use crate::structural::{OrderedProductForm, StructuralClassification, UnorderedProductForm};
 use crate::traits::{AssociatedTypeRequirementId, InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::id::{TypeId, TypeParameterId};
+use crate::types::store::StaticArgument;
+use telos_compiler_artifact::semantic::type_store::StaticArgumentV1;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner};
 use telos_compiler_artifact::semantic::aggregates::TraitRefV1;
 use telos_compiler_artifact::semantic::type_store::ParameterOwnerV1;
@@ -95,7 +97,7 @@ pub enum ImportedNestedGenericEvidence {
 #[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated derived evidence into the semantic snapshot")]
 pub struct ImportedDerivedConformanceEvidence {
     pub origin: ImportedDerivedConformanceOrigin,
-    pub impl_bindings: Box<[(TypeParameterId, TypeId)]>,
+    pub impl_bindings: Box<[(TypeParameterId, StaticArgument)]>,
     pub nested: Box<[ImportedNestedGenericEvidence]>,
 }
 
@@ -372,13 +374,20 @@ fn reconstruct_derived(
     };
 
     let mut impl_bindings = allocations
-        .vector::<(TypeParameterId, TypeId)>(record.impl_bindings.len())
+        .vector::<(TypeParameterId, StaticArgument)>(record.impl_bindings.len())
         .map_err(ArtifactError::Allocation)?;
     for binding in &record.impl_bindings {
-        impl_bindings.push((
-            mapped_parameter(binding.parameter, types, "derived conformance parameter")?,
-            mapped_type(binding.ty, types, "derived conformance binding")?,
-        ));
+        let parameter = mapped_parameter(binding.parameter, types, "derived conformance parameter")?;
+        let argument = match &binding.argument {
+            StaticArgumentV1::Term { term } => StaticArgument::Term(mapped_type(*term, types, "derived conformance binding")?),
+            StaticArgumentV1::Value { value } if types.store.type_parameter(parameter).value_classifier.is_some() => {
+                let relocated = types.values.get(value.0 as usize).copied()
+                    .ok_or_else(|| invalid("derived conformance binding references an absent paired static value"))?;
+                StaticArgument::Value(relocated)
+            }
+            _ => return Err(invalid("invalid derived evidence binding category")),
+        };
+        impl_bindings.push((parameter, argument));
     }
     impl_bindings.sort_by_key(|(parameter, _)| *parameter);
     if impl_bindings.windows(2).any(|pair| pair[0].0 == pair[1].0) {

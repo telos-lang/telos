@@ -891,6 +891,7 @@ enum Work<'a> {
     EnterStaticCall(std::borrow::Cow<'a, crate::static_callable::StaticCallSite>, bool, usize),
     FinishStaticCall(StaticCallKey, usize),
     FinishComponentProjection(u32),
+    FinishDeclaredComponentProjection(crate::identity::DataComponentId),
     AfterOperationalWhileCondition(&'a OperationalNode, &'a OperationalNode, usize),
     AfterOperationalWhileBody(&'a OperationalNode, &'a OperationalNode, usize),
     AfterOperationalMatchScrutinee(&'a [crate::static_definition::OperationalMatchArm]),
@@ -5054,8 +5055,12 @@ impl<'a> StaticEvaluator<'a> {
                 }
                 Work::FinishComponentProjection(index) => {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                    let component = self.project_component(value, index)?;
+                    let component = self.project_component(value, index, None)?;
                     stack.push(component);
+                }
+                Work::FinishDeclaredComponentProjection(component) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    stack.push(self.project_component(value, component.index, Some(&component))?);
                 }
                 Work::AfterOperationalWhileCondition(condition, body, stack_base) => {
                     let observations = self
@@ -5611,7 +5616,7 @@ impl<'a> StaticEvaluator<'a> {
             } = &resolution.kind
             && let (Some(Operand::Expression(object)), true) = (&object, arguments.is_empty())
         {
-            work.push(Work::FinishComponentProjection(component.index));
+            work.push(Work::FinishDeclaredComponentProjection(component.clone()));
             work.push(Work::Evaluate(object));
             return Ok(true);
         }
@@ -5631,11 +5636,11 @@ impl<'a> StaticEvaluator<'a> {
             .is_some_and(|callable| callable.side == crate::identity::DispatchSide::Class);
         let receiver = if class_side { None } else { object };
         match call {
-            crate::static_callable::CheckedCall::Component(index) => {
+            crate::static_callable::CheckedCall::Component(component) => {
                 let (Some(receiver), true) = (receiver, arguments.is_empty()) else {
                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                 };
-                work.push(Work::FinishComponentProjection(index));
+                work.push(Work::FinishDeclaredComponentProjection(component));
                 match receiver {
                     Operand::Expression(object) => work.push(Work::Evaluate(object)),
                     Operand::Binding(binding) => work.push(Work::EvaluateBinding(binding)),
@@ -5786,7 +5791,7 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     /// Projects the declared data component at `index` of a data value.
-    fn project_component(&self, value: StaticValueRef, index: u32) -> Result<StaticValueRef, Stop> {
+    fn project_component(&self, value: StaticValueRef, index: u32, expected: Option<&crate::identity::DataComponentId>) -> Result<StaticValueRef, Stop> {
         let StaticValueData::Data(data) = self.values.get(value).map_err(Stop::from)? else {
             return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
         };
@@ -5801,10 +5806,15 @@ impl<'a> StaticEvaluator<'a> {
         if !info.is_static_capable() {
             return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(data.owner.clone())));
         }
-        data.components
+        let (component_id, component) = data.components
             .get(index as usize)
-            .map(|(_, component)| *component)
-            .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))
+            .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+        if expected.is_some_and(|expected| expected != component_id)
+            || info.components.get(index as usize).is_none_or(|declared| &declared.id != component_id)
+        {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        }
+        Ok(*component)
     }
 
     fn static_call_caller_module<'s>(&'s self, origin: &'s crate::identity::ModuleId) -> &'s crate::identity::ModuleId {
@@ -5873,7 +5883,7 @@ impl<'a> StaticEvaluator<'a> {
                     } => callable.clone(),
                     Witness::DataComponent { component, .. } => {
                         let receiver = receiver.ok_or_else(missing)?;
-                        stack.push(self.project_component(receiver, component.index)?);
+                        stack.push(self.project_component(receiver, component.index, Some(component))?);
                         return Ok(());
                     }
                     Witness::InherentCallable { .. } | Witness::ConditionalInherent { .. } => return Err(missing()),

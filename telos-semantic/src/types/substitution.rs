@@ -1128,7 +1128,7 @@ mod analysis_map_tests {
                 .with_value_classifier(int_type),
         );
         let parameter_form = store.parameter_form(parameter);
-        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3.into())) else {
             panic!("modern Int arguments must use the paired static-value store");
         };
 
@@ -1151,7 +1151,7 @@ mod analysis_map_tests {
         let n = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(classifier));
         let m = store.intern_type_parameter(TypeParameterData::new(owner, 1, "M", KindId::TYPE).with_value_classifier(classifier));
         let m_form = store.parameter_form(m);
-        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3.into())) else {
             panic!("expected a canonical static value");
         };
         let mut first = TypeSubstitution::new();
@@ -1168,7 +1168,7 @@ mod analysis_map_tests {
     #[test]
     fn rebinding_preserves_exclusive_argument_categories() {
         let mut store = TypeStore::new();
-        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3.into())) else {
             panic!("expected a canonical static value");
         };
         let parameter = TypeParameterId(1);
@@ -1212,7 +1212,7 @@ mod analysis_map_tests {
 
         assert!(frozen.bind_source(TypeParameterId(4), TypeId(40)).is_err());
         let mut store = TypeStore::new();
-        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3.into())) else {
             panic!("expected a canonical static value");
         };
         assert!(frozen.bind_value_source(TypeParameterId(3), value).is_err());

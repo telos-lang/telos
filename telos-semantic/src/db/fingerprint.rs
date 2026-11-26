@@ -1398,7 +1398,7 @@ pub(crate) fn hash_generic_conformance_evidence(
                 }
             }
             identity.type_substitution(derived.impl_bindings.bindings()).hash(hasher);
-            sequence(derived.impl_bindings.value_bindings().iter().map(|(parameter, value)| {
+            unordered(derived.impl_bindings.value_bindings().iter().map(|(parameter, value)| {
                 keyed(&identity.type_parameter(*parameter), identity.static_argument(&crate::types::store::StaticArgument::Value(*value)))
             })).hash(hasher);
             for nested in derived.nested.iter() {
@@ -5790,6 +5790,10 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
         }
         E::InvalidOperationOperands => 10u8.hash(hasher),
         E::UnsupportedExpression => 11u8.hash(hasher),
+        E::RuntimeOnlyData(owner) => {
+            23u8.hash(hasher);
+            owner.hash(hasher);
+        }
         E::ExpectedBool => 12u8.hash(hasher),
         E::ValueStore(message) => {
             13u8.hash(hasher);
@@ -5872,6 +5876,7 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
         E::InvalidPackSliceRange => 11u8.hash(hasher),
         E::InvalidDataComponents => 12u8.hash(hasher),
         E::InvalidDataIdentity => 13u8.hash(hasher),
+        E::RuntimeOnlyData => 19u8.hash(hasher),
         E::InvalidVariantPayload => 14u8.hash(hasher),
         E::InvalidSequenceType(ty) => {
             15u8.hash(hasher);
