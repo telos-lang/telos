@@ -4392,21 +4392,6 @@ pub fn resolve_conformance_head(
         ));
         return Err(diagnostics);
     }
-    if let Some(signature) = &trait_header.generic_signature {
-        for (&argument, &parameter) in trait_arguments.iter().zip(signature.parameters.iter()) {
-            let expected_kind = ctx.store.type_parameter(parameter).kind;
-            let actual_kind = ctx.store.kind_of(argument);
-            if expected_kind != actual_kind {
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::KindExpectedType,
-                    format!("trait argument has kind {actual_kind:?}, expected {expected_kind:?}"),
-                    trait_syntax.range,
-                ));
-                return Err(diagnostics);
-            }
-        }
-    }
     let trait_ref = match TraitRef::form(ctx.store, trait_headers, &ctx.hierarchy, trait_declaration.clone(), &trait_arguments) {
         Ok(trait_ref) => trait_ref,
         Err(error) => {
@@ -4414,6 +4399,7 @@ pub fn resolve_conformance_head(
             let range = trait_syntax.range;
             let code = match error {
                 TraitRefFormationError::Kind { .. } => DiagnosticCode::KindExpectedType,
+                TraitRefFormationError::Classifier { .. } => DiagnosticCode::TypeMismatch,
                 TraitRefFormationError::NotTrait(_)
                 | TraitRefFormationError::Arity { .. }
                 | TraitRefFormationError::InvalidArgument { .. }
