@@ -146,6 +146,7 @@ fn structural_static_values_are_canonical_typed_and_acyclic() {
         root_form: pair_ty,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         shape: DataShape::Tuple,
         components: vec![left_component.clone(), right_component.clone()].into_boxed_slice(),
         constructor: DataConstructorSignature {
