@@ -471,31 +471,6 @@ impl StructuralPrimaryContractsV1 {
         Ok(contracts)
     }
 
-    /// Current worlds require one capability row for every owned ordinary
-    /// data/enum contract and no rows for unrelated declarations.
-    pub fn validate_current_algebraic_static_capability_coverage(&self) -> Result<(), ArtifactError> {
-        let rows = self.algebraic_static_capabilities.current_rows()?;
-        let mut expected = self
-            .data_contracts
-            .iter()
-            .map(|row| &row.owner)
-            .chain(self.enum_contracts.iter().map(|row| &row.owner))
-            .collect::<Vec<_>>();
-        expected.sort_unstable();
-        if expected.windows(2).any(|pair| pair[0] == pair[1]) {
-            return Err(invalid("algebraic declaration is duplicated across data and enum contracts"));
-        }
-        if rows.len() != expected.len()
-            || rows
-                .iter()
-                .zip(expected)
-                .any(|(row, expected_owner)| &row.declaration != expected_owner)
-        {
-            return Err(invalid("algebraic static-capability rows do not exactly cover data and enum contracts"));
-        }
-        Ok(())
-    }
-
     /// Validates row-local ordering, owner identity, declared-order preservation,
     /// and bounded cross references. Graph references into the type/static
     /// graphs are checked against those graphs by the semantic loader.
@@ -650,11 +625,37 @@ record!(StructuralPrimaryContractsV2 {
 });
 
 impl StructuralPrimaryContractsV2 {
+    /// Current worlds require one capability row for every owned ordinary
+    /// data/enum contract and no rows for unrelated declarations.
+    pub fn validate_current_algebraic_static_capability_coverage(&self) -> Result<(), ArtifactError> {
+        let rows = self.algebraic_static_capabilities.current_rows()?;
+        let mut expected = self
+            .data_contracts
+            .iter()
+            .map(|row| &row.owner)
+            .chain(self.enum_contracts.iter().map(|row| &row.owner))
+            .collect::<Vec<_>>();
+        expected.sort_unstable();
+        if expected.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid("algebraic declaration is duplicated across data and enum contracts"));
+        }
+        if rows.len() != expected.len()
+            || rows
+                .iter()
+                .zip(expected)
+                .any(|(row, expected_owner)| &row.declaration != expected_owner)
+        {
+            return Err(invalid("algebraic static-capability rows do not exactly cover data and enum contracts"));
+        }
+        Ok(())
+    }
+
     /// Encodes the structural contracts with an explicit schema marker.
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.validate_current_hierarchy_policy_coverage()?;
+        self.validate_current_algebraic_static_capability_coverage()?;
         out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V5);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -1045,6 +1046,7 @@ impl From<StructuralPrimaryContractsV1> for StructuralPrimaryContractsV2 {
             declaration_shells,
             intrinsic_static_domains: Vec::new(),
             intrinsic_type_owners: Vec::new(),
+            algebraic_static_capabilities: AlgebraicStaticCapabilityRowsV1::LegacyImplicit,
             hierarchy_edges,
             type_aliases: Vec::new(),
             generic_signatures: v1.generic_signatures,

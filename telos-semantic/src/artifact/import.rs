@@ -1080,6 +1080,25 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
     #[cfg(feature = "allocation-diagnostics")]
     record_callable_import_allocation_diagnostic_stage(49, allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
+    if contracts.algebraic_static_capabilities.rows().is_some() {
+        contracts.validate_current_algebraic_static_capability_coverage()?;
+    }
+    let capability_for = |owner: &telos_type_meta::identity::StableDeclarationRef| -> Result<crate::algebraic_semantics::AlgebraicStaticCapability, ArtifactError> {
+        use crate::algebraic_semantics::AlgebraicStaticCapability;
+        let Some(rows) = contracts.algebraic_static_capabilities.rows() else {
+            // Version-gated historical interpretation. Current rows must be explicit.
+            return Ok(AlgebraicStaticCapability::DeclaredConst);
+        };
+        let index = rows.binary_search_by(|row| row.declaration.cmp(owner))
+            .map_err(|_| referential("algebraic owner has no static-capability row"))?;
+        Ok(match rows[index].capability {
+            AlgebraicStaticCapabilityV1::RuntimeOnly => AlgebraicStaticCapability::RuntimeOnly,
+            AlgebraicStaticCapabilityV1::DeclaredConst => AlgebraicStaticCapability::DeclaredConst,
+        })
+    };
+    let mut capabilities = allocations
+        .vector(contracts.data_contracts.len().saturating_add(contracts.enum_contracts.len()))
+        .map_err(allocation_error)?;
     let mut data_entries = allocations.vector(contracts.data_contracts.len()).map_err(allocation_error)?;
     for data_wire in &contracts.data_contracts {
         let owner = import_stable_declaration_with_allocation_budget(&data_wire.owner, allocations)?;
@@ -1209,11 +1228,14 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             None
         };
 
+        let static_capability = capability_for(&data_wire.owner)?;
+        capabilities.push((owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?, static_capability));
         let data_info = DataInfo {
             owner,
             root_form,
             generic_signature,
             static_data,
+            static_capability,
             shape,
             components: allocations.boxed_slice(components).map_err(allocation_error)?,
             constructor,
@@ -1363,11 +1385,14 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             variant_ids.push(v_id);
         }
 
+        let static_capability = capability_for(&enum_wire.owner)?;
+        capabilities.push((owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?, static_capability));
         let enum_info = EnumInfo {
             owner,
             root_form,
             generic_signature,
             static_data,
+            static_capability,
             default_result_type,
             variants: allocations.boxed_slice(variant_ids).map_err(allocation_error)?,
             variant_families: allocations.boxed_slice(variant_families).map_err(allocation_error)?,
@@ -1602,6 +1627,11 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             }
             _ => referential("declaration shell owner is duplicated after stable-identity relocation"),
         })?;
+    declaration_table.install_frozen_algebraic_static_capabilities_with_allocation_budget(capabilities, allocations)
+        .map_err(|error| match error {
+            crate::declarations::FrozenDeclarationTypeTableError::Allocation(error) => allocation_error(error),
+            _ => referential("invalid relocated algebraic static-capability authority"),
+        })?;
     let mut intrinsic_static_domains = allocations
         .vector::<(crate::identity::DeclarationId, crate::types::id::KindId)>(contracts.intrinsic_static_domains.len())
         .map_err(allocation_error)?;
@@ -1648,6 +1678,10 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             }
             crate::declarations::FrozenDeclarationTypeTableError::FrozenAuthorityAlreadyInstalled => {
                 referential("frozen intrinsic authority is already installed on declaration table")
+            }
+            crate::declarations::FrozenDeclarationTypeTableError::DuplicateAlgebraicStaticCapability
+            | crate::declarations::FrozenDeclarationTypeTableError::FrozenAlgebraicStaticCapabilitiesAlreadyInstalled => {
+                referential("invalid algebraic static capability authority")
             }
         })?;
     #[cfg(feature = "allocation-diagnostics")]
@@ -7622,6 +7656,13 @@ fn validate_and_import_semantic_world_inner_scoped(
         allocations,
         owner_catalog.as_ref(),
     )?;
+    // Paired values can be reconstructed before the declaration tables exist.
+    // Do not publish them until their exact nominal owner authorizes admission.
+    type_store.values().validate_nominal_static_capabilities(|owner| {
+        structural_contracts.declaration_table.algebraic_static_capability(owner)
+            .or_else(|| upstream_static_contracts.data_info(owner).map(|info| info.static_capability))
+            .or_else(|| upstream_static_contracts.enum_static_capability(owner))
+    }).map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
     record_import_allocation_diagnostic_stage(4, allocations);
 
     // 5. Checked StaticValueStore relocation. Shared-generation callers use a
@@ -10462,6 +10503,7 @@ mod tests {
             root_form: unit,
             generic_signature: None,
             static_data: None,
+            static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
             default_result_type: unit,
             variants: vec![circle.clone(), square.clone()].into_boxed_slice(),
             variant_families: Box::new([]),
@@ -11274,6 +11316,7 @@ mod tests {
                 declaration_shells: vec![],
                 intrinsic_static_domains: vec![],
                 intrinsic_type_owners: vec![],
+                algebraic_static_capabilities: AlgebraicStaticCapabilityRowsV1::Available(vec![]),
                 hierarchy_edges: vec![],
                 type_aliases: vec![],
                 generic_signatures: vec![],

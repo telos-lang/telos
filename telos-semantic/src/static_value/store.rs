@@ -533,6 +533,27 @@ impl StaticValueStore {
             && (0..prefix.pack_count()).all(|i| self.get_pack_data(StaticPackId(i as u32)) == prefix.get_pack_data(StaticPackId(i as u32)))
     }
 
+    /// Validates every ordinary nominal node against admitted declaration authority.
+    /// Run this at a publication boundary when graph reconstruction precedes
+    /// declaration import. The entire arena is checked, including nested values.
+    pub(crate) fn validate_nominal_static_capabilities(
+        &self,
+        capability: impl Fn(&crate::identity::DeclarationId) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability>,
+    ) -> Result<(), StaticValueStoreError> {
+        for index in 0..self.value_count() {
+            let id = StaticValueId::from_raw(u32::try_from(index).map_err(|_| StaticValueStoreError::UnknownValue(u32::MAX))?);
+            let owner = match self.get_value(id).ok_or(StaticValueStoreError::UnknownValue(id.raw()))? {
+                StaticValueData::Data(data) => &self.get_data(*data)?.owner,
+                StaticValueData::Variant(variant) => &self.get_variant(*variant)?.variant.owner,
+                _ => continue,
+            };
+            if !capability(owner).is_some_and(crate::algebraic_semantics::AlgebraicStaticCapability::is_static_capable) {
+                return Err(StaticValueStoreError::RuntimeOnlyData);
+            }
+        }
+        Ok(())
+    }
+
     /// Imports `reference` from `source` into this store, preserving value identity.
     ///
     /// Both stores must classify their `TypeId`s against the same `TypeStore` lineage; this

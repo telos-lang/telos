@@ -132,6 +132,9 @@ fn reconstruct_algebraic_static_capabilities(
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<Vec<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>, ArtifactError> {
+    if contracts.algebraic_static_capabilities.rows().is_some() {
+        contracts.validate_current_algebraic_static_capability_coverage()?;
+    }
     let historical = crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst;
     let mut rows = allocations
         .vector::<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>(
