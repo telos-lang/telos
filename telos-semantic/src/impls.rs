@@ -3624,19 +3624,19 @@ impl ConformanceIndex {
                     substitution.bind_classified_term(store, parameter, ty);
                     substitution
                 });
-                let exact_trait_ref = TraitRef::new(
-                    trait_ref.declaration.clone(),
-                    contribution
-                        .trait_ref
-                        .arguments
-                        .iter()
-                        .map(|&argument| {
-                            let applied = substitution.apply(store, argument);
-                            collapse_idempotent_behavioral_surface(store, applied)
-                        })
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                );
+                let Ok(arguments) = contribution
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .map(|&argument| {
+                        let applied = substitution.try_apply(store, argument)?;
+                        Ok(collapse_idempotent_behavioral_surface(store, applied))
+                    })
+                    .collect::<Result<Vec<_>, crate::types::substitution::TypeSubstitutionError>>()
+                else {
+                    continue;
+                };
+                let exact_trait_ref = TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice());
                 let head_match = ConformanceHeadMatch {
                     head_id: contribution.head_id.clone(),
                     impl_id: contribution.impl_id.clone(),
@@ -3675,16 +3675,16 @@ impl ConformanceIndex {
                 substitution.bind_classified_term(store, parameter, ty);
                 substitution
             });
-            let exact_trait_ref = TraitRef::new(
-                contribution.trait_ref.declaration.clone(),
-                contribution
-                    .trait_ref
-                    .arguments
-                    .iter()
-                    .map(|&argument| substitution.apply(store, argument))
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            );
+            let Ok(arguments) = contribution
+                .trait_ref
+                .arguments
+                .iter()
+                .map(|&argument| substitution.try_apply(store, argument))
+                .collect::<Result<Vec<_>, _>>()
+            else {
+                continue;
+            };
+            let exact_trait_ref = TraitRef::new(contribution.trait_ref.declaration.clone(), arguments.into_boxed_slice());
             let head_match = ConformanceHeadMatch {
                 head_id: contribution.head_id.clone(),
                 impl_id: contribution.impl_id.clone(),
@@ -3753,7 +3753,7 @@ fn occurs_in_conformance_binding(store: &TypeStore, parameter: TypeParameterId, 
             if *candidate == parameter {
                 true
             } else if let Some(&replacement) = bindings.get(candidate) {
-                occurs_in_conformance_binding(store, parameter, replacement, bindings)
+                replacement != ty && occurs_in_conformance_binding(store, parameter, replacement, bindings)
             } else {
                 false
             }
@@ -3815,6 +3815,15 @@ fn occurs_in_conformance_binding(store: &TypeStore, parameter: TypeParameterId, 
 }
 
 fn bind_conformance_parameter(store: &mut TypeStore, parameter: TypeParameterId, ty: TypeId, bindings: &mut HashMap<TypeParameterId, TypeId>) -> bool {
+    // Value and type binders cannot unify merely because they share a TypeId
+    // carrier. Two value classifiers may still overlap; defer that question
+    // conservatively when the hierarchy is unavailable here.
+    let value_classified = store.type_parameter(parameter).value_classifier.is_some();
+    match store.get(ty) {
+        TypeData::Parameter(other) if store.type_parameter(*other).value_classifier.is_some() != value_classified => return false,
+        TypeData::Exact(_) if !value_classified => return false,
+        _ => {}
+    }
     if let Some(&existing) = bindings.get(&parameter) {
         return match_conformance_head_with_mode(store, existing, ty, ConformanceMatchMode::Overlap, bindings);
     }
@@ -3850,7 +3859,11 @@ fn match_conformance_argument(
             let Some(classifier) = store.type_parameter(parameter).value_classifier else {
                 return false;
             };
-            if matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, StaticArgument::Value(value), classifier), crate::types::fits::Fit::No(_)) {
+            // A missing hierarchy must not prove two implementation domains disjoint.
+            // Directional matching checks membership again at the binder boundary.
+            if matches!(mode, ConformanceMatchMode::Directional { .. })
+                && matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, StaticArgument::Value(value), classifier), crate::types::fits::Fit::No(_))
+            {
                 return false;
             }
             let exact = store.intern_with_kind(TypeData::Exact(value), KindId::TYPE);
@@ -3909,12 +3922,35 @@ fn match_conformance_head_with_mode(
         ConformanceMatchMode::Directional { impl_id } => {
             if let TypeData::Parameter(p) = store.get(left) {
                 if store.type_parameter(*p).owner == TypeParameterOwner::Impl((*impl_id).clone()) {
-                    if let Some(&existing) = bindings.get(p) {
-                        return match_conformance_head_with_mode(store, existing, right, mode, bindings);
-                    } else {
-                        bindings.insert(*p, right);
-                        return true;
+                    let parameter = *p;
+                    if let Some(classifier) = store.type_parameter(parameter).value_classifier {
+                        let argument = match store.get(right) {
+                            TypeData::Exact(value) => StaticArgument::Value(*value),
+                            _ => StaticArgument::Term(right),
+                        };
+                        if matches!(
+                            crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier),
+                            crate::types::fits::Fit::No(_)
+                        ) {
+                            return false;
+                        }
+                        // Previously captured request-side value terms are rigid, even
+                        // when they refer to another parameter owned by this impl.
+                        if let Some(&existing) = bindings.get(&parameter) {
+                            return existing == right;
+                        }
                     }
+                    if let Some(&existing) = bindings.get(&parameter) {
+                        if existing == left {
+                            return false;
+                        }
+                        return match_conformance_head_with_mode(store, existing, right, mode, bindings);
+                    }
+                    if occurs_in_conformance_binding(store, parameter, right, bindings) {
+                        return false;
+                    }
+                    bindings.insert(parameter, right);
+                    return true;
                 } else {
                     return left == right;
                 }
