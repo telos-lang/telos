@@ -2,8 +2,7 @@
 
 from universe.pack import PositionalPack
 from universe.reflect.structural import ProductShape
-from .domain import Kind
-from .type import AnyForm, Meta, SubtypeOf, TestOf, Type, TypeForm
+from .type import AnyForm, Type
 from .identity import DeclarationRef
 
 /// Rest parameter modes retained by a callable type shape.
@@ -90,26 +89,6 @@ intrinsic data Argument {
   Dynamic
 }
 
-impl<K: Kind> TypeForm<K> {
-  /// Kind of the represented type-level entity.
-  const native kind -> Kind
-
-  /// Authority-filtered one-level shape of the represented type-level entity.
-  const native shape -> TypeShape
-
-  /// Human-readable display of the represented type-level entity.
-  const native display -> String
-
-  /// Semantic equality for reified type-level entities.
-  const native ==(_ other: AnyForm) -> Bool
-
-  /// Stable hash derived from canonical type identity.
-  const native hash -> Int
-
-  /// Applies an arrow-kinded type-level entity to its arguments.
-  const native apply(***arguments: Any) -> Any
-}
-
 impl Type {
   /// Tests the semantic subtype relation.
   const native isSubtype(of other: Type) -> Bool
@@ -122,24 +101,6 @@ impl Type {
 
   /// Constructs the normalized intersection of two types.
   const native &(_ other: Type) -> Type
-}
-
-impl<B: Type> SubtypeOf<B> {
-  /// Returns complete membership evidence when the represented type is testable.
-  const native asTest -> Option<TestOf<B>>
-}
-
-impl<B: Type> TestOf<B> {
-  /// Tests membership through the canonical runtime membership kernel.
-  const native admits(_ value: Any) -> Bool
-
-  /// Narrows a member value through the canonical runtime membership kernel.
-  const native narrow(_ value: Any) -> Option<B>
-}
-
-impl<C: Type> Meta<C> {
-  /// Returns the declaration-level type form for this class object.
-  const native constructor -> AnyForm
 }
 
 export TypeShape, Argument, CallableShape, CallableParameterShape, CallableRestMode, CallableRestContract
