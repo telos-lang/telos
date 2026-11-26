@@ -368,6 +368,9 @@ fn reconstruct_enum_info(
         root_form,
         generic_signature,
         static_data,
+        // Legacy semantic worlds implicitly made every algebraic declaration
+        // static-capable; explicit capability is imported by the V21 lane.
+        static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         default_result_type,
         variants: allocations.boxed_slice(variant_ids).map_err(ArtifactError::Allocation)?,
         variant_families: allocations.boxed_slice(variant_families).map_err(ArtifactError::Allocation)?,
