@@ -1100,10 +1100,11 @@ fn fresh_process_target_runner() {
         "source-denied loaded-image proof: three local revisions; SlotMap package image modules={}",
         compiled_slotmap.modules.len()
     );
+    let fixture = slotmap_runtime_project(std::path::Path::new(&slotmap_path));
     let compiled_runtime = loaded
-        .compile_user_entry(EntrySelection::Project(std::path::PathBuf::from(slotmap_path).join("tests/runtime")))
+        .compile_user_entry(EntrySelection::Project(fixture.path().to_path_buf()))
         .expect("compile SlotMap runtime test project against loaded artifact with canonical source denied");
-    assert_eq!(compiled_runtime.modules.len(), 11);
+    assert_slotmap_runtime_coverage(&compiled_runtime);
     eprintln!("source-denied SlotMap runtime project compilation: {} modules", compiled_runtime.modules.len());
 
     // Verify 0 source bootstrap attempts after package compilation
@@ -1290,17 +1291,13 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     let slotmap_parity = compare_compiled_programs(&src_slotmap, &art_slotmap);
     assert!(slotmap_parity.is_empty(), "SlotMap parity: {slotmap_parity:#?}");
 
-    // 2. Real package: packages/slotmap/tests/runtime with its reachable error modules.
-    let slotmap_tests_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("packages/slotmap/tests/runtime");
-    assert!(slotmap_tests_pkg.exists(), "packages/slotmap/tests/runtime must exist");
-    let entry = EntrySelection::Project(slotmap_tests_pkg);
+    // 2. The real registered SlotMap test bodies through an explicit executable adapter.
+    let fixture = slotmap_runtime_project(&repository_slotmap_path());
+    let entry = EntrySelection::Project(fixture.path().to_path_buf());
     let src_tests = compile_from_universe_source(entry.clone()).expect("source compilation of slotmap runtime tests");
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
-    assert_eq!(src_tests.modules.len(), 11);
-    assert_eq!(art_tests.modules.len(), 11);
+    assert_slotmap_runtime_coverage(&src_tests);
+    assert_slotmap_runtime_coverage(&art_tests);
     assert_constructor_parent_coverage(&src_tests, &art_tests, view.formal, &loaded.formal_image);
     report_user_universe_runtime_requirements("source slot_map runtime tests", &src_tests);
     report_user_universe_runtime_requirements("artifact slot_map runtime tests", &art_tests);
@@ -1319,14 +1316,10 @@ fn artifact_backed_compiler_output_runs_on_ordinary_vm() {
     let built = build_universe_telosc(&view, &limits).expect("build");
     let loaded = load_universe_telosc_from_bytes(&built.bytes, &limits).expect("load");
 
-    let slotmap_tests_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("packages/slotmap/tests/runtime");
-    assert!(slotmap_tests_pkg.exists(), "packages/slotmap/tests/runtime must exist");
-    let entry = EntrySelection::Project(slotmap_tests_pkg);
+    let fixture = slotmap_runtime_project(&repository_slotmap_path());
+    let entry = EntrySelection::Project(fixture.path().to_path_buf());
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
-    assert_eq!(art_tests.modules.len(), 11);
+    assert_slotmap_runtime_coverage(&art_tests);
 
     let mut vm = telos_core::vm::VM::new();
     vm.run_compiled(&art_tests)
@@ -1425,15 +1418,66 @@ fn fresh_process_artifact_executable_runner() {
     assert_eq!(bootstrap_count(), 0, "after SlotMap compilation, VM bootstrap, and execution");
 }
 
+/// The package's registered tests no longer have a standalone executable
+/// development world. Adapt the same test bodies into an ordinary program
+/// for the source/loaded-Universe compiler and VM parity proofs. The real
+/// @test registrations remain in the package's test sources and are exercised
+/// by Archon's test-target pipeline, not by this explicit invocation adapter.
+fn slotmap_runtime_project(slotmap: &std::path::Path) -> tempfile::TempDir {
+    let fixture = tempdir().expect("SlotMap runtime fixture directory");
+    let src = fixture.path().join("src");
+    std::fs::create_dir(&src).expect("create SlotMap runtime fixture source root");
+    std::fs::write(src.join(".telos"), "").expect("write source root marker");
+    let slotmap = slotmap.canonicalize().expect("resolve SlotMap package");
+    let testkit = slotmap.parent().expect("package directory").join("testkit").canonicalize().expect("resolve TestKit package");
+    std::fs::write(
+        fixture.path().join("Archon.toml"),
+        format!(
+            "[package]\nname = \"slotmap-runtime-proof\"\nnamespace = \"slotmap_runtime_proof\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"runtime\"\nentry = \"slotmap_runtime_proof.main\"\n\n[dependencies]\nslotmap = {{ path = {:?} }}\ntestkit = {{ path = {:?} }}\n",
+            slotmap, testkit
+        ),
+    )
+    .expect("write SlotMap runtime fixture manifest");
+
+    for (module, wrapper, calls) in [
+        ("basic", "runBasic", "  generationalSlotMapOperations()\n  overlayPublishingIdentity()\n"),
+        ("dense", "runDense", "  denseSlotMapOperations()\n"),
+    ] {
+        let source = std::fs::read_to_string(slotmap.join("tests").join(format!("{module}.telos"))).expect("read current SlotMap registered tests");
+        // Remove only the registration markers: the exact test functions and
+        // assertions run as ordinary calls in the generated executable.
+        let mut body = source.lines().filter(|line| !matches!(line.trim(), "@test" | "from testkit import test")).collect::<Vec<_>>().join("\n");
+        body.push_str(&format!("\n\nexport fn {wrapper}() -> Unit {{\n{calls}}}\n"));
+        std::fs::write(src.join(format!("{module}.telos")), body).expect("write SlotMap runtime adapter");
+    }
+    std::fs::write(src.join("main.telos"), "from .basic import runBasic()\nfrom .dense import runDense()\n\nrunBasic()\nrunDense()\n")
+        .expect("write SlotMap runtime executable entry");
+    fixture
+}
+
+fn repository_slotmap_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/slotmap")
+}
+
+fn assert_slotmap_runtime_coverage(program: &telos_core::modules::compile::CompiledProgram) {
+    // Do not freeze an obsolete transitive module count. Require both actual
+    // test modules and both package implementations to be compiled.
+    for expected in ["basic", "dense", "slot_map", "dense_slot_map"] {
+        assert!(
+            program.modules.keys().any(|id| id.path.to_string().split('.').next_back() == Some(expected)),
+            "SlotMap runtime proof must compile {expected}; actual modules: {:?}",
+            program.modules.keys().collect::<Vec<_>>()
+        );
+    }
+}
+
 fn run_artifact_slotmap(loaded: &telos_core::modules::canonical_artifact::LoadedUniverseArtifact) {
     assert!(loaded.has_portable_executable());
-    let slotmap_tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("packages/slotmap/tests/runtime");
+    let fixture = slotmap_runtime_project(&repository_slotmap_path());
     let compiled = loaded
-        .compile_user_entry(EntrySelection::Project(slotmap_tests))
+        .compile_user_entry(EntrySelection::Project(fixture.path().to_path_buf()))
         .expect("artifact-backed SlotMap runtime-test compilation");
+    assert_slotmap_runtime_coverage(&compiled);
     eprintln!("artifact-backed SlotMap compilation passed");
     let mut vm = loaded.new_vm().expect("source-free artifact VM bootstrap");
     assert!(vm.semantic_roots.is_some(), "artifact VM must publish canonical semantic roots");
