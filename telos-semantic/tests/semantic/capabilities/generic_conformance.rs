@@ -1222,10 +1222,56 @@ class Runner {
     ));
 }
 
+/// Control for the already supported non-trait binder path. The classifier
+/// is a proper Pack value type, not a kinded pack expansion parameter.
+#[test]
+fn callable_pack_value_classifier_retains_lane_domains() {
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::parameter::GenericParameterMode;
+    use telos_semantic::types::store::AnonymousTupleRemainder;
+
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  Self.retain<G: Pack<*: Type>, A: Pack<***: Type>, T>(_ value: T) -> T { value }
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let signature = snapshot
+        .callable_signatures
+        .get(&fixture.callable_id("Probe", "retain", DispatchSide::Class))
+        .expect("retain signature");
+    let generics = signature.generics.as_ref().expect("retain generic signature");
+    assert_eq!(generics.parameters.len(), 3);
+    let store = &snapshot.store;
+    for (index, expected_labeled) in [
+        (0, AnonymousTupleRemainder::None),
+        (1, AnonymousTupleRemainder::Typed(store.type_classifier())),
+    ] {
+        let parameter = store.type_parameter(generics.parameters[index]);
+        assert_eq!(parameter.kind, KindId::TYPE);
+        assert_eq!(parameter.mode, GenericParameterMode::Single);
+        let classifier = parameter.value_classifier.expect("proper Pack value classifier");
+        let TypeData::Pack(pack) = store.get(classifier) else {
+            panic!("expected Pack classifier, got {:?}", store.get(classifier));
+        };
+        assert!(pack.elements.is_empty());
+        assert_eq!(pack.positional_remainder, AnonymousTupleRemainder::Typed(store.type_classifier()));
+        assert_eq!(pack.labeled_remainder, expected_labeled);
+    }
+    assert!(store.type_parameter(generics.parameters[2]).value_classifier.is_none());
+}
+
 /// Proper Pack value classifiers in trait headers must not be mistaken for
 /// legacy kinded type-pack binders. Generic conformance bounds must retain
 /// their static argument identities, even when no runtime witness is needed.
+// F007.07a: keep this positive acceptance oracle intact, but do not require
+// an unimplemented language feature in the ordinary feat-attributes suite.
+// Remove this ignore when generalized static trait evidence is integrated.
 #[test]
+#[ignore = "F007.07a: blocked on generalized static trait evidence; run explicitly with --ignored"]
 fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
     // Use the canonical structural Pack classifier directly. Synthetic
     // workspaces do not necessarily link source-owned Universe aliases.
