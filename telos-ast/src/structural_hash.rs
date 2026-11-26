@@ -392,7 +392,7 @@ impl StructuralHash for CasePayloadSyntax {
 }
 
 structure!(AlgebraicCaseSyntax { name, generic_parameters, where_clause, payload, result_annotation, attributes ; name_range, range });
-structure!(AlgebraicDef { name, export_range, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, deriving_range, implementation_range, range });
+structure!(AlgebraicDef { name, export_range, is_const, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, const_range, deriving_range, implementation_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BehaviorMember {
     fn hash_structure(&self, state: &mut impl Hasher) {
