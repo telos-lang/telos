@@ -1617,7 +1617,20 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
                         .iter()
                         .map(|(&parameter, &ty)| (parameter, ty))
                         .collect::<Vec<_>>();
-                    bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
+                    let mut portable_bindings = Vec::with_capacity(derived.impl_bindings.len());
+                    for (parameter, ty) in bindings.drain(..) {
+                        portable_bindings.push(wire::CallableStaticArgumentBindingV1 {
+                            parameter: self.types.parameter(parameter)?,
+                            argument: self.types.args(&[crate::types::store::StaticArgument::Term(ty)])?.remove(0),
+                        });
+                    }
+                    for (&parameter, &value) in derived.impl_bindings.value_bindings().iter() {
+                        portable_bindings.push(wire::CallableStaticArgumentBindingV1 {
+                            parameter: self.types.parameter(parameter)?,
+                            argument: self.types.args(&[crate::types::store::StaticArgument::Value(value)])?.remove(0),
+                        });
+                    }
+                    portable_bindings.sort_unstable_by_key(|binding| binding.parameter);
                     let mut nested = Vec::with_capacity(derived.nested.len());
                     for item in &derived.nested {
                         nested.push(match item {
@@ -1631,7 +1644,7 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
                     self.push_node(wire::CallableConformanceEvidenceNodeV1::Derived {
                         evidence: wire::CallableDerivedConformanceEvidenceV1 {
                             origin,
-                            impl_bindings: export_callable_type_bindings(bindings, self.types)?,
+                            impl_bindings: portable_bindings,
                             nested,
                         },
                     })

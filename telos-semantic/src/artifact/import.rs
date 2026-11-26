@@ -2244,13 +2244,28 @@ impl<'a> CallableEvidenceImporter<'a> {
             }
         };
 
-        let mut impl_bindings = self.allocations.vector(evidence.impl_bindings.len()).map_err(allocation_error)?;
+        use telos_compiler_artifact::semantic::type_store::StaticArgumentV1;
+        let mut terms = self.allocations.vector(evidence.impl_bindings.len()).map_err(allocation_error)?;
+        let mut values = self.allocations.vector(evidence.impl_bindings.len()).map_err(allocation_error)?;
+        let mut previous = None;
         for binding in &evidence.impl_bindings {
-            impl_bindings.push((self.relocation.parameter(binding.parameter)?, self.relocation.ty(binding.ty)?));
+            if previous.is_some_and(|p| p >= binding.parameter) {
+                return Err(referential("derived evidence bindings are not strictly ordered"));
+            }
+            previous = Some(binding.parameter);
+            let parameter = self.relocation.parameter(binding.parameter)?;
+            match binding.argument {
+                StaticArgumentV1::Term { term } => terms.push((parameter, self.relocation.ty(term)?)),
+                StaticArgumentV1::Value { value } if self.store.type_parameter(parameter).value_classifier.is_some() => {
+                    values.push((parameter, self.relocation.value(value)?));
+                }
+                _ => return Err(referential("invalid derived evidence binding category")),
+            }
         }
-        impl_bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
+        terms.sort_unstable_by_key(|(parameter, _)| *parameter);
+        values.sort_unstable_by_key(|(parameter, _)| *parameter);
         let impl_bindings =
-            crate::types::substitution::TypeSubstitution::from_budgeted_entries(impl_bindings, self.allocations).map_err(|error| match error {
+            crate::types::substitution::TypeSubstitution::from_budgeted_classified_entries(terms, values, self.allocations).map_err(|error| match error {
                 crate::checker::analysis_map::AnalysisMapBuildError::Entries(_) => referential("callable Derived conformance bindings are not canonical"),
                 crate::checker::analysis_map::AnalysisMapBuildError::Allocation(error) => allocation_error(error),
             })?;

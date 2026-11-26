@@ -52,6 +52,17 @@ impl TypeSubstitution {
         })
     }
 
+    pub(crate) fn from_budgeted_classified_entries(
+        terms: Vec<(TypeParameterId, TypeId)>,
+        values: Vec<(TypeParameterId, crate::static_value::StaticValueId)>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, AnalysisMapBuildError> {
+        Ok(Self {
+            bindings: AnalysisMap::from_budgeted_entries(terms, allocations)?,
+            value_bindings: AnalysisMap::from_budgeted_entries(values, allocations)?,
+        })
+    }
+
     /// Reads bindings without exposing whether they use source or frozen storage.
     pub fn bindings(&self) -> &AnalysisMap<TypeParameterId, TypeId> {
         &self.bindings

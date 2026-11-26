@@ -1134,7 +1134,7 @@ tagged!(CallableConformanceFailureV1 {
 
 record!(CallableDerivedConformanceEvidenceV1 {
     origin: CallableDerivedConformanceOriginV1,
-    impl_bindings: Vec<CallableTypeBindingV1>,
+    impl_bindings: Vec<CallableStaticArgumentBindingV1>,
     nested: Vec<CallableNestedGenericEvidenceV1>,
 });
 
