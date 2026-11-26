@@ -55,6 +55,7 @@ fn enum_info(owner: DeclarationId, root: telos_semantic::types::id::TypeId, vari
         root_form: root,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         default_result_type: root,
         variants: variants.iter().map(|variant| variant.id.clone()).collect(),
         variant_families: Box::new([]),
