@@ -97,6 +97,9 @@ pub struct DataInfo {
     pub owner: DeclarationId,
     pub root_form: TypeId,
     pub generic_signature: Option<GenericSignature>,
+    /// Explicit compile-time construction/projection contract. Ordinary
+    /// `data` is runtime-only; `const data` is `DeclaredConst`.
+    pub static_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
     /// Canonical static-domain declaration product when this algebraic
     /// declaration is type-only. The exporter must consume this product
     /// rather than enumerate interned TypeStore history.
@@ -110,6 +113,12 @@ pub struct DataInfo {
 }
 
 impl DataInfo {
+    /// Whether the declaration's canonical constructor and component
+    /// projections are valid in static evaluation.
+    pub const fn is_static_capable(&self) -> bool {
+        self.static_capability.is_static_capable()
+    }
+
     pub fn find_component(&self, name: &str) -> Option<&DataComponentSemantic> {
         self.components
             .iter()
