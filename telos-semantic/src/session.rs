@@ -5970,11 +5970,33 @@ impl SemanticWorkspaceSession {
                 self.db.metrics().record_hit();
                 continue;
             }
+            // A resumed artifact retains owner-tracked contracts before the
+            // first source revision has reconstructed their prerequisites.
+            // The baseline is only a seed: do not ask its dependency-free
+            // provider to replace a tracked contract that the current source
+            // worklist will settle below. Keep the retained rows and edges
+            // intact for the actual source/admission provider's red-green check.
+            let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+            if previous_snapshot.is_none()
+                && current_modules.contains(signature.callable.module())
+                && callable_signature_work.contains(&signature.callable)
+                && self.db.index().dependencies_of(&contract_key).is_some_and(|edges| !edges.is_empty())
+            {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("defer retained source contract to its scheduled provider: {contract_key:?}");
+                }
+                continue;
+            }
             match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Blocked(reason) => {
+                    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                        eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+                    }
+                    return Err(QueryOutcome::Blocked(reason));
+                }
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
@@ -11229,6 +11251,9 @@ impl SemanticWorkspaceSession {
                 && !progress_before.changed(&self.db)
                 && !deferred_module_bodies.is_empty()
             {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("module-value body convergence made no progress: {deferred_module_bodies:?}; {convergence_work:?}");
+                }
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
         }
@@ -11726,6 +11751,9 @@ impl SemanticWorkspaceSession {
             .collect::<Vec<_>>();
         for (definition_id, definition_product) in static_definitions {
             let Some(module_bindings) = module_static_bindings.get(&definition_id.module) else {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!("checked static body missing module binding authority: {definition_id:?}");
+                }
                 return Err(QueryOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
             };
             let definition = &definition_product.definition;
