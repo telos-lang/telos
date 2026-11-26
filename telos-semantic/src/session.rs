@@ -12005,7 +12005,17 @@ impl SemanticWorkspaceSession {
                     constant_declarations.contains_key(&crate::static_constant::StaticConstantId(symbol.clone()))
                         || static_constants_table.get_by_symbol(symbol).is_some()
                 };
-                crate::static_callable::StaticCallableProgramTable::build(bodies, &is_static_constant, Arc::make_mut(&mut self.static_values))
+                let is_static_algebraic = |declaration: &crate::identity::DeclarationId| {
+                    declarations
+                        .algebraic_static_capability(declaration)
+                        .is_some_and(crate::algebraic_semantics::AlgebraicStaticCapability::is_static_capable)
+                };
+                crate::static_callable::StaticCallableProgramTable::build(
+                    bodies,
+                    &is_static_constant,
+                    &is_static_algebraic,
+                    Arc::make_mut(&mut self.static_values),
+                )
             };
         let imported_static_callable_programs = self
             .external_seed
