@@ -1580,6 +1580,11 @@ impl<'a> TypeGraphImporter<'a> {
             for mode in &lambda.parameter_modes {
                 parameter_modes.push(map_parameter_mode(mode.clone()));
             }
+            for (&kind, &mode) in parameter_kinds.iter().zip(parameter_modes.iter()) {
+                if !crate::types::parameter::expansion_mode_accepts_kind(mode, kind) {
+                    return Err(referential("lambda binder expansion kind mismatch"));
+                }
+            }
             let body = self.scoped_id(lambda.body)?;
             let result_kind = self.kind_id(lambda.result_kind)?;
             let id = self
@@ -2088,6 +2093,105 @@ mod tests {
             imported.store.arena().get_scoped(arguments[1]),
             ScopedTypeData::Bound { depth: 0, index: 1 }
         ));
+    }
+
+    #[test]
+    fn aggregate_capture_lambdas_round_trip_and_apply_with_distinct_domains() {
+        use crate::types::store::LabeledTypePackElement;
+        use crate::types::type_lambda::{ScopedLabeledTypePackElement, ScopedOpenRecord, ScopedRecordField, ScopedRecordTail};
+
+        let mut source = TypeStore::new();
+        let unit = source.unit();
+        let prefix = source.arena_mut().intern_scoped(ScopedTypeData::Free(unit));
+        let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let positionals = source.arena_mut().intern_scoped(ScopedTypeData::TypePack(Box::new([])));
+        let fixed = source.arena_mut().intern_scoped(ScopedTypeData::LabeledTypePack(Box::new([
+            ScopedLabeledTypePackElement { label: "id".into(), element: prefix },
+        ])));
+        let labeled = source.arena_mut().intern_scoped(ScopedTypeData::LabeledTypePackConcat(Box::new([fixed, bound])));
+        let ordered_body = source.arena_mut().intern_scoped(ScopedTypeData::TupleFromPacks { positionals, labeled });
+        let ordered = source.arena_mut().intern_lambda_with_modes(
+            Box::new([KindId::LABELED_TYPE_PACK]),
+            Box::new([GenericParameterMode::LabeledPack]),
+            ordered_body,
+            KindId::TYPE,
+            None,
+        );
+        source.type_lambda(ordered);
+
+        let row_body = source.arena_mut().intern_scoped(ScopedTypeData::OpenRecord(ScopedOpenRecord {
+            fields: Box::new([ScopedRecordField {
+                key: FieldKey::symbol("id"),
+                ty: prefix,
+                presence: StructuralMemberPresence::Required,
+            }]),
+            tail: ScopedRecordTail::Bound { depth: 0, index: 0 },
+        }));
+        let row = source.arena_mut().intern_lambda_with_modes(
+            Box::new([KindId::RECORD_ROW]),
+            Box::new([GenericParameterMode::LabeledPack]),
+            row_body,
+            KindId::TYPE,
+            None,
+        );
+        source.type_lambda(row);
+
+        let (world, projects) = super::super::identity::empty_owner_inputs();
+        let owners = StableOwnerCatalog::new(&world, &projects).unwrap();
+        let graph = source
+            .project_artifact(&Default::default(), crate::metadata::stable_identity::StableIdentityContext::new(&projects))
+            .expect("export aggregate capture lambdas");
+        let mut budget = AllocationBudget::new(1 << 24);
+        let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).expect("import aggregate capture lambdas");
+        let imported_form = |kind| {
+            imported.types.iter().copied().find(|&ty| {
+                let TypeData::Lambda(lambda) = imported.store.get(ty) else { return false };
+                let lambda = imported.store.arena().get_lambda(*lambda);
+                lambda.parameter_kinds.as_ref() == [kind]
+                    && lambda.parameter_modes.as_ref() == [GenericParameterMode::LabeledPack]
+            }).expect("relocated capture lambda with exact domain and mode")
+        };
+        let ordered = imported_form(KindId::LABELED_TYPE_PACK);
+        let row = imported_form(KindId::RECORD_ROW);
+        assert_ne!(ordered, row);
+        let mut store = imported.store;
+        let unit = store.unit();
+        let any = store.any();
+        let labeled = |label: &str, element| LabeledTypePackElement { label: label.into(), element };
+        let za = store.labeled_type_pack(Box::new([labeled("z", unit), labeled("a", any)])).unwrap();
+        let az = store.labeled_type_pack(Box::new([labeled("a", any), labeled("z", unit)])).unwrap();
+        let ordered_za = store.apply_type_form(ordered, &[za]).expect("apply imported ordered capture");
+        let ordered_az = store.apply_type_form(ordered, &[az]).expect("apply imported reordered capture");
+        assert_ne!(ordered_za, ordered_az);
+        for (ty, expected) in [(ordered_za, ["id", "z", "a"]), (ordered_az, ["id", "a", "z"])] {
+            let TypeData::Tuple(tuple) = store.get(ty) else { panic!("expected tuple") };
+            assert_eq!(tuple.elements.iter().map(|element| element.label.as_deref().unwrap()).collect::<Vec<_>>(), expected);
+        }
+
+        let z = RecordRowField::symbol_required("z", unit);
+        let a = RecordRowField::symbol_required("a", any);
+        let za = store.record_row_checked(vec![z.clone(), a.clone()], RecordRowTail::Closed).unwrap();
+        let az = store.record_row_checked(vec![a.clone(), z.clone()], RecordRowTail::Closed).unwrap();
+        let row_za = store.apply_static_form(row, &[StaticArgument::RecordRow(za)]).expect("apply imported row capture");
+        let row_az = store.apply_static_form(row, &[StaticArgument::RecordRow(az)]).expect("apply imported reordered row capture");
+        let expected = store.record_row_type_checked(vec![RecordRowField::symbol_required("id", unit), a, z], RecordRowTail::Closed).unwrap();
+        assert_eq!(row_za, expected);
+        assert_eq!(row_az, expected);
+        assert!(store.apply_static_form(ordered, &[StaticArgument::RecordRow(za)]).is_err());
+        assert!(store.apply_type_form(row, &[ordered_za]).is_err());
+
+        // Mode and kind are independently serialized; a re-encoded graph must
+        // not be able to smuggle a positional binder over a row domain.
+        let mut invalid = graph;
+        // The exact wire kind is obtained from the exported row lambda's body,
+        // not inferred from the spelling of its expansion operator.
+        let scoped = &invalid.scoped;
+        let lambda = invalid.lambdas.iter_mut().find(|lambda| {
+            matches!(&scoped[lambda.body.0 as usize], ScopedTypeV1::OpenRecord { .. })
+        }).expect("exported row capture lambda");
+        lambda.parameter_modes[0] = ParameterModeV1::PositionalPack;
+        let mut budget = AllocationBudget::new(1 << 24);
+        assert!(reconstruct_type_graph(&invalid, &Default::default(), &owners, &mut budget).is_err());
     }
 
     #[test]
