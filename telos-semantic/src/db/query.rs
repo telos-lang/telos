@@ -283,9 +283,14 @@ impl From<crate::db::LivePublicationError> for QueryFailureCause {
 fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<QueryFailureCause>) -> QueryOutcome<T> {
     let failure = match failure.into() {
         QueryFailureCause::Publication(
-            crate::db::LivePublicationError::StaleObservation { .. }
-            | crate::db::LivePublicationError::StaleRevision { .. },
-        ) => return query_blocked(db, key, BlockReason::SuppressedDependency),
+            error @ (crate::db::LivePublicationError::StaleObservation { .. }
+            | crate::db::LivePublicationError::StaleRevision { .. }),
+        ) => {
+            if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                eprintln!("query publication deferred: {key:?}: {error:?}");
+            }
+            return query_blocked(db, key, BlockReason::SuppressedDependency);
+        }
         QueryFailureCause::Publication(error) => error.to_string(),
         QueryFailureCause::Failure(failure) => failure,
     };
@@ -4181,6 +4186,21 @@ pub fn query_bootstrap_callable_declaration_contract(
                 let actual = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(current, store);
                 if expected == actual {
                     return QueryOutcome::Ready(current.clone());
+                }
+            }
+        }
+        if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+            eprintln!(
+                "bootstrap cannot replace tracked declaration contract {key:?}; expected={:?}; current={:?}",
+                crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store),
+                db.dependency_fingerprint(&key),
+            );
+            if let Some(edges) = db.index().dependencies_of(&key) {
+                for edge in edges {
+                    eprintln!(
+                        "  contract prerequisite {:?}: observed={:?}, current={:?}",
+                        edge.dependency, edge.observed_fingerprint, db.dependency_fingerprint(&edge.dependency),
+                    );
                 }
             }
         }
