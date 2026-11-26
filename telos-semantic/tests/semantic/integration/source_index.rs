@@ -94,6 +94,11 @@ fn intrinsic_static_facade_source_site_targets_authored_declaration() {
         index.site(&source.declaration_site).map(|site| &site.kind),
         Some(telos_semantic::SourceSiteKind::Declaration(target)) if target == &declaration
     ));
+    assert_eq!(source.kind, telos_semantic::source_index::SourceDeclarationKind::TypeData);
+    assert_eq!(
+        index.targets.get(&source.declaration_site),
+        Some(&SemanticTargetId::StaticDomain(telos_semantic::identity::StaticDomainDeclarationId::Nominal(declaration)))
+    );
 }
 
 #[test]
@@ -171,7 +176,7 @@ fn supertrait_references_are_indexed_to_canonical_trait_targets() {
 }
 
 #[test]
-fn type_data_and_associated_type_data_publish_static_domain_and_case_targets() {
+fn data_and_associated_data_publish_distinct_variant_and_static_case_targets() {
     let module = ModuleId::universe_root();
     let parsed = parse(
         "data State { Ready Failed(_ code: Int) }\nclass Owner { data Local { Here } }\nimpl Owner { data ImplState { There } }\n",
@@ -190,25 +195,28 @@ fn type_data_and_associated_type_data_publish_static_domain_and_case_targets() {
     let index = build_source_scope_index(module.clone(), &parsed.program, &context);
 
     let nominal = DeclarationId::new(module.clone(), "State".into());
-    let nominal_source = index.declaration_sources.get(&nominal).expect("type-data source record");
-    assert_eq!(nominal_source.kind, telos_semantic::source_index::SourceDeclarationKind::TypeData);
+    let nominal_source = index.declaration_sources.get(&nominal).expect("data source record");
+    assert_eq!(nominal_source.kind, telos_semantic::source_index::SourceDeclarationKind::Data);
     assert_eq!(
         index.targets.get(&nominal_source.declaration_site),
-        Some(&SemanticTargetId::StaticDomain(telos_semantic::identity::StaticDomainDeclarationId::Nominal(
-            nominal.clone()
-        )))
+        Some(&SemanticTargetId::Declaration(nominal.clone()))
     );
-    let ready = telos_semantic::identity::StaticCaseId::new(telos_semantic::identity::StaticDomainDeclarationId::Nominal(nominal), "Ready");
+    let ready = telos_semantic::VariantId::new(nominal, Selector::getter("Ready").unwrap());
     assert!(index.sites.values().any(|site| {
-        matches!(&site.kind, telos_semantic::SourceSiteKind::StaticCase(id) if id == &ready)
-            && index.targets.get(&site.id) == Some(&SemanticTargetId::StaticCase(ready.clone()))
+        matches!(&site.kind, telos_semantic::SourceSiteKind::Variant(id) if id == &ready)
+            && index.targets.get(&site.id) == Some(&SemanticTargetId::Variant(ready.clone()))
     }));
 
     let associated = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner, "Local");
     let domain = telos_semantic::identity::StaticDomainDeclarationId::Associated(associated);
+    let here = telos_semantic::identity::StaticCaseId::new(domain.clone(), "Here");
     assert!(index.sites.values().any(|site| {
         matches!(&site.kind, telos_semantic::SourceSiteKind::StaticDomain(id) if id == &domain)
             && index.targets.get(&site.id) == Some(&SemanticTargetId::StaticDomain(domain.clone()))
+    }));
+    assert!(index.sites.values().any(|site| {
+        matches!(&site.kind, telos_semantic::SourceSiteKind::StaticCase(id) if id == &here)
+            && index.targets.get(&site.id) == Some(&SemanticTargetId::StaticCase(here.clone()))
     }));
 
     let impl_associated = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(DeclarationId::new(module.clone(), "Owner".into()), "ImplState");
@@ -1654,22 +1662,14 @@ fn published_module_body_analysis_attaches_bindings_through_source_index() {
     let module = ModuleId::universe_root();
     let result =
         telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("module closure fixture should analyze");
-    let main = result
-        .snapshot
-        .callable_analyses
-        .values()
-        .find(|analysis| analysis.body_source_owner == Some(SourceOwner::Module(module.clone())))
-        .unwrap_or_else(|| {
-            panic!(
-                "published module-body analysis; callables={:?}",
-                result
-                    .snapshot
-                    .callable_analyses
-                    .values()
-                    .map(|analysis| (&analysis.callable, &analysis.body_source_owner))
-                    .collect::<Vec<_>>()
-            )
-        });
+    // Module source ownership is resolved during source-index publication,
+    // not required in the optional CallableAnalysis ownership override.
+    let module_main = CallableId::new(
+        DeclarationId::new(module.clone(), "<main>".into()),
+        Selector::getter("<main>").unwrap(),
+        DispatchSide::Instance,
+    );
+    let main = result.snapshot.callable_analyses.get(&module_main).expect("published module-body analysis");
     let source_index = &result.snapshot.source_index;
     let module_index = source_index.module(&module).expect("published source module");
     let attachment = module_index.attachments.get(&main.callable).expect("module-body analysis attachment");
@@ -1718,12 +1718,12 @@ fn universe_numbers_runtime_binding_attaches_to_its_module_source_site() {
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("numbers").unwrap()]));
     let result =
         telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("Universe numbers source should analyze");
-    let main = result
-        .snapshot
-        .callable_analyses
-        .values()
-        .find(|analysis| analysis.body_source_owner == Some(SourceOwner::Module(module.clone())))
-        .expect("published numbers module-body analysis");
+    let module_main = CallableId::new(
+        DeclarationId::new(module.clone(), "<main>".into()),
+        Selector::getter("<main>").unwrap(),
+        DispatchSide::Instance,
+    );
+    let main = result.snapshot.callable_analyses.get(&module_main).expect("published numbers module-body analysis");
     let binding = main.bindings.values().find(|binding| binding.name == "i").expect("numbers i binding");
     assert!(matches!(main.binding_origins.get(&binding.binding), Some(CallableBindingOrigin::BodyLocal)));
     let source_index = &result.snapshot.source_index;
