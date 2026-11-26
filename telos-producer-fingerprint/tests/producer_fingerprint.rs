@@ -136,6 +136,34 @@ fn prod_02_telos_doc_source_edit_changes_semantic_identity() {
     assert_ne!(initial, after_edit, "editing telos-doc source must change semantic producer identity");
 }
 
+/// The actual generic binder default lives in a nested production source file.
+#[test]
+fn labeled_capture_default_cutover_changes_semantic_producer_identity() {
+    let ws = workspace_root();
+    let crates = family_crates(ProducerFamily::Semantic);
+    assert!(crates.contains(&"telos-semantic"));
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let mock_ws = temp.path();
+    let relative = "telos-semantic/src/types/parameter.rs";
+    let current = fs::read_to_string(ws.join(relative)).expect("read binder implementation");
+    let new_default = "Self::LabeledPack => KindId::LABELED_TYPE_PACK,";
+    let old_default = "Self::LabeledPack => KindId::RECORD_ROW,";
+    assert_eq!(current.matches(new_default).count(), 1);
+    let previous = current.replacen(new_default, old_default, 1);
+
+    let path = mock_ws.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, &previous).unwrap();
+    let before = compute_family_digest(mock_ws, &crates, b"", b"");
+    fs::write(&path, &current).unwrap();
+    let after = compute_family_digest(mock_ws, &crates, b"", b"");
+    assert_ne!(before, after, "the labeled capture default changes semantic producer identity");
+
+    fs::write(&path, &previous).unwrap();
+    assert_eq!(before, compute_family_digest(mock_ws, &crates, b"", b""));
+}
+
 /// PROD-03: `telos-native-surface` source edit changes semantic and lowering identity.
 #[test]
 fn prod_03_native_surface_edit_changes_semantic_and_lowering() {

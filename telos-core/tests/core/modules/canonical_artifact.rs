@@ -1605,7 +1605,7 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
         ArtifactDigest,
         container::TeloscContainerBuilder,
         header::{
-            MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
+            MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_CURRENT, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
             TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities, TeloscHeaderV2,
         },
         identity::TeloscPackageIdentity,
@@ -1621,7 +1621,7 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
         semantic_model_version: telos_type_meta::SEMANTIC_MODEL_VERSION,
         stable_identity_schema: STABLE_IDENTITY_SCHEMA_V1,
         module_semantic_abi: MODULE_SEMANTIC_ABI_V3,
-        semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_V3,
+        semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_CURRENT,
         query_fingerprint_abi: QUERY_FINGERPRINT_ABI_CURRENT,
         native_surface_schema_version: telos_native_meta::NATIVE_SURFACE_SCHEMA_VERSION,
         native_catalog_fingerprint: foreign_catalog,
@@ -1785,7 +1785,7 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
     let limits = ValidationLimits::default();
     let built = build_universe_telosc(&view, &limits).unwrap();
     let parsed = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
-    for field in 0..13 {
+    for field in 0..14 {
         let mut header = parsed.header().clone();
         match field {
             0 => header.semantic_model_version += 1,
@@ -1813,6 +1813,8 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
             }
             // The reader admits a supported range; the version below it is incompatible.
             12 => header.type_metadata_schema_version = telos_type_meta::header::MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION - 1,
+            // Before the labeled-capture default cutover, compiler artifacts used V3.
+            13 => header.semantic_artifact_abi = telos_compiler_artifact::header::SEMANTIC_ARTIFACT_ABI_V3,
             _ => unreachable!(),
         }
         // Re-emit every section exactly as built (kind, schema, flags, payload),
@@ -1849,6 +1851,22 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
                 is_native_catalog_mismatch(&result),
                 "foreign native catalog fingerprint must fail before section materialization: {:?}",
                 result.err()
+            );
+        } else if field == 13 {
+            use telos_compiler_artifact::{ArtifactError, ValidationError, header::{SEMANTIC_ARTIFACT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3}};
+            use telos_core::modules::canonical_artifact::{TeloscArtifactError, TeloscStagingError};
+            assert!(
+                matches!(
+                    result,
+                    Err(TeloscArtifactError::Staging(TeloscStagingError::Artifact(ArtifactError::Validation(
+                        ValidationError::IncompatibleAbi {
+                            kind: "semantic_artifact_abi",
+                            found: SEMANTIC_ARTIFACT_ABI_V3,
+                            expected: SEMANTIC_ARTIFACT_ABI_CURRENT,
+                        }
+                    ))))
+                ),
+                "pre-cutover compiler authority must be rejected by the ABI gate"
             );
         } else {
             assert!(result.is_err(), "header field {field}");

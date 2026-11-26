@@ -63,8 +63,8 @@ pub fn inspect_compatibility(loader: &ArtifactLoader<'_>) -> CompatibilityReport
         CompatibilityItemReport {
             name: "Semantic ABI".to_string(),
             artifact_value: header.semantic_artifact_abi.to_string(),
-            current_value: SEMANTIC_ARTIFACT_ABI_V3.to_string(),
-            compatible: header.semantic_artifact_abi == SEMANTIC_ARTIFACT_ABI_V3,
+            current_value: SEMANTIC_ARTIFACT_ABI_CURRENT.to_string(),
+            compatible: header.semantic_artifact_abi == SEMANTIC_ARTIFACT_ABI_CURRENT,
         },
         CompatibilityItemReport {
             name: "Query ABI".to_string(),

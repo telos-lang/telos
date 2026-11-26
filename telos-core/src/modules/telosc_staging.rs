@@ -8,7 +8,7 @@
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
 use telos_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TeloscCapabilities, TeloscHeaderV2,
+    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_CURRENT, STABLE_IDENTITY_SCHEMA_V1, TeloscCapabilities, TeloscHeaderV2,
 };
 use telos_compiler_artifact::section::SectionKind;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
@@ -106,7 +106,7 @@ pub(crate) fn validate_compiler_header_abi(header: &TeloscHeaderV2) -> Result<()
         ("semantic_model_version", header.semantic_model_version, SEMANTIC_MODEL_VERSION),
         ("stable_identity_schema", header.stable_identity_schema, STABLE_IDENTITY_SCHEMA_V1),
         ("module_semantic_abi", header.module_semantic_abi, MODULE_SEMANTIC_ABI_V3),
-        ("semantic_artifact_abi", header.semantic_artifact_abi, SEMANTIC_ARTIFACT_ABI_V3),
+        ("semantic_artifact_abi", header.semantic_artifact_abi, SEMANTIC_ARTIFACT_ABI_CURRENT),
         ("query_fingerprint_abi", header.query_fingerprint_abi, QUERY_FINGERPRINT_ABI_CURRENT),
         (
             "native_surface_schema_version",

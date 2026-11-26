@@ -31,6 +31,11 @@ pub const QUERY_FINGERPRINT_ABI_V4: u32 = 4;
 pub const QUERY_FINGERPRINT_ABI_CURRENT: u32 = QUERY_FINGERPRINT_ABI_V4;
 pub const SEMANTIC_ARTIFACT_ABI_V2: u32 = 2;
 pub const SEMANTIC_ARTIFACT_ABI_V3: u32 = 3;
+/// V4 requires explicit record-row classification for labeled generic capture.
+/// The wire schema is unchanged; V3 compiler authority may reflect the former default.
+pub const SEMANTIC_ARTIFACT_ABI_V4: u32 = 4;
+/// The compiler artifact ABI produced and accepted by this toolchain.
+pub const SEMANTIC_ARTIFACT_ABI_CURRENT: u32 = SEMANTIC_ARTIFACT_ABI_V4;
 pub const STABLE_IDENTITY_SCHEMA_V1: u32 = 1;
 
 bitflags::bitflags! {

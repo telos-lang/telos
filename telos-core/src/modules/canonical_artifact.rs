@@ -25,7 +25,7 @@ use telos_compiler_artifact::digest::{
 };
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
+    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_CURRENT, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
     TELOSC_MIN_READER_SCHEMA_V2, TeloscHeaderV2,
 };
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
@@ -489,7 +489,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         semantic_model_version: SEMANTIC_MODEL_VERSION,
         stable_identity_schema: STABLE_IDENTITY_SCHEMA_V1,
         module_semantic_abi: MODULE_SEMANTIC_ABI_V3,
-        semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_V3,
+        semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_CURRENT,
         query_fingerprint_abi: QUERY_FINGERPRINT_ABI_CURRENT,
         native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
         native_catalog_fingerprint: view.compatibility.native_catalog_fingerprint,
