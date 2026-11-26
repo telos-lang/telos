@@ -911,7 +911,7 @@ pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trai
 
         let mut substitution = crate::types::substitution::TypeSubstitution::new();
         for (&parameter, &argument) in parameters.iter().zip(current.arguments.iter()) {
-            substitution.bind(parameter, argument);
+            substitution.bind_classified_term(store, parameter, argument);
         }
 
         path.push(current.declaration.clone());
@@ -1557,13 +1557,7 @@ fn bind_trait_argument(
     parameter: TypeParameterId,
     argument: TypeId,
 ) {
-    if store.type_parameter(parameter).value_classifier.is_some()
-        && let TypeData::Exact(value) = store.get(argument)
-    {
-        substitution.bind_value(parameter, *value);
-    } else {
-        substitution.bind(parameter, argument);
-    }
+    substitution.bind_classified_term(store, parameter, argument);
 }
 
 fn validate_constraints(

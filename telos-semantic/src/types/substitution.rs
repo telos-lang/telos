@@ -92,6 +92,32 @@ impl TypeSubstitution {
         self.bind_value_source(param, value).expect("type substitution is source mutable");
     }
 
+    /// Bind an identity-boundary term using the destination parameter's classifier.
+    pub fn bind_classified_term(&mut self, store: &TypeStore, parameter: TypeParameterId, argument: TypeId) {
+        if store.type_parameter(parameter).value_classifier.is_some()
+            && let TypeData::Exact(value) = store.get(argument)
+        {
+            self.bind_value(parameter, *value);
+        } else {
+            self.bind(parameter, argument);
+        }
+    }
+
+    /// Sequential composition: specialize this substitution's ranges using a later
+    /// substitution. Unlike recursive lookup, this preserves simultaneous
+    /// substitution semantics (including parameter permutations).
+    pub fn specialize_bindings(&self, store: &mut TypeStore, later: &Self) -> Result<Self, TypeSubstitutionError> {
+        let mut result = Self::new();
+        for (&parameter, &term) in self.bindings.iter() {
+            let specialized = later.try_apply(store, term)?;
+            result.bind_classified_term(store, parameter, specialized);
+        }
+        for (&parameter, &value) in self.value_bindings.iter() {
+            result.bind_value(parameter, value);
+        }
+        Ok(result)
+    }
+
     pub fn get(&self, param: TypeParameterId) -> Option<TypeId> {
         self.bindings.get(&param).copied()
     }
@@ -1091,6 +1117,29 @@ mod analysis_map_tests {
 
         let applied = substitution.try_apply(&mut store, parameter_form).expect("value substitution should remain canonical");
         assert!(matches!(store.get(applied), TypeData::Exact(actual) if *actual == value));
+    }
+
+    #[test]
+    fn sequential_specialization_preserves_symbolic_value_classification() {
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "Carrier".into()));
+        let classifier = store.nominal(DeclarationId::new(module, "Int".into()));
+        let n = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(classifier));
+        let m = store.intern_type_parameter(TypeParameterData::new(owner, 1, "M", KindId::TYPE).with_value_classifier(classifier));
+        let m_form = store.parameter_form(m);
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+            panic!("expected a canonical static value");
+        };
+        let mut first = TypeSubstitution::new();
+        first.bind_classified_term(&store, n, m_form);
+        let mut later = TypeSubstitution::new();
+        later.bind_value(m, value);
+        let specialized = first.specialize_bindings(&mut store, &later).expect("valid specialization");
+        assert_eq!(specialized.get(n), None);
+        assert_eq!(specialized.get_value(n), Some(value));
+        assert_eq!(first.get(n), Some(m_form));
+        assert_eq!(specialized.len(), 1);
     }
 
     #[test]
