@@ -1221,3 +1221,77 @@ class Runner {
         telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { .. }
     ));
 }
+
+/// Proper Pack value classifiers in trait headers must not be mistaken for
+/// legacy kinded type-pack binders. Generic conformance bounds must retain
+/// their static argument identities, even when no runtime witness is needed.
+#[test]
+fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
+    let fixture = Fixture::new(
+        r#"
+from universe.pack import PositionalPack, CompletePack
+
+trait AcceptPack<G: PositionalPack<Type>> {}
+trait ApplyPack<G: PositionalPack<Type>, A: CompletePack<Type>> {}
+
+class Probe {
+  Self.retain<G: PositionalPack<Type>, A: CompletePack<Type>, T>(_ value: T) -> T
+    where T |= AcceptPack<G>, T |= ApplyPack<G, A>
+  {
+    value
+  }
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+
+    let signature = fixture
+        .analysis
+        .snapshot
+        .callable_signatures
+        .get(&fixture.callable_id("Probe", "retain", DispatchSide::Class))
+        .expect("retain signature");
+    let generics = signature.generics.as_ref().expect("retain generic signature");
+    assert_eq!(generics.parameters.len(), 3);
+    let store = &fixture.analysis.snapshot.store;
+    let mut counts = Vec::new();
+    for constraint in generics.constraints.iter() {
+        if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+            assert!(matches!(subject, TypeTerm::Canonical(ty) if matches!(store.get(*ty), TypeData::Parameter(p) if *p == generics.parameters[2])));
+            let expected = match trait_ref.declaration.name.as_ref() {
+                "AcceptPack" => &generics.parameters[..1],
+                "ApplyPack" => &generics.parameters[..2],
+                name => panic!("unexpected conformance: {name}"),
+            };
+            assert_eq!(trait_ref.arguments.len(), expected.len());
+            for (argument, parameter) in trait_ref.arguments.iter().zip(expected) {
+                assert!(matches!(store.get(*argument), TypeData::Parameter(p) if p == parameter));
+            }
+            counts.push(expected.len());
+        }
+    }
+    counts.sort_unstable();
+    assert_eq!(counts, [1, 2]);
+}
+
+/// A repeated contextual projection in a nested nominal application must
+/// retain the same lexical conformance evidence at each argument position.
+#[test]
+fn repeated_associated_projection_in_applied_field_retains_lexical_evidence() {
+    let fixture = Fixture::new(
+        r#"
+trait Site<S> {}
+trait Arm<S> |= Site<S> {}
+trait Mapping<S, FA: Type -> Type, FR: Type -> Type> {
+  type Source: Arm<S>
+}
+class Invocation<S, At |= Site<S>, Selected |= Arm<S>> {}
+class Probe<S, FA: Type -> Type, FR: Type -> Type, Exposed>
+  where Exposed |= Mapping<S, FA, FR>
+{
+  _source: Invocation<S, Exposed::Source, Exposed::Source>
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+}
