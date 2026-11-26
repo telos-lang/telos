@@ -215,11 +215,12 @@ impl StaticCallableProgramTable {
     pub fn build<'s>(
         bodies: impl IntoIterator<Item = (&'s CallableAnalysis, CallableBodySyntax<'s>)>,
         is_static_constant: &dyn Fn(&SymbolId) -> bool,
+        is_static_algebraic: &dyn Fn(&crate::identity::DeclarationId) -> bool,
         values: &mut StaticValueStore,
     ) -> Self {
         let mut table = Self::default();
         for (analysis, syntax) in bodies {
-            let lowering = lower_callable(analysis, syntax, is_static_constant, values);
+            let lowering = lower_callable(analysis, syntax, is_static_constant, is_static_algebraic, values);
             table.insert(analysis.callable.clone(), lowering);
         }
         table
@@ -311,6 +312,7 @@ pub fn lower_callable(
     analysis: &CallableAnalysis,
     syntax: CallableBodySyntax<'_>,
     is_static_constant: &dyn Fn(&SymbolId) -> bool,
+    is_static_algebraic: &dyn Fn(&crate::identity::DeclarationId) -> bool,
     values: &mut StaticValueStore,
 ) -> StaticCallableLowering {
     let block = |range: SourceRange, reason: StaticBlockReason| {
@@ -323,7 +325,7 @@ pub fn lower_callable(
     if syntax.is_constructor {
         return block(analysis.body_range, StaticBlockReason::ClassInstantiation);
     }
-    let mut lowerer = Lowerer::new(analysis, is_static_constant, values);
+    let mut lowerer = Lowerer::new(analysis, is_static_constant, is_static_algebraic, values);
     let root = match syntax.body {
         CallableBodyContent::Block(statements) => lowerer.lower_body(statements, analysis.body_range),
         CallableBodyContent::Expression(expression) => lowerer.lower_expr(expression),
@@ -347,6 +349,7 @@ type Lowered = Result<OperationalNode, (SourceRange, StaticBlockReason)>;
 struct Lowerer<'a> {
     analysis: &'a CallableAnalysis,
     is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
+    is_static_algebraic: &'a dyn Fn(&crate::identity::DeclarationId) -> bool,
     values: &'a mut StaticValueStore,
     by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>>,
     parameters: BTreeMap<BindingId, u32>,
@@ -359,7 +362,12 @@ struct Lowerer<'a> {
 }
 
 impl<'a> Lowerer<'a> {
-    fn new(analysis: &'a CallableAnalysis, is_static_constant: &'a dyn Fn(&SymbolId) -> bool, values: &'a mut StaticValueStore) -> Self {
+    fn new(
+        analysis: &'a CallableAnalysis,
+        is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
+        is_static_algebraic: &'a dyn Fn(&crate::identity::DeclarationId) -> bool,
+        values: &'a mut StaticValueStore,
+    ) -> Self {
         let mut by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>> = BTreeMap::new();
         for expression in analysis.expressions.values() {
             by_range.entry((expression.range.start, expression.range.end)).or_default().push(expression);
@@ -375,6 +383,7 @@ impl<'a> Lowerer<'a> {
         Self {
             analysis,
             is_static_constant,
+            is_static_algebraic,
             values,
             by_range,
             parameters,
@@ -626,6 +635,9 @@ impl<'a> Lowerer<'a> {
                         ..
                     } = kind
                     {
+                        if !(self.is_static_algebraic)(&component.owner) {
+                            return Err((get.range, StaticBlockReason::Construct("a runtime-only data component")));
+                        }
                         let index = component.index;
                         let target = self.lower_expr(&get.object)?;
                         return Ok(OperationalNode::ComponentProjection {
@@ -817,13 +829,16 @@ impl<'a> Lowerer<'a> {
                     arguments,
                 })
             }
-            CheckedCall::Component(index) => {
+            CheckedCall::Component(component) => {
                 let (Some(receiver), true) = (receiver, arguments.is_empty()) else {
                     return Err((range, StaticBlockReason::MissingAuthority));
                 };
+                if !(self.is_static_algebraic)(&component.owner) {
+                    return Err((range, StaticBlockReason::Construct("a runtime-only data component")));
+                }
                 Ok(OperationalNode::ComponentProjection {
                     target: Box::new(receiver),
-                    index,
+                    index: component.index,
                 })
             }
         }
@@ -839,8 +854,18 @@ impl<'a> Lowerer<'a> {
                 ..
             } => {
                 let target = match target {
-                    InvocationTargetId::DataConstructor(constructor) => OperationalTarget::DataConstructor(constructor.owner.clone()),
-                    InvocationTargetId::VariantConstructor(constructor) => OperationalTarget::VariantConstructor(constructor.variant.clone()),
+                    InvocationTargetId::DataConstructor(constructor) => {
+                        if !(self.is_static_algebraic)(&constructor.owner) {
+                            return Err((range, StaticBlockReason::Construct("a runtime-only data construction")));
+                        }
+                        OperationalTarget::DataConstructor(constructor.owner.clone())
+                    }
+                    InvocationTargetId::VariantConstructor(constructor) => {
+                        if !(self.is_static_algebraic)(&constructor.variant.owner) {
+                            return Err((range, StaticBlockReason::Construct("a runtime-only data construction")));
+                        }
+                        OperationalTarget::VariantConstructor(constructor.variant.clone())
+                    }
                     InvocationTargetId::Behavioral(_) => return Err((range, StaticBlockReason::MissingAuthority)),
                 };
                 let mut lowered = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
@@ -880,11 +905,16 @@ impl<'a> Lowerer<'a> {
             AssociatedResolutionKind::ExactValue {
                 member: AssociatedMemberId::Variant(variant),
                 value_type,
-            } => Ok(Some(OperationalNode::StaticConstruction {
-                target: OperationalTarget::VariantConstructor(variant.clone()),
-                result_type: *value_type,
-                arguments: Vec::new(),
-            })),
+            } => {
+                if !(self.is_static_algebraic)(&variant.owner) {
+                    return Err((range, StaticBlockReason::Construct("a runtime-only data construction")));
+                }
+                Ok(Some(OperationalNode::StaticConstruction {
+                    target: OperationalTarget::VariantConstructor(variant.clone()),
+                    result_type: *value_type,
+                    arguments: Vec::new(),
+                }))
+            }
             AssociatedResolutionKind::StaticInvoke { .. } => self.lower_construction(range, kind, &[]).map(Some),
             _ => Ok(None),
         }
@@ -897,7 +927,7 @@ pub enum CheckedCall {
     /// A call through a call-table row.
     Site(StaticCallSite),
     /// A requirement witnessed by a data component: a component read.
-    Component(u32),
+    Component(crate::identity::DataComponentId),
 }
 
 /// Projects the checker's authority for one call expression into its
@@ -933,7 +963,7 @@ pub fn checked_call(authority: &ExpressionAnalysis, range: SourceRange) -> Resul
                 conditional_impl: None,
                 ..
             } => (callable.clone(), StaticCallDispatch::Exact),
-            RequirementSelectionTemplate::DataComponent { component, .. } => return Ok(CheckedCall::Component(component.index)),
+            RequirementSelectionTemplate::DataComponent { component, .. } => return Ok(CheckedCall::Component(component.clone())),
             RequirementSelectionTemplate::InherentCallable { .. } | RequirementSelectionTemplate::ConditionalInherent { .. } => {
                 return Err(StaticBlockReason::ConditionalDispatch);
             }
