@@ -5,7 +5,7 @@ from universe.type.domain import Kind
 from universe.type.type import Type
 
 /// Variance declared by a generic parameter.
-intrinsic data Variance {
+const intrinsic data Variance {
   /// A subtype argument preserves the declared subtype direction.
   Covariant
 
@@ -17,7 +17,7 @@ intrinsic data Variance {
 }
 
 /// One declared generic constraint retained in a reflected signature.
-intrinsic data GenericConstraint {
+const intrinsic data GenericConstraint {
   /// A kind constraint on a generic parameter.
   Kind(_ kind: Kind)
 
@@ -32,7 +32,7 @@ intrinsic data GenericConstraint {
 }
 
 /// One generic parameter in a reflected ordered signature.
-intrinsic data TypeParameter(
+const intrinsic data TypeParameter(
   /// Classifier of the parameter.
   kind: Kind,
 

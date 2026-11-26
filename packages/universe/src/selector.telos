@@ -14,13 +14,13 @@ export class SelectorSyntaxError is Error {}
 export class SelectorFormationError is Error {}
 
 /// Base of a selector: a named member or the subscript base.
-export native data SelectorBase {
+export const native data SelectorBase {
   Named(_ name: Symbol)
   Subscript
 }
 
 /// The five exact selector kinds.
-export native data SelectorKind {
+export const native data SelectorKind {
   Getter
   Setter
   Method
@@ -29,7 +29,7 @@ export native data SelectorKind {
 }
 
 /// One structural slot. Positional slots precede labeled ones.
-export native data SelectorSlot {
+export const native data SelectorSlot {
   Positional
   Label(_ name: Symbol)
 }
@@ -38,7 +38,7 @@ export native data SelectorSlot {
 /// A setter's assigned value is not a slot. The constructor is internal: values
 /// come from literals, `parse` or `make`, which enforce slot order and that the
 /// kind fits the base.
-export intrinsic data Selector internal(
+export const intrinsic data Selector internal(
   base: SelectorBase,
   kind: SelectorKind,
   slots: PositionalPack<SelectorSlot>,

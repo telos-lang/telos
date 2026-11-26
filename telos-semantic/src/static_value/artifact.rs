@@ -46,6 +46,12 @@ pub trait StaticValueContractLookup {
 
     /// Returns the authenticated contract for an exact enum variant.
     fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo>;
+
+    /// Declaration-level capability of an authenticated borrowed enum owner.
+    /// Missing authority is not evidence that a static value is admissible.
+    fn enum_static_capability(&self, _owner: &DeclarationId) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
+        None
+    }
 }
 
 /// Empty external contract authority used by standalone/local-only import APIs.
@@ -60,6 +66,22 @@ impl StaticValueContractLookup for EmptyStaticValueContractLookup {
     fn variant_info(&self, _variant: &VariantId) -> Option<&VariantInfo> {
         None
     }
+}
+
+fn require_static_enum_owner(
+    enums: &EnumSemanticTable,
+    upstream: &dyn StaticValueContractLookup,
+    owner: &DeclarationId,
+) -> Result<(), ArtifactError> {
+    let capability = enums
+        .enum_info(owner)
+        .map(|info| info.static_capability)
+        .or_else(|| upstream.enum_static_capability(owner))
+        .ok_or_else(|| referential("static variant owner has no loaded static capability"))?;
+    if !capability.is_static_capable() {
+        return Err(referential("runtime-only variant owner cannot authorize a static value"));
+    }
+    Ok(())
 }
 
 impl StaticRelocation {
@@ -949,6 +971,9 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
             .map(AsRef::as_ref)
             .or_else(|| upstream.data_info(&owner))
             .ok_or_else(|| referential("static data owner has no loaded contract"))?;
+        if !info.is_static_capable() {
+            return Err(referential("runtime-only data owner cannot authorize a static value"));
+        }
         if value.components.len() != info.components.len() {
             return Err(referential("static data component count disagrees with loaded contract"));
         }
@@ -998,6 +1023,7 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
             .variant_info(&variant)
             .or_else(|| upstream.variant_info(&variant))
             .ok_or_else(|| referential("static variant has no loaded contract"))?;
+        require_static_enum_owner(enums, upstream, &variant.owner)?;
         if value.fields.len() != info.fields.len() {
             return Err(referential("static variant field count disagrees with loaded contract"));
         }
@@ -1345,6 +1371,9 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     .map(AsRef::as_ref)
                     .or_else(|| upstream.data_info(&owner))
                     .ok_or_else(|| referential("static data owner has no loaded contract"))?;
+                if !info.is_static_capable() {
+                    return Err(referential("runtime-only data owner cannot authorize a static value"));
+                }
                 if wire.components.len() != info.components.len() {
                     return Err(referential("static data component count disagrees with loaded contract"));
                 }
@@ -1370,6 +1399,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     .variant_info(&variant)
                     .or_else(|| upstream.variant_info(&variant))
                     .ok_or_else(|| referential("static variant has no loaded contract"))?;
+                require_static_enum_owner(enums, upstream, &variant.owner)?;
                 if wire.fields.len() != info.fields.len() {
                     return Err(referential("static variant field count disagrees with loaded contract"));
                 }
@@ -1760,6 +1790,7 @@ mod shared_static_store_tests {
             root_form: ty,
             generic_signature: None,
             static_data: None,
+            static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
             shape: DataShape::Record,
             components: components.clone().into_boxed_slice(),
             constructor: DataConstructorSignature {
@@ -1821,6 +1852,7 @@ mod shared_static_store_tests {
         let lookup = TestContractLookup {
             data: Some((&owner, &info)),
             variant: None,
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         };
         let load = |graph: &StaticValueGraphV1, budget: &mut AllocationBudget| {
             import_static_value_graph_with_allocation_budget_and_contract_lookup(
@@ -1894,6 +1926,7 @@ mod shared_static_store_tests {
     struct TestContractLookup<'a> {
         data: Option<(&'a DeclarationId, &'a DataInfo)>,
         variant: Option<(&'a VariantId, &'a VariantInfo)>,
+        variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability,
     }
 
     impl StaticValueContractLookup for TestContractLookup<'_> {
@@ -1903,6 +1936,12 @@ mod shared_static_store_tests {
 
         fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo> {
             self.variant.filter(|(candidate, _)| *candidate == variant).map(|(_, info)| info)
+        }
+
+        fn enum_static_capability(&self, owner: &DeclarationId) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
+            self.variant
+                .filter(|(variant, _)| &variant.owner == owner)
+                .map(|_| self.variant_capability)
         }
     }
 
@@ -1920,6 +1959,7 @@ mod shared_static_store_tests {
             root_form: data_type,
             generic_signature: None,
             static_data: None,
+            static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
             shape: DataShape::Tuple,
             components: Vec::new().into_boxed_slice(),
             constructor: DataConstructorSignature {
@@ -2127,6 +2167,7 @@ mod shared_static_store_tests {
         let resolver = TestContractLookup {
             data: Some((&data_owner, &data_info)),
             variant: Some((&variant, &variant_info)),
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         };
         let data_value_id = ArtifactStaticValueId(
             u32::try_from(
@@ -2173,6 +2214,40 @@ mod shared_static_store_tests {
             StaticValueData::Variant(_)
         ));
 
+        let mut runtime_data = data_info.clone();
+        runtime_data.static_capability = crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly;
+        let runtime_data_lookup = TestContractLookup {
+            data: Some((&data_owner, &runtime_data)),
+            variant: Some((&variant, &variant_info)),
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+        };
+        let runtime_variant_lookup = TestContractLookup {
+            data: Some((&data_owner, &data_info)),
+            variant: Some((&variant, &variant_info)),
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
+        };
+        for (lookup, expected) in [
+            (&runtime_data_lookup, "runtime-only data owner"),
+            (&runtime_variant_lookup, "runtime-only variant owner"),
+        ] {
+            let mut rejected_receiver = StaticValueStore::new();
+            let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+                &mut rejected_receiver,
+                &graph,
+                &types,
+                &type_relocation,
+                &data,
+                &enums,
+                lookup,
+                &no_declaration,
+                &no_variant,
+                &limits,
+                &mut allocations,
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        }
+
         let mut empty_receiver = StaticValueStore::new();
         let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
             &mut empty_receiver,
@@ -2195,6 +2270,7 @@ mod shared_static_store_tests {
         let wrong_data_lookup = TestContractLookup {
             data: Some((&wrong_data_owner, &data_info)),
             variant: Some((&variant, &variant_info)),
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         };
         let mut wrong_data_receiver = StaticValueStore::new();
         let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
@@ -2216,6 +2292,7 @@ mod shared_static_store_tests {
         let wrong_variant_lookup = TestContractLookup {
             data: Some((&data_owner, &data_info)),
             variant: Some((&wrong_variant, &variant_info)),
+            variant_capability: crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
         };
         let mut wrong_variant_receiver = StaticValueStore::new();
         let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(

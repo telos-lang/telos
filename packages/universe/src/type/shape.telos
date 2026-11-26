@@ -6,7 +6,7 @@ from .type import AnyForm, Type
 from .identity import DeclarationRef
 
 /// Rest parameter modes retained by a callable type shape.
-intrinsic data CallableRestMode {
+const intrinsic data CallableRestMode {
   /// Positional rest parameters.
   Positional
 
@@ -18,7 +18,7 @@ intrinsic data CallableRestMode {
 }
 
 /// Type contract carried by a callable rest parameter.
-intrinsic data CallableRestContract {
+const intrinsic data CallableRestContract {
   /// The rest parameter accepts any element type.
   Unconstrained
 
@@ -30,7 +30,7 @@ intrinsic data CallableRestContract {
 }
 
 /// One parameter in a callable type's complete shape.
-intrinsic data CallableParameterShape {
+const intrinsic data CallableParameterShape {
   /// An unlabeled positional parameter.
   Positional(_ typeForm: Type)
 
@@ -42,7 +42,7 @@ intrinsic data CallableParameterShape {
 }
 
 /// Callable parameter and result types in declaration order.
-intrinsic data CallableShape(
+const intrinsic data CallableShape(
   /// Callable parameters in source order.
   parameters: PositionalPack<CallableParameterShape>,
 
@@ -51,7 +51,7 @@ intrinsic data CallableShape(
 )
 
 /// One-level structural observation of a closed type value.
-intrinsic data TypeShape {
+const intrinsic data TypeShape {
   /// The top type.
   Top
 
@@ -81,7 +81,7 @@ intrinsic data TypeShape {
 }
 
 /// A static type argument or an explicit dynamic boundary argument.
-intrinsic data Argument {
+const intrinsic data Argument {
   /// A statically known argument value.
   Static(_ value: Any)
 

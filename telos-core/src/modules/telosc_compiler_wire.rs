@@ -79,6 +79,13 @@ impl StaticValueContractLookup for AdmittedPrefixStaticContracts<'_> {
             .rev()
             .find_map(|generation| generation.snapshot.enum_semantics.variant_info(variant))
     }
+
+    fn enum_static_capability(&self, owner: &DeclarationId) -> Option<telos_semantic::algebraic_semantics::AlgebraicStaticCapability> {
+        self.generations
+            .iter()
+            .rev()
+            .find_map(|generation| generation.snapshot.enum_semantics.enum_info(owner).map(|info| info.static_capability))
+    }
 }
 
 /// Fully validated immutable multi-artifact base prior to workspace

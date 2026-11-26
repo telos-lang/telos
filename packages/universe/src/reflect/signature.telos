@@ -3,7 +3,7 @@
 from .type_descriptor import TypeDescriptor
 
 /// Reflected field name and declared type.
-intrinsic data FieldSignature(
+const intrinsic data FieldSignature(
   /// External field name.
   name: Symbol,
 

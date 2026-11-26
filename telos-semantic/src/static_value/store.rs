@@ -355,6 +355,9 @@ pub enum StaticValueStoreError {
     /// The canonical data declaration/constructor metadata is inconsistent.
     #[error("static data components do not match canonical declaration metadata")]
     InvalidDataComponents,
+    /// An ordinary nominal data declaration has not authorized static construction.
+    #[error("runtime-only data cannot enter the static value store")]
+    RuntimeOnlyData,
     /// A data value has the wrong constructor identity or result type.
     #[error("static data constructor/result type does not match canonical declaration metadata")]
     InvalidDataIdentity,
@@ -1274,6 +1277,9 @@ impl StaticValueStore {
         components: Vec<(DataComponentId, StaticValueRef)>,
         types: &TypeStore,
     ) -> Result<StaticValueRef, StaticValueStoreError> {
+        if !info.is_static_capable() {
+            return Err(StaticValueStoreError::RuntimeOnlyData);
+        }
         self.check_children(components.iter().map(|(_, value)| *value))?;
         let result_kind = self.checked_kind(result_type, types)?;
         if result_kind != KindId::TYPE {

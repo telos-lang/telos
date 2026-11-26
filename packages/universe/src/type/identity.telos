@@ -6,7 +6,7 @@ from universe.reflect.module_identity import ModuleIdentity
 ///
 /// The constructor is internal so source code cannot manufacture a declaration
 /// identity from a spelling alone.
-intrinsic data DeclarationRef internal(
+const intrinsic data DeclarationRef internal(
   /// Module that owns the declaration.
   module: ModuleIdentity,
 

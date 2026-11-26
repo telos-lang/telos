@@ -37,7 +37,7 @@ trait UnorderedProduct {
 }
 
 /// Classification of product structure.
-intrinsic data ProductKind {
+const intrinsic data ProductKind {
     /// Ordered sequence of fields (tuples).
     Ordered
     /// Unordered set of named fields (records).
@@ -45,7 +45,7 @@ intrinsic data ProductKind {
 }
 
 /// Structural representation of a product type shape.
-intrinsic data ProductShape {
+const intrinsic data ProductShape {
     /// Ordered product shape.
     Ordered(_ shape: OrderedShape)
     /// Unordered product shape.
@@ -53,7 +53,7 @@ intrinsic data ProductShape {
 }
 
 /// Tail descriptor for ordered products with rest elements.
-intrinsic data OrderedTail<Rest> {
+const intrinsic data OrderedTail<Rest> {
     /// Fixed-length closed product without rest fields.
     Closed
     /// Uniformly typed rest elements of type `valueType`.
@@ -71,14 +71,14 @@ type PositionalTail = OrderedTail<PositionalPack<Type>>
 type LabeledTail = OrderedTail<LabeledPack<Type>>
 
 /// Structural shape of an ordered product (e.g. tuple).
-intrinsic data OrderedShape(
+const intrinsic data OrderedShape(
     _ entries: CompletePack<Type>,
     _ positionalTail: PositionalTail,
     _ labeledTail: LabeledTail,
 )
 
 /// Presence specification for record fields.
-intrinsic data Presence {
+const intrinsic data Presence {
     /// The field is mandatory.
     Required
     /// The field is optional.
@@ -86,13 +86,13 @@ intrinsic data Presence {
 }
 
 /// Type and presence information for a field.
-intrinsic data FieldInfo(
+const intrinsic data FieldInfo(
     _ valueType: Type,
     _ presence: Presence,
 )
 
 /// Named product field descriptor.
-intrinsic data ProductField(
+const intrinsic data ProductField(
     _ key: FieldKey,
     _ valueType: Type,
     _ presence: Presence,
@@ -102,7 +102,7 @@ intrinsic data ProductField(
 type FixedFields = { **[FieldKey]: FieldInfo }
 
 /// Tail descriptor for unordered products with dynamic row extensions.
-intrinsic data UnorderedTail {
+const intrinsic data UnorderedTail {
     /// Closed record without additional fields.
     Closed
     /// Dynamic fields matching `keyType` and `valueType`.
@@ -114,13 +114,13 @@ intrinsic data UnorderedTail {
 }
 
 /// Structural shape of an unordered record type.
-intrinsic data UnorderedShape(
+const intrinsic data UnorderedShape(
     _ fields: FixedFields,
     _ tail: UnorderedTail,
 )
 
 /// Outcome of a compile-time field lookup on an unordered shape.
-intrinsic data FieldLookup {
+const intrinsic data FieldLookup {
     /// Field exists and is required.
     Required(_ valueType: Type)
     /// Field exists and is optional.
@@ -132,7 +132,7 @@ intrinsic data FieldLookup {
 }
 
 /// Decomposed view of an unordered shape.
-intrinsic data UnorderedShapeView {
+const intrinsic data UnorderedShapeView {
     /// Empty record shape with remaining tail.
     Empty(_ tail: UnorderedTail)
     /// Non-empty record shape with head field and remaining fields.
@@ -155,7 +155,7 @@ trait Sum {
 }
 
 /// Variant descriptor in an algebraic sum type.
-intrinsic data Variant(
+const intrinsic data Variant(
     _ name: Symbol,
     _ shape: ProductShape,
 )

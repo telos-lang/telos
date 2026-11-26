@@ -1,7 +1,7 @@
 //! The gradual type-level boundary.
 
 /// The static marker for a dynamic typing boundary.
-export intrinsic data Boundary { Dynamic }
+export const intrinsic data Boundary { Dynamic }
 
 /// The gradual boundary value.
 export const Dynamic = Boundary::Dynamic
