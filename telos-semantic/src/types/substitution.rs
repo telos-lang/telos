@@ -65,11 +65,19 @@ impl TypeSubstitution {
     /// Mutates source-side substitutions. Imported frozen substitutions reject
     /// writes with a typed error.
     pub fn bind_source(&mut self, param: TypeParameterId, ty: TypeId) -> Result<(), FrozenAnalysisMapMutation> {
+        if self.bindings.is_frozen() || self.value_bindings.is_frozen() {
+            return Err(FrozenAnalysisMapMutation);
+        }
+        self.value_bindings.remove_source(&param)?;
         self.bindings.insert_source(param, ty).map(|_| ())
     }
 
     /// Mutates source-side value substitutions.
     pub fn bind_value_source(&mut self, param: TypeParameterId, value: crate::static_value::StaticValueId) -> Result<(), FrozenAnalysisMapMutation> {
+        if self.bindings.is_frozen() || self.value_bindings.is_frozen() {
+            return Err(FrozenAnalysisMapMutation);
+        }
+        self.bindings.remove_source(&param)?;
         self.value_bindings.insert_source(param, value).map(|_| ())
     }
 
@@ -1086,6 +1094,26 @@ mod analysis_map_tests {
     }
 
     #[test]
+    fn rebinding_preserves_exclusive_argument_categories() {
+        let mut store = TypeStore::new();
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+            panic!("expected a canonical static value");
+        };
+        let parameter = TypeParameterId(1);
+        let term = TypeId(2);
+        let mut substitution = TypeSubstitution::new();
+        substitution.bind(parameter, term);
+        substitution.bind_value(parameter, value);
+        assert_eq!(substitution.get(parameter), None);
+        assert_eq!(substitution.get_value(parameter), Some(value));
+        assert_eq!(substitution.len(), 1);
+        substitution.bind(parameter, term);
+        assert_eq!(substitution.get(parameter), Some(term));
+        assert_eq!(substitution.get_value(parameter), None);
+        assert_eq!(substitution.len(), 1);
+    }
+
+    #[test]
     fn source_and_frozen_substitutions_have_equal_ordered_reads() {
         let source = TypeSubstitution::from_bindings(HashMap::from([(TypeParameterId(9), TypeId(90)), (TypeParameterId(2), TypeId(20))]));
         let mut allocations = AllocationBudget::new(1024);
@@ -1111,6 +1139,12 @@ mod analysis_map_tests {
         let clone = frozen.clone();
 
         assert!(frozen.bind_source(TypeParameterId(4), TypeId(40)).is_err());
+        let mut store = TypeStore::new();
+        let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3)) else {
+            panic!("expected a canonical static value");
+        };
+        assert!(frozen.bind_value_source(TypeParameterId(3), value).is_err());
+        assert!(frozen.bind_value_source(TypeParameterId(4), value).is_err());
         assert_eq!(frozen, clone);
     }
 
