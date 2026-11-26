@@ -6354,7 +6354,21 @@ impl SemanticWorkspaceSession {
             dispatch.remove_surface(declaration);
         }
         for callable in callable_signature_work.iter().filter(|callable| current_modules.contains(callable.module())) {
-            callable_signatures.remove(callable);
+            // A bodyless source anchor participates in the syntax worklist,
+            // but an exact, selector-level native catalog signature is not
+            // source-owned. Inherent admission deliberately skips such
+            // anchors, so removing the seeded row here would orphan the
+            // already-published declaration-contract query. Keep only an
+            // unchanged catalog-owned seed; source-typed and ABI-erased
+            // anchors still have to be rebuilt by their source producer.
+            let retains_catalog_authority = self.base_callable_signatures.get(callable).is_some_and(|seed| {
+                seed.native_id.is_some()
+                    && seed.source.is_none()
+                    && callable_signatures.get(callable) == Some(seed)
+            });
+            if !retains_catalog_authority {
+                callable_signatures.remove(callable);
+            }
         }
         for callable in &contribution_delta.callable_signatures_removed {
             callable_signatures.remove(callable);
@@ -8509,7 +8523,7 @@ impl SemanticWorkspaceSession {
                     .push(contribution.clone());
             }
             for (target, contributions) in contributions_by_target {
-                let primary_surface = dispatch
+                let mut primary_surface = dispatch
                     .get_surface(&target)
                     .cloned()
                     .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(target.clone())));
@@ -8518,6 +8532,31 @@ impl SemanticWorkspaceSession {
                     .filter(|(callable, _)| callable.try_declaration_owner() == Some(&target))
                     .map(|(callable, signature)| (callable.clone(), signature.clone()))
                     .collect::<HashMap<_, _>>();
+                // Structural surface rebuilding also discards the bootstrap
+                // projection. Restore exact catalog-owned entries from the
+                // retained signature authority before merging source impls.
+                // Never replay source-owned native anchors or overwrite a
+                // primary member already published by its source provider.
+                if current_modules.contains(&target.module) {
+                    for (callable, signature) in &primary_signatures {
+                        if signature.native_id.is_none()
+                            || signature.source.is_some()
+                            || self.base_callable_signatures.get(callable) != Some(signature)
+                            || primary_surface.surface(signature.side).get_callable(&signature.selector).is_some()
+                        {
+                            continue;
+                        }
+                        let visibility = self.base_dispatch.get_surface(&target)
+                            .and_then(|surface| surface.surface(signature.side).callable_visibility.get(&signature.selector))
+                            .copied()
+                            .unwrap_or(crate::surface::MemberVisibility::Public);
+                        primary_surface.add_callable_with_visibility(
+                            signature.side,
+                            crate::checker::declaration_signature::project_semantic_signature(signature),
+                            visibility,
+                        );
+                    }
+                }
                 let effective = crate::impls::build_effective_surface(
                     &target,
                     &primary_surface,

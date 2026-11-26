@@ -3495,6 +3495,37 @@ mod negative_fact_tests {
     }
 
     #[test]
+    fn bootstrap_catalog_owned_bool_constructors_survive_source_settlement() {
+        use crate::db::fingerprint;
+        use crate::identity::{CallableId, DispatchSide};
+        use telos_common::selector::{Selector, SelectorSlot};
+
+        let image = canonical_universe_formal_image().expect("formal bootstrap");
+        let snapshot = image.snapshot();
+        let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool);
+        let surface = snapshot.dispatch.get_surface(&owner).expect("final Bool surface");
+        for slots in [vec![], vec![SelectorSlot::Positional]] {
+            let selector = Selector::method("call", slots).unwrap();
+            let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
+            let signature = snapshot.callable_signatures.get(&callable)
+                .unwrap_or_else(|| panic!("catalog-owned signature lost during settlement: {callable:?}"));
+            assert!(signature.native_id.is_some());
+            assert_eq!(surface.get_callable_id(DispatchSide::Class, &selector), Some(&callable));
+            assert!(snapshot.callable_definitions.get(&callable).is_none());
+            let contract = snapshot.callable_declaration_contracts.get(&callable).expect("catalog declaration contract");
+            let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+            let signature_key = QueryKey::CallableSignature(callable);
+            let contract_fingerprint = fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store);
+            assert_eq!(contract_fingerprint, fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &snapshot.store));
+            assert_eq!(image.query_image().product_fingerprint(&contract_key), Some(contract_fingerprint));
+            assert_eq!(
+                image.query_image().product_fingerprint(&signature_key),
+                Some(fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
+            );
+        }
+    }
+
+    #[test]
     fn list_get_returns_declared_option_contract() {
         let image = canonical_universe_formal_image().unwrap();
         let snapshot = image.snapshot();
