@@ -8540,7 +8540,9 @@ mod package_owned_identity_tests {
         use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 
         let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("callable_definition_probe").unwrap()]));
-        let source: Arc<str> = Arc::from("class Api { Self.value() -> Int { 1 } }\n");
+        // Primary declaration bodies do not populate the session\u0027s accepted
+        // impl-definition table. Exercise the actual admitted definition path.
+        let source: Arc<str> = Arc::from("class Api {}\nimpl Api { Self.value() -> Int { 1 } }\n");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
         assert!(!snapshot.has_errors());
@@ -8550,7 +8552,9 @@ mod package_owned_identity_tests {
             DispatchSide::Class,
         );
         let signature = snapshot.callable_signatures.get(&callable).expect("canonical effective signature");
-        let definition = snapshot.callable_definitions.get(&callable).expect("accepted definition");
+        let definition = snapshot.callable_definitions.get(&callable).expect("accepted inherent definition");
+        assert!(matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)));
+        assert!(snapshot.callable_analyses.get(&callable).is_some(), "admitted callable must have a checked body");
         assert_eq!(signature.return_validation, ReturnContractValidation::Satisfied(EvidenceStatus::Established));
         assert_ne!(signature.return_validation, definition.contract.initial_return_validation());
         let original_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(definition, &snapshot.store);
