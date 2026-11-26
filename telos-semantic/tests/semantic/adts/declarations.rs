@@ -228,6 +228,7 @@ fn adt_req_01_02_04_requirements_report_satisfied_missing_and_incompatible_cases
         root_form: nominal_owner,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         default_result_type: nominal_owner,
         variants: variants.iter().map(|v| v.id.clone()).collect(),
         variant_families: Box::new([]),
