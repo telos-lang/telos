@@ -655,7 +655,11 @@ impl StaticSpecializationEnvironmentKey {
         }
 
         let resolved_subst_map = close_substitution_map(raw_subst_map, types, None, None)?;
-        Ok(TypeSubstitution::from_bindings(resolved_subst_map))
+        let mut substitution = TypeSubstitution::new();
+        for (parameter, argument) in resolved_subst_map {
+            substitution.bind_classified_term(types, parameter, argument);
+        }
+        Ok(substitution)
     }
 }
 

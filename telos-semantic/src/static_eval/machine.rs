@@ -5856,6 +5856,13 @@ impl<'a> StaticEvaluator<'a> {
                 .ok_or_else(missing)?;
                 if let crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) = evidence {
                     selected_derived_bindings.extend(evidence.impl_bindings.bindings().iter().map(|(parameter, ty)| (*parameter, *ty)));
+                    if !evidence.impl_bindings.value_bindings().is_empty() {
+                        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        for (&parameter, &value) in evidence.impl_bindings.value_bindings().iter() {
+                            let exact = types.intern_with_kind(crate::types::store::TypeData::Exact(value), crate::types::id::KindId::TYPE);
+                            selected_derived_bindings.push((parameter, exact));
+                        }
+                    }
                 }
                 match selection {
                     Witness::ConformanceCallable { callable } | Witness::TraitDefault { callable } => callable.clone(),
@@ -5953,10 +5960,15 @@ impl<'a> StaticEvaluator<'a> {
         }
         if let Some(specialization) = &site.specialization {
             for (parameter, argument) in specialization.bindings.iter() {
-                let crate::types::store::StaticArgument::Term(ty) = argument else {
-                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                let ty = match argument {
+                    crate::types::store::StaticArgument::Term(ty) => *ty,
+                    crate::types::store::StaticArgument::Value(value) => {
+                        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        types.intern_with_kind(crate::types::store::TypeData::Exact(*value), crate::types::id::KindId::TYPE)
+                    }
+                    _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                 };
-                type_bindings.push((*parameter, *ty));
+                type_bindings.push((*parameter, ty));
             }
             conformance_bindings.extend(specialization.conformances.iter());
         }
