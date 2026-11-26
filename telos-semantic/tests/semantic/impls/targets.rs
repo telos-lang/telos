@@ -716,7 +716,7 @@ fn record_structural_impls_use_canonical_owner_and_equivalent_spellings() {
     let module = record_decl.module.clone();
     let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
 
-    let covering = telos_ast::parse("impl<**Fs> Record<**Fs> {}\n", 0);
+    let covering = telos_ast::parse("impl<**Fs> Record<**Fs> where Fs: RecordFields {}\n", 0);
     assert!(covering.errors.is_empty(), "parse errors: {:?}", covering.errors);
     let telos_ast::ast::Statement::Impl(covering_impl) = &covering.program.statements[0] else {
         panic!("expected impl")
@@ -840,7 +840,7 @@ fn row_parameter_covering_impl_materializes_through_record_row_identity() {
     resolver.insert("RowProduct", row_product.clone());
 
     let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
-    let parsed = telos_ast::parse("impl<**Fs> RowProduct<**Fs> {}\n", 0);
+    let parsed = telos_ast::parse("impl<**Fs> RowProduct<**Fs> where Fs: RecordFields {}\n", 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let telos_ast::ast::Statement::Impl(implementation) = &parsed.program.statements[0] else {
         panic!("expected impl")

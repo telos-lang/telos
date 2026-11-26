@@ -436,7 +436,7 @@ fn open_record_expansion_preserves_tail_and_allows_disjoint_extension() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } {
+  Self.spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } where R: RecordFields {
     let result = { **value, extra: true }
     result
   }
@@ -464,7 +464,7 @@ fn concrete_record_annotation_proves_open_extension_disjointness() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit {
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit where R: RecordFields {
     let result: { known: Int, extra: Bool, **R } = { **value, extra: true }
   }
 }
@@ -482,7 +482,7 @@ fn open_record_extension_requires_proven_tail_absence() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit {
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit where R: RecordFields {
     let result = { **value, extra: true }
   }
 }
@@ -556,7 +556,7 @@ fn incompatible_open_record_expansions_have_explicit_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.merge<**R, **S>(
+  Self.merge<R: RecordFields, S: RecordFields>(
       _ left: { left: Int, **R },
       _ right: { right: Int, **S }
   ) -> Dynamic {

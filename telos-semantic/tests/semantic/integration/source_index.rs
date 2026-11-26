@@ -268,15 +268,15 @@ fn structural_projection_occurrences_navigate_to_owner_qualified_source_members(
 intrinsic type data CompleteTypePack
 intrinsic type data RecordFields
 intrinsic data Tuple<***Es>(***Es)
-intrinsic data Record<**Fs> { **Fs }
+intrinsic data Record<**Fs> where Fs: RecordFields { **Fs }
 impl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack }
-impl<**Fs> Record<**Fs> {
+impl<**Fs> Record<**Fs> where Fs: RecordFields {
   intrinsic type Fields: RecordFields
   intrinsic type Value: Type
 }
 type TupleEntryPack<***Es> = Tuple<***Es>::Entries
-type RecordFieldRow<**Fs> = Record<**Fs>::Fields
-type RecordFieldValue<**Fs> = Record<**Fs>::Value
+type RecordFieldRow<**Fs> where Fs: RecordFields = Record<**Fs>::Fields
+type RecordFieldValue<**Fs> where Fs: RecordFields = Record<**Fs>::Value
 type OrdinaryEnumCase = UnresolvedEnum::Some
 "#;
     let parsed = parse(source, 0);
@@ -933,7 +933,7 @@ fn plain_initializer_generic_parameters_have_source_targets() {
 
 #[test]
 fn product_expansion_parameters_and_record_remainders_have_source_targets() {
-    let source = concat!("type Envelope<**Fs> = Record<**Fs>\n", "let { name, **rest } = source\n", "rest\n",);
+    let source = concat!("type Envelope<**Fs> where Fs: RecordFields = Record<**Fs>\n", "let { name, **rest } = source\n", "rest\n",);
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -941,7 +941,7 @@ fn product_expansion_parameters_and_record_remainders_have_source_targets() {
     resolver.insert("Record", DeclarationId::new(module.clone(), "Record".into()));
 
     let targets = resolve_type_parameter_source_targets(&module, &parsed.program, &resolver);
-    let parameter_start = source.find("Fs:").expect("product parameter");
+    let parameter_start = source.find("**Fs").expect("product parameter") + 2;
     let parameter_range: SourceRange = (parameter_start..parameter_start + 2).into();
     assert_eq!(targets.declarations.get(&parameter_range).map(String::as_str), Some("Fs"));
     let parameter_use = source.rfind("Fs>").expect("product parameter use");

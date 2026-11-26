@@ -434,9 +434,9 @@ async fn goto_definition_on_structural_type_members_uses_canonical_owner_source(
     let source = concat!(
         "from universe.tuple import Tuple, CompleteTypePack\n",
         "from universe.record import Record, RecordFields\n",
-        "type TupleProjection<***Es: CompleteTypePack> = Tuple<***Es>::Entries\n",
-        "type RecordFieldsProjection<**Fs: RecordFields> = Record<**Fs>::Fields\n",
-        "type RecordValueProjection<**Fs: RecordFields> = Record<**Fs>::Value\n",
+        "type TupleProjection<***Es> where Es: CompleteTypePack = Tuple<***Es>::Entries\n",
+        "type RecordFieldsProjection<**Fs> where Fs: RecordFields = Record<**Fs>::Fields\n",
+        "type RecordValueProjection<**Fs> where Fs: RecordFields = Record<**Fs>::Value\n",
         "export TupleProjection, RecordFieldsProjection, RecordValueProjection\n",
     );
     let main_path = workspace.write("main.telos", source);
@@ -575,7 +575,7 @@ async fn goto_definition_tracks_product_binders_and_record_remainders() {
     workspace.write(".telos", "");
     let source = concat!(
         "from universe.record import Record, RecordFields\n",
-        "type Envelope<**Fs: RecordFields> = Record<**Fs>\n",
+        "type Envelope<**Fs> where Fs: RecordFields = Record<**Fs>\n",
         "let { name, **rest } = source\n",
         "rest\n",
     );

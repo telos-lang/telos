@@ -791,10 +791,10 @@ fn test_covering_body_nested_shapes_publish_no_impl_parameters() {
     let source = r#"
 trait HasItem { type Item }
 data Box<T>()
-data Envelope<**Rows> { **Rows }
-data Triple<X, Y, Z, **Rows> { **Rows }
+data Envelope<**Rows> where Rows: RecordFields { **Rows }
+data Triple<X, Y, Z, **Rows> where Rows: RecordFields { **Rows }
 
-impl<A, B, C, **Fields> Triple<B, C, A, **Fields> {
+impl<A, B, C, **Fields> Triple<B, C, A, **Fields> where Fields: RecordFields {
   Self.inspect<U>(
     _ applied: Box<A>,
     _ tuple: (A, B),

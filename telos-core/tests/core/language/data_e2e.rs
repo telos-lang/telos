@@ -307,7 +307,7 @@ fn data_canonical_identity_retains_phantom_and_row_arguments() {
     let (mut vm, module) = run_inline(
         r#"
 data Tag<T>()
-data PhantomRow<**Fs: RecordFields>()
+data PhantomRow<**Fs>() where Fs: RecordFields
 class Factory {
   Self.tag<T>(witness: T) -> Tag<T> = Tag()
   Self.row<T>(witness: T) -> PhantomRow<**{ payload: T }> { PhantomRow() }
@@ -772,7 +772,7 @@ let same = t1 === t2
 fn p4_shape_generic_tuple_specializations_share_behavior_and_keep_exact_descriptors() {
     let (vm, module) = run_inline(
         r#"
-data MyTuple<***Es: CompleteTypePack>(***Es)
+data MyTuple<***Es>(***Es) where Es: CompleteTypePack
 
 let one = MyTuple(1)
 let two = MyTuple(1, "x")
@@ -814,7 +814,7 @@ let same_class = one.class === two.class
 fn p4_shape_generic_record_specializations_expose_generated_fields_without_fake_declarations() {
     let (vm, module) = run_inline(
         r#"
-data MyRecord<**Fs: RecordFields> {
+data MyRecord<**Fs> where Fs: RecordFields {
   **Fs
 }
 
@@ -870,8 +870,8 @@ fn cross_module_import_reconstructs_generic_data_product_shapes_from_source_decl
     std::fs::write(
         source.join("provider.telos"),
         r#"
-data Envelope<**Fs: RecordFields> { id: Int, **Fs }
-data Packed<***Es: CompleteTypePack>(***Es)
+data Envelope<**Fs> where Fs: RecordFields { id: Int, **Fs }
+data Packed<***Es>(***Es) where Es: CompleteTypePack
 export Envelope, Packed
 "#,
     )
@@ -909,7 +909,7 @@ let same_packed_behavior = packed.class === packed_again.class
 fn p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity() {
     let (vm, module) = run_inline(
         r#"
-data MyRecord<**Fs: RecordFields> {
+data MyRecord<**Fs> where Fs: RecordFields {
   **Fs
 }
 
@@ -944,7 +944,7 @@ let same_class = int_record.class === string_record.class
 fn p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable() {
     let (vm, module) = run_inline(
         r#"
-data PhantomRow<**Fs: RecordFields>()
+data PhantomRow<**Fs>() where Fs: RecordFields
 
 class Factory {
   Self.make<T>(value: T) -> PhantomRow<**{ payload: T }> {
@@ -982,7 +982,7 @@ let same_class = int_row.class === string_row.class
 fn p4_fixed_and_expanded_record_components_use_exact_specialization_slots() {
     let (vm, module) = run_inline(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> where Fs: RecordFields {
   id: Int,
   **Fs
 }

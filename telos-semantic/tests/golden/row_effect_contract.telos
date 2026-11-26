@@ -45,7 +45,7 @@ class UserRepository is Repository<User> {}
 class Normalizer {
   @requires(user.score() >= 0)
   @ensures(result.name == user.name())
-  Self.normalize<**R>(_ user: User) -> {name: String, score: Int, **R} {
+  Self.normalize<**R>(_ user: User) -> {name: String, score: Int, **R} where R: RecordFields {
     {name: user.name(), score: user.score()}
   }
 }

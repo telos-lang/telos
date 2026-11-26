@@ -151,7 +151,7 @@ fn empty_closed_and_open_protocol_rows_and_captured_tails() {
     let f = fixture(
         r#"
 class Probe {
-    Self.capture<**R>(_ x: protocol { ping -> Unit; **R }) -> protocol { ping -> Unit; **R } { x }
+    Self.capture<**R>(_ x: protocol { ping -> Unit; **R }) -> protocol { ping -> Unit; **R } where R: RecordFields { x }
     Self.emptyToOpen(_ x: protocol {}) -> protocol { ... } { x }
     Self.openToClosed(_ x: protocol { ... }) -> protocol {} { x }
     Self.closedToOpen(_ x: protocol { ping -> Unit }) -> protocol { ping -> Unit; ... } { x }
