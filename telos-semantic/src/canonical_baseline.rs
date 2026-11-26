@@ -272,6 +272,16 @@ impl CanonicalUniverseSemanticBaseline {
                 }
                 if let telos_ast::ast::Statement::Data(data_def) = stmt {
                     let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
+                    if !data_def.domain_facade {
+                        base_declarations.register_algebraic_static_capability(
+                            decl_id.clone(),
+                            if data_def.is_const {
+                                crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst
+                            } else {
+                                crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly
+                            },
+                        );
+                    }
                     if base_declarations.get(&decl_id).is_some() || base_declarations.is_intrinsic_static_domain(&decl_id) {
                         continue;
                     }
