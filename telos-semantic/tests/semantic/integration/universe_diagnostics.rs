@@ -62,6 +62,28 @@ class ProbeEffects {{
 }
 
 #[test]
+fn trait_generic_parameter_accepts_structural_static_pack_classifier() {
+    let snapshot = analyze(
+        r#"
+trait ProbeAccepts<G: PositionalPack<Type>> {}
+
+data ProbeCarrier<G: PositionalPack<Type>>()
+
+impl<G: PositionalPack<Type>> ProbeAccepts<G> for ProbeCarrier<G> {}
+"#,
+    );
+
+    assert!(
+        !snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
+        "trait static-domain binders must use the same canonical value-parameter model as other generic owners; diagnostics: {:#?}",
+        snapshot.diagnostics
+    );
+    assert!(!snapshot.has_errors(), "diagnostics: {:#?}", snapshot.diagnostics);
+}
+
+#[test]
 fn universe_tail_while_true_without_normal_exit_does_not_return_unit() {
     let snapshot = analyze(
         r#"
