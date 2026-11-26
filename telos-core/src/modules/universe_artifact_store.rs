@@ -184,10 +184,18 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
 }
 
 fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
-    let canonical = crate::modules::canonical_universe_program().map_err(|error| format!("canonical Universe build failed: {error}"))?;
-    let mut phase_timings = canonical.phase_timings().clone();
-    let metrics = telos_semantic::canonical_image::canonical_universe_source_build_metrics()
-        .ok_or_else(|| "cold Universe source build metrics were not captured".to_string())?;
+    let (canonical, built_here) = crate::modules::canonical_universe::canonical_universe_program_with_build_status()
+        .map_err(|error| format!("canonical Universe build failed: {error}"))?;
+    let mut phase_timings = if built_here { canonical.phase_timings().clone() } else { Default::default() };
+    let mut stats = BuildStats::default();
+    if let Some(metrics) = canonical.source_build_metrics.filter(|_| built_here) {
+        stats.queries_recomputed = metrics.queries_recomputed.clone();
+        stats.queries_revalidated = metrics.queries_revalidated.clone();
+        stats.provider_invocations = metrics.provider_invocations.clone();
+        stats.provider_wall_time_ns = metrics.provider_wall_time_ns.clone();
+        stats.time_before_reuse_ns = metrics.time_before_reuse_ns.clone();
+        stats.invalidation_reasons = metrics.invalidation_reasons;
+    }
 
     let t_encode = std::time::Instant::now();
     let built = build_full_universe_telosc(canonical, limits).map_err(|error| format!("Universe artifact build failed: {error}"))?;
@@ -201,14 +209,8 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>,
         bytes: built.bytes,
         stats: BuildStats {
             executable_modules_rebuilt: canonical.program().linked.modules.len(),
-            queries_recomputed: metrics.queries_recomputed.clone(),
-            queries_revalidated: metrics.queries_revalidated.clone(),
-            provider_invocations: metrics.provider_invocations.clone(),
-            provider_wall_time_ns: metrics.provider_wall_time_ns.clone(),
-            time_before_reuse_ns: metrics.time_before_reuse_ns.clone(),
-            invalidation_reasons: metrics.invalidation_reasons,
             phase_timings,
-            ..BuildStats::default()
+            ..stats
         },
         warm_start_rejection: rejection,
         source_digest: None,
@@ -485,15 +487,25 @@ mod incremental_regressions {
     fn s4_universe_warm_modes_match_cold() {
         let limits = ValidationLimits::default();
         let started = std::time::Instant::now();
-        let canonical = crate::modules::canonical_universe_program().expect("cold Universe");
-        eprintln!("cold semantic/projection: {:?}", started.elapsed());
-        let started = std::time::Instant::now();
         let cold = cold_universe_candidate(&limits, None, PRODUCER.semantic.0).expect("cold artifact");
-        eprintln!("cold encoding/executable capture and validation: {:?}", started.elapsed());
-        assert!(cold.stats.queries_recomputed.values().sum::<usize>() > 0, "cold analysis must report recomputed query keys");
-        assert!(!cold.stats.provider_invocations.is_empty(), "cold analysis must report provider invocations");
-        assert!(cold.stats.phase_timings.semantic_ns > 0);
-        assert!(cold.stats.phase_timings.freeze_ns > 0);
+        eprintln!("cold semantic/projection, encoding and validation: {:?}", started.elapsed());
+        let canonical = crate::modules::canonical_universe_program().expect("cold Universe");
+        let metrics = telos_semantic::canonical_image::canonical_universe_source_build_metrics().expect("captured source construction");
+        assert!(metrics.queries_recomputed.values().sum::<usize>() > 0, "source analysis must capture recomputed query keys");
+        assert!(!metrics.provider_invocations.is_empty(), "source analysis must capture provider invocations");
+        assert!(metrics.freeze_ns > 0);
+        // Other tests can have initialized the process-shared image first.
+        // In that case the candidate must not report historical work again.
+        if cold.stats.phase_timings.freeze_ns > 0 {
+            assert_eq!(cold.stats.queries_recomputed, metrics.queries_recomputed);
+            assert_eq!(cold.stats.provider_invocations, metrics.provider_invocations);
+            assert_eq!(cold.stats.phase_timings.freeze_ns, metrics.freeze_ns);
+            assert!(cold.stats.phase_timings.semantic_ns > 0);
+        } else {
+            assert!(cold.stats.queries_recomputed.is_empty());
+            assert!(cold.stats.provider_invocations.is_empty());
+            assert_eq!(cold.stats.phase_timings.semantic_ns, 0);
+        }
         assert!(cold.stats.queries_reused.is_empty());
         assert!(cold.stats.queries_retired.is_empty());
         if let Some(path) = std::env::var_os("TELOS_TEST_INCREMENTAL_TELOSC_OUTPUT") {
