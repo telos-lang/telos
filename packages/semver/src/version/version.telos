@@ -1,26 +1,26 @@
 from universe.diagnostic import ArgumentError
 from ..errors import VersionComponent, VersionParseError
 
-data PrereleaseIdentifier {
+const data PrereleaseIdentifier {
   Numeric(_ value: Int)
   Text(_ value: String)
 }
 
 // Release is both the absence of a prerelease and the sequence terminator.
 // Root comparison and tail comparison consequently have different base cases.
-data Prerelease {
+const data Prerelease {
   Release
   Cons(_ identifier: PrereleaseIdentifier, _ rest: Prerelease)
 }
 
-data BuildMetadata {
+const data BuildMetadata {
   None
   Cons(_ identifier: String, _ rest: BuildMetadata)
 }
 
 /// A validated SemVer 2.0.0 value. Build metadata is retained by `same` and
 /// ignored by every precedence operation.
-data Version private(
+const data Version private(
   _ majorValue: Int,
   _ minorValue: Int,
   _ patchValue: Int,

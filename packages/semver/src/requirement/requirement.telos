@@ -1,35 +1,35 @@
 from ..version import Version
 from ..errors import RequirementParseError, VersionComponent, VersionParseError
 
-data LowerBound {
+const data LowerBound {
   Unbounded
   Inclusive(_ version: Version)
   Exclusive(_ version: Version)
 }
 
-data UpperBound {
+const data UpperBound {
   Unbounded
   Inclusive(_ version: Version)
   Exclusive(_ version: Version)
 }
 
-data VersionCore(_ major: Int, _ minor: Int, _ patch: Int)
+const data VersionCore(_ major: Int, _ minor: Int, _ patch: Int)
 
-data PrereleaseCores {
+const data PrereleaseCores {
   Empty
   Cons(_ core: VersionCore, _ rest: PrereleaseCores)
 }
 
 // Every policy admits stable versions; explicit cores only control prereleases.
-data PrereleasePolicy {
+const data PrereleasePolicy {
   StableOnly
   Explicit(_ cores: PrereleaseCores)
   IncludeAll
 }
 
-data VersionRange module(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy)
+const data VersionRange module(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy)
 
-data VersionRanges {
+const data VersionRanges {
   Empty
   Cons(_ range: VersionRange, _ rest: VersionRanges)
 }
@@ -37,7 +37,7 @@ data VersionRanges {
 /// Sorted, disjoint precedence intervals with a prerelease policy on each
 /// interval. Adjacent intervals coalesce only when their policies agree.
 /// Build metadata never participates in requirement matching.
-data Requirement private(_ ranges: VersionRanges)
+const data Requirement private(_ ranges: VersionRanges)
 
 impl Requirement {
   const Self.any -> Requirement {

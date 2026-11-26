@@ -1,5 +1,5 @@
 /// Structured expectation reported by a failed scan.
-data Expectation {
+const data Expectation {
   Byte(_ value: Int)
   Literal(_ value: String)
   Class(_ name: String)
@@ -46,7 +46,7 @@ impl Expectation {
 }
 
 /// Ordered, nonempty expectations. Earlier alternatives come first.
-data Expectations {
+const data Expectations {
   One(_ value: Expectation)
   More(_ head: Expectation, _ tail: Expectations)
 }

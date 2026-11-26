@@ -23,7 +23,7 @@ const informationD = Dimension.base("measure.information")
 // --- Scalar ----------------------------------------------------------
 // Dimensionless scalar quantity kind.
 
-data Scalar()
+const data Scalar()
 
 impl QuantityKind for Scalar {
   const Self.canonical -> Scalar = Scalar()
@@ -34,13 +34,13 @@ impl QuantityKind for Scalar {
 // --- Geometry --------------------------------------------------------
 // Geometric and mass kinds with coherent products and quotients.
 
-data Length()
-data Area()
-data Volume()
-data Mass()
-data Density()
-data AreaDensity()
-data LinearDensity()
+const data Length()
+const data Area()
+const data Volume()
+const data Mass()
+const data Density()
+const data AreaDensity()
+const data LinearDensity()
 
 impl QuantityKind for Length {
   const Self.canonical -> Length = Length()
@@ -147,15 +147,15 @@ impl QuotientKind<Length> for Mass { type Output = LinearDensity }
 // --- Mechanics -------------------------------------------------------
 // Time and mechanical kinds with symmetric products and inverse quotients.
 
-data ElapsedTime()
-data Velocity()
-data Acceleration()
-data Force()
-data Pressure()
-data Energy()
-data Torque()
-data Power()
-data Frequency()
+const data ElapsedTime()
+const data Velocity()
+const data Acceleration()
+const data Force()
+const data Pressure()
+const data Energy()
+const data Torque()
+const data Power()
+const data Frequency()
 
 impl QuantityKind for ElapsedTime {
   const Self.canonical -> ElapsedTime = ElapsedTime()
@@ -262,9 +262,9 @@ impl QuotientKind<Frequency> for Scalar { type Output = ElapsedTime }
 // --- Temperature -----------------------------------------------------
 // Absolute temperature points and linear temperature differences and rates.
 
-data Temperature()
-data TemperatureDifference()
-data TemperatureRate()
+const data Temperature()
+const data TemperatureDifference()
+const data TemperatureRate()
 
 impl QuantityKind for TemperatureDifference {
   const Self.canonical -> TemperatureDifference = TemperatureDifference()
@@ -297,15 +297,15 @@ impl QuotientKind<TemperatureRate> for TemperatureDifference { type Output = Ela
 // --- Electromagnetism ------------------------------------------------
 // Electrical and magnetic kinds with symmetric product laws.
 
-data ElectricCurrent()
-data ElectricCharge()
-data Voltage()
-data Resistance()
-data Conductance()
-data Capacitance()
-data MagneticFlux()
-data MagneticFluxDensity()
-data Inductance()
+const data ElectricCurrent()
+const data ElectricCharge()
+const data Voltage()
+const data Resistance()
+const data Conductance()
+const data Capacitance()
+const data MagneticFlux()
+const data MagneticFluxDensity()
+const data Inductance()
 
 impl QuantityKind for ElectricCurrent {
   const Self.canonical -> ElectricCurrent = ElectricCurrent()
@@ -428,8 +428,8 @@ impl QuotientKind<Inductance> for MagneticFlux { type Output = ElectricCurrent }
 // --- Chemistry -------------------------------------------------------
 // Amount-of-substance kinds.
 
-data AmountOfSubstance()
-data CatalyticActivity()
+const data AmountOfSubstance()
+const data CatalyticActivity()
 
 impl QuantityKind for AmountOfSubstance {
   const Self.canonical -> AmountOfSubstance = AmountOfSubstance()
@@ -454,8 +454,8 @@ impl QuotientKind<CatalyticActivity> for AmountOfSubstance { type Output = Elaps
 // --- Angle -----------------------------------------------------------
 // Dimensionless nominal angle kinds.
 
-data Angle()
-data SolidAngle()
+const data Angle()
+const data SolidAngle()
 
 impl QuantityKind for Angle {
   const Self.canonical -> Angle = Angle()
@@ -472,9 +472,9 @@ impl QuantityKind for SolidAngle {
 // --- Photometry ------------------------------------------------------
 // Photometric kinds and their area and solid-angle products.
 
-data LuminousIntensity()
-data LuminousFlux()
-data Illuminance()
+const data LuminousIntensity()
+const data LuminousFlux()
+const data Illuminance()
 
 impl QuantityKind for LuminousIntensity {
   const Self.canonical -> LuminousIntensity = LuminousIntensity()
@@ -513,9 +513,9 @@ impl QuotientKind<Illuminance> for LuminousFlux { type Output = Area }
 // --- Nuclear ---------------------------------------------------------
 // Nuclear and radiological nominal kinds.
 
-data Radioactivity()
-data AbsorbedDose()
-data EquivalentDose()
+const data Radioactivity()
+const data AbsorbedDose()
+const data EquivalentDose()
 
 impl QuantityKind for Radioactivity {
   const Self.canonical -> Radioactivity = Radioactivity()
@@ -538,8 +538,8 @@ impl QuantityKind for EquivalentDose {
 // --- Information -----------------------------------------------------
 // Information and information-rate kinds.
 
-data Information()
-data DataRate()
+const data Information()
+const data DataRate()
 
 impl QuantityKind for Information {
   const Self.canonical -> Information = Information()

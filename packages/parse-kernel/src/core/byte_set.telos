@@ -5,7 +5,7 @@ from universe.diagnostic.argument import ArgumentError
 /// Ranges test in constant time. A `Bytes` set scans its source string, and a
 /// union tests its two branches. This compact representation keeps predefined
 /// ASCII classes cheap to construct during static evaluation.
-data ByteSet {
+const data ByteSet {
   Empty
   Range(_ first: Int, _ last: Int)
   Bytes(_ bytes: String)

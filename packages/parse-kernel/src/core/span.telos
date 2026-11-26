@@ -2,7 +2,7 @@
 ///
 /// Scanners may produce spans at arbitrary byte offsets. `slice` checks that
 /// both endpoints are UTF-8 scalar boundaries before asking String to slice.
-data TextSpan(
+const data TextSpan(
   _ start: Int,
   _ end: Int
 )
