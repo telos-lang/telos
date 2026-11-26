@@ -401,6 +401,14 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
             self.parameter(parameter)?;
             self.ty(ty)?;
         }
+        let mut values = environment.value_bindings.iter().collect::<Vec<_>>();
+        values.sort_unstable_by_key(|(parameter, _)| **parameter);
+        for (&parameter, &value) in values {
+            self.parameter(parameter)?;
+            let key = self.key()?;
+            let lineage = self.types.expected_lineage();
+            self.types.register_value_root(lineage, key, value)?;
+        }
         let mut rows = environment.row_bindings.iter().collect::<Vec<_>>();
         rows.sort_unstable_by_key(|(parameter, _)| **parameter);
         for (&parameter, &row) in rows {

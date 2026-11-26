@@ -1227,6 +1227,15 @@ fn export_callable_type_environment(
             argument: StaticArgumentV1::Term { term: types.ty(ty)? },
         });
     }
+    for (&parameter, &value) in &environment.value_bindings {
+        if !seen.insert(parameter) {
+            return Err(referential("callable conformance environment binds one parameter more than once"));
+        }
+        bindings.push(CallableStaticArgumentBindingV1 {
+            parameter: types.parameter(parameter)?,
+            argument: types.args(&[crate::types::store::StaticArgument::Value(value)])?.remove(0),
+        });
+    }
     for &parameter in &environment.dynamic_bindings {
         if !seen.insert(parameter) {
             return Err(referential("callable conformance environment binds one parameter more than once"));

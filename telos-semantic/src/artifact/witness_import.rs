@@ -59,6 +59,7 @@ pub struct ImportedAssociatedTypePlan {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImportedTypeEnvironment {
     pub type_bindings: Box<[(TypeParameterId, TypeId)]>,
+    pub value_bindings: Box<[(TypeParameterId, crate::static_value::StaticValueId)]>,
     pub dynamic_bindings: Box<[TypeParameterId]>,
     pub row_bindings: Box<[(TypeParameterId, RecordRowId)]>,
     pub self_binding: Option<TypeId>,
@@ -630,6 +631,9 @@ pub(crate) fn reconstruct_type_environment(
     let mut type_bindings = allocations
         .vector::<(TypeParameterId, TypeId)>(environment.bindings.len())
         .map_err(ArtifactError::Allocation)?;
+    let mut value_bindings = allocations
+        .vector::<(TypeParameterId, crate::static_value::StaticValueId)>(environment.bindings.len())
+        .map_err(ArtifactError::Allocation)?;
     let mut dynamic_bindings = allocations
         .vector::<TypeParameterId>(environment.bindings.len())
         .map_err(ArtifactError::Allocation)?;
@@ -648,8 +652,14 @@ pub(crate) fn reconstruct_type_environment(
             StaticArgumentV1::RecordRow { row } => {
                 row_bindings.push((parameter, mapped_row(*row, types, "type environment row")?));
             }
-            // A type environment binds types and rows only; value parameters are not environment slots.
-            StaticArgumentV1::Value { .. } => return Err(invalid("type environment cannot bind a static value")),
+            StaticArgumentV1::Value { value } => {
+                if types.store.type_parameter(parameter).value_classifier.is_none() {
+                    return Err(invalid("type environment static value requires a value-classified parameter"));
+                }
+                let value = types.values.get(value.0 as usize).copied()
+                    .ok_or_else(|| invalid("type environment references an absent paired static value"))?;
+                value_bindings.push((parameter, value));
+            }
         }
     }
     seen.sort_unstable();
@@ -657,11 +667,13 @@ pub(crate) fn reconstruct_type_environment(
         return Err(invalid("type environment binds one parameter more than once"));
     }
     type_bindings.sort_by_key(|(parameter, _)| *parameter);
+    value_bindings.sort_by_key(|(parameter, _)| *parameter);
     dynamic_bindings.sort_unstable();
     row_bindings.sort_by_key(|(parameter, _)| *parameter);
 
     Ok(ImportedTypeEnvironment {
         type_bindings: allocations.boxed_slice(type_bindings).map_err(ArtifactError::Allocation)?,
+        value_bindings: allocations.boxed_slice(value_bindings).map_err(ArtifactError::Allocation)?,
         dynamic_bindings: allocations.boxed_slice(dynamic_bindings).map_err(ArtifactError::Allocation)?,
         row_bindings: allocations.boxed_slice(row_bindings).map_err(ArtifactError::Allocation)?,
         self_binding: environment

@@ -2134,7 +2134,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             .ok_or_else(|| referential("callable Exact conformance evidence has no reconstructed source witness plan"))?;
         let exact_target = self.relocation.ty(evidence.exact_target)?;
         let exact_trait_ref = import_trait_ref_identity(&evidence.exact_trait_ref, self.relocation, self.allocations)?;
-        let impl_environment = import_callable_type_environment_with_budget(&evidence.impl_environment, self.relocation, self.allocations)?;
+        let impl_environment = import_callable_type_environment_with_budget(&evidence.impl_environment, self.relocation, self.store, self.allocations)?;
         record_callable_import_allocation_diagnostic_stage(29, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
         let mut requirement_views = self.allocations.vector(evidence.requirement_views.len()).map_err(allocation_error)?;
@@ -3209,11 +3209,13 @@ fn import_callable_associated_type_requirement_identity_with_allocation_budget(
 fn import_callable_type_environment_with_budget(
     environment: &telos_compiler_artifact::semantic::world::CallableTypeEnvironmentV1,
     relocation: &TypeRelocation,
+    store: &TypeStore,
     allocations: &mut AllocationBudget,
 ) -> Result<crate::types::environment::TypeEnvironment, ArtifactError> {
     use telos_compiler_artifact::semantic::type_store::StaticArgumentV1;
     let mut seen = allocations.vector(environment.bindings.len()).map_err(allocation_error)?;
     let mut bindings = allocations.vector(environment.bindings.len()).map_err(allocation_error)?;
+    let mut value_bindings = allocations.vector(environment.bindings.len()).map_err(allocation_error)?;
     let mut dynamic_bindings = allocations.vector(environment.bindings.len()).map_err(allocation_error)?;
     let mut row_bindings = allocations.vector(environment.bindings.len()).map_err(allocation_error)?;
     for binding in &environment.bindings {
@@ -3223,8 +3225,12 @@ fn import_callable_type_environment_with_budget(
             StaticArgumentV1::Term { term } => bindings.push((parameter, relocation.ty(*term)?)),
             StaticArgumentV1::DynamicType => dynamic_bindings.push(parameter),
             StaticArgumentV1::RecordRow { row } => row_bindings.push((parameter, relocation.row(*row)?)),
-            // A type environment binds types and rows only; value parameters are not environment slots.
-            StaticArgumentV1::Value { .. } => return Err(referential("callable type environment cannot bind a static value")),
+            StaticArgumentV1::Value { value } => {
+                if store.type_parameter(parameter).value_classifier.is_none() {
+                    return Err(referential("callable type environment static value requires a value-classified parameter"));
+                }
+                value_bindings.push((parameter, relocation.value(*value)?));
+            }
         }
     }
     seen.sort_unstable();
@@ -3232,6 +3238,7 @@ fn import_callable_type_environment_with_budget(
         return Err(referential("callable type environment binds one parameter more than once"));
     }
     bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
+    value_bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
     dynamic_bindings.sort_unstable();
     row_bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
     let bindings = crate::checker::analysis_map::AnalysisMap::from_budgeted_entries(bindings, allocations).map_err(|error| match error {
@@ -3246,9 +3253,13 @@ fn import_callable_type_environment_with_budget(
         crate::checker::analysis_map::AnalysisMapBuildError::Entries(_) => referential("callable row bindings are not canonical"),
         crate::checker::analysis_map::AnalysisMapBuildError::Allocation(error) => allocation_error(error),
     })?;
+    let value_bindings = crate::checker::analysis_map::AnalysisMap::from_budgeted_entries(value_bindings, allocations).map_err(|error| match error {
+        crate::checker::analysis_map::AnalysisMapBuildError::Entries(_) => referential("callable value bindings are not canonical"),
+        crate::checker::analysis_map::AnalysisMapBuildError::Allocation(error) => allocation_error(error),
+    })?;
     Ok(crate::types::environment::TypeEnvironment {
         bindings,
-        value_bindings: crate::checker::analysis_map::AnalysisMap::new(),
+        value_bindings,
         dynamic_bindings,
         row_bindings,
         self_binding: environment.self_binding.map(|ty| relocation.ty(ty)).transpose()?,
@@ -3267,7 +3278,7 @@ fn import_callable_inherent_specialization(
     }
     bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
     let bindings = import_analysis_map(bindings, importer.allocations, "inherent specialization bindings are not canonical")?;
-    let environment = import_callable_type_environment_with_budget(&specialization.environment, importer.relocation, importer.allocations)?;
+    let environment = import_callable_type_environment_with_budget(&specialization.environment, importer.relocation, importer.store, importer.allocations)?;
     let conformance_provenance = if let Some(bindings) = &specialization.conformance_provenance {
         let mut imported = importer.allocations.vector(bindings.len()).map_err(allocation_error)?;
         for binding in bindings {
