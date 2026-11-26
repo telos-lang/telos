@@ -209,6 +209,50 @@ fn canonical_formal_image_source_parity_and_provider_isolation() {
 }
 
 #[test]
+fn canonical_trait_default_bootstrap_observes_exact_effective_signature_without_republication() {
+    use std::sync::Arc;
+    use telos_common::selector::{Selector, SelectorSlot};
+    use telos_modules::{ModuleComponent, ModuleId, ModulePath};
+    use telos_semantic::db::{QueryKey, QueryOutcome, SemanticDb, SemanticProductOrigin};
+    use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, WorkspaceId};
+    use telos_semantic::signature::ReturnContractValidation;
+
+    let image = canonical_universe_formal_image().expect("canonical Universe");
+    let module = ModuleId::universe(ModulePath::from_components(
+        ["iteration", "iter"].into_iter().map(|name| ModuleComponent::from_identifier(name).unwrap()).collect::<Vec<_>>(),
+    ));
+    let callable = CallableId::new(
+        DeclarationId::new(module, "Iter".into()),
+        Selector::method("chain", [SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let key = QueryKey::CallableSignature(callable.clone());
+    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+    let snapshot = image.snapshot();
+    let signature = Arc::new(snapshot.callable_signatures.get(&callable).expect("Iter.chain effective signature").clone());
+    let mut db = SemanticDb::with_canonical_image(WorkspaceId::from_raw(739), image.clone());
+    let original = db.product(&key).and_then(|product| product.as_callable_signature()).expect("frozen signature").clone();
+    let result = telos_semantic::db::query::query_bootstrap_callable_signature(&mut db, &snapshot.store, signature.clone());
+    let QueryOutcome::Ready(observed) = result else { panic!("matching frozen trait default must be observable"); };
+    assert!(Arc::ptr_eq(&observed, &original));
+
+    let mut changed = signature.as_ref().clone();
+    changed.return_validation = if changed.return_validation == ReturnContractValidation::Refuted {
+        ReturnContractValidation::Unchecked
+    } else {
+        ReturnContractValidation::Refuted
+    };
+    assert!(matches!(
+        telos_semantic::db::query::query_bootstrap_callable_signature(&mut db, &snapshot.store, Arc::new(changed)),
+        QueryOutcome::Failed(_)
+    ));
+    for key in [&key, &contract_key] {
+        assert!(db.local_query_state(key).is_none(), "canonical owner must not be republished: {key:?}");
+        assert_eq!(db.product_origin(key), Some(SemanticProductOrigin::Canonical(image.world().clone())));
+    }
+}
+
+#[test]
 fn ordinary_image_session_keeps_universe_external_across_replacement() {
     use std::sync::Arc;
     use telos_modules::{ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation};

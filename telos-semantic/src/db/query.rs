@@ -4249,24 +4249,23 @@ pub fn query_bootstrap_callable_signature(
 
     let key = QueryKey::CallableSignature(signature.callable.clone());
     if db.is_canonical_query(&key) {
-        // Canonical images freeze the complete effective signature. Preserve
-        // their stronger compatibility check even though workspace-owned
-        // signatures use declaration-contract input identity.
-        let input_fingerprint =
-            crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
-        if let Some(failure) =
-            canonical_query_reuse_failure(db, &key, input_fingerprint, "CallableSignature")
-        {
-            return failure;
+        // This is an observation of an existing effective signature, not a
+        // request to run its original provider. The frozen input fingerprint
+        // describes the declaration-contract producer and need not equal the
+        // standalone signature fingerprint. Require the exact frozen product
+        // and its semantic fingerprint instead; never refresh canonical state.
+        let Some(current) = db.product(&key).and_then(|product| product.as_callable_signature()).cloned() else {
+            return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
+        };
+        let expected = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
+        if current.as_ref() != signature.as_ref() || db.canonical_query_product_fingerprint(&key) != Some(expected) {
+            return QueryOutcome::Failed(format!(
+                "immutable canonical query {key:?} disagrees with requested CallableSignature product: requested {expected:?}, canonical {:?}; canonical query roots cannot be recomputed locally",
+                db.canonical_query_product_fingerprint(&key),
+            ));
         }
-        return db
-            .product(&key)
-            .and_then(|product| product.as_callable_signature())
-            .cloned()
-            .map(QueryOutcome::Ready)
-            .unwrap_or_else(|| {
-                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)))
-            });
+        db.metrics().record_hit();
+        return QueryOutcome::Ready(current);
     }
 
     query_callable_effective_signature(

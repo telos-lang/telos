@@ -35,21 +35,21 @@ fn interceptor_conformance_satisfies_proxy_surface_bound() {
     let (analysis, module) = analyze_universe_client(
         r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import CallSite, Intercepted, Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 
 class Target {
     init Self() {}
     value -> Int { 1 }
 }
 data Gate()
-impl<S> Interceptor<S> for Gate {
-    around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+impl<S> Intercept<S> for Gate {
+    intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
         where Site |= CallSite<S>, Arm |= Intercepted<S>
     { inv.proceed() }
 }
 class Probe {
-    Self.accept<I>(_ handler: I) -> Bool where I |= Interceptor<Target::Surface> { true }
-    Self.make(_ target: Target) -> Target::Surface { Proxy.of(target, via: Gate()) }
+    Self.accept<I>(_ handler: I) -> Bool where I |= Intercept<Target::Surface> { true }
+    Self.make(_ target: Target) -> Target::Surface { Proxy(of: target, via: Gate()) }
     Self.run -> Bool { Probe.accept(Gate()) }
 }
 "#,
