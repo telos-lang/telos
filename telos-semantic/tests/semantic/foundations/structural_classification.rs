@@ -14,6 +14,7 @@ fn data_info(owner: DeclarationId, root_form: telos_semantic::types::TypeId, sha
         root_form,
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         shape,
         components: Box::new([]),
         constructor: DataConstructorSignature {
