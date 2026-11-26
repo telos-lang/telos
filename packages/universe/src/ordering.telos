@@ -5,7 +5,7 @@
 //! [`Ordering::Greater`], or [`Ordering::Unordered`].
 
 /// Outcome of a three-way comparison (`<=>`).
-export native data Ordering {
+export const native data Ordering {
     /// Indicates the first operand is strictly less than the second.
     Less
     /// Indicates both operands are equal.

@@ -213,6 +213,9 @@ impl<'a> StructuralReflectionProjector<'a> {
         ty: TypeId,
         fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
     ) -> Result<StaticValueRef, StructuralReflectionError> {
+        if !self.enums.enum_info(&info.id.owner).is_some_and(|owner| owner.is_static_capable()) {
+            return Err(StructuralReflectionError::TypeFormation("static reflection variant owner has no declared const capability".into()));
+        }
         let bytes = crate::static_eval::value_cost::variant_shallow_bytes(fields.len())
             .map_err(|_| StructuralReflectionError::TypeFormation("variant size overflow".into()))?;
         self.charge_bytes(bytes)?;

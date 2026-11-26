@@ -17,7 +17,7 @@ from universe.diagnostic.argument import ArgumentError
 /// values while `None` propagates through the operation.
 ///
 /// @typeparam T The type of value carried by `Some`.
-export native data Option<T> {
+export const native data Option<T> {
 
   /// An `Option` containing a value.
   ///
