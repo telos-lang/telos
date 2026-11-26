@@ -8,7 +8,7 @@ from ..quantity.point import Point
 ///
 /// The transformation is `reference = magnitude × scale + offset`.
 /// Affine units intentionally do not conform to `UnitLike`.
-data AffineUnit<P> private(
+const data AffineUnit<P> private(
   _ kind: P,
   _ symbol: String,
   _ scale: Rational,

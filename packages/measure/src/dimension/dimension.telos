@@ -4,7 +4,7 @@ from universe.diagnostic import ArgumentError
 ///
 /// `Dimension` maintains the stronger invariant that an axis appears at most
 /// once and that zero exponents are absent.
-data DimensionTerm(
+const data DimensionTerm(
   _ axis: String,
   _ exponent: Int
 )
@@ -14,7 +14,7 @@ data DimensionTerm(
 /// The sequence is deliberately package-private implementation structure
 /// rather than a mutable `List`. Dimension operations rebuild only the path
 /// they change and may share untouched tails.
-data DimensionTerms {
+const data DimensionTerms {
   Empty
 
   Cons(
@@ -37,7 +37,7 @@ data DimensionTerms {
 /// O(k²) in the number of distinct axes. This is intentional for the
 /// experiment: `k` is normally tiny and never depends on the number of units
 /// declared in the program.
-data Dimension private(
+const data Dimension private(
   _ terms: DimensionTerms
 )
 

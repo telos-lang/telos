@@ -8,7 +8,7 @@ from ..errors import InvalidSemanticLawError
 ///
 /// `referenceMagnitude` is already expressed in the reference scale of `K`.
 /// Source units and prefixes are eliminated at construction.
-data Quantity<K, N> package(
+const data Quantity<K, N> package(
   _ kind: K,
   _ referenceMagnitude: N
 )

@@ -6,7 +6,7 @@ from .point import Point
 from .quantity import Quantity
 
 /// Unit-retaining exact linear measurement.
-data Measure<K>(
+const data Measure<K>(
   _ magnitude: Rational,
   _ unit: LinearUnit<K>
 )
@@ -21,7 +21,7 @@ impl<K> Measure<K>
 }
 
 /// Unit-retaining exact affine coordinate measurement.
-data PointMeasure<P>(
+const data PointMeasure<P>(
   _ magnitude: Rational,
   _ unit: AffineUnit<P>
 )

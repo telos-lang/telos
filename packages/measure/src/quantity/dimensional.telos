@@ -12,7 +12,7 @@ from .quantity import Quantity
 /// algebra: dimensions compose automatically, but the library does not guess a
 /// semantic meaning from the result. `refined(to:)` explicitly attaches a
 /// `QuantityKind` after checking dimensions.
-data DimQuantity<N> private(
+const data DimQuantity<N> private(
   _ dimension: Dimension,
   _ referenceMagnitude: N
 )

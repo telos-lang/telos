@@ -9,7 +9,7 @@ from .quantity import Quantity
 /// Point subtraction is reserved for `Point - Point -> Difference`. Because
 /// Telos does not overload `-(_)` by RHS type, translation by a difference is
 /// expressed with `advanced(by:)` and `retreated(by:)`.
-data Point<P, N> private(
+const data Point<P, N> private(
   _ kind: P,
   _ referenceMagnitude: N
 )

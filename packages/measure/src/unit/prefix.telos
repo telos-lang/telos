@@ -7,7 +7,7 @@ from .linear import LinearUnit
 ///
 /// A Prefix is immutable and statically constructible. Calling it with a
 /// LinearUnit preserves the unit's semantic kind and composes the exact scale.
-data Prefix(
+const data Prefix(
   _ symbol: String,
   _ scale: Rational
 )

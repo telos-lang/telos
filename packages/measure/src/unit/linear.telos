@@ -11,7 +11,7 @@ from .expression import UnitExpr, UnitLike
 /// Calling a unit with an `Int` creates an exact Rational quantity. Rational
 /// source magnitudes use `exact(_)`; Float input is deliberately explicit via
 /// `approx(_)` because Telos does not overload `call(_)` by argument type.
-data LinearUnit<K> private(
+const data LinearUnit<K> private(
   _ kind: K,
   _ expression: UnitExpr
 )

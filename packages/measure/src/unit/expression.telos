@@ -8,7 +8,7 @@ from ..quantity.dimensional import DimQuantity
 ///
 /// Physical equivalence is determined only by `dimension` and `scale`.
 /// `symbol` is presentation metadata.
-data UnitExpr private(
+const data UnitExpr private(
   _ dimension: Dimension,
   _ scale: Rational,
   _ symbol: String

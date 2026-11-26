@@ -9,7 +9,7 @@ from universe.diagnostic import ArgumentError
 /// - zero is represented uniquely as `0/1`.
 ///
 /// Public arithmetic never routes through Float.
-data Rational module(
+const data Rational module(
   _ numerator: Int,
   _ denominator: Int
 )
