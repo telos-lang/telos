@@ -905,6 +905,8 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
         };
         let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side));
         let declared_type = if let Some(annotation) = property.annotation.as_ref() {
+            let evidence = compose_signature_evidence(ctx, &formation_site, owner, None, annotation.range)?;
+            let formation_site = formation_site.with_generic_evidence(evidence);
             annotation_fact(
                 ctx,
                 &declaration_resolver,
@@ -958,6 +960,15 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
         type_parameters: declaration_type_parameters,
     };
     let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side));
+    // Field annotations use the same lexical owner constraints as callable
+    // annotations. The type-parameter bindings alone cannot resolve associated
+    // members of a constrained parameter.
+    let formation_site = if let Some(annotation) = field.annotation.as_ref() {
+        let evidence = compose_signature_evidence(ctx, &formation_site, owner, None, annotation.range)?;
+        formation_site.with_generic_evidence(evidence)
+    } else {
+        formation_site
+    };
     let declared_type = annotation_fact(
         ctx,
         &declaration_resolver,
