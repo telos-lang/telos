@@ -395,7 +395,9 @@ impl Planner<'_> {
             TypeNode::AnonymousRecord(record) => {
                 let tail = match record.remainder {
                     AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
-                    AnonymousRecordRemainderRef::Typed(_) => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
+                    AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail));
+                        }
                 };
                 Ok(DescriptorPlan::Record {
                     fields: self.record_fields(&record.fields, next)?,

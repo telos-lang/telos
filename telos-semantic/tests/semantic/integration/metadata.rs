@@ -1589,10 +1589,9 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
 }
 
 #[test]
-fn legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains() {
+fn record_metadata_preserves_non_symbol_keys_and_remainder_domains() {
     use num_bigint::BigInt;
     use telos_semantic::field_key::FieldKey;
-    use telos_semantic::metadata::MetadataExportError;
     use telos_semantic::metadata::stable_identity::to_field_key_ref;
     use telos_semantic::scalar::StaticInt;
     use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
@@ -1631,7 +1630,25 @@ fn legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains() {
             .expect("proper key/value types");
         let record = store.intern_with_kind(TypeData::Record(row), KindId::TYPE);
         let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
-        assert_eq!(exporter.export_type_form(record), Err(MetadataExportError::NonExportableRecordKeyDomain));
+        use telos_type_meta::type_node::AnonymousRecordRemainderRef;
+        let record_id = exporter.export_type_form(record).expect("explicit key domain is durable");
+        let expected = match remainder {
+            AnonymousRecordRemainder::Unconstrained { key_type } => AnonymousRecordRemainderRef::KeyedUnconstrained {
+                key_type: exporter.export_type_form(key_type).unwrap(),
+            },
+            AnonymousRecordRemainder::Typed { key_type, value_type } => AnonymousRecordRemainderRef::KeyedTyped {
+                key_type: exporter.export_type_form(key_type).unwrap(),
+                value_type: exporter.export_type_form(value_type).unwrap(),
+            },
+        };
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &ValidationLimits::default()).unwrap();
+        let TypeNode::AnonymousRecord(record) = &decoded.types[record_id.0 as usize].form else { panic!("expected anonymous record") };
+        assert_eq!(record.remainder, expected);
+        let mut old_schema = decoded;
+        old_schema.header.schema_version = 19;
+        assert!(validate_metadata_bundle(&old_schema, &ValidationLimits::default()).is_err());
     }
 
     let symbol_key_type = store.nominal(telos_semantic::core_surface::CoreDeclarationIds::default().symbol);
@@ -1724,43 +1741,26 @@ fn generalized_record_metadata_capability_is_independent_of_query_fingerprint_mo
     assert_eq!(fp_fk_off, gen_fp_on.type_fingerprint(rec_field_key_domain).unwrap());
     assert_eq!(fp_app_off, gen_fp_on.type_fingerprint(applied_int_domain).unwrap());
 
-    // 2. Generalized record capability disabled: enabling query_fingerprints alone must NOT
-    //    silently unlock generalized record representation.
+    // 2. Durable v20 key domains are independent of query mode; the
+    //    query-only GeneralRecord projection remains nonserializable.
     let mut non_gen_fp_on = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(true);
-    assert_eq!(
-        non_gen_fp_on.export_type_form(rec_int_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
-    assert_eq!(
-        non_gen_fp_on.export_type_form(rec_field_key_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
-    assert_eq!(
-        non_gen_fp_on.export_type_form(applied_int_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
+    non_gen_fp_on.export_type_form(rec_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_on.export_type_form(rec_field_key_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_on.export_type_form(applied_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
     let sym_node = non_gen_fp_on.export_type_form(rec_symbol).unwrap();
     let fp_non_gen_on = non_gen_fp_on.type_fingerprint(rec_symbol).unwrap();
     assert_eq!(non_gen_fp_on.build_bundle(&[]), Err(MetadataExportError::QueryOnlyTypeProjection));
 
     let mut non_gen_fp_off = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(false);
-    assert_eq!(
-        non_gen_fp_off.export_type_form(rec_int_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
-    assert_eq!(
-        non_gen_fp_off.export_type_form(rec_field_key_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
-    assert_eq!(
-        non_gen_fp_off.export_type_form(applied_int_domain),
-        Err(MetadataExportError::NonExportableRecordKeyDomain)
-    );
+    non_gen_fp_off.export_type_form(rec_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_off.export_type_form(rec_field_key_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_off.export_type_form(applied_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
     let sym_node_off = non_gen_fp_off.export_type_form(rec_symbol).unwrap();
     assert_eq!(sym_node, sym_node_off);
     let bundle = non_gen_fp_off.build_bundle(&[]).unwrap();
     assert!(matches!(bundle.types[sym_node_off.0 as usize].form, TypeNode::AnonymousRecord(_)));
     assert_eq!(bundle.types[sym_node_off.0 as usize].structural_fingerprint, fp_non_gen_on);
+    validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap();
 }
 
 #[test]

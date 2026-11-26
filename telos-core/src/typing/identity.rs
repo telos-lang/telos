@@ -674,8 +674,13 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
             for field in &mut record.fields {
                 map(&mut field.ty);
             }
-            if let RecordRest::Typed(node) = &mut record.remainder {
-                map(node);
+            match &mut record.remainder {
+                RecordRest::Unconstrained => {}
+                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                RecordRest::KeyedTyped { key_type, value_type } => {
+                    map(key_type);
+                    map(value_type);
+                }
             }
         }
         TypeNode::Pack(pack) => {
@@ -724,8 +729,14 @@ fn map_static_arguments(arguments: &mut [StaticArgumentRef], map: &mut impl FnMu
                 for field in &mut row.fields {
                     map(&mut field.ty);
                 }
-                if let Some(telos_type_meta::type_node::AnonymousRecordRemainderRef::Typed(node)) = &mut row.remainder {
-                    map(node);
+                use telos_type_meta::type_node::AnonymousRecordRemainderRef as RecordRest;
+                match &mut row.remainder {
+                    Some(RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node }) => map(node),
+                    Some(RecordRest::KeyedTyped { key_type, value_type }) => {
+                        map(key_type);
+                        map(value_type);
+                    }
+                    Some(RecordRest::Unconstrained) | None => {}
                 }
             }
             StaticArgumentRef::GeneralRecordRow(row) => {
@@ -809,8 +820,15 @@ fn map_scoped_children(
             for field in &mut record.fields {
                 map(&mut field.ty);
             }
-            if let telos_type_meta::scoped_type::ScopedRecordTailRef::Anonymous(RecordRest::Typed(node)) = &mut record.tail {
-                map(node);
+            if let telos_type_meta::scoped_type::ScopedRecordTailRef::Anonymous(remainder) = &mut record.tail {
+                match remainder {
+                    RecordRest::Unconstrained => {}
+                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                RecordRest::KeyedTyped { key_type, value_type } => {
+                    map(key_type);
+                    map(value_type);
+                }
+                }
             }
         }
         ScopedTypeNode::RecordRow(row) => {
@@ -819,7 +837,14 @@ fn map_scoped_children(
             }
             match &mut row.tail {
                 telos_type_meta::scoped_type::ScopedRecordRowTailRef::Projection(node) => free(node),
-                telos_type_meta::scoped_type::ScopedRecordRowTailRef::Anonymous(RecordRest::Typed(node)) => map(node),
+                telos_type_meta::scoped_type::ScopedRecordRowTailRef::Anonymous(remainder) => match remainder {
+                    RecordRest::Unconstrained => {}
+                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                RecordRest::KeyedTyped { key_type, value_type } => {
+                    map(key_type);
+                    map(value_type);
+                }
+                },
                 _ => {}
             }
         }
@@ -858,8 +883,13 @@ fn map_scoped_children(
             for field in &mut record.fields {
                 map(&mut field.ty);
             }
-            if let RecordRest::Typed(node) = &mut record.remainder {
-                map(node);
+            match &mut record.remainder {
+                RecordRest::Unconstrained => {}
+                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                RecordRest::KeyedTyped { key_type, value_type } => {
+                    map(key_type);
+                    map(value_type);
+                }
             }
         }
         ScopedTypeNode::Pack(pack) => {

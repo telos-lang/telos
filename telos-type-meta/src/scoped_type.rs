@@ -23,8 +23,12 @@ pub enum ScopedAnonymousTupleRemainderRef {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum ScopedAnonymousRecordRemainderRef {
+    // Legacy implicit-key-domain forms.
     Unconstrained,
     Typed(ScopedTypeNodeId),
+    /// Schema v20: retain the exact key domain.
+    KeyedUnconstrained { key_type: ScopedTypeNodeId },
+    KeyedTyped { key_type: ScopedTypeNodeId, value_type: ScopedTypeNodeId },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

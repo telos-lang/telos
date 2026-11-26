@@ -1069,6 +1069,13 @@ pub(crate) fn reflected_value_membership_with_viewer(vm: &mut VM, value: Value, 
                             key_type: None,
                             value_type: RuntimeTypeRef::Base { pool, node: val_node },
                         },
+                        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => RecordTailCheck::Unconstrained {
+                            key_type: Some(RuntimeTypeRef::Base { pool, node: key_type }),
+                        },
+                        AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => RecordTailCheck::Typed {
+                            key_type: Some(RuntimeTypeRef::Base { pool, node: key_type }),
+                            value_type: RuntimeTypeRef::Base { pool, node: value_type },
+                        },
                     };
                     check_structural_record(vm, value, &expected, tail, |vm, v, ty| {
                         reflected_value_membership_with_viewer(vm, v, *ty, viewer)

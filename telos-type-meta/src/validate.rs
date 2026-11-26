@@ -576,7 +576,16 @@ fn validate_record_remainder(
     before_type_node: Option<u32>,
     bundle: &SemanticMetadataBundle,
 ) -> Result<(), MetadataValidationError> {
-    if let AnonymousRecordRemainderRef::Typed(ty) = remainder {
+    let children = match remainder {
+        AnonymousRecordRemainderRef::Unconstrained => [None, None],
+        AnonymousRecordRemainderRef::Typed(ty) => [Some(*ty), None],
+        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => [Some(*key_type), None],
+        AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => [Some(*key_type), Some(*value_type)],
+    };
+    if bundle.header.schema_version < 20 && matches!(remainder, AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. }) {
+        return Err(MetadataValidationError::Malformed("explicit Record remainder key domains require schema 20+".into()));
+    }
+    for ty in children.into_iter().flatten() {
         let index = ty.0 as usize;
         if index >= bundle.types.len() {
             return Err(MetadataValidationError::InvalidTypeIndex {
@@ -602,7 +611,16 @@ fn validate_scoped_record_remainder(
     before_node: u32,
     bundle: &SemanticMetadataBundle,
 ) -> Result<(), MetadataValidationError> {
-    if let ScopedAnonymousRecordRemainderRef::Typed(ty) = remainder {
+    let children = match remainder {
+        ScopedAnonymousRecordRemainderRef::Unconstrained => [None, None],
+        ScopedAnonymousRecordRemainderRef::Typed(ty) => [Some(*ty), None],
+        ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => [Some(*key_type), None],
+        ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => [Some(*key_type), Some(*value_type)],
+    };
+    if bundle.header.schema_version < 20 && matches!(remainder, ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { .. } | ScopedAnonymousRecordRemainderRef::KeyedTyped { .. }) {
+        return Err(MetadataValidationError::Malformed("explicit Record remainder key domains require schema 20+".into()));
+    }
+    for ty in children.into_iter().flatten() {
         if ty.0 >= before_node {
             return Err(MetadataValidationError::TopologicalOrderViolation {
                 index: before_node,
@@ -962,7 +980,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=19 => validate_schema_v5_feature_floor(bundle)?,
+        8..=20 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 

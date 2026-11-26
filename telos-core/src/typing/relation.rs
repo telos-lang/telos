@@ -1183,6 +1183,13 @@ impl<'a> RuntimeTypes<'a> {
                 key_type: self.store.field_key_type_from_core(),
                 value_type: self.ty(child(val))?,
             }),
+            (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
+                key_type: self.ty(child(key_type))?,
+            }),
+            (None, Some(AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type })) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                key_type: self.ty(child(key_type))?,
+                value_type: self.ty(child(value_type))?,
+            }),
             (Some(_), Some(_)) => return None,
         };
         self.store.record_row_checked(fields, tail).ok()
@@ -1451,6 +1458,13 @@ impl<'a> RuntimeTypes<'a> {
                             AnonymousRecordRemainderRef::Typed(val) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
                                 key_type: self.store.field_key_type_from_core(),
                                 value_type: self.ty(child(val))?,
+                            }),
+                            AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
+                                key_type: self.ty(child(key_type))?,
+                            }),
+                            AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                                key_type: self.ty(child(key_type))?,
+                                value_type: self.ty(child(value_type))?,
                             }),
                         };
                         self.store.record_row_type_checked(fields, tail).ok()?

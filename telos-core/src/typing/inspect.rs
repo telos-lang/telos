@@ -583,6 +583,13 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                                 display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *ty }, depth + 1)
                             ));
                         }
+                        telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                            parts.push(format!("**[{}]: ...", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1)));
+                        }
+                        telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                            parts.push(format!("**[{}]: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1),
+                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *value_type }, depth + 1)));
+                        }
                     }
                     format!("{{{}}}", parts.join(", "))
                 }

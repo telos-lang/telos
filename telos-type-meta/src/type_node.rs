@@ -42,8 +42,12 @@ pub enum AnonymousTupleRemainderRef {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum AnonymousRecordRemainderRef {
+    // Legacy implicit-key-domain forms.
     Unconstrained,
     Typed(TypeNodeId),
+    /// Schema v20: retain the exact key domain.
+    KeyedUnconstrained { key_type: TypeNodeId },
+    KeyedTyped { key_type: TypeNodeId, value_type: TypeNodeId },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

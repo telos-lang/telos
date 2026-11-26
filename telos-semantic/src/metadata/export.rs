@@ -235,16 +235,21 @@ impl<'a> MetadataExporter<'a> {
     ) -> Result<AnonymousRecordRemainderRef, MetadataExportError> {
         match remainder {
             crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
-                if !is_legacy_symbol_key_domain(self.store, key_type) {
-                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                if is_legacy_symbol_key_domain(self.store, key_type) {
+                    Ok(AnonymousRecordRemainderRef::Unconstrained)
+                } else {
+                    Ok(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: self.export_type_form(key_type)? })
                 }
-                Ok(AnonymousRecordRemainderRef::Unconstrained)
             }
             crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                if !is_legacy_symbol_key_domain(self.store, key_type) {
-                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                if is_legacy_symbol_key_domain(self.store, key_type) {
+                    Ok(AnonymousRecordRemainderRef::Typed(self.export_type_form(value_type)?))
+                } else {
+                    Ok(AnonymousRecordRemainderRef::KeyedTyped {
+                        key_type: self.export_type_form(key_type)?,
+                        value_type: self.export_type_form(value_type)?,
+                    })
                 }
-                Ok(AnonymousRecordRemainderRef::Typed(self.export_type_form(value_type)?))
             }
         }
     }
@@ -256,17 +261,21 @@ impl<'a> MetadataExporter<'a> {
     ) -> Result<ScopedAnonymousRecordRemainderRef, MetadataExportError> {
         match remainder {
             crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
-                if !self.supports_general_record_rows() && !is_scoped_legacy_symbol_key_domain(self.store, key_type) {
-                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
+                    Ok(ScopedAnonymousRecordRemainderRef::Unconstrained)
+                } else {
+                    Ok(ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)? })
                 }
-                Ok(ScopedAnonymousRecordRemainderRef::Unconstrained)
             }
             crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                if !self.supports_general_record_rows() && !is_scoped_legacy_symbol_key_domain(self.store, key_type) {
-                    return Err(MetadataExportError::NonExportableRecordKeyDomain);
+                if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
+                    Ok(ScopedAnonymousRecordRemainderRef::Typed(self.export_scoped_type_with_binders(value_type, binder_kinds)?))
+                } else {
+                    Ok(ScopedAnonymousRecordRemainderRef::KeyedTyped {
+                        key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
+                        value_type: self.export_scoped_type_with_binders(value_type, binder_kinds)?,
+                    })
                 }
-                let node_id = self.export_scoped_type_with_binders(value_type, binder_kinds)?;
-                Ok(ScopedAnonymousRecordRemainderRef::Typed(node_id))
             }
         }
     }
@@ -866,6 +875,15 @@ impl<'a> MetadataExporter<'a> {
                         AnonymousRecordRemainderRef::Typed(ty) => {
                             builder.write_u8(1);
                             builder.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        }
+                        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                            builder.write_u8(2);
+                            builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                        }
+                        AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                            builder.write_u8(3);
+                            builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                            builder.write_fingerprint(self.types[value_type.0 as usize].structural_fingerprint);
                         }
                     }
                 } else {
@@ -1783,6 +1801,15 @@ impl<'a> MetadataExporter<'a> {
                                 fp_b.write_u8(1);
                                 fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
                             }
+                            ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                                fp_b.write_u8(2);
+                                fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                            }
+                            ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                                fp_b.write_u8(3);
+                                fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                                fp_b.write_fingerprint(self.scoped_types[value_type.0 as usize].structural_fingerprint);
+                            }
                         }
                     }
                 }
@@ -1820,6 +1847,15 @@ impl<'a> MetadataExporter<'a> {
                             ScopedAnonymousRecordRemainderRef::Typed(ty) => {
                                 fp_b.write_u8(1);
                                 fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
+                            }
+                            ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                                fp_b.write_u8(2);
+                                fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                            }
+                            ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                                fp_b.write_u8(3);
+                                fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                                fp_b.write_fingerprint(self.scoped_types[value_type.0 as usize].structural_fingerprint);
                             }
                         }
                     }
@@ -1874,6 +1910,15 @@ impl<'a> MetadataExporter<'a> {
                     ScopedAnonymousRecordRemainderRef::Typed(ty) => {
                         fp_b.write_u8(1);
                         fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
+                    }
+                    ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                    }
+                    ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                        fp_b.write_u8(3);
+                        fp_b.write_fingerprint(self.scoped_types[key_type.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.scoped_types[value_type.0 as usize].structural_fingerprint);
                     }
                 }
             }
@@ -2491,6 +2536,15 @@ impl<'a> MetadataExporter<'a> {
                     AnonymousRecordRemainderRef::Typed(ty) => {
                         fp_b.write_u8(1);
                         fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                    }
+                    AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                    }
+                    AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                        fp_b.write_u8(3);
+                        fp_b.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.types[value_type.0 as usize].structural_fingerprint);
                     }
                 }
             }
@@ -3644,9 +3698,9 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::row::RecordRowTail::Closed => true,
                     crate::types::row::RecordRowTail::Parameter(param) => self.check_kind(self.store.type_parameter(param).kind),
                     crate::types::row::RecordRowTail::Anonymous(rem) => match rem {
-                        crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => is_legacy_symbol_key_domain(self.store, key_type),
+                        crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => self.check_type(key_type),
                         crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                            is_legacy_symbol_key_domain(self.store, key_type) && self.check_type(value_type)
+                            self.check_type(key_type) && self.check_type(value_type)
                         }
                     },
                     crate::types::row::RecordRowTail::Projection(_) => false,
@@ -3773,9 +3827,9 @@ impl<'a> MetadataExporter<'a> {
 
             fn check_scoped_anonymous_remainder(&mut self, rem: crate::types::type_lambda::ScopedAnonymousRecordRemainder) -> bool {
                 match rem {
-                    crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => is_scoped_legacy_symbol_key_domain(self.store, key_type),
+                    crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => self.check_scoped(key_type),
                     crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                        is_scoped_legacy_symbol_key_domain(self.store, key_type) && self.check_scoped(value_type)
+                        self.check_scoped(key_type) && self.check_scoped(value_type)
                     }
                 }
             }

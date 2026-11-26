@@ -701,7 +701,9 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                 TypeNode::AnonymousRecord(record) => {
                     let tail = match record.remainder {
                         AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
-                        AnonymousRecordRemainderRef::Typed(_) => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into()),
+                        AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into());
+                        }
                     };
                     let fields = record
                         .fields
