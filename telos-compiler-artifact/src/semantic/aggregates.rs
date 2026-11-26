@@ -1354,6 +1354,7 @@ mod hierarchy_policy_wire_tests {
             }],
             intrinsic_static_domains: vec![],
             intrinsic_type_owners: vec![],
+            algebraic_static_capabilities: AlgebraicStaticCapabilityRowsV1::Available(vec![]),
             hierarchy_edges: vec![HierarchyEdgeRecordV2 {
                 declaration,
                 superclass: None,
