@@ -961,7 +961,11 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Option),
+            returns: &::telos_native_meta::TypeExprSpec::Tuple(&::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            }),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
@@ -969,7 +973,11 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Option),
+                return_type: &::telos_native_meta::TypeExprSpec::Tuple(&::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                }),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
@@ -991,7 +999,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         },
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Instance("Option"),
+        return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
