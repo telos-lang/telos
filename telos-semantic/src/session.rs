@@ -3765,6 +3765,14 @@ impl SemanticWorkspaceSession {
                     if data_def.is_intrinsic_facade() {
                         continue;
                     }
+                    declarations.register_algebraic_static_capability(
+                        decl_id.clone(),
+                        if data_def.is_const {
+                            crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst
+                        } else {
+                            crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly
+                        },
+                    );
                     let retain_previous_header = previous_snapshot
                         .as_ref()
                         .is_some_and(|previous| !generic_header_work.contains(&decl_id) && previous.declarations.get(&decl_id).is_some());
@@ -15821,6 +15829,14 @@ fn publish_associated_nested_data_type_member(
         supertype_template: None,
     };
     declarations.refresh_shell_preserving_registered_projections(info.clone());
+    declarations.register_algebraic_static_capability(
+        nested_decl.clone(),
+        if definition.is_const {
+            crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst
+        } else {
+            crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly
+        },
+    );
     if &owner.module == module_id && (!owner_is_generic || info.generic_signature.is_some()) {
         match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)), store) {
             QueryOutcome::Ready(_) => {}
