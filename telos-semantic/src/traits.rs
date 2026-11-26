@@ -84,6 +84,16 @@ impl TraitRef {
         declaration: DeclarationId,
         arguments: &[TypeId],
     ) -> Result<Self, TraitRefFormationError> {
+        Self::form_identity_with_hierarchy(store, headers, &crate::types::fits::NoHierarchy, declaration, arguments)
+    }
+
+    fn form_identity_with_hierarchy(
+        store: &mut TypeStore,
+        headers: &TraitHeaderTable,
+        hierarchy: &dyn TypeHierarchy,
+        declaration: DeclarationId,
+        arguments: &[TypeId],
+    ) -> Result<Self, TraitRefFormationError> {
         let Some(header) = headers.get(&declaration) else {
             return Err(TraitRefFormationError::NotTrait(declaration));
         };
@@ -104,13 +114,16 @@ impl TraitRef {
         }
 
         if let Some(signature) = &header.generic_signature {
-            for (index, (&parameter, &argument)) in signature.parameters.iter().zip(arguments.iter()).enumerate() {
+            let mut preceding = crate::types::substitution::TypeSubstitution::new();
+            for (index, (&parameter, &identity_argument)) in signature.parameters.iter().zip(arguments.iter()).enumerate() {
                 let parameter_data = store.type_parameter(parameter).clone();
                 let classifier = parameter_data
                     .value_classifier
                     .unwrap_or_else(|| store.classifier_of_kind(parameter_data.kind));
-                let argument = trait_argument_for_parameter(store, parameter, argument);
-                match argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier) {
+                let classifier = preceding.try_apply(store, classifier)
+                    .map_err(|_| TraitRefFormationError::ConstraintNotCanonical { index })?;
+                let argument = trait_argument_for_parameter(store, parameter, identity_argument);
+                match argument_fits(store, hierarchy, argument, classifier) {
                     Fit::Yes | Fit::Unknown => {}
                     Fit::No(FitFailure::KindMismatch { expected, actual }) => {
                         return Err(TraitRefFormationError::Kind { index, expected, actual });
@@ -119,6 +132,7 @@ impl TraitRef {
                         return Err(TraitRefFormationError::Classifier { index, expected });
                     }
                 }
+                preceding.bind_classified_term(store, parameter, identity_argument);
             }
         }
 
@@ -137,7 +151,7 @@ impl TraitRef {
         declaration: DeclarationId,
         arguments: &[TypeId],
     ) -> Result<Self, TraitRefFormationError> {
-        let identity = Self::form_identity(store, headers, declaration.clone(), arguments)?;
+        let identity = Self::form_identity_with_hierarchy(store, headers, hierarchy, declaration.clone(), arguments)?;
         let header = headers.get(&declaration).expect("header was verified by form_identity");
         if let Some(signature) = &header.generic_signature {
             validate_constraints(store, hierarchy, signature, arguments)?;

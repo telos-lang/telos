@@ -1786,9 +1786,23 @@ impl TypeStore {
         }
     }
 
-    /// The proper type classifying a non-type static value of the paired store, if it has one
-    /// here: scalars by their Universe class, data and variants by their recorded result type.
+    /// Canonical classifier of a paired static value. Structural classifiers
+    /// preserve child value domains (in particular TypeForm for type-valued
+    /// pack elements), not the types denoted by those values.
     pub fn value_classifier(&mut self, value: StaticValueId) -> Option<TypeId> {
+        self.value_classifier_cached(value, &mut std::collections::HashMap::new())
+    }
+
+    fn value_classifier_cached(&mut self, value: StaticValueId, memo: &mut std::collections::HashMap<StaticValueId, TypeId>) -> Option<TypeId> {
+        if let Some(&classifier) = memo.get(&value) {
+            return Some(classifier);
+        }
+        let classifier = self.compute_value_classifier(value, memo)?;
+        memo.insert(value, classifier);
+        Some(classifier)
+    }
+
+    fn compute_value_classifier(&mut self, value: StaticValueId, memo: &mut std::collections::HashMap<StaticValueId, TypeId>) -> Option<TypeId> {
         use telos_native_meta::UniverseKey;
         let key = match self.value_data(value)?.clone() {
             StaticValueData::Unit => return Some(self.unit()),
@@ -1800,7 +1814,37 @@ impl TypeStore {
             StaticValueData::Symbol(_) => UniverseKey::Symbol,
             StaticValueData::Data(id) => return self.values.get_data(id).ok().map(|data| data.result_type),
             StaticValueData::Variant(id) => return self.values.get_variant(id).ok().map(|variant| variant.result_type),
-            _ => return None,
+            StaticValueData::Sequence(id) => return self.values.get_sequence(id).ok().map(|sequence| sequence.result_type),
+            StaticValueData::LayoutSlot(id) => return self.values.get_layout_slot(id).ok().map(|slot| slot.result_type),
+            StaticValueData::Type(ty) => return Some(self.classifier_of_kind(self.kind_of(ty))),
+            StaticValueData::Tuple(id) => {
+                let children = self.values.get_tuple(id).ok()?.to_vec();
+                let elements = children.into_iter().map(|child| {
+                    Some(TupleTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?))
+                }).collect::<Option<Vec<_>>>()?;
+                return Some(self.tuple(elements.into_boxed_slice()));
+            }
+            StaticValueData::Pack(id) => {
+                let positionals = self.values.pack_positionals(id).ok()?.to_vec();
+                let labeled = self.values.pack_labeled(id).ok()?;
+                let mut elements = Vec::with_capacity(positionals.len() + labeled.len());
+                for child in positionals {
+                    elements.push(PackTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?));
+                }
+                for (label, child) in labeled {
+                    let label: Box<str> = self.values.get_symbol(label)?.into();
+                    let classifier = self.value_classifier_cached(child.value_id(), memo)?;
+                    elements.push(PackTypeElement::labeled(label, classifier));
+                }
+                return self.pack(elements.into_boxed_slice()).ok();
+            }
+            StaticValueData::Record(id) => {
+                let fields = self.values.get_record(id).ok()?.to_vec();
+                let fields = fields.into_iter().map(|field| {
+                    Some(crate::types::row::RecordRowField::required(field.key, self.value_classifier_cached(field.value.value_id(), memo)?))
+                }).collect::<Option<Vec<_>>>()?;
+                return self.record_row_type_checked(fields, crate::types::row::RecordRowTail::Closed).ok();
+            }
         };
         Some(self.nominal(crate::core_surface::universe_declaration(key)))
     }

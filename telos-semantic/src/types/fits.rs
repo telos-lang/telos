@@ -9,7 +9,7 @@
 
 use super::id::{KindId, StaticDomainId, TypeId};
 use super::kind::{KindApplicationError, KindData};
-use super::relation::{TypeHierarchy, is_subtype};
+use super::relation::TypeHierarchy;
 use super::store::{StaticArgument, StaticDomainData, TypeStore};
 use crate::identity::DeclarationId;
 use crate::static_domain::StaticValueDomain;
@@ -136,6 +136,9 @@ pub fn value_bindings_fit(
 /// A static value of the paired store against `classifier` (P2 §5.1): a type-level value fits
 /// as its type-level entity; any other value fits a value classifier through its own type.
 fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: StaticValueId, classifier: TypeId) -> Fit {
+    if matches!(store.get(classifier), super::store::TypeData::Any) {
+        return Fit::Yes;
+    }
     if let super::store::TypeData::Exact(expected) = store.get(classifier) {
         return if *expected == value { Fit::Yes } else { Fit::No(FitFailure::NotInClassifier { expected: classifier }) };
     }
@@ -156,10 +159,29 @@ fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: Stati
     match store.split_classifier(classifier) {
         StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
         StaticValueDomain::ValueType(expected) => match store.value_classifier(value) {
-            Some(actual) if is_subtype(store, hierarchy, actual, expected) => Fit::Yes,
-            Some(_) => Fit::No(FitFailure::NotInClassifier { expected }),
+            Some(actual) => value_domain_relation(store, hierarchy, actual, expected),
             None => Fit::Unknown,
         },
+    }
+}
+
+fn value_domain_relation(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, actual: TypeId, expected: TypeId) -> Fit {
+    use super::outcome::{CancellationToken, QueryBudget, RelationOutcome};
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    match super::relation::check_subtype_bounded(store, hierarchy, actual, expected, &mut budget, &cancellation) {
+        RelationOutcome::Proven { .. } => Fit::Yes,
+        RelationOutcome::Refuted(_) => {
+            use super::store::TypeData;
+            if matches!(store.get(actual), TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
+                || matches!(store.get(expected), TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
+            {
+                Fit::Unknown
+            } else {
+                Fit::No(FitFailure::NotInClassifier { expected })
+            }
+        }
+        _ => Fit::Unknown,
     }
 }
 
@@ -170,11 +192,7 @@ fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId,
         return match store.split_classifier(classifier) {
             StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
             StaticValueDomain::ValueType(expected) => {
-                if is_subtype(store, hierarchy, actual_value_ty, expected) {
-                    Fit::Yes
-                } else {
-                    Fit::No(FitFailure::NotInClassifier { expected })
-                }
+                value_domain_relation(store, hierarchy, actual_value_ty, expected)
             }
         };
     }
@@ -200,8 +218,7 @@ fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId,
                 }
             }
             KindData::StaticDomain(domain) => match legacy_term_classifier(store, domain) {
-                Some(domain_type) if is_subtype(store, hierarchy, domain_type, expected) => Fit::Yes,
-                Some(_) => Fit::No(FitFailure::NotInClassifier { expected }),
+                Some(domain_type) => value_domain_relation(store, hierarchy, domain_type, expected),
                 None => Fit::Unknown,
             },
             _ => Fit::No(FitFailure::NotInClassifier { expected }),

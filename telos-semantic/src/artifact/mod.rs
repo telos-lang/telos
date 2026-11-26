@@ -527,6 +527,19 @@ impl<'a> ArtifactImportTransaction<'a> {
             self.staged_static_definition_authority = Some(static_definition_authority.clone());
             let semantic_aggregates =
                 semantic_import::reconstruct_structural_aggregates(&payload.semantic_world.structural_contracts, &reconstructed, &owners, &self.limits, child)?;
+            // This standalone transaction publishes semantic products without a
+            // dependency prefix. Validate every reconstructed nominal value
+            // against its admitted declaration contract before publication.
+            let capability = |owner: &crate::identity::DeclarationId| {
+                semantic_aggregates.algebraic_static_capabilities
+                    .binary_search_by(|(candidate, _)| candidate.cmp(owner))
+                    .ok()
+                    .map(|index| semantic_aggregates.algebraic_static_capabilities[index].1)
+            };
+            for values in [reconstructed.store.values(), static_values.store()] {
+                values.validate_nominal_static_capabilities(capability)
+                    .map_err(|error| ArtifactError::Validation(ValidationError::ReferentialIntegrity(format!("invalid nominal static value capability: {error}"))))?;
+            }
             let associated_authority = associated_import::reconstruct_associated_authority(&payload.semantic_world, &reconstructed, &owners, child)?;
             let static_case_authority = static_case_import::reconstruct_static_case_authority(
                 &payload.semantic_world.static_case_catalogs,
