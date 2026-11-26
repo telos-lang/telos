@@ -3607,7 +3607,7 @@ impl ConformanceIndex {
                 .all(|(&head, &actual)| match_impl_domain_head(store, head, actual, &contribution.impl_id, &mut bindings))
             {
                 let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                    substitution.bind(parameter, ty);
+                    substitution.bind_classified_term(store, parameter, ty);
                     substitution
                 });
                 let exact_trait_ref = TraitRef::new(
@@ -3658,7 +3658,7 @@ impl ConformanceIndex {
             }
 
             let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                substitution.bind(parameter, ty);
+                substitution.bind_classified_term(store, parameter, ty);
                 substitution
             });
             let exact_trait_ref = TraitRef::new(
@@ -3817,6 +3817,42 @@ enum ConformanceMatchMode<'a> {
     Overlap,
 }
 
+/// Bridge heterogeneous application arguments at the existing identity boundary.
+/// Only value-classified binders may capture a concrete non-type value.
+fn match_conformance_argument(
+    store: &mut TypeStore,
+    left: StaticArgument,
+    right: StaticArgument,
+    mode: ConformanceMatchMode<'_>,
+    bindings: &mut HashMap<TypeParameterId, TypeId>,
+) -> bool {
+    match (left, right) {
+        (StaticArgument::Term(left), StaticArgument::Term(right)) =>
+            match_conformance_head_with_mode(store, left, right, mode, bindings),
+        (StaticArgument::Term(term), StaticArgument::Value(value)) => {
+            let TypeData::Parameter(parameter) = *store.get(term) else {
+                return matches!(store.get(term), TypeData::Exact(actual) if *actual == value);
+            };
+            let Some(classifier) = store.type_parameter(parameter).value_classifier else {
+                return false;
+            };
+            if matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, StaticArgument::Value(value), classifier), crate::types::fits::Fit::No(_)) {
+                return false;
+            }
+            let exact = store.intern_with_kind(TypeData::Exact(value), KindId::TYPE);
+            match_conformance_head_with_mode(store, term, exact, mode, bindings)
+        }
+        (StaticArgument::Value(value), StaticArgument::Term(term)) => {
+            if matches!(mode, ConformanceMatchMode::Overlap) {
+                match_conformance_argument(store, StaticArgument::Term(term), StaticArgument::Value(value), mode, bindings)
+            } else {
+                matches!(store.get(term), TypeData::Exact(actual) if *actual == value)
+            }
+        }
+        _ => left == right,
+    }
+}
+
 fn match_conformance_head_with_mode(
     store: &mut TypeStore,
     left: TypeId,
@@ -3897,11 +3933,7 @@ fn match_conformance_head_with_mode(
                 && left_args
                     .iter()
                     .zip(right_args.iter())
-                    .all(|(&left, &right)| match (left.as_type_id(), right.as_type_id()) {
-                        (Some(left), Some(right)) => match_conformance_head_with_mode(store, left, right, mode, bindings),
-                        (None, None) => left == right,
-                        _ => false,
-                    })
+                    .all(|(&left, &right)| match_conformance_argument(store, left, right, mode, bindings))
         }
         (
             TypeData::ExactCase {
@@ -5610,7 +5642,13 @@ pub fn match_impl_domain_head(
     impl_id: &ImplId,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
-    match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id }, bindings)
+    let mut candidate = bindings.clone();
+    if match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id }, &mut candidate) {
+        *bindings = candidate;
+        true
+    } else {
+        false
+    }
 }
 
 /// Outcome of checking all constraints belonging to one inherent impl domain.
@@ -5936,7 +5974,7 @@ pub fn check_impl_domain_applicability_with_proofs(
 
     let mut substitution = TypeSubstitution::new();
     for (&parameter, &ty) in &specialization.bindings {
-        substitution.bind(parameter, ty);
+        substitution.bind_classified_term(store, parameter, ty);
     }
     let mut provenance = Vec::new();
     for constraint in domain.constraints.iter() {
