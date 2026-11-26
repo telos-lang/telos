@@ -237,6 +237,7 @@ fn test_data_component_collision_rejected() {
         root_form: store.nominal(point_decl.clone()),
         generic_signature: None,
         static_data: None,
+        static_capability: telos_semantic::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
         shape: DataShape::Record,
         components: vec![data_comp.clone()].into_boxed_slice(),
         constructor: DataConstructorSignature {
