@@ -45,6 +45,7 @@ pub struct CanonicalUniverseProgram {
     availability_after_bootstrap: AvailabilityContract,
     /// Compiler phase timings.
     pub(crate) phase_timings: crate::incremental::PhaseTimings,
+    pub(crate) source_build_metrics: Option<&'static telos_semantic::canonical_image::CanonicalSourceBuildMetrics>,
 }
 
 impl CanonicalUniverseProgram {
@@ -223,8 +224,17 @@ pub(crate) static CANONICAL_PROGRAM_PROJECTIONS: AtomicUsize = AtomicUsize::new(
 
 /// Returns the one immutable canonical Universe compiler product for this process.
 pub fn canonical_universe_program() -> Result<&'static CanonicalUniverseProgram, &'static CanonicalUniverseBuildError> {
-    match CANONICAL_UNIVERSE_PROGRAM.get_or_init(build_canonical_universe_program) {
-        Ok(program) => Ok(program),
+    canonical_universe_program_with_build_status().map(|(program, _)| program)
+}
+
+/// Distinguishes a new canonical program construction from process-local reuse.
+pub(crate) fn canonical_universe_program_with_build_status() -> Result<(&'static CanonicalUniverseProgram, bool), &'static CanonicalUniverseBuildError> {
+    let mut built_here = false;
+    match CANONICAL_UNIVERSE_PROGRAM.get_or_init(|| {
+        built_here = true;
+        build_canonical_universe_program()
+    }) {
+        Ok(program) => Ok((program, built_here)),
         Err(error) => Err(error),
     }
 }
@@ -315,23 +325,22 @@ pub(crate) fn build_canonical_universe_program_with_image(
     let sources: BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>> =
         source_index.units.iter().map(|unit| (unit.id.clone(), unit.clone())).collect();
     let symbolic_link_ns = t_link.elapsed().as_nanos() as u64;
-    let (formal_image, semantic_ns, freeze_ns) = match formal_image {
-        Some(image) => (image, 0, 0),
+    let (formal_image, semantic_ns, freeze_ns, source_build_metrics) = match formal_image {
+        Some(image) => (image, 0, 0, None),
         None => {
             let t_sem = std::time::Instant::now();
             #[cfg(test)]
             CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
-            let img = telos_semantic::canonical_image::canonical_universe_formal_image()
+            let (img, metrics) = telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics()
                 .map_err(|error| match error {
                     telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
                     telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
                     error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
-                })?
-                .clone();
+                })?;
             let elapsed = t_sem.elapsed().as_nanos() as u64;
-            let freeze_ns = telos_semantic::canonical_image::canonical_universe_source_build_metrics()
-                .map_or(0, |metrics| metrics.freeze_ns);
-            (img, elapsed.saturating_sub(freeze_ns), freeze_ns)
+            let freeze_ns = metrics.map_or(0, |metrics| metrics.freeze_ns);
+            let semantic_ns = metrics.map_or(0, |_| elapsed.saturating_sub(freeze_ns));
+            (img.clone(), semantic_ns, freeze_ns, metrics)
         }
     };
     let semantic = formal_image.snapshot().clone();
@@ -428,6 +437,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
         #[cfg(test)]
         native_floor_availability,
         availability_after_bootstrap,
+        source_build_metrics,
         phase_timings: crate::incremental::PhaseTimings {
             parse_ns,
             link_ns,
