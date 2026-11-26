@@ -270,18 +270,22 @@ fn mutable_binding_setter_collision_is_rejected_by_exact_selector() {
 
 #[test]
 fn function_parameter_types_do_not_create_distinct_selectors() {
-    let id = make_test_id("typed_overload_collision");
+    let id = make_test_id("typed_overload_entry");
     let parsed = parse(
         "export fn parse(_ value: Int) -> Int { value }\nexport fn parse(_ value: Bool) -> Bool { value }\n",
         0,
     );
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
-    let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);
-    assert!(
-        matches!(result, Err(InterfaceError::DuplicateExportRoute { ref selector, .. }) if selector == "parse(_)"),
-        "expected an exact Method selector collision, got {:?}",
-        result
+    let contributions = telos_modules::module_source_contributions(&parsed.program);
+    let selector = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    assert!(contributions.collisions.is_empty());
+    assert_eq!(contributions.callable_candidates(&selector).count(), 2);
+    let interface = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program).expect("typed arms share one public route");
+    assert_eq!(interface.routes.len(), 1);
+    assert_eq!(
+        &interface.route(&selector).expect("exact public route").target,
+        &UnlinkedModuleRouteTarget::LocalFunction { selector }
     );
 }
 

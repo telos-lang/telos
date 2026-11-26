@@ -466,6 +466,19 @@ mod tests {
     }
 
     #[test]
+    fn repeated_single_arm_functions_do_not_publish_behavior_entries() {
+        for (source, selector) in [
+            ("fn parse -> Int = 1\nfn parse -> Int = 2\n", Selector::getter("parse").unwrap()),
+            ("fn parse() -> Int = 1\nfn parse() -> Int = 2\n", Selector::method("parse", []).unwrap()),
+        ] {
+            let collection = collect(source);
+            assert_eq!(collection.diagnostics.len(), 1);
+            assert_eq!(collection.diagnostics[0].code, DiagnosticCode::DeclarationDuplicateSelector);
+            assert!(collection.table.by_selector(&selector).is_none());
+        }
+    }
+
+    #[test]
     fn function_family_and_binding_do_not_collide_when_selectors_differ() {
         let collection = collect("fn parse(_ value: Int) -> Int = value\nlet parse = 1\nfn pi -> Int = 1\n");
         assert!(collection.diagnostics.is_empty());

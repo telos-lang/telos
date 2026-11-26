@@ -72,7 +72,7 @@ impl ModuleSourceContributionCollection {
 
     /// Non-conflicting exact selector contributions, one per behavior entry.
     ///
-    /// Repeated function declarations of one exact selector are typed route
+    /// Repeated function declarations of a multi-arm selector are typed route
     /// candidates of a single entry (TD-FORM-SOURCE-FIRST); only the first is
     /// reported here. [`Self::callable_candidates`] exposes every candidate.
     pub fn routes(&self) -> impl Iterator<Item = &ModuleSourceContribution> {
@@ -181,8 +181,10 @@ pub fn module_source_contributions(program: &Program) -> ModuleSourceContributio
         }
     }
 
-    // Callable/callable repetition is a typed route candidate group; every
-    // other exact-selector repetition is a hard namespace collision.
+    // Only selectors with an argument domain can form typed route candidates.
+    // Getter and nullary Method declarations are single-arm entries; repeated
+    // declarations of either collide before export extraction. Explicit setters
+    // have an implicit value argument; leave their typed admission to semantics.
     let mut first_by_selector = BTreeMap::<Selector, (SourceRange, bool)>::new();
     let mut ambiguous_selectors = BTreeSet::new();
     let mut collisions = Vec::new();
@@ -190,7 +192,7 @@ pub fn module_source_contributions(program: &Program) -> ModuleSourceContributio
         let Some(selector) = &contribution.selector else { continue };
         let is_function = contribution.kind == ModuleSourceContributionKind::Function;
         if let Some(&(first_name_range, first_is_function)) = first_by_selector.get(selector) {
-            if first_is_function && is_function {
+            if first_is_function && is_function && (!selector.slots.is_empty() || selector.kind == SelectorKind::Setter) {
                 continue;
             }
             ambiguous_selectors.insert(selector.clone());

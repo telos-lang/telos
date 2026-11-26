@@ -185,11 +185,25 @@ fn inline_and_explicit_exports_share_duplicate_validation() {
     for source in [
         "export const answer = 42\nexport answer\n",
         "export fn parse -> Int { 1 }\nexport parse\n",
-        "export fn parse -> Int { 1 }\nexport fn parse -> Int { 2 }\n",
     ] {
         assert!(
             matches!(build(source), Err(InterfaceError::DuplicateExportRoute { selector, .. }) if selector == "answer" || selector == "parse"),
             "expected duplicate export for {source:?}"
+        );
+    }
+}
+
+#[test]
+fn repeated_single_arm_inline_functions_are_behavior_collisions() {
+    for (source, expected) in [
+        ("export fn parse -> Int { 1 }\nexport fn parse -> Int { 2 }\n", "parse"),
+        ("export fn parse() -> Int { 1 }\nexport fn parse() -> Int { 2 }\n", "parse()"),
+        ("fn parse -> Int { 1 }\nfn parse -> Int { 2 }\n", "parse"),
+    ] {
+        let result = build(source);
+        assert!(
+            matches!(&result, Err(InterfaceError::DuplicateBehaviorSelector { selector, first_range, range }) if selector == expected && first_range != range),
+            "expected single-arm behavior collision for {source:?}, got {result:?}"
         );
     }
 }
