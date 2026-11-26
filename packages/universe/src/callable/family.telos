@@ -2,6 +2,7 @@
 //!
 //! Supports dispatch over multi-method families and dynamic selector shapes.
 
+from universe.selector import Selector, SelectorPattern
 from .method import Method
 
 /// First-class method family callable produced by dynamic selector binding.

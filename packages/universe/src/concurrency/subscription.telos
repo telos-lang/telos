@@ -1,22 +1,23 @@
 from universe.system import System
+from .fiber import Fiber
 
 /// Registration handle representing a listener subscribed to future readiness.
 export class FutureSubscription {
   mut _id
   mut _kind
-  mut _fiber
+  mut _fiber: Option<Fiber>
   mut _generation
-  mut _callback
-  mut _onDetach
+  mut _callback: Option<() -> Unit>
+  mut _onDetach: Option<() -> Unit>
   mut _state
 
   init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
     _id = id
     _kind = "fiber"
-    _fiber = fiber
+    _fiber = Option::Some(fiber)
     _generation = generation
     _callback = None
-    _onDetach = onDetach
+    _onDetach = Option::Some(onDetach)
     _state = "active"
   }
 
@@ -26,8 +27,8 @@ export class FutureSubscription {
     _kind = "callback"
     _fiber = None
     _generation = 0
-    _callback = callback
-    _onDetach = onDetach
+    _callback = Option::Some(callback)
+    _onDetach = Option::Some(onDetach)
     _state = "active"
   }
 
@@ -48,8 +49,8 @@ export class FutureSubscription {
       _state = "detached"
       _fiber = None
       _callback = None
-      if _onDetach != None {
-        let hook = _onDetach
+      if _onDetach.isSome {
+        let hook = _onDetach.unwrap
         _onDetach = None
         hook.call()
       }
@@ -63,7 +64,7 @@ export class FutureSubscription {
     if _state == "active" {
       _state = "delivered"
       if _kind == "fiber" {
-        let f = _fiber
+        let f = _fiber.unwrap
         let gen = _generation
         _fiber = None
         _onDetach = None
@@ -72,8 +73,8 @@ export class FutureSubscription {
         let cb = _callback
         _callback = None
         _onDetach = None
-        if cb != None {
-          cb.call()
+        if cb.isSome {
+          cb.unwrap.call()
         }
       }
     }

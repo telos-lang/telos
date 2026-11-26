@@ -42,7 +42,7 @@ class SourceLocation {
 /// Precomputed line boundary index providing O(log L) source coordinate mapping.
 class LineMap {
   _text: Substring
-  _lineStarts: List<Dynamic>
+  _lineStarts: List<Int>
 
   /// Constructs a line map over the given `source` string or substring.
   ///
@@ -51,7 +51,7 @@ class LineMap {
   init Self(_ source) {
     let sub = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _text = sub
-    let starts = List<Dynamic>()
+    let starts = List<Int>()
     starts.append(0)
     let total = sub.byteCount
     let mut i = 0

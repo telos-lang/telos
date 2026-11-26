@@ -58,10 +58,10 @@ export primitive class String is Value {
   Self.fromUtf8(_ source: Any) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
-    if s == None {
+    if s.isNone {
       return Result::Error(Utf8Error(0, Option<Int>::None))
     }
-    Result::Ok(s)
+    Result::Ok(s.unwrap)
   }
 
   /// Converts UTF-8 bytes lossily into a String, replacing invalid sequences with U+FFFD.
@@ -1103,8 +1103,8 @@ export class StringByteSequence {
   /// @returns The next byte position, or `None` at the end.
   private nextCursor(_ cursor: Option<Int>) -> Option<Int> {
     let mut next = 0
-    if cursor != None {
-      next = cursor + 1
+    if cursor.isSome {
+      next = cursor.unwrap + 1
     }
     if next < _string.rawByteCount {
       return Option::Some(next)

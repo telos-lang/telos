@@ -393,10 +393,10 @@ export class Future<T> {
     }
     let result: Future<List<U>> = Future()
     let mut remaining = n
-    let values: List<U> = List<U>()
+    let values = List<Option<U>>()
     let mut idx = 0
     while idx < n {
-      values.rawPush(None)
+      values.rawPush(Option<U>::None)
       idx = idx + 1
     }
     let mut settled = false
@@ -418,11 +418,17 @@ export class Future<T> {
             match out {
               Result::Ok(v) => {
                 if not settled {
-                  values.at(index, put: v)
+                  values.at(index, put: Option<U>::Some(v))
                   remaining = remaining - 1
                   if remaining == 0 {
                     settled = true
-                    result.settleValue(values)
+                    let completed = List<U>()
+                    let mut j = 0
+                    while j < n {
+                      completed.rawPush(values.at(j).unwrap)
+                      j = j + 1
+                    }
+                    result.settleValue(completed)
                   }
                 }
                 ()
@@ -469,10 +475,10 @@ export class Future<T> {
     }
     let result: Future<List<Result<U, Error>>> = Future()
     let mut remaining = n
-    let outcomes: List<Result<U, Error>> = List<Result<U, Error>>()
+    let outcomes = List<Option<Result<U, Error>>>()
     let mut idx = 0
     while idx < n {
-      outcomes.rawPush(None)
+      outcomes.rawPush(Option<Result<U, Error>>::None)
       idx = idx + 1
     }
     let subs = List<FutureSubscription>()
@@ -484,10 +490,16 @@ export class Future<T> {
       let sub = input.subscribeReady(|| {
         match input.outcome {
           Option::Some(out) => {
-            outcomes.at(index, put: out)
+            outcomes.at(index, put: Option<Result<U, Error>>::Some(out))
             remaining = remaining - 1
             if remaining == 0 {
-              result.settleValue(outcomes)
+              let completed = List<Result<U, Error>>()
+              let mut j = 0
+              while j < n {
+                completed.rawPush(outcomes.at(j).unwrap)
+                j = j + 1
+              }
+              result.settleValue(completed)
             }
             ()
           }
@@ -575,16 +587,16 @@ export class Future<T> {
     }
     let result: Future<T> = Future()
     let mut settled = false
-    let mut sourceSub = None
-    let mut timerSub = None
+    let mut sourceSub: Option<FutureSubscription> = Option<FutureSubscription>::None
+    let mut timerSub: Option<FutureSubscription> = Option<FutureSubscription>::None
 
     let timer = System.sleep(duration)
 
-    sourceSub = subscribeReady(|| {
+    sourceSub = Option<FutureSubscription>::Some(subscribeReady(|| {
       if not settled {
         settled = true
-        if timerSub != None {
-          timerSub.detach()
+        if timerSub.isSome {
+          timerSub.unwrap.detach()
         }
         match outcome {
           Option::Some(out) => {
@@ -603,22 +615,22 @@ export class Future<T> {
         }
       }
       ()
-    })
+    }))
 
     if not settled {
-      timerSub = timer.subscribeReady(|| {
+      timerSub = Option<FutureSubscription>::Some(timer.subscribeReady(|| {
         if not settled {
           settled = true
-          if sourceSub != None {
-            sourceSub.detach()
+          if sourceSub.isSome {
+            sourceSub.unwrap.detach()
           }
           result.settleError(TimeoutError("Future timed out after " + duration.toString))
         }
         ()
-      })
+      }))
       if settled {
-        if timerSub != None {
-          timerSub.detach()
+        if timerSub.isSome {
+          timerSub.unwrap.detach()
         }
       }
     }
