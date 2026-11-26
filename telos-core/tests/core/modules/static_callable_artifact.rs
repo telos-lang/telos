@@ -609,3 +609,113 @@ fn parse_kernel_static_consumer_reduces_from_source_denied_provider_artifact() {
     loaded.install_into(&mut vm).expect("execute source-free package chain");
     assert_eq!(captured.bytes(), b"true\n");
 }
+
+#[test]
+fn imported_aggregate_capture_aliases_preserve_order_and_record_identity_without_sources() {
+    use telos_compiler_artifact::semantic::aggregates::{DeclaredTypeStateV1, TypeTermV1};
+    use telos_compiler_artifact::semantic::type_store::{FieldKeyV1, RowTailV1, TupleRemainderV1};
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "aggregateprovider",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            ("api.telos", r#"
+type Ordered<**Ps> = (id: Int, **Ps)
+type Fields<**Fs> where Fs: RecordFields = { id: Int, **Fs }
+export Ordered, Fields
+"#),
+            ("main.telos", ""),
+        ],
+    );
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("provider publishes both aggregate capture domains");
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources");
+    assert!(!provider.join("src").exists());
+
+    let consumer = package(
+        &root,
+        "aggregateconsumer",
+        &["aggregateprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", r#"
+from aggregateprovider.api import Ordered, Fields
+
+class OrderedZA {
+    Self.identity(_ value: Ordered<**(z: Int, a: String)>) -> (id: Int, z: Int, a: String) { value }
+}
+class OrderedAZ {
+    Self.identity(_ value: Ordered<**(a: String, z: Int)>) -> (id: Int, a: String, z: Int) { value }
+}
+class FieldsZA {
+    Self.identity(_ value: Fields<**{ z: Int, a: String }>) -> { id: Int, a: String, z: Int } { value }
+}
+class FieldsAZ {
+    Self.identity(_ value: Fields<**{ a: String, z: Int }>) -> { id: Int, z: Int, a: String } { value }
+}
+export OrderedZA, OrderedAZ, FieldsZA, FieldsAZ
+System.print(42)
+"#),
+        ],
+    );
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer applies both imported aliases without provider sources");
+
+    // Inspect the actual consuming callable contracts, rather than merely
+    // searching for an unrelated tuple or row in the shared type graph.
+    let world = semantic_world(&consumer_artifact.bytes, &limits);
+    let parameter_type = |owner: &str| {
+        let signature = world.callable_signatures.iter().find(|signature| {
+            signature.owner.path.last().is_some_and(|name| name.as_ref() == owner)
+                && signature.parameters.len() == 1
+        }).unwrap_or_else(|| panic!("missing consuming signature for {owner}"));
+        let DeclaredTypeStateV1::Known { term: TypeTermV1::Canonical { ty } } = &signature.parameters[0].declared_type.state else {
+            panic!("consumer parameter must retain its checked canonical type");
+        };
+        *ty
+    };
+    let ordered_za = parameter_type("OrderedZA");
+    let ordered_az = parameter_type("OrderedAZ");
+    assert_ne!(ordered_za, ordered_az, "ordered capture preserves encounter order");
+    for (ty, labels) in [(ordered_za, ["id", "z", "a"]), (ordered_az, ["id", "a", "z"])] {
+        let TypeV1::Tuple { tuple } = &world.type_graph.types[ty.0 as usize].form else {
+            panic!("ordered capture must materialize a tuple");
+        };
+        assert_eq!(tuple.elements.iter().map(|element| element.label.as_deref().expect("labeled element")).collect::<Vec<_>>(), labels);
+        assert!(matches!(tuple.positionals, TupleRemainderV1::None));
+        assert!(matches!(tuple.labeled, TupleRemainderV1::None));
+        for element in &tuple.elements {
+            assert_eq!(nominal_name(&world, element.ty), if element.label.as_deref() == Some("a") { "String" } else { "Int" });
+        }
+    }
+    let fields_za = parameter_type("FieldsZA");
+    let fields_az = parameter_type("FieldsAZ");
+    assert_eq!(fields_za, fields_az, "record capture canonicalizes field order");
+    let TypeV1::Record { row } = &world.type_graph.types[fields_za.0 as usize].form else {
+        panic!("record capture must materialize a record");
+    };
+    let row = &world.type_graph.rows[row.0 as usize];
+    assert!(matches!(row.tail, RowTailV1::Closed));
+    assert_eq!(row.fields.len(), 3);
+    for (label, expected) in [("id", "Int"), ("a", "String"), ("z", "Int")] {
+        let field = row.fields.iter().find(|field| matches!(&field.key, FieldKeyV1::Symbol { value } if value == label))
+            .unwrap_or_else(|| panic!("missing record field {label}"));
+        assert_eq!(nominal_name(&world, field.ty), expected);
+    }
+
+    std::fs::remove_dir_all(consumer.join("src")).expect("remove consumer sources");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free aggregate package chain");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("install source-free aggregate package chain");
+    assert_eq!(captured.bytes(), b"42\n");
+}
