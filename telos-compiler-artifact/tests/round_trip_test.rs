@@ -195,6 +195,8 @@ fn sample_semantic_world() -> SemanticWorldV4 {
             declaration_shells: vec![],
             intrinsic_static_domains: vec![],
             intrinsic_type_owners: vec![],
+            algebraic_static_capabilities:
+                telos_compiler_artifact::semantic::aggregates::AlgebraicStaticCapabilityRowsV1::Available(vec![]),
             hierarchy_edges: vec![],
             type_aliases: vec![],
             generic_signatures: vec![],
