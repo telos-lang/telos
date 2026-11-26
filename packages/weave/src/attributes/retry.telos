@@ -15,13 +15,13 @@ from weave.support import Attempt
 /// `invocation.proceed()`. Errors that are subclasses of `WeaveError` are
 /// terminal policy failures: they are never retried and propagate immediately.
 
-export data retry(_ attempts: Int)
+export const data retry(_ attempts: Int)
 
 impl Attribute for retry {}
 
 
 /// Runtime mediator installed by one `@retry` application.
-data retryIntercept(_ attempts: Int)
+const data retryIntercept(_ attempts: Int)
 
 
 impl<R> DeclarationIntercept<R> for retryIntercept {

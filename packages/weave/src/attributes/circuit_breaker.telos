@@ -18,7 +18,7 @@ from weave.support import Attempt
 /// Opens after `threshold` consecutive failures and rejects calls with
 /// `CircuitOpenError` until `cooldownMs` milliseconds have elapsed, then
 /// admits a half-open probe call.
-export data circuitBreaker(threshold: Int, cooldownMs: Int)
+export const data circuitBreaker(threshold: Int, cooldownMs: Int)
 
 impl Attribute for circuitBreaker {}
 
@@ -46,7 +46,7 @@ impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for circuitBreaker {
 
 
 /// Runtime mediator installed by one `@circuitBreaker` application.
-data circuitBreakerIntercept<R>(
+const data circuitBreakerIntercept<R>(
   _ threshold: Int,
   _ cooldownMs: Int,
   _ circuit: DynamicLayoutSlot<R, Circuit>,

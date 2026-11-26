@@ -46,7 +46,7 @@ impl Hash for cachedGetterKey {}
 ///
 /// Errors are never cached. Results are returned with ordinary Telos
 /// value/reference semantics and are not cloned.
-export data cached()
+export const data cached()
 
 impl Attribute for cached {}
 
@@ -61,7 +61,7 @@ impl<R, T> LayoutDerive<R, GetterTarget<R, T>> for cached {
 }
 
 
-data cachedIntercept<R>(
+const data cachedIntercept<R>(
   _ cache: DynamicLayoutSlot<R, Lru<cachedGetterKey, Any>>,
 )
 

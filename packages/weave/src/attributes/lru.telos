@@ -69,7 +69,7 @@ impl Hash for lruCallKey {}
 ///
 /// Arguments used as cache keys should be observationally stable while their
 /// entries remain retained.
-export data lru(_ capacity: Int)
+export const data lru(_ capacity: Int)
 
 impl Attribute for lru {}
 
@@ -108,7 +108,7 @@ impl<R, T> LayoutDerive<R, SetterTarget<R, T>> for lru {
 
 
 /// Runtime mediator installed by one `@lru` application.
-data lruIntercept<R>(
+const data lruIntercept<R>(
   _ capacity: Int,
   _ cache: DynamicLayoutSlot<R, Lru<lruCallKey, Any>>,
 )

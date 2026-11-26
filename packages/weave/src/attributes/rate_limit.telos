@@ -15,7 +15,7 @@ from weave.intercept.limiter import TokenBucket
 ///
 /// Holds up to `capacity` tokens and refills `perSecond` tokens per second
 /// using `SystemClock.instance`. Calls when empty raise `RateLimitedError`.
-export data rateLimit(capacity: Int, perSecond: Int)
+export const data rateLimit(capacity: Int, perSecond: Int)
 
 impl Attribute for rateLimit {}
 
@@ -43,7 +43,7 @@ impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for rateLimit {
 
 
 /// Runtime mediator installed by one `@rateLimit` application.
-data rateLimitIntercept<R>(
+const data rateLimitIntercept<R>(
   _ capacity: Int,
   _ perSecond: Int,
   _ bucket: DynamicLayoutSlot<R, TokenBucket>,

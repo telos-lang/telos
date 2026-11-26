@@ -14,7 +14,7 @@ from weave.intercept.limiter import Budget
 ///
 /// Once a receiver spends `limit` calls, subsequent calls raise
 /// `QuotaExceededError` without invoking inner mediators or the body.
-export data metered(_ limit: Int)
+export const data metered(_ limit: Int)
 
 impl Attribute for metered {}
 
@@ -23,7 +23,7 @@ impl Attribute for metered {}
 ///
 /// `@metered(limit)` remains supported for compatibility; both spellings use
 /// the same `Budget` state semantics and raise `QuotaExceededError`.
-export data quota(_ limit: Int)
+export const data quota(_ limit: Int)
 
 impl Attribute for quota {}
 
@@ -61,7 +61,7 @@ impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for quota {
 
 
 /// Runtime mediator installed by one finite-quota attribute application.
-data meteredIntercept<R>(
+const data meteredIntercept<R>(
   _ limit: Int,
   _ budget: DynamicLayoutSlot<R, Budget>,
 )
