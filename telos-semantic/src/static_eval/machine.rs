@@ -2029,6 +2029,9 @@ impl<'a> StaticEvaluator<'a> {
         charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, owner, &components)?;
         let (data, _) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let info = data.get(owner).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        if !info.is_static_capable() {
+            return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(owner.clone())));
+        }
         if info.constructor.constructor != *constructor {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         }
@@ -2044,6 +2047,12 @@ impl<'a> StaticEvaluator<'a> {
     ) -> Result<StaticValueRef, Stop> {
         self.charge_value_size(crate::static_eval::value_cost::variant_shallow_bytes(fields.len()))?;
         let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let enum_info = enums
+            .get(&variant.owner)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        if !enum_info.is_static_capable() {
+            return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(variant.owner.clone())));
+        }
         let info = enums
             .variant_info(variant)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -2240,6 +2249,9 @@ impl<'a> StaticEvaluator<'a> {
                 let info = data
                     .get(&constructor.owner)
                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                if !info.is_static_capable() {
+                    return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(constructor.owner.clone())));
+                }
                 if info.constructor.constructor != constructor {
                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                 }
@@ -2291,6 +2303,12 @@ impl<'a> StaticEvaluator<'a> {
                 }
             }
             crate::identity::InvocationTargetId::VariantConstructor(constructor) => {
+                let enum_info = enums
+                    .get(&constructor.variant.owner)
+                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                if !enum_info.is_static_capable() {
+                    return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(constructor.variant.owner.clone())));
+                }
                 let info = enums
                     .variant_info(&constructor.variant)
                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -5362,11 +5380,20 @@ impl<'a> StaticEvaluator<'a> {
                     let value = match target {
                         OperationalTarget::DataConstructor(owner) => {
                             let info = data.get(&owner).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            if !info.is_static_capable() {
+                                return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(owner)));
+                            }
                             let components: Vec<_> = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
                             charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, &owner, &components)?;
                             self.values.intern_data(info, result_type, components, types).map_err(Stop::from)?
                         }
                         OperationalTarget::VariantConstructor(variant_id) => {
+                            let enum_info = enums
+                                .get(&variant_id.owner)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            if !enum_info.is_static_capable() {
+                                return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(variant_id.owner.clone())));
+                            }
                             let info = enums
                                 .variant_info(&variant_id)
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -5375,6 +5402,9 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         OperationalTarget::Declaration(decl) => {
                             if let Some(info) = data.get(&decl) {
+                                if !info.is_static_capable() {
+                                    return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(decl)));
+                                }
                                 let components: Vec<_> = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
                                 charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, &decl, &components)?;
                                 self.values.intern_data(info, result_type, components, types).map_err(Stop::from)?
@@ -5439,6 +5469,9 @@ impl<'a> StaticEvaluator<'a> {
                                 let info = data_table
                                     .get(&data_val.owner)
                                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                if !info.is_static_capable() {
+                                    return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(data_val.owner.clone())));
+                                }
                                 let idx = info.components.iter().position(|c| c.local_name.as_ref() == &*member).ok_or_else(|| {
                                     Stop::invalid(StaticEvalError::MemberProjection(format!("component {} not found", member).into_boxed_str()))
                                 })?;
@@ -5761,6 +5794,13 @@ impl<'a> StaticEvaluator<'a> {
             .values
             .get_data(*data)
             .map_err(|error| Stop::invalid(StaticEvalError::ValueStore(error.to_string())))?;
+        let (data_table, _) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let info = data_table
+            .get(&data.owner)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        if !info.is_static_capable() {
+            return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(data.owner.clone())));
+        }
         data.components
             .get(index as usize)
             .map(|(_, component)| *component)
