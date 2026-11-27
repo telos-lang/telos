@@ -7961,7 +7961,10 @@ fn validate_callable_conformance_evidence_graph(
         }
     }
     for resolution in record.callable_reference_resolutions {
-        for member in &resolution.members {
+        let CallableReferenceResolutionKindV1::BoundFamily { members, .. } = &resolution.kind else {
+            continue;
+        };
+        for member in members {
             if let Some(capability) = &member.conditional_capability {
                 validate_callable_specialization_evidence_references(record, &capability.applicability)?;
             }
