@@ -1,6 +1,6 @@
 # Type forms and reified type values
 
-Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
+Status: **authoritative for Telos NEXT**, accepted 2026-11-16; buildwork type-form migration completed 2026-11-29.
 
 Semantic ownership: the public type-form classifiers exported by
 `universe.type`, the distinction between proper type values and the Dynamic
@@ -34,6 +34,30 @@ intrinsic type Never
 ```
 
 These names are canonical for Telos NEXT.
+
+The implemented `TypeForm` surface is:
+
+```telos
+impl<K: Kind> TypeForm<K> {
+  const native kind -> Kind
+  const native shape -> TypeShape
+  const native display -> String
+  const native ==(_ other: AnyForm) -> Bool
+  const native hash -> Int
+  const native apply(***arguments: Any) -> Any
+}
+
+impl<B: Type> SubtypeOf<B> {
+  const native asTest -> Option<TestOf<B>>
+}
+
+impl<B: Type> TestOf<B> {
+  const native admits(_ value: Any) -> Bool
+  const native narrow(_ value: Any) -> Option<B>
+}
+```
+
+`Narrow<B>` remains the reusable trait vocabulary for membership capabilities. The Universe source intentionally does not yet publish a blanket source `impl<B> Narrow<B> for TestOf<B>`; compiler-derived witness support is a separate checker capability.
 
 In particular, the historical names `Testable<B>` and `TypeTest<B>` are
 not current public type-form names. The corresponding current concepts are

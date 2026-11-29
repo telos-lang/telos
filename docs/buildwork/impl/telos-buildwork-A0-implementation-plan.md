@@ -287,7 +287,7 @@ Use the owner table and one-concept/one-owner rule in `docs/specs/README.md`. Pr
 
 | Future concept | Proposed current owner | Supporting spec(s) / consultation needed |
 |---|---|---|
-| Class tower, strata and exactness | `objects/class-model.md`, `objects/values.md` | `objects/data-objects.md`, `universe.md`, `objects/enums.md` |
+| Class tower, strata and exactness | `objects/class-model.md`, `objects/values.md` | `product/model.md`, `universe.md`, `objects/enums.md` |
 | `intrinsic type`, `Never`, `Meta`, type-test forms | `typing/type-values.md`, `type-level-domains.md` | `type-members.md`, `typing/type-tests.md` |
 | Reified ground type/one relation | `typing/runtime-reflection.md` | `typing/type/type.reflection-pattern.md`, `typing/type-tests.md` |
 | Canonical descriptor formation | type-algebra owner to determine (likely `typing/type/*`) | runtime reflection; artifact schema; no duplicate relation authority |
@@ -297,7 +297,7 @@ Use the owner table and one-concept/one-owner rule in `docs/specs/README.md`. Pr
 | **DispatchWorld observable send coherence** | `callables/dispatch.md` | `callables/families.md`, `callables/methods.md`, `callables/reflection.md` |
 | **DispatchWorld VM ownership/publication** | `vm/vm-execution-model.md` or new VM owner | GC roots, heap, artifact/update lifecycle |
 | Route sets / typed dispatch / Dynamic `G` | `callables/dispatch.md` + designated surface owner | `callables/methods.md`, `callables/arguments.md`, `typing/runtime-reflection.md` |
-| Hash/key evidence | `objects/traits.md`, `numeric-types.md` | `collections/map.md`, `collections/set.md`, `objects/data-objects.md` |
+| Hash/key evidence | `objects/traits.md`, `numeric-types.md` | `collections/map.md`, `collections/set.md`, `product/model.md` |
 | Methods/families/snapshots | `callables/methods.md`, `callables/bound-methods.md`, `callables/families.md` | `callables/reflection.md` |
 | Proxy finality/interception/authority | `callables/dispatch.md` or new proxy/interception owner **to decide** | `callables/reflection.md`, `source-declarations.md` |
 | Reflection observation authority | `typing/runtime-reflection.md` plus designated authority owner | source access/visibility owner, `callables/reflection.md` |
@@ -657,10 +657,10 @@ These links are navigational; the executing agent must pin each to its **own fro
 8. [Current specification authority and semantic ownership](https://github.com/telos-lang/telos/blob/main/docs/specs/README.md).
 9. [Current ratified route-set proposal](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/route-sets.md).
 10. [Current ratified surfaces proposal](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/surfaces.md).
-11. [Current ratified reification proposal](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/reified-types.md).
+11. [Current ratified reification proposal](https://github.com/telos-lang/telos/blob/main/docs/spec/lang/reflection/runtime-typing.md).
 12. [Current ratified class tower](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/class-tower.md).
-13. [Current ratified descriptor canonicalization](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/descriptor-canonicalization.md).
-14. [Current ratified reflection authority](https://github.com/telos-lang/telos/blob/main/docs/buildwork/ratified/reflection-authority.md).
+13. [Current ratified descriptor canonicalization](https://github.com/telos-lang/telos/blob/main/docs/spec/lang/reflection/descriptor-canonicalization.md).
+14. [Current ratified reflection authority](https://github.com/telos-lang/telos/blob/main/docs/spec/lang/reflection/authority.md).
 15. [VM benchmark driver](https://github.com/telos-lang/telos/blob/main/scripts/bench.sh).
 
 **Planning-source observation (not A0 execution evidence):** The default branch was queried at `c578b21e24ac1d19e81bfd741ac7f99decf219b0` on 2026-11-07; `docs/buildwork/README.md`, `docs/specs/README.md`, and the P0 checkpoint were fetched both by default branch and that commit and matched at the blob level. The executing agent must independently confirm its starting SHA and all other material inputs.

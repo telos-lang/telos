@@ -161,7 +161,7 @@ Each map takes a surface row to a closed selector record type.
 ```
 
 - **ROW-MAP-SKIPS.** The maps omit generic, rest-capable, final and sacred entries.
-  Closures can't implement generic or rest routes (`closure-labels.md`).
+  Closures still cannot implement generic route declarations or labeled/complete-rest route forms; fixed labeled Closure parameters are specified by [closure-labels.md](../../spec/lang/callables/closure-labels.md).
 - **ROW-MAP-SLOT-ORDER.** The self and `next` parameters are positional and come first,
   so labeled slots keep their positions after them (SEL-SLOT-ORDER).
 

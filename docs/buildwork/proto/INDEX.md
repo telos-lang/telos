@@ -101,12 +101,12 @@ Builds on [surfaces.md](../ratified/surfaces.md),
 [selectors.md](../ratified/selectors.md),
 [typed-dispatch.md](../ratified/typed-dispatch.md),
 [typed-interception.md](../ratified/typed-interception.md),
-[reified-types.md](../ratified/reified-types.md),
-[reflection.md](../ratified/reflection.md),
+[reified-types.md](../../spec/lang/reflection/runtime-typing.md),
+[reflection.md](../../spec/lang/reflection/runtime-typing.md),
 [families.md](../ratified/families.md),
 [methods.md](../ratified/methods.md),
 [final-members.md](../../spec/lang/objects/final-members.md) and
-[closure-labels.md](../ratified/closure-labels.md).
+[closure-labels.md](../../spec/lang/callables/closure-labels.md).
 
 Not read while writing this set: probes `05`, `07`, `11`, `12` and `CS-06`, the record
 specification (`FieldKey`, record literal grammar), and the rest of `docs/specs`.

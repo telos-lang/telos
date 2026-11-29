@@ -24,10 +24,7 @@ specifications, the class tower, final members, the three bottom intrinsics,
 [diagnostics and errors](../spec/lang/diagnostic/README.md), and
 [Ellipsis](../spec/lang/objects/ellipsis.md).
 
-The remaining `ratified/type-forms.md`, `reified-types.md`, `reflection*.md`,
-`ellipsis.md`, and `errors*.md` pages are therefore design history or future
-deltas where they disagree with those owners. Their `ratified` label records a
-buildwork decision; it does not make a conflicting claim current semantics.
+The former ratified type-form, reification, reflection, ellipsis, structural-product, sum/variant, descriptor-canonicalization, and product-body documents have now been consolidated into their authoritative `docs/spec/lang` owners and removed from `ratified/`. Historical buildwork may still discuss their proposal-era designs, but those discussions are not parallel authority.
 
 ## Proposed principles
 
@@ -43,26 +40,24 @@ buildwork decision; it does not make a conflicting claim current semantics.
   - `CallShape`, `Responds`, `Understands`, `Accepts`, `Applies`, `Call` and `CallKey`;
   - the descriptor `data` types;
   - the tower roots `Any`, `Value`, `Data` and `SumData`;
-  - the compiler-owned members `Any#is`, `Any#===` and `Behavior#>>`;
+  - the compiler-owned members `Any#is` and `Any#===`;
   - the type forms `TypeForm`, `AnyForm`, `SubtypeOf`, `TestOf`, `Meta` and `Never`;
   - `Message`, `Invocation`, `Proceed`, `Proxy` and `Capability`;
-  - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
-    `BoundMethodFamily` and `FamilySpec`;
+  - `Family`, `UnboundFamily`, `AssociatedFamily`, `DynamicFamily`,
+    `UnboundFrozenFamily`, `FrozenFamily` and `FamilySpec`;
   - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`;
   - for `proto`: `Entry`, `Routed`, `Tr::Provided`, `Live`, `Resend` and class synthesis.
 
   Each new intrinsic must justify itself against this list.
-- **P3. Sound by construction.** Every route is either proven statically or checked exactly at the boundary. Reflection is total, except where authority
-  requires otherwise (REFL-NO-UNWRAP).
+- **P3. Sound by construction.** Every route is either proven statically or checked exactly at the boundary. Runtime reflection is exact where a canonical descriptor exists and fails closed for unsupported forms; authority may further restrict observation.
 
 ## Proposal documents
 
 | Document                                                                           | Proposed layer | Proposed coverage                                                                                                                                                  |
 |------------------------------------------------------------------------------------|----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [ratified/reified-types.md](ratified/reified-types.md)                             | —              | exact reified types, total reflection, one subtype relation, boundary consequences                                                                                 |
-| [ratified/descriptor-canonicalization.md](ratified/descriptor-canonicalization.md) | L0/L6 support  | canonical descriptors, intersection normalization, alpha-normalized binders, singleton admission, semantic fingerprints                                            |
-| [ratified/reflection.md](ratified/reflection.md)                                   | L6             | descriptor `data` types, typed `Behavior`                                                                                                                          |
-| [ratified/reflection-authority.md](ratified/reflection-authority.md)               | L5/L6 support  | observation authority, private structural reflection, capability provenance and delegation, cache non-authority                                                    |
+| [runtime typing reflection](../spec/lang/reflection/runtime-typing.md)                             | —              | reified semantic types, descriptors, route/surface reflection, exact Method split                                                                                 |
+| [descriptor canonicalization](../spec/lang/reflection/descriptor-canonicalization.md) | L0/L6 support  | canonical descriptors, alpha-normalized binders, stable fingerprints, singleton admission                                                                         |
+| [reflection authority](../spec/lang/reflection/authority.md)               | L5/L6 support  | observation authority, private structural reflection, capability provenance, cache non-authority                                                                  |
 | [../spec/lang/dispatch/selectors.md](../spec/lang/dispatch/selectors.md)                                     | L1             | `Selector`, `SelectorPattern` as `data`                                                                                                                            |
 | [../spec/lang/dispatch/surfaces.md](../spec/lang/dispatch/surfaces.md)                                       | L0, L2, L3     | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing                           |
 | [../spec/lang/dispatch/typed-dispatch.md](../spec/lang/dispatch/typed-dispatch.md)                           | L4             | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks                                                                  |
@@ -71,13 +66,15 @@ buildwork decision; it does not make a conflicting claim current semantics.
 | [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                         | L6             | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes                                                         |
 | [../spec/lang/objects/final-members.md](../spec/lang/objects/final-members.md)                             | —              | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native`                                                                                 |
 | [ratified/conversions.md](ratified/conversions.md)                                 | —              | the `as` expression, `From<S>`, compiler-owned adoption, Symbol to `Selector` and `SelectorPattern`                                                                |
-| [ratified/ellipsis.md](ratified/ellipsis.md)                                       | —              | `Ellipsis` as nullary `data`, the expression `...`                                                                                                                 |
-| [ratified/reflection-metadata.md](ratified/reflection-metadata.md)                 | L6             | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait                                                   |
-| [ratified/closure-labels.md](ratified/closure-labels.md)                           | —              | labeled closure parameters                                                                                                                                         |
+| [Ellipsis](../spec/lang/objects/ellipsis.md)                                       | —              | `Ellipsis` as nullary `data`, compatibility `ellipsis` binding, expression `...`                                                                                   |
+| [reflection metadata](../spec/lang/reflection/metadata.md)                 | L6             | module, package and project metadata values/live handles, `Attribute` trait, reflection capability                                                                 |
+| [closure labels](../spec/lang/callables/closure-labels.md)                  | —              | authoritative labeled Closure parameter semantics                                                                                                                                         |
 | [../spec/lang/objects/class-tower.md](../spec/lang/objects/class-tower.md)                                 | —              | `Any`, `Object`, `Value`, `Data` and `SumData`, what `===` means per stratum, kernel placement                                                                     |
-| [ratified/sums-and-variants.md](ratified/sums-and-variants.md)                     | —              | `Product` and `Sum` as compiler-derived traits, `SumData`, the `Variant` descriptor, variant classes and vocabulary                                                |
-| [ratified/recognized-products.md](ratified/recognized-products.md)                 | —              | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order                                                                                          |
-| [ratified/type-forms.md](ratified/type-forms.md)                                   | —              | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow`                                                                                             |
+| [sums and variants](../spec/lang/product/sums-and-variants.md)                     | —              | sum-root/VariantId/exact-type model and relationship to structural `Variant` reflection                                                                            |
+| [recognized products](../spec/lang/product/recognized-products.md) | — | recognized owner identity, Tuple/Record/Pack and coordinate laws |
+| [structural reflection](../spec/lang/structural/reflection.md)                 | —              | `Product`/`Sum`, recognized `Tuple`/`Record`/`Pack`, ordered/unordered structural descriptors                                                                        |
+| [type forms](../spec/lang/typing/type-values.md)                                   | —              | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow`, implemented TypeForm API                                                                  |
+| [product data bodies](../spec/lang/product/behavior.md)              | —              | inline product behavior, structural body properties, component projection and generated getter Methods                                                            |
 | [../spec/lang/dispatch/route-sets.md](../spec/lang/dispatch/route-sets.md)                                   | L3, L4         | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From`                  |
 | [proto/proto.md](proto/proto.md)                                                   | L8             | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model                                                                       |
 
@@ -93,8 +90,7 @@ buildwork decision; it does not make a conflicting claim current semantics.
    object layout and inline-cache keys change.
    `TypeDescriptor::Variant` is keyed on the selector from the start, using the interned selector symbol until step 4.
 4. **Selectors as data.**
-5. **Variants:** `Variant`, `SumData#variant` and viewer-filtered `Sum.variants`, which need steps 3 and 4. Public structural `Product`/`Sum` reflection is not
-   complete until reflection-authority privacy is implemented.
+5. **Variants:** historical implementation step. Current authority distinguishes semantic `VariantId`/exact-variant type from the structural `Variant(name, shape)` descriptor; see the promoted sum and structural-reflection specifications.
 6. **Surfaces:** `Accepts`, call keys and protocols.
 7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks, typed `perform`, then route sets, including reflective fixed-G/Dynamic resolution
    and ROUTE-DIAG diagnostics. `From` does not land until route selection agreement and its effect/termination contract are enforceable
@@ -342,7 +338,7 @@ These decisions record agreement within the future proposal. They do not amend t
   `TypeDescriptor`, the missing `Dynamic`, type-lambda and `Self` cases, and pack-kind/callable-rest reflection. In particular the current
   `ParameterDescriptor::Rest(element)` cannot round-trip already-supported named-method `**rest`, `***rest`, or lane-contract forms such as
   `*xs: *P`; resolving that requires the pack/static-kind descriptor ontology rather than inventing a lossy rest case.
-  See [reflection-metadata.md](ratified/reflection-metadata.md#deferred) and
+  See [reflection-metadata.md](../spec/lang/reflection/metadata.md) and
   [probe 02](probes/02-call-shapes.md).
 - **`Proto.of<T>()` interface-first mode.** It would remove `self` annotations and allow self-returning methods, if a protocol mentioning itself doesn't
   threaten `<:` decidability.
@@ -355,14 +351,12 @@ These decisions record agreement within the future proposal. They do not amend t
 - **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
   `Map.from` and `Module#metadata`, and a streaming `Hasher`. See the
   [trait migration status](../spec/lang/traits/migration-status.md).
-- **`final intrinsic`.** Removing `ImplementationKind::Intrinsic`, enumerating the sacred selector set, and `>>` through attenuating proxies.
-  See [final-members.md](../spec/lang/objects/final-members.md#open).
+- **`final intrinsic`.** Remaining intrinsic/finality implementation questions are owned by [final-members.md](../spec/lang/objects/final-members.md#open). The former reflective `>>` acquisition syntax has been retired.
 - **Conversions.** Open-world algebraic realization remains open. Direct
   `X.from(a)` uses ordinary route-set selection under BW-143; package-level ownership coherence is already ROUTE-ORPHAN/CONV-ORPHAN.
   See [conversions.md](ratified/conversions.md#open).
-- **Type forms.** Variance on trait parameters. See [type-forms.md](ratified/type-forms.md#open).
-- **Variants.** The type of `owner` and record-shaped variant selectors. Public structural shape is authority-sensitive under BW-141. See
-  [sums-and-variants.md](ratified/sums-and-variants.md#open).
+- **Type forms.** Remaining implementation caveats are tracked by [type-form implementation notes](../spec/lang/typing/migration-status.md).
+- **Variants.** Runtime semantic identity and structural reflection are now deliberately separate; remaining implementation questions are owned by [sums and variants](../spec/lang/product/sums-and-variants.md) and [structural reflection](../spec/lang/structural/reflection.md).
 - **Reflection and capabilities.** The exact source spelling for deliberate family delegation; the stable payload source for `ProjectIdentity`; whether public
   structural shape uses a named capability trait, descriptor reflection, or both; and whether `From` adopts existing effect/termination syntax or introduces new
   surface syntax.

@@ -13,10 +13,10 @@ change on acceptance.
 | [surfaces.md](../ratified/surfaces.md) | SURF-DERIVED-ONLY | Add `FitsIn`, `SelectorRecordRow`. |
 | [typed-interception.md](../ratified/typed-interception.md) | Proxies | Add `Receiver<P>` and `Proxy.implementing`. |
 | [typed-interception.md](../ratified/typed-interception.md) | REFL-NO-UNWRAP | Extend to handlers of target-less stubs. |
-| [reflection.md](../ratified/reflection.md) | Rows and surfaces | Add selector record descriptors. |
-| [reflection.md](../ratified/reflection.md) | REFL-NO-SUPERCLASS-SET | Remove the `Live#setParent` sentence. |
-| [reified-types.md](../ratified/reified-types.md) | Descriptors | Add `TypeDescriptor::SelectorRecord`. |
-| [reified-types.md](../ratified/reified-types.md) | REIFY-CLASS-CHANGE | Remove the proto sentences. No proto object changes reified type. |
+| [reflection.md](../../spec/lang/reflection/runtime-typing.md) | Rows and surfaces | Add selector record descriptors. |
+| [reflection.md](../../spec/lang/reflection/runtime-typing.md) | REFL-NO-SUPERCLASS-SET | Remove the `Live#setParent` sentence. |
+| [reified-types.md](../../spec/lang/reflection/runtime-typing.md) | Descriptors | Add `TypeDescriptor::SelectorRecord`. |
+| [reified-types.md](../../spec/lang/reflection/runtime-typing.md) | REIFY-CLASS-CHANGE | Remove the proto sentences. No proto object changes reified type. |
 | [families.md](../ratified/families.md) | "What is static" | Replace "change only monotonically" with "have a fixed surface". |
 | [families.md](../ratified/families.md) | FAM-TYPED-NO-MISS | Replace the monotone reason for proto objects with PROTO-SURFACE-FIXED. |
 
@@ -28,7 +28,7 @@ Unaffected as far as read: [selectors.md](../ratified/selectors.md),
 [typed-dispatch.md](../ratified/typed-dispatch.md),
 [methods.md](../ratified/methods.md),
 [final-members.md](../../spec/lang/objects/final-members.md) and
-[closure-labels.md](../ratified/closure-labels.md).
+[closure-labels.md](../../spec/lang/callables/closure-labels.md).
 
 These amendments follow the owner's decision to drop growth from v1
 ([deferred.md](deferred.md)).

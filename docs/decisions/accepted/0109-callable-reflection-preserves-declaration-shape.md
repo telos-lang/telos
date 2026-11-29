@@ -4,7 +4,7 @@
 - Status: Accepted
 - Amends: [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md) §2–3
 - Depends on: [TDR-0100](./0100-const-is-the-static-call-contract.md), [TDR-0108](./0108-type-descriptor-is-the-public-runtime-reification.md)
-- Related: [Callable reflection](../../specs/callables/reflection.md), [ratified reflection design](../../buildwork/ratified/reflection.md), [typed methods](../../buildwork/ratified/methods.md)
+- Related: [Callable reflection](../../specs/callables/reflection.md), [ratified reflection design](../../spec/lang/reflection/runtime-typing.md), [typed methods](../../buildwork/ratified/methods.md)
 
 ## Context
 

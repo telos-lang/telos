@@ -1,6 +1,6 @@
 # Structural reflection
 
-Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
+Status: **authoritative for Telos NEXT**, accepted 2026-11-16; recognized-product/sum buildwork consolidated 2026-11-29.
 
 Semantic ownership: the public Product/Sum structural reflection vocabulary in
 `universe.reflect.structural` and the relationship of the recognized
@@ -112,6 +112,12 @@ or erase their declaration identity.
 Equivalent reflected shapes do not make `Tuple`, `Record`, `Pack`, or a
 user-declared product nominally identical.
 
+Recognition is by canonical owner identity, never by declaration name or shape imitation. A user declaration named `Tuple`, `Record`, or `Pack` receives no recognized structural privilege.
+
+`Unit` is the nullary Tuple specialization. `Pack()` and an empty Record remain distinct values/types despite also being empty products.
+
+Recognized-owner privileges concern syntax/type formation/structural relations; they do not weaken ordinary `Data` value laws or reflection authority.
+
 ## 5. Pack
 
 Pack has independent positional and labeled lanes. `PositionalPack<T>`,
@@ -153,7 +159,7 @@ in Product/Sum reflection does not by itself authorize exposure of otherwise
 private structural metadata.
 
 Viewer-sensitive runtime type reflection is governed by
-[Runtime typing reflection](../reflection/runtime-typing.md). Cached structural
+[Runtime typing reflection](../reflection/runtime-typing.md) and [Reflection authority](../reflection/authority.md). Cached structural
 metadata is never authority.
 
 ## 9. Normative invariants

@@ -2883,12 +2883,12 @@ The implementing agent should inspect the pinned versions of at least the follow
 - `docs/buildwork/ratified/route-sets.md`
 - `docs/buildwork/ratified/surfaces.md`
 - `docs/buildwork/ratified/typed-dispatch.md`
-- `docs/buildwork/ratified/reified-types.md`
+- `docs/spec/lang/reflection/runtime-typing.md`
 - `docs/buildwork/ratified/methods.md`
 - `docs/buildwork/ratified/families.md`
 - `docs/buildwork/ratified/final-members.md`
 - `docs/buildwork/ratified/typed-interception.md`
-- `docs/buildwork/ratified/reflection-authority.md`
+- `docs/spec/lang/reflection/authority.md`
 - `docs/implementation/BUILDWORK-P0/C1-architecture/CHECKPOINT.md`
 - `docs/implementation/BUILDWORK-P0/C1-architecture/dispatch-world-amendment.md`
 - `docs/implementation/BUILDWORK-P0/C1-architecture/conditional-dispatch-amendment.md`

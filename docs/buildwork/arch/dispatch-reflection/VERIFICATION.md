@@ -46,11 +46,11 @@ The packet's original note named a separate `TELOS-NEXT.md` and an attached anal
 | `RouteArm<S>` refines `Call<S>`; `Intercepted<S>` refines `RouteArm<S>` | [`surfaces.md`](../../ratified/surfaces.md); proposed in `surfaces-route-arm-amendment.md` and I1 |
 | `Proceed` is a sealed capability for a fresh live target send | [`typed-interception.md`](../../ratified/typed-interception.md); proposed in `typed-interception-capability-amendment.md` and I5 |
 | `Site` and selected `Arm` are distinct | [`typed-interception.md`](../../ratified/typed-interception.md); preserved and further constrained by the interception amendment |
-| route reflection has structural, semantic-contract, and executable layers | [`reflection.md`](../../ratified/reflection.md), [`reified-types.md`](../../ratified/reified-types.md), [`methods.md`](../../ratified/methods.md); organized by `route-reflection-architecture.md` |
+| route reflection has structural, semantic-contract, and executable layers | [`reflection.md`](../../../spec/lang/reflection/runtime-typing.md), [`reified-types.md`](../../../spec/lang/reflection/runtime-typing.md), [`methods.md`](../../ratified/methods.md); organized by `route-reflection-architecture.md` |
 | `DynamicRoute` shares dispatch selection and preserves resolution phases | [`route-sets.md`](../../ratified/route-sets.md), [`typed-dispatch.md`](../../ratified/typed-dispatch.md); proposed in I2/I4 and the route-resolution amendment |
-| reflection collections may use immutable allocation-optional views | [`reflection.md`](../../ratified/reflection.md); proposed in `reflection-views-and-snapshots.md` |
-| canonical descriptors and executable snapshots have different lifetimes | [`reflection-authority.md`](../../ratified/reflection-authority.md), [`families.md`](../../ratified/families.md); integrated by the cross-amendment |
-| ground `CallKey` has canonical reification | [`reified-types.md`](../../ratified/reified-types.md); proposed in `reified-types-call-key-amendment.md` |
+| reflection collections may use immutable allocation-optional views | [`reflection.md`](../../../spec/lang/reflection/runtime-typing.md); proposed in `reflection-views-and-snapshots.md` |
+| canonical descriptors and executable snapshots have different lifetimes | [`reflection-authority.md`](../../../spec/lang/reflection/authority.md), [`families.md`](../../ratified/families.md); integrated by the cross-amendment |
+| ground `CallKey` has canonical reification | [`reified-types.md`](../../../spec/lang/reflection/runtime-typing.md); proposed in `reified-types-call-key-amendment.md` |
 | reflection and dispatch use the same route-selection authority | [`route-sets.md`](../../ratified/route-sets.md); proposed as I2's central implementation gate |
 
 The proposal also closes two design issues: sealing `Proceed` conformance and separating viewer-relative origin provenance from canonical route descriptor identity. Those are packet decisions awaiting adoption, not verified requirements from the unavailable analysis.

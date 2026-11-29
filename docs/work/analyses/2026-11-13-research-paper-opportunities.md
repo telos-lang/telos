@@ -972,7 +972,7 @@ answers.
 
 #### D. Telos insight (repository evidence)
 
-- **Reification rules (Ratified).** `docs/buildwork/ratified/reified-types.md`:
+- **Reification rules (Ratified).** `docs/spec/lang/reflection/runtime-typing.md`:
   - REIFY-EXACT and REIFY-EXACT-RECOVERABLE;
   - REIFY-NO-UNIVERSAL-WORD: "Reified generics do not require one dedicated machine word on
     every generic value";
@@ -1144,7 +1144,7 @@ exact reflection plus structural type tests.
 
 #### D. Telos insight (repository evidence)
 
-- **Authority rules (Ratified).** `docs/buildwork/ratified/reflection-authority.md`:
+- **Authority rules (Ratified).** `docs/spec/lang/reflection/authority.md`:
   - AUTH-IDENTITY-INDEPENDENT and AUTH-OBSERVATION-RELATIVE;
   - AUTH-CACHE-NOT-AUTHORITY: "A cache stores data, not permission";
   - AUTH-STRUCTURAL-CLASSIFICATION (global) vs AUTH-STRUCTURAL-SHAPE (authority-relative);

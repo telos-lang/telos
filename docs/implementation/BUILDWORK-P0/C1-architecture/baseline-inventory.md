@@ -71,9 +71,9 @@ Captured at revision `b350233aa86831ffc066c97c1214617826d48dac` with the working
 ## `REFL-NO-UNWRAP`
 
 ```text
-./docs/buildwork/ratified/reflection.md:150:  /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
-./docs/buildwork/ratified/reified-types.md:139:- **REFL-NO-UNWRAP.** Totality has one deliberate exception. Reflection on a
-./docs/buildwork/ratified/reflection-authority.md:79:`REFL-NO-UNWRAP` remains the reflection boundary for proxies:
+./docs/spec/lang/reflection/runtime-typing.md:150:  /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
+./docs/spec/lang/reflection/runtime-typing.md:139:- **REFL-NO-UNWRAP.** Totality has one deliberate exception. Reflection on a
+./docs/spec/lang/reflection/authority.md:79:`REFL-NO-UNWRAP` remains the reflection boundary for proxies:
 ./docs/buildwork/ratified/typed-interception.md:27:/// Delivers route `C` to the wrapped target. Its captures are not reflectable (REFL-NO-UNWRAP).
 ./docs/buildwork/ratified/typed-interception.md:142:- **REFL-NO-UNWRAP.** A proxy reflects only as its surface type:
 ./docs/buildwork/ratified/typed-interception.md:179:- Authority holds even under total reflection, because of REFL-NO-UNWRAP.

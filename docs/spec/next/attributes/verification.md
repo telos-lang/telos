@@ -26,7 +26,7 @@ This report separates three categories:
 | `docs/spec/lang/traits/derivation.md` | accepted Eq/Hash derivation laws/ownership |
 | `docs/spec/lang/traits/equality.md` | Eq evidence/law over existing equality |
 | `docs/spec/lang/traits/hashing.md` | Hash/key-equivalence evidence obligations |
-| `docs/spec/lang/objects/data-objects.md` | complete data-component semantic state and representation independence |
+| `docs/spec/lang/product/model.md` | complete data-component semantic state and representation independence |
 | `docs/decisions/accepted/0105-bounded-syntax-and-construction-model.md` | current `deriving` placement and bounded implemented derivation scope |
 | `telos-core/src/compiler/attributes.rs` | current attribute expansion and implemented `deriving Init` path |
 | concrete-class compiler diagnostics | declaration-only concrete member implementation requirement |

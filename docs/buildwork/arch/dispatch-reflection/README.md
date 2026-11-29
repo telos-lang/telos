@@ -19,12 +19,12 @@ The existing normative owners remain:
 | surfaces, call keys, `Call`, `Applies`, `Rekey` | [`surfaces.md`](../../ratified/surfaces.md) |
 | send semantics, call-site contracts, Dynamic boundary behavior | [`typed-dispatch.md`](../../ratified/typed-dispatch.md) |
 | route sets, fixed-`G` route selection, dispatch worlds | [`route-sets.md`](../../ratified/route-sets.md) |
-| total reification and `TypeDescriptor` | [`reified-types.md`](../../ratified/reified-types.md) |
-| descriptor values and `Behavior` reflection | [`reflection.md`](../../ratified/reflection.md) |
+| total reification and `TypeDescriptor` | [`reified-types.md`](../../../spec/lang/reflection/runtime-typing.md) |
+| descriptor values and `Behavior` reflection | [`reflection.md`](../../../spec/lang/reflection/runtime-typing.md) |
 | exact executable methods and method tables | [`methods.md`](../../ratified/methods.md) |
 | families and executable snapshots | [`families.md`](../../ratified/families.md) |
 | typed interception, proxies, continuation authority | [`typed-interception.md`](../../ratified/typed-interception.md) |
-| viewer/authority rules | [`reflection-authority.md`](../../ratified/reflection-authority.md) |
+| viewer/authority rules | [`reflection-authority.md`](../../../spec/lang/reflection/authority.md) |
 
 ## 2. Packet contents
 

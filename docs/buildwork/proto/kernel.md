@@ -113,8 +113,8 @@ These must hold for the type argument of soundness to apply
 - **KRN-NO-CHECK.** On a proven path, `dispatch` does no runtime type check.
 - **KRN-NEXT-FRESH.** The kernel builds each `next` per PROTO-NEXT-TARGET and
   PROTO-NEXT-LATE. It carries the route as its reified type (REIFY-CALLABLE), and its
-  captures aren't reflectable. It builds a callable because closures can't take
-  `***rest` (`closure-labels.md`). It may allocate lazily, or not at all when the body
+  captures aren't reflectable. It builds a callable because Closures cannot take
+  `***rest` ([closure-labels.md](../../spec/lang/callables/closure-labels.md)). It may allocate lazily, or not at all when the body
   doesn't let `next` escape.
 - **KRN-LOCATION.** Slot reads and writes follow PROTO-SLOT-IDENTITY and the table in
   [object-semantics.md](object-semantics.md).

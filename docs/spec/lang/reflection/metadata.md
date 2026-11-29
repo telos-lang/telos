@@ -1,6 +1,6 @@
 # Reflection metadata and live handles
 
-Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
+Status: **authoritative for Telos NEXT**, accepted 2026-11-16; ratified metadata buildwork consolidated 2026-11-29.
 
 Semantic ownership: the current Universe metadata values and the live
 `Module`, `Package`, and `Project` reflection handles.
@@ -154,7 +154,19 @@ compatibility reflection type, but it is not the canonical Package accessor.
 A Project value is not portable project metadata merely because some of its
 components are portable.
 
-## 10. Normative invariants
+## 10. Attributes and reflection values
+
+The current Universe attribute root is the marker trait:
+
+```telos
+trait Attribute {}
+```
+
+Reflection uses immutable descriptor data such as `AttributeApplicationDescriptor` and metadata value/target records. `ReflectionCapability` remains a live class because it denotes authority rather than immutable facts.
+
+The general rule remains: immutable reflected facts are data; live namespace/workspace/authority handles remain classes.
+
+## 11. Normative invariants
 
 | ID | Rule |
 |---|---|
@@ -166,3 +178,5 @@ components are portable.
 | META-EXPORT-TABLE-CURRENT | ExportTable remains part of the current accepted module reflection API |
 | META-DEPENDENCY-TYPED | dependency phase/reason are typed data, not ad-hoc symbols |
 | META-INTERNAL-HOOKS | double-underscore members are compatibility/internal hooks, not preferred public protocol |
+| META-ATTRIBUTE-TRAIT | Attribute is a marker trait, not a live reflection class |
+| META-REFLECTION-CAPABILITY-LIVE | ReflectionCapability remains a live authority-bearing class |

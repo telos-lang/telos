@@ -1,19 +1,21 @@
 # P3 type forms, reification and reflection authority — audit
 
-Status: **non-normative consolidation checkpoint**, 2026-11-16.
+Status: **non-normative consolidation checkpoint**, 2026-11-16; superseded for ownership/disposition on 2026-11-29.
 Branch: `next`. This is an inventory and dependency classification, not
 a claim of full P3 implementation or safe deletion.
+
+**Supersession note.** The `KEEP` dispositions below describe the November 16 checkpoint. On 2026-11-29 the referenced type-form/reification/reflection buildwork was reconciled with the implementation, consolidated into authoritative owners under `docs/spec/lang`, and the corresponding ratified buildwork copies were removed. This document remains historical audit evidence only.
 
 ## Owner and residue matrix
 
 | Legacy buildwork proposal | Current authoritative owner | Residual future/open contract | Disposition |
 |---|---|---|---|
-| `ratified/type-forms.md` | [typing/type-values](../../spec/lang/typing/type-values.md) | `Never` witness-free vacuous conformance, `asTest`/Narrow synthesis, `Meta` refinement, trait variance, Any representation | KEEP, tracked in [typing migration status](../../spec/lang/typing/migration-status.md) |
-| `ratified/reified-types.md` | [runtime-typing](../../spec/lang/reflection/runtime-typing.md) | total exact runtime type recovery; lifetime/TypeId ownership; relation cache/world discipline; full callable/existential/frame reification | KEEP, current owner intentionally fails closed |
-| `ratified/descriptor-canonicalization.md` | runtime-typing + [canonical type-map recipes](../../spec/lang/dispatch/type-map-recipes.md) where applicable | intersection/union normalization, alpha binders, canonical portable fingerprints, singleton admission, bounded normalizer | KEEP until compiler/runtime proof |
-| `ratified/reflection.md` | runtime-typing + [callable reflection](../../spec/lang/dispatch/callable-reflection.md) | stronger exact descriptor/typed-Behavior APIs and total reflection assumptions | KEEP, do not duplicate dispatch semantics |
-| `ratified/reflection-authority.md` | [runtime-typing](../../spec/lang/reflection/runtime-typing.md), [dispatch authority](../../spec/lang/dispatch/authority.md), [worlds](../../spec/lang/dispatch/worlds.md) | private Product/Sum shape projection, family provenance/delegation source syntax, proxy observation tests | KEEP, no second capability system |
-| `ratified/reflection-metadata.md` | [reflection metadata](../../spec/lang/reflection/metadata.md) | proposal to remove `ExportTable`, module `__` compatibility hooks, convert attribute root to trait, migrate further snapshot types | KEEP: those compatibility surfaces are current |
+| former type-forms proposal | [typing/type-values](../../spec/lang/typing/type-values.md) | `Never` witness-free vacuous conformance, blanket Narrow witness, trait variance, Any source representation | PROMOTED 2026-11-29; remaining caveats tracked in [typing migration status](../../spec/lang/typing/migration-status.md) |
+| former reified-types proposal | [runtime-typing](../../spec/lang/reflection/runtime-typing.md) | unsupported-form fail-closed behavior, runtime representation/lifetime, relation cache/world discipline | PROMOTED 2026-11-29 with totality claims narrowed to implemented exact/fail-closed semantics |
+| former descriptor-canonicalization proposal | [descriptor canonicalization](../../spec/lang/reflection/descriptor-canonicalization.md) | completeness/performance of normalizers and artifact fingerprint evolution | PROMOTED 2026-11-29 |
+| former reflection descriptor proposal | [runtime-typing](../../spec/lang/reflection/runtime-typing.md) + [callable reflection](../../spec/lang/dispatch/callable-reflection.md) | implementation lag where runtime surfaces have not yet caught up to accepted callable specs | PROMOTED 2026-11-29; dispatch ownership remains separate |
+| former reflection-authority proposal | [reflection authority](../../spec/lang/reflection/authority.md), [dispatch authority](../../spec/lang/dispatch/authority.md), [worlds](../../spec/lang/dispatch/worlds.md) | deliberate delegation source syntax and additional authority/proxy tests | PROMOTED 2026-11-29; no second capability system |
+| former reflection-metadata proposal | [reflection metadata](../../spec/lang/reflection/metadata.md) | future removal of remaining compatibility tables/hooks | PROMOTED 2026-11-29 while current compatibility surfaces remain specified |
 
 ## Current contract that must not be weakened
 

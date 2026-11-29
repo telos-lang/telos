@@ -91,7 +91,7 @@ and how coherence applies.
 
 ## Generic and rest routes
 
-Closures can't implement them (`closure-labels.md`), so `Bodies` omits them.
+Closures cannot implement generic or labeled/complete-rest route declarations ([closure-labels.md](../../spec/lang/callables/closure-labels.md)), so `Bodies` omits them.
 PROTO-S-PROVIDABLE then rejects such an `S`.
 
 - **Re-entry:** generic closures or trait-sourced bodies (probe `11`), and probe `07`.

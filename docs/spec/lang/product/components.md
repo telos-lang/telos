@@ -42,6 +42,11 @@ devirtualize it to direct slot projection without preserving an open dispatch po
 
 Structural component identity does not depend on getter identity.
 
+The compiler's canonical structural identity is `DataComponentId`. A synthesized
+getter has its own ordinary `CallableId` and retains projection provenance to
+the represented component. A logical component itself is structural authority,
+not an associated callable member.
+
 ## 3. Slot-only hidden components
 
 A declaration whose binding is itself slot-shaped requests no getter:

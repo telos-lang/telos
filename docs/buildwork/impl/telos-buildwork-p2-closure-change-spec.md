@@ -35,15 +35,15 @@ The plan closes these ten findings:
 | ID in this plan | Finding | Existing primary owner |
 |---|---|---|
 | P2-01 | `MethodTable.resolve` generic semantics | `ratified/methods.md`, `ratified/route-sets.md` |
-| P2-02 | `Intersection` canonicalization | `ratified/reified-types.md`, current type-algebra specs |
-| P2-03 | alpha-normalization of generic route descriptors | `ratified/reflection.md`, `ratified/reified-types.md`, `ratified/route-sets.md` |
-| P2-04 | singleton descriptor payload restriction | `ratified/reified-types.md` |
+| P2-02 | `Intersection` canonicalization | `docs/spec/lang/reflection/runtime-typing.md`, current type-algebra specs |
+| P2-03 | alpha-normalization of generic route descriptors | `docs/spec/lang/reflection/runtime-typing.md`, `docs/spec/lang/reflection/runtime-typing.md`, `ratified/route-sets.md` |
+| P2-04 | singleton descriptor payload restriction | `docs/spec/lang/reflection/runtime-typing.md` |
 | P2-05 | family authority escape enforcement | `ratified/families.md` |
-| P2-06 | opaque `Product` reflection leakage | `ratified/sums-and-variants.md`, reflection authority |
+| P2-06 | opaque `Product` reflection leakage | `docs/spec/lang/product/sums-and-variants.md`, reflection authority |
 | P2-07 | route-set diagnostic representation | `ratified/route-sets.md`, `ratified/errors.md` |
 | P2-08 | `From` static-vs-dynamic semantic divergence | `ratified/conversions.md`, `ratified/route-sets.md` |
 | P2-09 | `From` purity/totality only being a law | `ratified/conversions.md` |
-| P2-10 | `ProjectIdentity` cross-session semantics | `ratified/reflection-metadata.md` |
+| P2-10 | `ProjectIdentity` cross-session semantics | `docs/spec/lang/reflection/metadata.md` |
 
 The main architectural rule for these changes is:
 
@@ -92,8 +92,8 @@ The probe must not weaken the semantic contract. Its purpose is to test how the 
 
 | File | Action | Purpose |
 |---|---|---|
-| `ratified/descriptor-canonicalization.md` | **Create** | One authority for normalized descriptor formation, intersection canonicalization, generic binder alpha-normalization, semantic fingerprints, and singleton descriptor admission. |
-| `ratified/reflection-authority.md` | **Create** | One authority for observation authority versus semantic identity, structural representation privacy, family capability provenance/delegation, and cache non-authority. |
+| `docs/spec/lang/reflection/descriptor-canonicalization.md` | **Create** | One authority for normalized descriptor formation, intersection canonicalization, generic binder alpha-normalization, semantic fingerprints, and singleton descriptor admission. |
+| `docs/spec/lang/reflection/authority.md` | **Create** | One authority for observation authority versus semantic identity, structural representation privacy, family capability provenance/delegation, and cache non-authority. |
 | `probes/17-from-contract-evidence.md` | Optional | Implementation probe for proving termination/no-raise/effect summaries on `From`; only create if the existing semantic effect infrastructure cannot directly satisfy the ratified contract. |
 
 ## 4.2 Files to amend
@@ -101,18 +101,18 @@ The probe must not weaken the semantic contract. Its purpose is to test how the 
 | File | Required change |
 |---|---|
 | `README.md` | Add the two new ratified documents to the proposal-document table; add proposed BW decisions; update implementation-order gates; remove resolved open questions; add remaining new open questions only where genuinely unresolved. |
-| `ratified/reified-types.md` | Replace underspecified `Intersection(... normalized)` wording with a normative cross-reference to descriptor canonicalization; replace stale `Case` wording with `Variant`; restrict `Singleton`; clarify TypeId/representation identity versus semantic type equality; define canonical descriptor construction as the only interning path. |
-| `ratified/reflection.md` | Separate semantic binder identity from source parameter names; update `CallableSignature`/parameter descriptor model accordingly; define normalized signature construction; cross-reference reflection authority for public metadata projection. |
+| `docs/spec/lang/reflection/runtime-typing.md` | Replace underspecified `Intersection(... normalized)` wording with a normative cross-reference to descriptor canonicalization; replace stale `Case` wording with `Variant`; restrict `Singleton`; clarify TypeId/representation identity versus semantic type equality; define canonical descriptor construction as the only interning path. |
+| `docs/spec/lang/reflection/runtime-typing.md` | Separate semantic binder identity from source parameter names; update `CallableSignature`/parameter descriptor model accordingly; define normalized signature construction; cross-reference reflection authority for public metadata projection. |
 | `ratified/route-sets.md` | Use semantic descriptor fingerprints rather than canonical text for route ordering; specify fixed-`G` reflective selection; add deterministic route-miss diagnostic frontier; amend `From` integration to match final conversion decision; cross-reference descriptor normalization. |
 | `ratified/methods.md` | Replace incomplete `MethodTable.resolve(selector, arguments)` with fixed-`G` resolution plus Dynamic resolution that returns inferred type arguments; explicitly reuse dispatcher semantics. |
 | `ratified/families.md` | Recast `FAM-ESCAPE-LINT` as deliberate capability delegation auditing; define authority provenance/no-escalation; cross-reference `reflection-authority.md`. |
-| `ratified/sums-and-variants.md` | Remove the unresolved opaque-Product leak by separating global `Product`/`Sum` classification from authority-sensitive representation observation; apply the same rule to variants and sums. |
+| `docs/spec/lang/product/sums-and-variants.md` | Remove the unresolved opaque-Product leak by separating global `Product`/`Sum` classification from authority-sensitive representation observation; apply the same rule to variants and sums. |
 | `ratified/conversions.md` | Resolve `as` versus direct `T.from` divergence; define one normal route-selection model; replace unenforced `FROM-TOTAL` prose with an enforceable semantic contract; clarify resource exhaustion. |
-| `ratified/reflection-metadata.md` | Replace bare ephemeral `ProjectIdentity(raw: Int)` equality semantics with scoped session identity; make persistence rules explicit. |
+| `docs/spec/lang/reflection/metadata.md` | Replace bare ephemeral `ProjectIdentity(raw: Int)` equality semantics with scoped session identity; make persistence rules explicit. |
 | `ratified/errors.md` | Clarify how a route-set arm miss lowers to existing `TypeError(expected, actual, site)`; no new public error type required. |
 | `ratified/typed-dispatch.md` | Cross-reference the final dynamic generic inference + route selection algorithm so reflective Dynamic resolution cannot diverge; align cache wording with selected-arm argument-type dependence where necessary. |
 | `ratified/surfaces.md` | Fix the existing send-typing wording that obtains `RouteFor` for a route set and then incorrectly types the send via `RouteAt`; cross-reference `ResultFor`/`Applies` for multi-arm routes. |
-| `ratified/recognized-products.md` | Add a short privacy cross-reference if structural shape is exposed here; recognized product identity does not imply public structural-observation authority. |
+| `docs/spec/lang/structural/reflection.md` | Add a short privacy cross-reference if structural shape is exposed here; recognized product identity does not imply public structural-observation authority. |
 
 ## 4.3 Files that should not become new semantic owners
 
@@ -137,7 +137,7 @@ Those concerns already have primary owners. Creating separate files for each wou
 Create:
 
 ```text
-docs/buildwork/ratified/descriptor-canonicalization.md
+docs/spec/lang/reflection/descriptor-canonicalization.md
 ```
 
 This file becomes the **single buildwork authority for canonical reified descriptor formation**.
@@ -401,7 +401,7 @@ The new file should be linked from:
 File:
 
 ```text
-docs/buildwork/ratified/reified-types.md
+docs/spec/lang/reflection/runtime-typing.md
 ```
 
 ## 6.1 Replace stale variant terminology
@@ -495,7 +495,7 @@ Add near the descriptor declaration:
 
 ```text
 Canonical descriptor formation is specified by
-[descriptor-canonicalization.md](descriptor-canonicalization.md).
+[descriptor-canonicalization.md](../../spec/lang/reflection/descriptor-canonicalization.md).
 ```
 
 ---
@@ -505,7 +505,7 @@ Canonical descriptor formation is specified by
 File:
 
 ```text
-docs/buildwork/ratified/reflection.md
+docs/spec/lang/reflection/runtime-typing.md
 ```
 
 ## 7.1 Split semantic generic binders from source metadata
@@ -603,7 +603,7 @@ reflection-authority.md.
 Create:
 
 ```text
-docs/buildwork/ratified/reflection-authority.md
+docs/spec/lang/reflection/authority.md
 ```
 
 The existing proposal scatters authority rules across:
@@ -764,7 +764,7 @@ This new file does not resolve the previously identified proxy physical-type/fin
 File:
 
 ```text
-docs/buildwork/ratified/sums-and-variants.md
+docs/spec/lang/product/sums-and-variants.md
 ```
 
 ## 9.1 Close the existing open item
@@ -1432,7 +1432,7 @@ If the existing semantic effect work already proves these cases, do not create t
 File:
 
 ```text
-docs/buildwork/ratified/reflection-metadata.md
+docs/spec/lang/reflection/metadata.md
 ```
 
 ## 18.1 Replace ambiguous ephemeral identity
@@ -1503,7 +1503,7 @@ Amend the invariant to state that opaque identity values still have semantically
 File:
 
 ```text
-docs/buildwork/ratified/recognized-products.md
+docs/spec/lang/structural/reflection.md
 ```
 
 If the document exposes product shape metadata, add a brief cross-reference:
@@ -1528,8 +1528,8 @@ Add:
 
 | Document | Proposed layer | Proposed coverage |
 |---|---|---|
-| `ratified/descriptor-canonicalization.md` | L0/L6 support | canonical descriptor formation, intersection normalization, generic alpha-normalization, singleton admission, semantic fingerprints |
-| `ratified/reflection-authority.md` | L5/L6 support | observation authority, private structural reflection, capability provenance/delegation, cache non-authority |
+| `docs/spec/lang/reflection/descriptor-canonicalization.md` | L0/L6 support | canonical descriptor formation, intersection normalization, generic alpha-normalization, singleton admission, semantic fingerprints |
+| `docs/spec/lang/reflection/authority.md` | L5/L6 support | observation authority, private structural reflection, capability provenance/delegation, cache non-authority |
 
 Do not assign a new independent architecture layer unless the project wants to renumber the proposal. These are cross-cutting support contracts.
 
@@ -1765,9 +1765,9 @@ Apply the documentation changes in this order.
 
 ## Phase A — descriptor foundation
 
-1. Create `ratified/descriptor-canonicalization.md`.
-2. Amend `ratified/reified-types.md`.
-3. Amend `ratified/reflection.md`.
+1. Create `docs/spec/lang/reflection/descriptor-canonicalization.md`.
+2. Amend `docs/spec/lang/reflection/runtime-typing.md`.
+3. Amend `docs/spec/lang/reflection/runtime-typing.md`.
 4. Amend `ratified/route-sets.md` canonical ordering.
 5. Update README with the descriptor decisions.
 
@@ -1785,8 +1785,8 @@ Reason: reflective route resolution must have the same phase order and failure m
 
 ## Phase C — authority
 
-11. Create `ratified/reflection-authority.md`.
-12. Amend `ratified/sums-and-variants.md`.
+11. Create `docs/spec/lang/reflection/authority.md`.
+12. Amend `docs/spec/lang/product/sums-and-variants.md`.
 13. Amend `ratified/families.md`.
 14. Add any small cross-reference in `recognized-products.md`.
 15. Update README open questions.
@@ -1804,7 +1804,7 @@ Reason: conversion semantics should be fixed only after route-set semantics are 
 
 ## Phase E — metadata identity
 
-20. Amend `ratified/reflection-metadata.md`.
+20. Amend `docs/spec/lang/reflection/metadata.md`.
 21. Add BW-146 or equivalent.
 22. Final README consistency pass.
 

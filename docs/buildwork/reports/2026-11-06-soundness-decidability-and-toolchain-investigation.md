@@ -132,15 +132,15 @@ Live testing across the 12-cell matrix (`TP-01`) completely refutes this:
    - Remove the assertion that exact-over-rest overrides are accepted and unsound today.
    - Clarify that `type.override.incompatible` blocks direct exact-over-rest declarations.
    - Refocus `DSP-REST-OVERLAP` strictly on multi-lane rest-over-rest inheritance and arity-widening intersections.
-2. **`docs/buildwork/ratified/reified-types.md`:**
+2. **`docs/spec/lang/reflection/runtime-typing.md`:**
    - Add an explicit implementation status note: `REIFY-EXACT` is currently unimplemented in the compiler and VM; generic collection type arguments are erased at runtime.
    - Redesign migration milestones: reification cannot be treated as a lightweight prerequisite; it requires object header restructuring across `telos-core`.
-3. **`docs/buildwork/ratified/recognized-products.md`:**
+3. **`docs/spec/lang/structural/reflection.md`:**
    - Reiterate `RECORD-CANONICAL-ORDER` as an active bug in `telos-core/src/universe/primitives.rs`.
    - Update spread syntax specifications to align with verified runtime support (allowing tuples and records as first-class spread operands).
 4. **`docs/buildwork/ratified/surfaces.md`:**
    - Migrate `CallShape.Arguments` from static pack values to L1 proper type bounds (`where A <: Pack<***: ...>`).
    - Define exact surface models for `Tuple` and `Record` so that unknown label accesses produce static diagnostics instead of deferred `Dynamic` dispatches.
-5. **`docs/buildwork/ratified/type-forms.md`:**
+5. **`docs/spec/lang/typing/type-values.md`:**
    - Formally retract `(A, Never) == Never` (T0668) and `{x: Never} == Never` (T0720).
    - Adopt the `uninhabited(T)` property predicate for match exhaustiveness analysis.

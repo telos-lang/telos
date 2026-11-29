@@ -12,13 +12,13 @@ authority model.
 |---|---|
 | What are the public type-form classifiers? | [Type forms and reified type values](../typing/type-values.md) |
 | How are semantic types, routes, surfaces and executable methods reified? | [Runtime typing reflection](runtime-typing.md) |
+| How are descriptor representations canonicalized and fingerprinted? | [Descriptor canonicalization](descriptor-canonicalization.md) |
+| What can a viewer observe and what does descriptor/capability possession authorize? | [Reflection authority](authority.md) |
 | What metadata values and live module/package/project handles exist? | [Reflection metadata and live handles](metadata.md) |
 | What structural Product/Sum descriptors exist? | [Structural reflection](../structural/reflection.md) |
 | What are selectors, routes and callable capabilities? | [Dispatch](../dispatch/README.md) |
 
-Current/future boundary decisions for reification, canonicalization and
-reflection authority are tracked in the **non-normative**
-[P3 consolidation audit](../../../implementation/spec-consolidation/p3-type-reflection-2026-11-16.md).
+The November 16 P3 consolidation audit is retained as historical implementation context. Canonicalization and reflection authority are now owned directly by the authoritative documents above.
 
 ## Core laws
 

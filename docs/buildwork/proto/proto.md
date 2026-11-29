@@ -5,8 +5,8 @@ package: `packages/proto`. Builds on
 [../ratified/surfaces.md](../ratified/surfaces.md),
 [../ratified/typed-dispatch.md](../ratified/typed-dispatch.md),
 [../ratified/typed-interception.md](../ratified/typed-interception.md),
-[../ratified/reified-types.md](../ratified/reified-types.md)
-and [../ratified/closure-labels.md](../ratified/closure-labels.md). Nothing here
+[runtime typing reflection](../../spec/lang/reflection/runtime-typing.md)
+and [closure-labels.md](../../spec/lang/callables/closure-labels.md). Nothing here
 has been compiled, and the
 soundness argument below is a sketch, not a proof.
 
@@ -293,7 +293,7 @@ Failures therefore happen at mutation points, never at sends.
 
 | Addition | Purpose |
 |---|---|
-| Closure labels ([../ratified/closure-labels.md](../ratified/closure-labels.md)) | labeled routes as closures |
+| Closure labels ([closure-labels.md](../../spec/lang/callables/closure-labels.md)) | labeled routes as closures |
 | `Entry<Sel, R>` | one-entry row with a computed key |
 | `SetterOf<Sel>` | type-level selector function, possibly a `const` |
 | `Tr::Provided` | the provided part of a trait's surface |

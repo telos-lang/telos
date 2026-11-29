@@ -53,7 +53,7 @@ External dependencies:
 | `Proxy.implementing`, `Receiver<P>` | [kernel.md](kernel.md), extending `typed-interception.md` | new |
 | Protocols, `Merge`-style rows, `Call`, `Intercepted` | `surfaces.md` | ratified |
 | `TypeDescriptor`, `SurfaceDescriptor`, `<:` | `reified-types.md`, `reflection.md` | ratified |
-| Closure labels | `closure-labels.md` | ratified |
+| Closure labels | [closure-labels.md](../../spec/lang/callables/closure-labels.md) | authoritative |
 
 Implementation state of the ratified items wasn't checked. Treat each as a dependency
 to confirm at M0.

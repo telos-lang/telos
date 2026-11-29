@@ -37,6 +37,8 @@ domain even when old links remain during migration.
 | Dispatch, route sets, surfaces, callable capabilities, interception | [lang/dispatch/](lang/dispatch/README.md) |
 | Typed-dispatch implementation architecture and certification | [arch/typed-dispatch/](arch/typed-dispatch/README.md) |
 | Object/value/class semantics | [lang/objects/](lang/objects/) |
+| Product `data`, components, construction, initialization, behavior, recognized products and `const data` | [lang/product/](lang/product/README.md) |
+| Closed sums and exact variants | [lang/product/sums-and-variants.md](lang/product/sums-and-variants.md), [lang/objects/enums.md](lang/objects/enums.md) |
 | Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
 | Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
 | Product/Sum structural reflection | [lang/structural/reflection.md](lang/structural/reflection.md) |

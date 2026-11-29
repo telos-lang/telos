@@ -1,6 +1,6 @@
 # Runtime typing reflection
 
-Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
+Status: **authoritative for Telos NEXT**, accepted 2026-11-16; reified-type/reflection buildwork consolidated 2026-11-29.
 
 Semantic ownership: source-owned runtime type descriptors, callable/route
 descriptors, viewer-relative surface descriptors, descriptive method-table
@@ -10,7 +10,9 @@ Related specifications:
 [Type values](../typing/type-values.md),
 [Dispatch](../dispatch/README.md),
 [Module functions](../callables/functions.md), and
-[Structural reflection](../structural/reflection.md).
+[Structural reflection](../structural/reflection.md),
+[Descriptor canonicalization](descriptor-canonicalization.md), and
+[Reflection authority](authority.md).
 
 ## 1. Three distinct observations
 
@@ -84,8 +86,11 @@ Parameter spelling is not semantic parameter identity.
 
 ## 4. Ground runtime reification
 
-`TypeDescriptor.of(value)` describes the semantic runtime type of a live
-value. Reification fails closed for runtime forms that have no canonical
+`TypeDescriptor.of(value)` describes the exact semantic runtime type whenever that value category has a canonical source-owned descriptor representation. Generic specialization, exact variant state, callable contract, and other semantic type arguments must come from retained semantic metadata; they are never reconstructed from an erased runtime class.
+
+Runtime representation is category-specific. Exact type recovery may use a runtime behavior/specialization descriptor, variant specialization, generic environment, immediate-tag metadata, or another canonical substrate. The language does not require one universal per-value `TypeId` machine word.
+
+Reification fails closed for runtime forms that have no canonical
 source-owned descriptor representation rather than fabricating an approximate
 descriptor from a class name.
 
@@ -94,6 +99,10 @@ runtime-special forms do not gain invented descriptor cases.
 
 Generic arguments are preserved from semantic metadata. They are not inferred
 from an erased runtime class.
+
+Canonical semantic type nodes may be interned and addressed by compact process-local handles. Such a handle is meaningful only in its owning runtime/type arena and is never a portable semantic identity. Materialized `TypeDescriptor` wrappers may be cached, recreated, or weakly retained without changing type identity. Relation caches may be bounded/evictable; behavior-sensitive answers remain world-guarded and authority-sensitive projections remain viewer-guarded.
+
+Canonical formation, alpha-normalized binders, durable structural fingerprints, singleton admission, and union/intersection representation are owned by [Descriptor canonicalization](descriptor-canonicalization.md).
 
 ## 5. Generated and synthetic behavior types
 
@@ -148,7 +157,7 @@ cannot be reconstructed from that descriptor. Publication of a later
 DispatchWorld never changes the captured implementation, although sends
 initiated inside its body can themselves be live.
 
-`MethodFamily`/`BoundMethodFamily` carry executable frozen-inventory
+`UnboundFrozenFamily`/`FrozenFamily` carry executable frozen-inventory
 authority; `Family` carries live operation authority. Neither category is
 silently manufactured by descriptive `MethodTable`/`DynamicRoute`
 resolution. Exact Method acquisition and checked invocation are owned by
@@ -176,6 +185,8 @@ These are reflection classifications; they do not create alternative dispatch
 paths.
 
 ## 9. Authority
+
+The full authority model is specified by [Reflection authority](authority.md).
 
 A descriptor's semantic identity is authority-independent. Viewer-sensitive
 operations such as `surface(viewedFrom:)` filter observation.

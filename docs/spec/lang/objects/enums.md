@@ -7,8 +7,7 @@ declaration may define either a product or a closed sum. A sum-shaped `data`
 declaration owns its cases and exact-case semantics. The spelling `enum` is an
 ordinary identifier and is not a Telos declaration keyword. This document
 owns closed-sum runtime behavior; it does not define a second algebraic declaration
-category. C4 static `Sum` / `Variant` / `Variants` reflection is owned by
-[Structural Sums](../../../specs/structural-sums.md).
+category. The cross-specification sum/variant model is summarized by [Sums and variants](../product/sums-and-variants.md). Static `Sum` / `Variant` / `Variants` reflection is owned by [Structural reflection](../structural/reflection.md).
 
 Sum cases are declared directly inside a sum-shaped `data` declaration.
 `@variant` is retired: it is unsupported inside `data` bodies and inside class
