@@ -450,7 +450,7 @@ Acquire in `W0`:
 
 ```text
 Family
-MethodFamily
+UnboundFrozenFamily
 Method
 DynamicMethod
 BoundMethod variants
@@ -464,7 +464,7 @@ persistent-proof constraints.
 Verify:
 
 - live Family activation uses `W1`;
-- MethodFamily retains its `W0` arm inventory;
+- UnboundFrozenFamily retains its `W0` arm inventory;
 - exact Method/DynamicMethod executes its acquired implementation;
 - existing proxy generated shape does not gain new selectors;
 - later handler/target/proceed sends can observe `W1` where live;
@@ -936,7 +936,7 @@ tests must exercise:
 
 - repeated candidate-world publication;
 - sends spanning publication;
-- Method/MethodFamily retention;
+- Method/UnboundFrozenFamily retention;
 - proxy/Proceed escape;
 - cache eviction/rebuild;
 - reflection views retaining old worlds;
@@ -1019,7 +1019,7 @@ an unrun fixture cannot be reported as runtime certification.
 |---|---|---|
 | `RF-DESCRIPTOR-NO-CALL` | MethodTable/DynamicRoute return descriptors, including module multi-arm reflection; no Method authority can be reconstructed | D-01/D-02 |
 | `RF-EXACT-FROZEN` | Acquired DynamicMethod invokes same implementation after compatible publication; live Family can see new behavior | D-01 |
-| `ACQ-UNIQUE-STATIC-PACK` | MethodFamily extraction selects unique least arm covering all static A; no runtime-sample selection | D-03 |
+| `ACQ-UNIQUE-STATIC-PACK` | UnboundFrozenFamily extraction selects unique least arm covering all static A; no runtime-sample selection | D-03 |
 | `ACQ-ERROR-REDACTION` | Ambiguous/nonapplicable queries have structured errors without leaking hidden method identity | D-03 |
 | `ACQ-REST-EXACT` | Acquired rest-backed Method rejects a different exact selector even when its declaration would accept that selector | D-08 |
 | `AUTH-BARE-PROTOCOL-ESCAPE` | Privileged-only nominal-to-Protocol proof cannot cross to weaker public viewer through return, storage or generic substitution | D-05 |
@@ -1030,7 +1030,7 @@ an unrun fixture cannot be reported as runtime certification.
 | `PAT-REQUIRED-WITNESS` | Optional, inaccessible, unknown-tail and unproved conditional entries do not establish required pattern existence | D-07 |
 | `PAT-SYMBOLIC-REST` | Nonempty symbolic rest intersection supplies only existential matching-fragment evidence, never arbitrary call coverage | D-07 |
 | `BOUNDARY-DECODE-CLASS` | Message.decode checks full pack shape without selector lookup, authority grant or persistent Call proof | D-09 |
-| `BOUNDARY-EXTRACT-CLASS` | MethodFamily.methodFor performs exact implementation authority check separate from snapshot activation | D-09 |
+| `BOUNDARY-EXTRACT-CLASS` | UnboundFrozenFamily.methodFor performs exact implementation authority check separate from snapshot activation | D-09 |
 | `WORLD-PROOF-BEFORE-OBSERVE` | Removal/narrowing of retained proven route, conformance, result or access cannot cause a later proven typed activation failure | D-10 |
 | `ART-PROOF-READMISSION` | Fresh-process artifact load revalidates proof/visibility dependencies and cannot deserialize Method authority | D-10 |
 

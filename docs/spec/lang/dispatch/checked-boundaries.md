@@ -42,7 +42,7 @@ authority by [authority.md](authority.md).
 | `DynamicMethod.invoke` | exact-capability authority, **acquired exact-selector scope** and declaration-route match, holder/receiver, fixed/inferred method G, exact-arm arguments, exact invocation, Message R check |
 | `DynamicMethod.typed<H,Sel,F>()` | validate `H` within the arm's receiver domain, declaration-route acceptance, `F` equivalent to the captured arm signature (MTH-DYNAMIC-TYPED-EXACT) and generic constraints for the already-acquired exact capability |
 | `Behavior.acquire(MethodDescriptor)` / `Behavior.acquire(descriptor, for: exactSelector)` | validate descriptor membership, required exact-selector specialization for rest declarations, acquired selector scope, implementation authority and acquisition-world compatibility |
-| `MethodFamily.methodFor<A,Sel>` | unique least arm covering the entire static pack A in the frozen snapshot; separately authorize exact implementation extraction, capture Sel-only scope, return DynamicMethod or structured acquisition error |
+| `UnboundFrozenFamily.methodFor<A,Sel>` | unique least arm covering the entire static pack A in the frozen snapshot; separately authorize exact implementation extraction, capture Sel-only scope, return DynamicMethod or structured acquisition error |
 | erased `Function` activation | recover the concrete callable contract carried by the runtime function value, validate caller arguments against it, invoke without secondary untyped redispatch, validate caller result |
 | native/foreign return to a typed caller | reified caller-result membership check before delivery |
 | native `doesNotUnderstand` result | reified Message R membership check before delivery |
@@ -171,7 +171,7 @@ checked conversion.
   becomes executable authority.
 - **BOUNDARY-BEHAVIOR-WORLD.** World-relative descriptors are revalidated when
   needed before acquisition.
-- **BOUNDARY-METHODFAMILY-EXTRACT.** MethodFamily exact extraction is an
+- **BOUNDARY-FROZEN-FAMILY-EXTRACT.** UnboundFrozenFamily exact extraction is an
   authority-acquisition boundary distinct from its authorized snapshot
   activation; only an authorized unique exact arm is exported.
 

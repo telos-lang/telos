@@ -27,7 +27,7 @@ Telos writes a callable reference by prefixing a selector-bearing member form wi
 
 The selector form written after the final member operator determines the exact selector or selector pattern being referenced according to [Selectors](../dispatch/selectors.md). The `&` changes the operation from *perform this selector now* to *produce a first-class capability representing this selector specification*.
 
-The resulting capability type is determined by [Typed Callable Capabilities](../dispatch/typed-callables.md): a statically typed bound reference produces `Family<P>`, an unbound instance reference produces `UnboundFamily<S,P>`, and a Dynamic bound reference produces `DynamicFamily`. Associated references use the corresponding associated callable fragment.
+The resulting capability type is determined by [Typed Callable Capabilities](../dispatch/typed-callables.md): a statically typed bound reference produces `Family<P>`, an unbound instance reference produces `UnboundFamily<S,P>`, and a Dynamic bound reference produces `DynamicFamily`. Associated references produce `AssociatedFamily<P>` as specified by [AssociatedFamily](../dispatch/associated-family.md).
 
 This specification owns reference syntax and acquisition evaluation only. It does not redefine Family/Method typing, route selection, snapshots, or Dynamic boundary semantics.
 
@@ -722,16 +722,16 @@ produce semantically different values.
 
 The first is the singleton.
 
-The second is a Family capability.
+The second is an AssociatedFamily capability.
 
-The corresponding Family may later be activated through its Getter API:
+The corresponding AssociatedFamily may later be activated through its Getter API:
 
 ```telos
 noneCapability.get()
 noneCapability.value
 ```
 
-as specified in [Typed Callable Capabilities](../dispatch/typed-callables.md).
+as specified in [AssociatedFamily](../dispatch/associated-family.md).
 
 The capability is not silently converted into a nullary Method call:
 
@@ -860,7 +860,7 @@ Likewise, a pattern reference:
 &object.render(...)
 ```
 
-is not an immutable `MethodFamily` snapshot.
+is not an immutable `UnboundFrozenFamily` snapshot.
 
 ## Invalid references
 

@@ -1,6 +1,6 @@
 # Typed dispatch, call-site evidence and Message
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
 
 Typed dispatch has one rule: a call either carries proof of its contract or
 crosses an explicit checked boundary. No API silently converts missing proof
@@ -89,6 +89,8 @@ The compiler derives `Call<S>` exactly for proven `CallKey` forms.
 - **CALL-RESULT.** `C::Result` is the static ROUTE-RESULT for the caller's
   pack.
 - **CALL-DERIVED-ONLY.** User implementations of `Call<S>` are forbidden.
+- **CALL-EVIDENCE-PUBLIC.** `CallSite<S>` and `Call<S>` are publicly nameable
+  intrinsic traits for generic APIs even though their evidence is compiler-owned.
 
 ## 3. Checked boundary sites
 
@@ -138,8 +140,7 @@ intrinsic trait ArmOf<S> |= CallSite<S> {}
 intrinsic trait Intercepted<S> |= ArmOf<S> {}
 ```
 
-Both traits are compiler/VM-derived only. User source cannot construct an
-arbitrary declared-arm key or assert that one was selected.
+These intrinsic evidence traits are public language-level type vocabulary: generic code may name them, constrain on them and project their associated types where defined. Their evidence remains compiler/VM-derived and sealed. User source cannot implement them, construct an arbitrary declared-arm key, or assert that one was selected.
 
 For a declared arm instantiated under exact selector `Sel` and fixed `G`:
 
@@ -181,7 +182,7 @@ intrinsic trait MappedArmOf<
 }
 ```
 
-`MappedArmOf` is derivation evidence, not a structural property inferred from
+`MappedArmOf` is publicly nameable intrinsic derivation evidence, but remains compiler-derived and sealed against user implementation. It is not a structural property inferred from
 the exposed protocol row alone. Two independently derived mapped surfaces may
 normalize to the same transparent protocol type without thereby sharing source
 provenance. A transforming proxy retains the mapping derivation that created

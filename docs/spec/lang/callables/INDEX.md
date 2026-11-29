@@ -1,6 +1,6 @@
 # Callables
 
-Status: **authoritative index for Telos NEXT**, revised 2026-11-16.
+Status: **authoritative index for Telos NEXT**, revised 2026-11-29.
 
 This directory owns source-level callable construction and execution-context
 semantics that are not themselves dispatch/type-system authorities.
@@ -18,11 +18,13 @@ capabilities, Messages and interception are no longer duplicated here.
 | What argument shape does a call supply? What do `*`, `**`, and `***` mean? | [Arguments and Parameters](arguments.md) |
 | How are route sets formed and selected? | [Dispatch / Route Sets](../dispatch/route-sets.md) |
 | How are typed and Dynamic sends checked? | [Dispatch / Typed Dispatch](../dispatch/typed-dispatch.md) |
-| What are Method, BoundMethod, Family, DynamicFamily, MethodFamily and Behavior? | [Dispatch / Typed Callable Capabilities](../dispatch/typed-callables.md) |
+| What are Method, BoundMethod, Family, DynamicFamily, UnboundFrozenFamily, FrozenFamily and Behavior? | [Dispatch / Typed Callable Capabilities](../dispatch/typed-callables.md) |
+| What is AssociatedFamily and how does `::` callable capture work? | [Dispatch / AssociatedFamily](../dispatch/associated-family.md) |
 | How do proxies, interception, proceed, transformation and attenuation work? | [Dispatch / Typed Interception](../dispatch/typed-interception.md) |
 | What does applying a resolved value mean? What is `Function`? | [Callable Values and Function](callable-values.md) |
 | What is a top-level `fn`, and how does module behavior work? | [Module Functions and Module Behavior](functions.md) |
 | What does a Closure capture and how does it return? | [Closures](closures.md) |
+| How do positional and labeled Closure parameters work? | [Closure Labeled Parameters](closure-labels.md) |
 | What does `&` mean and what capability does a callable reference acquire? | [References](references.md) |
 | What are `self`, lexical `super`, callable authority and local `return`? | [Execution Contexts](execution-contexts.md) |
 | What do the reserved bottom-producing forms mean? | [`unimplemented()`](../intrinsics/unimplemented.md), [`unsupported()`](../intrinsics/unsupported.md), [`unreachable()`](../intrinsics/unreachable.md) |
@@ -47,6 +49,7 @@ semantic dispatch/type layer
     ../dispatch/route-sets.md
     ../dispatch/typed-dispatch.md
     ../dispatch/typed-callables.md
+    ../dispatch/associated-family.md
     ../dispatch/typed-interception.md
 ```
 
@@ -69,10 +72,10 @@ An ordinary user class may define `call` without inheriting `Function`.
 
 `Function` is the abstract core runtime category for complete first-class
 callable values. The typed contracts of core callable capability subclasses,
-including `BoundMethod`, `Family`, `BoundMethodFamily` and `Proceed`,
-are specified by the dispatch callable/interception documents.
+including `BoundMethod`, `Family`, `AssociatedFamily`, `DynamicFamily`, `FrozenFamily` and `Proceed`,
+are specified by the dispatch callable/interception documents. AssociatedFamily's dedicated semantics are owned by [Dispatch / AssociatedFamily](../dispatch/associated-family.md).
 
-`Method` and `MethodFamily` are not complete bound callable values because
+`Method` and `UnboundFrozenFamily` are not complete bound callable values because
 they still require a receiver.
 
 ## Selector, rest and reference punctuation

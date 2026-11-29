@@ -1,12 +1,17 @@
 # Dispatch worlds and persistent proof stability
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; compatibility retention reaffirmed 2026-11-29.
 
 A DispatchWorld is one immutable published snapshot of behavior-sensitive
 dispatch state. Live sends may observe newer worlds over time; typed
 capabilities and loaded code may retain proofs established in older worlds.
 
 This document owns the compatibility rules that make those two facts coexist.
+
+The DispatchWorld architecture remains normative for compatibility. Potential
+replacement by an immutable execution-image/no-latest-world model is explicitly
+deferred to a separate architectural discussion and ratification; optimization
+work must preserve the semantics specified here until that occurs.
 
 ## 1. World model
 
@@ -33,9 +38,10 @@ Capability category determines how it observes worlds.
 
 ### Live virtual capabilities
 
-`Family`, bound `UnboundFamily`, handler requirement sends, ordinary proxy
-target sends, explicit redirects and each `Proceed` activation are live. Each
-activation begins a new send and captures the then-current world.
+`Family`, bound `UnboundFamily`, `AssociatedFamily`, handler requirement sends,
+ordinary proxy target sends, explicit redirects and each `Proceed` activation
+are live. Each activation begins a new send/associated activation and captures
+the then-current world.
 
 ### Exact implementation capabilities
 
@@ -46,7 +52,7 @@ remain live unless separately captured.
 
 ### Snapshot capabilities
 
-`MethodFamily` and `BoundMethodFamily` retain the captured effective arm
+`UnboundFrozenFamily` and `FrozenFamily` retain the captured effective arm
 inventory and implementation identities. They may route-select among that
 inventory but do not discover arms published later.
 
@@ -58,7 +64,7 @@ but cannot silently add or remove exposed stubs from that existing object.
 
 - **WORLD-METHOD-FROZEN.** Exact implementation handles retain their acquired
   implementation identity.
-- **WORLD-FAMILY-SNAPSHOT.** Snapshot families retain their acquired arm
+- **WORLD-FAMILY-FROZEN.** Snapshot families retain their acquired arm
   inventory.
 - **WORLD-FAMILY-LIVE.** Live family activation captures a fresh current world.
 - **WORLD-PROCEED-LIVE.** Every Proceed activation starts a fresh live hidden-
@@ -269,7 +275,7 @@ canonical type recipes—remain independent of process-local world IDs.
 | WORLD-PROOF-NO-DEGRADE | typed capabilities do not degrade into new runtime contract failures |
 | WORLD-PROOF-REGISTERED | every persistent proof dependency is registered; removal is validated like any change |
 | WORLD-METHOD-FROZEN | exact implementation handles retain acquired identity |
-| WORLD-FAMILY-SNAPSHOT | snapshot families retain their captured arm inventory |
+| WORLD-FAMILY-FROZEN | frozen families retain their captured arm inventory |
 | WORLD-FAMILY-LIVE | virtual family activation is live |
 | WORLD-PROCEED-LIVE | continuation activation starts a new live send |
 | WORLD-PROXY-SHAPE | existing generated capability shape is frozen |

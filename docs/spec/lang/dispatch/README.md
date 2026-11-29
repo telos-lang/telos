@@ -31,7 +31,8 @@ it does not replace or override the semantic ownership defined here.
 | [bilateral-operators.md](bilateral-operators.md) | operator-expression candidate orchestration, orientation priority and site result preservation |
 | [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, Message and fixed generic state |
 | [checked-boundaries.md](checked-boundaries.md) | closed catalogue of Dynamic/erased/native transitions and their runtime checks |
-| [typed-callables.md](typed-callables.md) | executable callable capability typing: Method, Family, MethodFamily, DynamicMethod and static acquisition refinement |
+| [typed-callables.md](typed-callables.md) | executable callable capability typing: Method, Family, DynamicFamily, UnboundFrozenFamily/FrozenFamily, DynamicMethod, standard-library Any* erasure wrappers and static acquisition refinement |
+| [associated-family.md](associated-family.md) | AssociatedFamily typing, associated-surface acquisition/activation, Getter/constructor behavior, module distinction and world semantics |
 | [callable-reflection.md](callable-reflection.md) | MethodDescriptor, MethodTable, DynamicRoute/Behavior reflection and exact Method acquisition |
 | [authority.md](authority.md) | contract-vs-authority, operation/snapshot/implementation authority and capability provenance |
 | [worlds.md](worlds.md) | DispatchWorld publication, live/frozen capability lifetime and persistent-proof stability |
@@ -228,17 +229,17 @@ data until an explicit authorized acquisition occurs.
 ### Runtime Behavior is erased; static Behavior may refine
 
 An arbitrary runtime `Behavior` cannot accept caller-chosen `S` and mint a
-typed Method/MethodFamily. Runtime reflection returns descriptors, checked
+typed Method/UnboundFrozenFamily. Runtime reflection returns descriptors, checked
 `DynamicMethod` acquisition or erased snapshots. When the compiler statically
 knows the represented behavior, the same valid acquisition may refine to a
-precise Method/MethodFamily type.
+precise Method/UnboundFrozenFamily type.
 
 ### Contract and authority are separate
 
 A protocol/surface/call proof establishes a callable contract, not permission
 to invoke non-public behavior. Cross-view delegation of non-public behavior
 requires an explicit authority-bearing capability. Callable authority has three
-categories: live operation authority, frozen snapshot authority and exact
+categories: live operation authority, frozen frozen-family authority and exact
 implementation authority.
 
 ### Proceed authority is not redirect authority
@@ -277,7 +278,7 @@ A bilateral operator site preserves its independent caller result type:
 when a runtime-only candidate's result relationship is not proven, it checks
 the returned value before typed delivery, and a mismatch cannot cause fallback.
 Both orientations share the operator-frame world, but use independent route
-generic fixing. `MethodFamily.methodFor<A,Sel>` identifies one unique least
+generic fixing. `UnboundFrozenFamily.methodFor<A,Sel>` identifies one unique least
 arm covering the complete static pack A before authorizing exact extraction.
 
 A private viewer-relative structural proof cannot be exported as a bare public
@@ -304,10 +305,10 @@ never inverse-solve `S`, `FA` or `FR`.
 
 ### Callable capability variance is explicit
 
-`Family<+P>`, `UnboundFamily<-S,+P>`,
-`MethodFamily<-S,+P>` and `BoundMethodFamily<+P>` are the family variance
+`Family<+P>`, `UnboundFamily<-S,+P>`, `AssociatedFamily<+P>`,
+`UnboundFrozenFamily<-S,+P>` and `FrozenFamily<+P>` are the family variance
 rules. Exact Method handles are invariant. To preserve that rule,
-`MethodFamily.methodFor<A,Sel>` acquires `DynamicMethod`; typed exact
+`UnboundFrozenFamily.methodFor<A,Sel>` acquires `DynamicMethod`; typed exact
 `Method<H,Sel,F>` is a separate checked narrowing.
 
 ### Generated proxy identity is semantic
@@ -353,7 +354,7 @@ participate in semantic safety.
 Root `methodFor(selector)` is observational and returns
 `Option<MethodDescriptor>`; selector-only multi-arm ambiguity returns `None`.
 Argument-aware MethodTable/DynamicRoute APIs resolve descriptors.
-`MethodFamily.methodFor<A,Sel>` is the separate exact-arm acquisition and
+`UnboundFrozenFamily.methodFor<A,Sel>` is the separate exact-arm acquisition and
 returns `DynamicMethod`, followed by optional checked `.typed<H,Sel,F>()`
 narrowing.
 

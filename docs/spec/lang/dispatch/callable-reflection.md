@@ -1,6 +1,6 @@
 # Callable reflection and Method acquisition
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
 
 Callable reflection observes route/method structure without silently granting
 execution authority. Exact executable Method handles are separate,
@@ -246,7 +246,7 @@ escalation is permitted.
 
 An arbitrary runtime `Behavior` value is erased with respect to the represented
 instance type. Its ordinary runtime API therefore does not allow callers to
-invent an arbitrary generic `S` and receive a typed Method/MethodFamily.
+invent an arbitrary generic `S` and receive a typed Method/UnboundFrozenFamily.
 
 Its reflective/acquisition surface is conceptually:
 
@@ -256,9 +256,9 @@ native primitive abstract base class Behavior is Object {
   native effectiveMethods -> MethodTable
   native surface -> SurfaceDescriptor
 
-  final const intrinsic native >>(
+  native frozenFamily(
     _ pattern: SelectorPattern
-  ) -> AnyMethodFamily
+  ) -> AnyFrozenFamily
 
   native acquire(
     _ descriptor: MethodDescriptor
@@ -292,7 +292,7 @@ The former unrestricted generic runtime forms:
 
 ```text
 Behavior.method<S,...>(...)
-Behavior.methodFamily<S,...>(...)
+Behavior.frozenFamily<S,...>(...)
 ```
 
 are not part of the erased runtime Behavior surface.
@@ -304,6 +304,11 @@ are not part of the erased runtime Behavior surface.
   and authority-checked.
 - **BEH-NO-CALLER-S.** A caller cannot manufacture a typed Method by supplying an
   unrelated type argument `S`.
+- **BEH-REFLECTION-KERNEL.** `methods`, `effectiveMethods`, `surface`,
+  `frozenFamily` and the two `acquire` forms constitute the canonical low-level
+  Behavior reflection/acquisition kernel. Higher-level family building,
+  filtering and instrumentation APIs compose over this kernel rather than
+  introducing alternate reflection authority.
 
 ## 6. Static Behavior refinement
 
@@ -313,11 +318,11 @@ result of the same semantic acquisition.
 For a statically known represented instance type `S` and static pattern `P`:
 
 ```text
-S.class >> P
-    : MethodFamily<S, PickOf<S,P>>
+S.frozenFamily(P)
+    : UnboundFrozenFamily<S, PickOf<S,P>>
 ```
 
-provided acquisition is authorized.
+Here `S` is the class object governing instances of `S`; `S.class` is its metaclass and therefore reflects behavior on the class object itself. Acquisition remains authority-checked.
 
 Likewise, a statically resolved exact implementation acquisition may refine the
 result to its exact `Method<S,Sel,F>` type after proving the same holder,
@@ -326,7 +331,7 @@ acquisition, not an erased Behavior method accepting arbitrary caller-chosen
 generic parameters.
 
 Exact typed acquisition can also proceed through an already-typed
-`MethodFamily.methodFor`; the family bounds the candidate inventory, while the
+`UnboundFrozenFamily.methodFor`; the family bounds the candidate inventory, while the
 returned exact Method still requires the separate implementation-authority
 check specified below.
 
@@ -337,22 +342,22 @@ check specified below.
 - **BEH-STATIC-NOT-RUNTIME-GENERIC.** Static refinement is compiler evidence,
   not a generic hole in the runtime Behavior API.
 
-## 7. MethodFamily public reflection
+## 7. Frozen-family public reflection and exact-arm extraction
 
-A MethodFamily internally retains the exact executable arm capabilities needed
+A UnboundFrozenFamily internally retains the exact executable arm capabilities needed
 to activate its frozen snapshot. Public enumeration remains observational:
 
 ```telos
-MethodFamily.methods -> PositionalPack<MethodDescriptor>
+UnboundFrozenFamily.methods -> PositionalPack<MethodDescriptor>
 ```
 
-A MethodFamily may internally retain linked arms that are valid runtime
+A UnboundFrozenFamily may internally retain linked arms that are valid runtime
 candidates for the frozen route set even when their implementation declarations
 are not individually nameable by the acquisition viewer. Public enumeration is
 therefore viewer/authority-filtered descriptive metadata; it is not necessarily
 a verbatim dump of every internal executable arm retained for routing.
 
-Typed `MethodFamily.methodFor` performs a separate exact implementation
+Typed `UnboundFrozenFamily.methodFor` performs a separate exact implementation
 acquisition for the selected arm and therefore returns an acquired
 `DynamicMethod`:
 
@@ -400,11 +405,11 @@ additional executable permission.
 - **FAM-METHODFOR-UNIQUE-COVER.** Exact acquisition uses the unique least
   declared arm covering all of the static pack A, not a runtime-value sample
   or the union of several arms.
-- **FAM-METHODFOR-EXACT-SELECTOR.** MethodFamily extraction retains the
+- **FAM-METHODFOR-EXACT-SELECTOR.** UnboundFrozenFamily extraction retains the
   requested exact selector as the only authorized selector for the acquired
   DynamicMethod.
 
-Returning DynamicMethod here keeps `MethodFamily<-S,+P>` variance sound:
+Returning DynamicMethod here keeps `UnboundFrozenFamily<-S,+P>` variance sound:
 contravariant `S` and covariant `P` do not appear inside invariant exact
 `Method<...>` result parameters.
 
@@ -412,12 +417,12 @@ Snapshot activation itself does not require this exact-arm acquisition; it may
 execute an internally retained arm through the already-authorized snapshot
 route set.
 
-- **FAM-SNAPSHOT-DESCRIPTORS.** Public snapshot enumeration exposes only
+- **FAM-FROZEN-DESCRIPTORS.** Public snapshot enumeration exposes only
   MethodDescriptor metadata authorized for reflection.
-- **FAM-SNAPSHOT-INTERNAL-ARMS.** Executable captured arms needed for routing
+- **FAM-FROZEN-INTERNAL-ARMS.** Executable captured arms needed for routing
   remain internal capability state and may include non-nameable linked arms.
 - **FAM-METHODFOR-AUTHORITY.** Exact arm extraction performs an
-  implementation-authority check and yields DynamicMethod; snapshot authority
+  implementation-authority check and yields DynamicMethod; frozen-family authority
   alone does not export every retained arm. Typed Method narrowing is separate.
 
 ## 8. Reflection safety
@@ -458,4 +463,4 @@ Tooling/debugger privilege is a separate authority.
 | BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed handles |
 | BEH-ACQUIRE-CHECKED | runtime exact Method acquisition is explicit and authority-checked |
 | BEH-STATIC-REFINE | statically known behaviors may refine acquisition results |
-| FAM-SNAPSHOT-DESCRIPTORS | public MethodFamily enumeration is descriptive |
+| FAM-FROZEN-DESCRIPTORS | public UnboundFrozenFamily enumeration is descriptive |

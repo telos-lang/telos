@@ -271,7 +271,7 @@ cannot be reduced to one logical arm.
 `MethodTable` and `DynamicRoute` may resolve a descriptor using fixed/inferred
 G plus argument descriptors.
 
-`MethodFamily.methodFor<A,Sel>` is distinct: it uses a frozen snapshot and
+`UnboundFrozenFamily.methodFor<A,Sel>` is distinct: it uses a frozen snapshot and
 argument-pack evidence to identify one arm, then performs implementation
 authority acquisition and returns `DynamicMethod`.
 
@@ -369,7 +369,7 @@ unqualified transferable witness.
 An acquired exact Method is invokable only for its captured exact selector and
 a declaration route accepting that selector. A symbolic rest declaration
 that accepts more selectors does not enlarge the Method's authority.
-MethodFamily extraction must identify one unique least covering declared
+UnboundFrozenFamily extraction must identify one unique least covering declared
 arm for its complete static pack, and separately authorize exact extraction.
 
 `UnderstandsPattern<P>` proves existence of one required matching effective

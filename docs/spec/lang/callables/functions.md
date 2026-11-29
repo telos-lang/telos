@@ -1063,8 +1063,13 @@ There is no public `ModuleFunction` or `ModuleFunctionFamily` hierarchy.
   ordinary family/reflection APIs produces the same family abstractions as any
   equivalent selector entry.
 
+- **MODFN-FAMILY-NOT-ASSOCIATED.** Module-function references capture the
+  canonical module value as their bound receiver and therefore produce ordinary
+  `Family<P>` capabilities. They do not produce `AssociatedFamily`, which is
+  reserved for `::` callable surfaces of type/associated owners.
+
 - **MODFN-FAMILY-MULTIARM.** A multi-arm module entry is represented as a
-  `MethodFamily`/family fragment when first-class family acquisition is
+  `UnboundFrozenFamily`/family fragment when first-class family acquisition is
   requested; activation selects among its captured arms under the ordinary
   family rules.
 

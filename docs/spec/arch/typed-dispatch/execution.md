@@ -245,7 +245,7 @@ They never route-select a same-named replacement.
 
 ### Snapshot family
 
-`MethodFamily`/`BoundMethodFamily` route-select only among their captured
+`UnboundFrozenFamily`/`FrozenFamily` route-select only among their captured
 effective arm inventory.
 
 ### Live family
@@ -255,7 +255,7 @@ current world.
 
 - **ARCH-CALLABLE-EXACT-NO-REDISPATCH.** Exact implementation capability
   activation never performs virtual route selection.
-- **ARCH-CALLABLE-SNAPSHOT-ROUTES-FROZEN.** Snapshot families select only among
+- **ARCH-CALLABLE-FROZEN-ROUTES.** Snapshot families select only among
   their captured inventory.
 - **ARCH-CALLABLE-LIVE-SEND.** Live families enter the ordinary send pipeline
   and capture a fresh world per activation.
@@ -456,7 +456,7 @@ Execution architecture is not complete until tests demonstrate at least:
    materialization without reinference;
 6. exact Method activation never selects another arm;
 7. live Family activation observes the latest compatible world while
-   MethodFamily remains on its frozen inventory;
+   UnboundFrozenFamily remains on its frozen inventory;
 8. bilateral candidate fallback occurs only on the private decline channel and
    never on arbitrary raised errors;
 9. proxy interception retains caller Site separately from selected Arm;

@@ -416,17 +416,21 @@ Typed callable capabilities consume route sets as follows:
 - `Method`: one captured arm;
 - `BoundMethod`: one captured arm + receiver;
 - live `Family`: ordinary live send/selection;
-- `MethodFamily`: frozen snapshot of effective arms;
-- `BoundMethodFamily`: selection among that frozen snapshot;
+- `AssociatedFamily`: associated live selection over its retained associated fragment;
+- `UnboundFrozenFamily`: frozen snapshot of effective arms;
+- `FrozenFamily`: selection among that frozen snapshot;
 - `DynamicMethod`: one checked exact arm handle.
 
 - **ROUTE-METHOD-ARM.** A Method always denotes one implementation arm.
 - **ROUTE-FAM-SEND.** Live family activation is ordinary send semantics.
+- **ROUTE-AFAM-SELECT.** AssociatedFamily activation uses the same admitted
+  route-set coverage, generic fixing and least-arm selection kernel without
+  synthesizing an instance receiver.
 - **ROUTE-SNAPSHOT.** Snapshot activation selects only among captured arms.
 - **ROUTE-INVOKE.** Exact Method/DynamicMethod invocation does not select
   another arm.
 
-[typed-callables.md](typed-callables.md) owns their full types.
+[typed-callables.md](typed-callables.md) owns Method/Family/frozen capability types; [associated-family.md](associated-family.md) owns AssociatedFamily.
 
 ## 17. Proxies, transformation and forwarding
 

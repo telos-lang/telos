@@ -1,6 +1,6 @@
 # Typed callable capabilities
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
 
 Telos exposes behavior as first-class capabilities without erasing the type
 facts that made the capability safe to acquire.
@@ -8,9 +8,10 @@ facts that made the capability safe to acquire.
 This document owns the execution typing of:
 
 - `Method` and `BoundMethod`;
-- live `Family` and `UnboundFamily`;
+- `Family` and `UnboundFamily` deferred-dispatch capabilities;
+- the shared callable rules consumed by `AssociatedFamily`, whose dedicated semantics are owned by [associated-family.md](associated-family.md);
 - checked `DynamicFamily`;
-- snapshot `MethodFamily` and `BoundMethodFamily`;
+- frozen `UnboundFrozenFamily` and `FrozenFamily`;
 - acquired exact `DynamicMethod`;
 - static callable-capability acquisition/refinement.
 
@@ -21,7 +22,7 @@ by [authority.md](authority.md), and publication/world lifetime by
 
 The central distinction is **live virtual capability versus frozen exact
 capability**. A live family performs a send when activated. An exact Method
-invokes one captured implementation. A MethodFamily freezes an effective arm
+invokes one captured implementation. A UnboundFrozenFamily freezes an effective arm
 set but may still perform route selection among that frozen set.
 
 ## 1. Capability matrix
@@ -30,11 +31,12 @@ set but may still perform route selection among that frozen set.
 |---|---|---|---|---|---|
 | `Family<P>` | bound | fragment `P` | virtual/live | operation | latest world per activation |
 | `UnboundFamily<S,P>` | unbound | fragment `P` | virtual/live | operation | latest world after bind/activation |
+| `AssociatedFamily<P>` | associated owner retained | associated fragment `P` | associated callable selection | operation | associated activation world |
 | `DynamicFamily` | bound Dynamic | runtime spec | virtual/live checked | operation after narrowing | latest world |
 | `Method<H,Sel,F>` | unbound | one exact operation/arm | one frozen arm | implementation | acquired implementation |
 | `BoundMethod<H,Sel,F>` | bound | one exact operation/arm | one frozen arm | implementation | acquired implementation |
-| `MethodFamily<S,P>` | unbound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
-| `BoundMethodFamily<P>` | bound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
+| `UnboundFrozenFamily<S,P>` | unbound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
+| `FrozenFamily<P>` | bound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
 | `DynamicMethod` | unbound | one acquired declaration/arm | one frozen arm | implementation | acquired implementation |
 
 No capability exposes its hidden receiver solely because it is first-class.
@@ -46,8 +48,9 @@ The family capabilities have explicit conservative variance:
 ```telos
 Family<+P>
 UnboundFamily<-S, +P>
-MethodFamily<-S, +P>
-BoundMethodFamily<+P>
+AssociatedFamily<+P>
+UnboundFrozenFamily<-S, +P>
+FrozenFamily<+P>
 ```
 
 `P` is covariant because a capability for a richer structural fragment may be
@@ -184,9 +187,9 @@ It captures acquisition authority but no receiver.
 
 ### Function conversion
 
-If the fragment is callable as one operation under an expected function type,
-an UnboundFamily may convert to that function shape with the receiver as its
-first argument.
+If the fragment denotes one selector operation under an expected callable
+type, an UnboundFamily may contextually convert to that callable shape with the
+receiver as its first argument.
 
 For a one-entry one-arm fragment:
 
@@ -196,15 +199,24 @@ P = { Sel: (A...) -> R }
 UnboundFamily<S,P>  <:  (S, A...) -> R
 ```
 
-For a multi-arm single-entry fragment, conversion is permitted only when the
-expected callable type safely covers the full route set.
+For a multi-arm **single-selector** fragment, conversion is permitted only when
+the expected callable type safely covers the complete route set and preserves
+its result contract.
 
-With no expected callable type, the value remains an UnboundFamily.
+A selector-pattern or whole-family capability spanning multiple exact selector
+shapes does not collapse into one function signature. Conversion never chooses
+one selector or one arm merely because a function type is expected.
 
-- **FAM-UNBOUND-AS-FUNCTION.** Function conversion is contextual and preserves
-  all route contracts.
-- **FAM-UNBOUND-NO-GUESS.** A multi-arm family does not arbitrarily choose one
-  arm merely to become a function.
+This is a static callable-type conversion; it does not turn the unbound value
+into an instance of runtime class `Function`. With no expected callable type,
+the value remains an UnboundFamily.
+
+- **FAM-UNBOUND-AS-FUNCTION.** Function conversion is contextual, single-selector
+  and preserves the complete route contract.
+- **FAM-UNBOUND-NO-GUESS.** Conversion never invents a selector or chooses one
+  arm merely to satisfy an expected function type.
+- **FAM-UNBOUND-NOT-FUNCTION-CLASS.** Callable-type conversion does not change
+  the runtime representation category of UnboundFamily.
 
 ## 5. Reference forms
 
@@ -216,7 +228,7 @@ Representative forms:
 | `&x.render(...)` | `Family<PickOf<S,#render(...)>>` |
 | `&S#render(_)` | `UnboundFamily<S, PickOf<S,#render(_)>>` |
 | `&S#render(...)` | `UnboundFamily<S, PickOf<S,#render(...)>>` |
-| associated `&Option<Int>::Some(_)` | Family over the corresponding Associated fragment |
+| associated `&Option<Int>::Some(_)` | `AssociatedFamily<PickAssociatedOf<Option<Int>,#Some(_)>>` |
 | `&d.render(_)` with `d: Dynamic` | `DynamicFamily` |
 
 The viewer used for `Pick` is the reference/acquisition site's module.
@@ -226,7 +238,20 @@ The viewer used for `Pick` is the reference/acquisition site's module.
 - **FAM-REFERENCE-EXACT.** Exact-selector references preserve that exact
   selector even if the implementation declaration is rest-backed.
 
-## 6. DynamicFamily
+## 6. AssociatedFamily
+
+`AssociatedFamily<P>` is the complete callable capability for an associated
+`::` surface. Its owner is represented by `TypeDescriptor`; its fragment is
+projected from `T::Associated`, not `T::Surface`.
+
+Its normative acquisition, activation, constructor/Getter behavior, module
+distinction and world semantics are specified in
+[AssociatedFamily](associated-family.md).
+
+Module-function references are ordinary bound `Family<P>` capabilities over
+the module value and are not AssociatedFamily values.
+
+## 7. DynamicFamily
 
 ```telos
 native primitive class DynamicFamily is Function {
@@ -255,7 +280,76 @@ specification. Activation is a checked Dynamic send.
 - **FAM-DYNAMIC-NO-AUTHORITY-UPGRADE.** Runtime typing cannot manufacture access
   that the DynamicFamily did not capture at acquisition.
 
-## 7. Method: one exact implementation arm
+### Standard-library erasure wrappers
+
+The `Any*` family forms are deliberate standard-library erasure wrappers. They
+do not add new dispatch categories or new VM Function representations.
+
+`AnyFamily` erases the precise `P` of an already-acquired bound
+`Family<P>` while retaining the underlying bound Family capability,
+`FamilySpec`, receiver opacity and captured authority.
+
+Conceptually it provides:
+
+```telos
+Family<P>.erase() -> AnyFamily
+
+AnyFamily.function -> Function
+
+AnyFamily.typed<P>()
+    -> Result<Family<P>, TypeError>
+    where P |= Protocol
+```
+
+`erase()` is deliberate and preserves a reified description of the retained typed fragment. `typed<P>()` succeeds only when the retained fragment safely satisfies the requested promise and no authority expansion is required.
+
+`function` exposes the underlying capability only at the existing erased
+`Function` boundary. Invocation therefore uses the ordinary checked erased
+Function semantics rather than an AnyFamily-specific dispatch algorithm.
+
+`AnyFrozenFamily` erases both `S` and `P` from an
+`UnboundFrozenFamily<S,P>`. It retains the owner descriptor, family
+specification, frozen inventory and bounded frozen-family authority.
+
+Conceptually it provides:
+
+```telos
+UnboundFrozenFamily<S, P>.erase() -> AnyFrozenFamily
+
+AnyFrozenFamily.spec -> FamilySpec
+AnyFrozenFamily.owner -> TypeDescriptor
+AnyFrozenFamily.methods -> PositionalPack<MethodDescriptor>
+
+AnyFrozenFamily.typed<S, P>()
+    -> Result<UnboundFrozenFamily<S, P>, TypeError>
+    where P |= Protocol
+
+AnyFrozenFamily.bind(_ receiver: Any)
+    -> Result<Function, TypeError>
+```
+
+Erased binding checks receiver admissibility and returns the ordinary bound
+frozen capability erased to `Function`. A caller that wants a precise
+`FrozenFamily<P>` first narrows with `typed<S,P>()` and then uses typed
+`bind`.
+
+No `AnyMethod` capability is defined. The executable runtime-erased exact
+Method form is `DynamicMethod`; `MethodDescriptor` is the separate
+observation-only form.
+
+- **FAM-ANY-ERASURE.** AnyFamily erases P from an existing Family without
+  changing its dispatch semantics or authority.
+- **FAM-ANY-FUNCTION-BOUNDARY.** Invocation through `AnyFamily.function` reuses
+  the erased Function checked boundary.
+- **FAM-ANY-FROZEN-ERASURE.** AnyFrozenFamily erases S/P from an existing
+  UnboundFrozenFamily without changing its frozen inventory.
+- **FAM-ANY-FROZEN-TYPED.** Checked narrowing may recover
+  UnboundFrozenFamily<S,P> only after receiver-domain, fragment and authority
+  compatibility are validated.
+- **FAM-NO-ANY-METHOD.** DynamicMethod and MethodDescriptor already cover the
+  executable-erased and descriptive exact-Method roles respectively.
+
+## 8. Method: one exact implementation arm
 
 A Method is one captured implementation, not a selector family.
 
@@ -341,7 +435,7 @@ resulting `DynamicMethod` can then be narrowed to the exact typed
 - **MTH-ELIDE.** Arm route information may be inferred only where the selector
   is statically one-arm.
 
-## 8. BoundMethod
+## 9. BoundMethod
 
 ```telos
 native primitive class BoundMethod<
@@ -365,10 +459,10 @@ Activation instantiates the exact Method route and invokes it directly.
 - **MTH-BOUND-NO-RECEIVER.** Reflection does not reveal the hidden receiver.
 - **MTH-BOUND-NO-SELECT.** Activation never route-selects another arm.
 
-## 9. Snapshot MethodFamily
+## 10. UnboundFrozenFamily
 
 ```telos
-native primitive class MethodFamily<-S, +P>
+native primitive class UnboundFrozenFamily<-S, +P>
   where P |= Protocol
 {
   native spec -> FamilySpec
@@ -383,26 +477,26 @@ native primitive class MethodFamily<-S, +P>
     where P |= Understands<Sel>
 
   native bind(_ receiver: S)
-    -> BoundMethodFamily<P>
+    -> FrozenFamily<P>
 }
 ```
 
-A MethodFamily captures the owner's **effective implementations** matching the
+A UnboundFrozenFamily captures the owner's **effective implementations** matching the
 specification in one dispatch world.
 
 It is a snapshot, not a live virtual lookup.
 
-- **FAM-SNAPSHOT-EFFECTIVE.** Acquisition captures effective arms after
+- **FAM-FROZEN-EFFECTIVE.** Acquisition captures effective arms after
   inheritance, impl contributions, conditional applicability and shadowing for
   the owner/world.
-- **FAM-SNAPSHOT-FROZEN.** Later publication does not add, remove or replace
+- **FAM-FROZEN-INVENTORY.** Later publication does not add, remove or replace
   arms in the snapshot.
-- **FAM-SNAPSHOT-SELECTS.** Activation may still choose among captured arms
+- **FAM-FROZEN-SELECTS.** Activation may still choose among captured arms
   using the ordinary least-arm route kernel.
-- **FAM-SNAPSHOT-NO-REDISPATCH.** Receiver subclass identity does not discover
+- **FAM-FROZEN-NO-REDISPATCH.** Receiver subclass identity does not discover
   new implementations outside the captured set.
 - **FAM-OWNER-BOUND.** Typed acquisition proves the receiver type accepted by
-  the MethodFamily is compatible with the snapshot owner/holders.
+  the UnboundFrozenFamily is compatible with the snapshot owner/holders.
 - **FAM-METHODFOR-ARM.** `methodFor<A,Sel>` uses `A` to identify one arm
   from the frozen snapshot and, after the separate implementation-authority
   check, returns an acquired `DynamicMethod` whose authority is limited to
@@ -415,17 +509,17 @@ It is a snapshot, not a live virtual lookup.
   activation itself may execute internally retained arms that are not
   individually acquirable.
 
-## 10. BoundMethodFamily
+## 11. FrozenFamily
 
 ```telos
-native primitive class BoundMethodFamily<+P> is Function
+native primitive class FrozenFamily<+P> is Function
   where P |= Protocol
 {
   native spec -> FamilySpec
 }
 ```
 
-A BoundMethodFamily stores one hidden receiver plus a frozen MethodFamily
+A FrozenFamily stores one hidden receiver plus a frozen UnboundFrozenFamily
 snapshot.
 
 Activation:
@@ -435,54 +529,89 @@ Activation:
 3. selects among the frozen admitted arms;
 4. invokes the selected captured Method.
 
-- **FAM-BOUND-SNAPSHOT.** BoundMethodFamily is frozen with respect to
+- **FAM-BOUND-SNAPSHOT.** FrozenFamily is frozen with respect to
   implementation discovery.
 - **FAM-BOUND-ROUTE.** It may perform route selection among captured arms.
 - **FAM-BOUND-NO-RECEIVER.** The bound receiver remains opaque.
 
 This is distinct from BoundMethod, which contains one arm and never selects.
 
-## 11. Behavior#>> and AnyMethodFamily
+## 12. Frozen-family acquisition, erasure, and construction
 
-`Behavior#>>` is the canonical snapshot-family acquisition operator for class
-objects.
+Frozen-family acquisition is ordinary API rather than special operator syntax.
 
-Excerpt only. The `Behavior` declaration is owned by
-[callable-reflection.md](callable-reflection.md); this document owns only the
-`>>` semantics below.
+The erased runtime `Behavior` surface provides:
 
 ```telos
-// excerpt of Behavior (callable-reflection.md)
-final const intrinsic native >>(
-  _ pattern: SelectorPattern
-) -> AnyMethodFamily
+native frozenFamily(
+  _ pattern: SelectorPattern,
+) -> AnyFrozenFamily
 ```
 
-For a statically known behavior and static pattern, the compiler refines the
-result to:
+A class object is itself the Behavior governing its instances. Therefore:
+
+```telos
+foo.class == Foo
+Foo.class == <metaclass of Foo>
+```
+
+and the canonical typed instance-behavior acquisition is:
+
+```telos
+Foo.frozenFamily(#render(...))
+```
+
+When `Foo` and the pattern are statically known, the compiler refines that
+ordinary API call to:
 
 ```text
-MethodFamily<S, PickOf<S, pattern>>
+UnboundFrozenFamily<Foo, PickOf<Foo,#render(...)>>
 ```
 
-where `S` is the behavior's represented instance type/surface under the
-acquisition viewer.
-
-The erased supertype for arbitrary snapshots is conceptually:
+By contrast:
 
 ```telos
-type AnyMethodFamily =
-  MethodFamily<Never, protocol {}>
+Foo.class.frozenFamily(#render(...))
 ```
 
-It is inspectable but does not create receiver authority from `Never`.
+operates on the metaclass behavior governing the class object `Foo`; it is not
+an alternate spelling for reflecting `Foo`'s instance behavior.
 
-- **BEH-SHIFT-SNAPSHOT.** `>>` always acquires a snapshot family.
-- **BEH-SHIFT-REFINE.** Static receiver/pattern facts refine the result to the
-  precise MethodFamily type.
-- **BEH-SHIFT-NO-LIVE.** `>>` does not create a virtual Family.
+`AnyFrozenFamily` is the standard erased frozen-family capability used when the
+represented receiver domain and fragment are not statically retained. Erasure
+does not create receiver or implementation authority.
 
-## 12. DynamicMethod and callable reflection
+Frozen families are general immutable dispatch capabilities, not
+reflection-only snapshots. Standard construction APIs may therefore support
+controlled composition, filtering, instrumentation, and testing. Conceptually:
+
+```telos
+let builder = Foo.frozenFamilyBuilder(#render(...))
+
+builder.include(method)
+builder.exclude(descriptor)
+builder.instrument(descriptor, with: interceptor)
+
+let frozen = builder.finish()
+```
+
+The exact builder ergonomics may evolve, but every retained executable arm must
+already be authorized for inclusion; typed builders must preserve or prove
+their resulting `S`/`P` contract; erased builders produce
+`AnyFrozenFamily`; and `finish()` produces an immutable inventory.
+
+- **FAM-FROZEN-API.** `Behavior.frozenFamily` is the canonical reflective acquisition API.
+- **FAM-FROZEN-CLASS-OBJECT.** `Foo.frozenFamily(...)` reflects the behavior
+  governing `Foo` instances; `Foo.class.frozenFamily(...)` reflects behavior
+  governing the class object `Foo`.
+- **FAM-FROZEN-REFINE.** Static behavior/pattern facts refine the erased result
+  to precise `UnboundFrozenFamily<S,P>`.
+- **FAM-FROZEN-CUSTOM.** Frozen inventories may be constructed by authorized
+  builder/composition APIs and are not restricted to reflected snapshots.
+- **FAM-FROZEN-ERASED.** `AnyFrozenFamily` deliberately erases static
+  receiver/fragment information without granting new authority.
+
+## 13. DynamicMethod and callable reflection
 
 `DynamicMethod` is an **acquired exact implementation capability**, not the
 unit stored in ordinary reflection tables. Its metadata view is a
@@ -524,13 +653,13 @@ The full descriptor/table/acquisition model is normative in
 - Publication does not replace the captured
   implementation identity.
 
-## 13. Method tables and descriptors
+## 14. Method tables and descriptors
 
 `MethodTable` stores `MethodDescriptor` observation data, never
 `DynamicMethod` executable handles. Lookup/resolution use the ordinary route
 kernel and return descriptor/selection data only.
 
-A `MethodFamily` internally retains the executable arm capabilities needed by
+A `UnboundFrozenFamily` internally retains the executable arm capabilities needed by
 its frozen snapshot, including linked arms required by route semantics even when
 their implementation declarations are not individually nameable. Its public
 `methods` enumeration returns viewer-authorized
@@ -542,39 +671,38 @@ runtime acquisition.
 
 - Reflection tables grant no implementation
   authority.
-- **FAM-SNAPSHOT-DESCRIPTIVE.** Public snapshot enumeration is descriptive even
+- **FAM-FROZEN-DESCRIPTIVE.** Public snapshot enumeration is descriptive even
   though the snapshot internally carries executable authority.
 
-## 14. Behavior acquisition
+## 15. Behavior acquisition
 
 An arbitrary runtime `Behavior` is erased with respect to the represented
 instance type. Its ordinary runtime surface therefore returns descriptors,
 `DynamicMethod` after explicit checked acquisition, and erased
-`AnyMethodFamily` snapshots. It does not expose generic
-`method<S,...>` / `methodFamily<S,...>` operations that let the caller invent
+`AnyFrozenFamily` values. It does not expose generic
+`method<S,...>` / `frozenFamily<S,...>` operations that let the caller invent
 `S`.
 
-When the compiler statically knows the represented behavior, it may refine the
-same acquisition. In particular:
+When the compiler statically knows the represented class object and pattern, it may refine the same ordinary API acquisition. In particular:
 
 ```text
-S.class >> pattern
-    : MethodFamily<S, PickOf<S,pattern>>
+S.frozenFamily(pattern)
+    : UnboundFrozenFamily<S, PickOf<S,pattern>>
 ```
 
 when acquisition is authorized. Exact static acquisitions may likewise refine
 to `Method<S,Sel,F>` after the same holder/route/authority proof, or can be
-obtained from an already-typed MethodFamily.
+obtained from an already-typed UnboundFrozenFamily.
 
 - Runtime Behavior cannot manufacture a caller-selected
-  typed Method/MethodFamily.
+  typed Method/UnboundFrozenFamily.
 - Statically known behavior identity may refine a valid
   acquisition to the precise capability type.
 - Static refinement never skips access/authority or
   route proof.
 
 
-## 15. Compiler-owned `understands` and sealed `methodFor`
+## 16. Compiler-owned `understands` and sealed `methodFor`
 
 `understands` is not a root callable member. It is compiler-owned syntax:
 
@@ -611,15 +739,15 @@ resolution.
   generated proxy surface/logical arms, never the hidden target.
 
 
-## 16. Authority categories
+## 17. Authority categories
 
 Authority semantics are normative in [authority.md](authority.md).
 
 The important callable distinction is:
 
 ```text
-Family / Proxy / Proceed       operation authority
-MethodFamily                   snapshot authority
+Family / AssociatedFamily / Proxy / Proceed    operation authority
+UnboundFrozenFamily                            frozen-family authority
 Method / DynamicMethod         exact implementation authority
 MethodDescriptor               no execution authority
 ```
@@ -636,26 +764,26 @@ permission to freeze the implementation that happens to service the send.
   captured authority.
 
 
-## 17. World and freezing rules
+## 18. World and freezing rules
 
 World lifetime and publication compatibility are normative in
 [worlds.md](worlds.md).
 
 - live Family/DynamicFamily activation starts a fresh send in the latest world;
 - Method/BoundMethod/DynamicMethod retain one acquired implementation identity;
-- MethodFamily/BoundMethodFamily retain a frozen snapshot inventory;
+- UnboundFrozenFamily/FrozenFamily retain a frozen snapshot inventory;
 - ordinary sends executed inside frozen implementations remain live;
 - every newer world observable by an existing typed capability must satisfy
   `WORLD-PROOF-STABLE`.
 
 - **CALLABLE-LIVE.** Live family activation uses a fresh current world.
 - **CALLABLE-EXACT-FROZEN.** Exact handles retain implementation identity.
-- **CALLABLE-SNAPSHOT-FROZEN.** Snapshot families retain arm inventory.
+- **CALLABLE-FROZEN-INVENTORY.** Snapshot families retain arm inventory.
 - **CALLABLE-WORLD-PROOF.** Live typed activation cannot lose a persistent proof
   solely because a newer world was published.
 
 
-## 18. Proxies and callable reflection
+## 19. Proxies and callable reflection
 
 A generated proxy is itself an ordinary behavior-bearing object.
 
@@ -670,7 +798,7 @@ Therefore callable acquisition/reflection on a proxy observes the proxy:
   MethodDescriptors, not physical route trampolines;
 - a live Family bound to the proxy activates through its generated entry
   trampolines;
-- a MethodFamily snapshot acquired from the proxy freezes its authorized
+- a UnboundFrozenFamily snapshot acquired from the proxy freezes its authorized
   logical generated arms;
 - reflection never substitutes the hidden target's descriptor or executable
   Method capability.
@@ -682,7 +810,7 @@ Therefore callable acquisition/reflection on a proxy observes the proxy:
 - **CALLABLE-PROXY-ROUTE.** A live family activation on a proxy follows the same
   interception/transformation path as direct send syntax.
 
-## 19. Function root and erased callable boundary
+## 20. Function root and erased callable boundary
 
 `Function` is the operational root for first-class callable values.
 Typed subclasses derive their callable contract from their own parameters
@@ -694,14 +822,14 @@ concrete callable contract carried by the function value, validates arguments,
 invokes the concrete capability semantics without secondary untyped redispatch,
 and validates the caller result.
 
-- **FUNC-TYPED-SUBCLASS.** BoundMethod/Family/BoundMethodFamily activation is
+- **FUNC-TYPED-SUBCLASS.** BoundMethod/Family/FrozenFamily activation is
   typed by their specific contracts.
 - **FUNC-ERASED-CHECKED.** Erased Function activation is an explicit checked
   boundary; it does not justify Dynamic inside the typed subclasses.
 - **FUNC-NO-DOUBLE-DISPATCH.** Calling a typed callable capability does not
   first route through an untyped `Function#call` and then re-dispatch.
 
-## 20. Reflection safety
+## 21. Reflection safety
 
 Callable reflection safety and descriptor shapes are normative in
 [callable-reflection.md](callable-reflection.md); authority provenance is
@@ -736,9 +864,9 @@ captures.
 | MTH-INSTANTIATED | Instantiated is the one-entry Accepts specialization of a captured arm |
 | MTH-EXACT-ENTRY | Method invocation never redispatches |
 | MTH-FROZEN | Method implementation identity survives later publication |
-| FAM-SNAPSHOT-EFFECTIVE | MethodFamily captures effective arms |
-| FAM-SNAPSHOT-FROZEN | snapshot arm inventory does not change |
-| FAM-SNAPSHOT-SELECTS | frozen families may least-arm select among captured arms |
+| FAM-FROZEN-EFFECTIVE | UnboundFrozenFamily captures effective arms |
+| FAM-FROZEN-INVENTORY | snapshot arm inventory does not change |
+| FAM-FROZEN-SELECTS | frozen families may least-arm select among captured arms |
 | MTH-DYNAMIC-TYPED | DynamicMethod narrows to Method only after checks |
 | CALLABLE-AUTHORITY-CATEGORIES | operation/snapshot/implementation authority are distinct |
 | FAM-AUTHORITY-NO-EXPAND | possession cannot widen captured authority |

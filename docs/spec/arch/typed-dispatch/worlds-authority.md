@@ -157,7 +157,7 @@ when activated.
 
 ### Snapshot capability
 
-`MethodFamily`/`BoundMethodFamily` retain the effective arm inventory acquired
+`UnboundFrozenFamily`/`FrozenFamily` retain the effective arm inventory acquired
 from their snapshot world. Later worlds do not add arms to that inventory.
 
 ### Exact implementation capability
@@ -180,7 +180,7 @@ An old world, world segment or implementation record remains physically alive
 for as long as any observable state still needs it. Such state can include:
 
 - an in-flight send world lease;
-- a snapshot MethodFamily inventory;
+- a snapshot UnboundFrozenFamily inventory;
 - an exact Method/DynamicMethod implementation record;
 - a world-relative reflection snapshot whose semantics require the old world;
 - deoptimization/revalidation metadata that still references the old world.
@@ -313,7 +313,7 @@ The runtime architecture mirrors the accepted three authority categories.
 operation authority
     permits bounded live virtual invocation
 
-snapshot authority
+frozen-family authority
     permits invocation/selection over one captured inventory
 
 implementation authority
@@ -324,7 +324,7 @@ These categories need not be represented by three public token types. They
 must nevertheless remain distinguishable in internal capability state and
 checked acquisition paths.
 
-In particular, snapshot authority sufficient to execute a hidden linked arm
+In particular, frozen-family authority sufficient to execute a hidden linked arm
 through the snapshot does not automatically authorize extraction of that arm as
 a standalone `DynamicMethod`.
 
@@ -455,7 +455,7 @@ This slice is complete only when tests demonstrate at least:
    caller's already-active world;
 4. exact Method/DynamicMethod handles remain invokable after compatible newer
    world publication;
-5. MethodFamily arm inventory does not grow after publication while live
+5. UnboundFrozenFamily arm inventory does not grow after publication while live
    Family activation may observe compatible new behavior;
 6. an old world/implementation cannot be reclaimed while an in-flight or exact
    capability still references it;

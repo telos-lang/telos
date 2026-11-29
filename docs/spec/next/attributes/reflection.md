@@ -36,7 +36,7 @@ require a canonical `method.attributes<A>()` primitive. Typed filtering may
 be ordinary library convenience over the Pack.
 
 A `DynamicMethod` continues to reflect through its existing
-`descriptor`; `MethodTable` and `MethodFamily.methods` continue to expose
+`descriptor`; `MethodTable` and `UnboundFrozenFamily.methods` continue to expose
 MethodDescriptors.
 
 Discovering attribute metadata grants no executable-method acquisition or

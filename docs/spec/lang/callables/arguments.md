@@ -1,8 +1,8 @@
 # Arguments and Parameters
 
-> **Status:** Draft normative specification  
-> **Semantic ownership:** argument shape, argument evaluation and contribution, positional and labeled lanes, `*` / `**` / `***` expansion, complete argument products, parameter shape, rest capture, shape acceptance, and structural argument binding.  
-> **Related specifications:** [Selectors](../dispatch/selectors.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Callable Values and Function](callable-values.md), [Typed Callable Capabilities](../dispatch/typed-callables.md).
+> **Status:** Draft normative specification; Closure labeled-parameter amendments ratified 2026-11-29
+> **Semantic ownership:** argument shape, argument evaluation and contribution, positional and labeled lanes, `*` / `**` / `***` expansion, complete argument products, parameter shape, rest capture, shape acceptance, and structural argument binding.
+> **Related specifications:** [Selectors](../dispatch/selectors.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Callable Values and Function](callable-values.md), [Closure Labeled Parameters](closure-labels.md), [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 An invocation in Telos does not supply an unstructured list of values. It supplies an **argument shape**: an ordered positional lane together with an ordered labeled lane.
 
@@ -454,7 +454,7 @@ Where the language permits a shorthand with identical external label and local b
 
 ## Parameter shape forms
 
-You can optionally discard a parameter's local binding by omitting its name, yielding the following 7 total parameter forms:
+For ordinary named Methods, you can optionally discard a parameter's local binding by omitting its name, yielding the following 7 total parameter forms:
 
 ```md
 _ value: T
@@ -485,6 +485,8 @@ from _: T
     external label: from
     local binding: [*discarded*]
 ```
+
+Closure labeled parameters keep `from _: T` as external label `from` with the local binding discarded. Their same-name shorthand instead places `_` in external-label position: `_ from: T` means external label `from` with local binding `from`. In ordinary named-Method syntax, `_ from: T` is explicitly positional. See [Closure Labeled Parameters](closure-labels.md). The callable declaration kind therefore participates in parameter-form parsing.
 
 ## Exact parameter acceptance
 
@@ -704,43 +706,40 @@ Ordinary named Methods support the positional, labeled, split, and complete rest
 
 ### Closures
 
-Closure parameter syntax is intentionally narrower.
+Closure parameter syntax is narrower than ordinary named-Method syntax but supports fixed parameters in both positional and labeled lanes.
 
-A Closure currently supports:
+A Closure supports:
 
 ```telos
 || { ... }
 |value| { ... }
+|value: T| { ... }
 |first, second| { ... }
 |head, *tail| { ... }
+|doc: Document, debug flag: Bool| { ... }
+|doc: Document, _ debug: Bool| { ... }
+|doc: Document, debug _: Bool| { ... }
+|head, *tail, _ debug: Bool| { ... }
 ```
 
-It accepts only positional arguments.
+Closure positional syntax remains distinct: `name` and `name: T` are positional. A labeled Closure parameter uses `label local` / `label local: T`. The same-name shorthand is `_ local` / `_ local: T`, which derives the external label from the local name; thus `_ debug: Bool` exposes label `debug` and binds body name `debug`. Conversely, `debug _: Bool` preserves external label `debug` and discards the local binding. `_ _: Bool` is invalid as a labeled pair; the one-token `_: Bool` remains positional discard.
 
-A Closure may have at most one terminal positional rest parameter.
+A Closure may have at most one positional `*rest`. It is terminal within the positional lane, but fixed labeled parameters may follow it.
 
-It does not admit:
+Closures do not admit:
 
 ```text
-labeled parameters
 **rest
 ***rest
 multiple *rest parameters
-fixed parameters after *rest
+fixed positional parameters after *rest
 ```
 
-For a Closure without rest:
+For fixed positional count `F`, ordered fixed labels `K`, incoming positional count `P`, and incoming ordered labels `L`:
 
 ```text
-labeled lane must be empty
-P == fixed positional count
-```
-
-For a Closure with terminal `*rest`:
-
-```text
-labeled lane must be empty
-P >= fixed positional count
+without *rest:  P == F and L == K
+with *rest:     P >= F and L == K
 ```
 
 Closure rest uses the positional-Pack specialization of the general
@@ -753,7 +752,7 @@ Closure *rest -> positional Pack
 This includes the empty case: the bound value is `Pack()`. Closure rest never
 produces `Unit` or `Tuple`; `Pack() != Unit`.
 
-Detailed lexical-capture and execution semantics belong to the Closure specification.
+Detailed labeled-parameter syntax is authoritative in [Closure Labeled Parameters](closure-labels.md). Lexical-capture and execution semantics belong to [Closures](closures.md).
 
 ### Subscript declarations
 
@@ -837,7 +836,7 @@ The semantic requirement is always the same: positional and labeled lanes remain
 For a Function:
 
 ```telos
-function.callWith(arguments)
+function.call(with: arguments)
 ```
 
 forwards the complete product represented by `arguments`.

@@ -2,8 +2,8 @@
 
 Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
 
-This specification owns member finality and the three compiler-owned intrinsic
-member forms `Any#is`, `Any#===`, and `Behavior#>>`.
+This specification owns member finality and the compiler-owned intrinsic
+member forms `Any#is` and `Any#===`.
 
 Dispatch, route-set formation, callable capabilities and proxy mediation are
 owned by [dispatch](../dispatch/README.md). In particular, finality limits
@@ -128,7 +128,7 @@ The generic world rules remain those of
 
 ## 6. Compiler-owned intrinsic members
 
-Three source declarations use `final intrinsic` semantics:
+Two source declarations use `final intrinsic` semantics:
 
 ```telos
 native primitive class Any {
@@ -138,21 +138,14 @@ native primitive class Any {
   /// Total semantic exactness.
   final const intrinsic ===(_ other: Any) -> Bool
 }
-
-native primitive class Behavior is Object {
-  /// Typed/snapshot family acquisition.
-  final const intrinsic native >>(
-    _ pattern: SelectorPattern
-  ) -> AnyMethodFamily
-}
 ```
 
 `intrinsic` says the compiler owns an operator/syntax form and its typing or
-folding. `native` independently says that an ordinary runtime route exists.
+folding. `native` independently says that an ordinary runtime route exists when an intrinsic declaration is also native.
 
 - **FIN-INTRINSIC.** On a member, `intrinsic` is legal only for
   compiler-owned operations explicitly named by an owning language
-  specification. The three forms above are the current set.
+  specification. The two forms above are the current set.
 - **FIN-INTRINSIC-NATIVE.** `intrinsic native` is legal when the compiler owns
   the operator form and a runtime route also exists.
 - **FIN-INTRINSIC-AGREE.** An intrinsic operator form and its runtime route,
@@ -188,28 +181,6 @@ They therefore have no:
 The exact semantic equality relation of `===` is owned by
 [Values](values.md) and [Class Tower](class-tower.md).
 
-### 6.2 `Behavior#>>` has a runtime route
-
-`Behavior#>>` is different: it is `intrinsic native`.
-
-It therefore has an ordinary final runtime route and participates in:
-
-- the Behavior surface;
-- `Method` reflection;
-- callable references;
-- ordinary/Dynamic sends;
-- proxy mediation when the exposed proxy surface includes that selector.
-
-Its intrinsic operator form may fold/refine a static Behavior + pattern into a
-more precise `MethodFamily` type.
-
-- **FIN-SHIFT-RUNTIME.** `Behavior#>>` has one ordinary runtime Method route.
-- **FIN-SHIFT-TYPED.** Static operator typing/refinement follows
-  [typed-callables.md](../dispatch/typed-callables.md).
-- **FIN-SHIFT-FINAL.** Subclasses cannot replace the `Behavior#>>` route.
-- **FIN-SHIFT-MEDIATED.** Finality does not prevent a proxy exposing that
-  selector from mediating the call.
-
 ## 7. Relationship to the reserved root surface
 
 The routed reserved `Any` selector set is defined exclusively by
@@ -217,9 +188,6 @@ The routed reserved `Any` selector set is defined exclusively by
 
 `is` and `===` are not in that routed set because they have no surface
 entry.
-
-`Behavior#>>` is not an `Any` root selector. It is ordinary Behavior
-behavior, although its declaration is final and intrinsic-native.
 
 - **FIN-ROOT-OWNERSHIP.** This document does not create additional proxy-sacred
   selectors.
@@ -255,5 +223,4 @@ The compiler should distinguish:
 | FIN-INTRINSIC-ABSENT | bodyless intrinsic facades have no routed surface entry |
 | FIN-INTRINSIC-NATIVE | an intrinsic operator may also own a runtime native route |
 | FIN-INTRINSIC-PROXY-SELF | bodyless intrinsic operations observe the proxy itself |
-| FIN-SHIFT-MEDIATED | Behavior#>> remains mediable despite finality |
 | FIN-NO-SACRED-SET | root-reserved selectors are the closed set owned by surfaces.md |

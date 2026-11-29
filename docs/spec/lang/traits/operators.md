@@ -97,8 +97,7 @@ for valid nonzero divisors.
 
 ## No logical traits
 
-`and`, `or`, and `not` do not have core operator traits. `Behavior#>>`
-is method-family acquisition and is unrelated to the `Shr` capability.
+`and`, `or`, and `not` do not have core operator traits. Callable reflection and frozen-family acquisition use ordinary APIs.
 
 ## Normative invariants
 

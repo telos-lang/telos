@@ -1,8 +1,8 @@
 # Closures
 
-> **Status:** Draft normative specification  
-> **Semantic ownership:** Closure literal forms, lexical capture, Closure parameter restrictions, `self` and `super` capture, local return, and Closure activation.  
-> **Related specifications:** [Callable Values and Function](callable-values.md), [Arguments and Parameters](arguments.md), [Execution Contexts](execution-contexts.md), [Typed Dispatch](../dispatch/typed-dispatch.md).
+> **Status:** Draft normative specification; labeled Closure parameter semantics ratified 2026-11-05 and promoted 2026-11-29
+> **Semantic ownership:** Closure literal forms, lexical capture, Closure parameter restrictions, `self` and `super` capture, local return, and Closure activation.
+> **Related specifications:** [Callable Values and Function](callable-values.md), [Arguments and Parameters](arguments.md), [Closure Labeled Parameters](closure-labels.md), [Execution Contexts](execution-contexts.md), [Typed Dispatch](../dispatch/typed-dispatch.md).
 
 A `Closure` is a first-class `Function` containing executable code together with the lexical environment required by that code.
 
@@ -181,23 +181,14 @@ Ambiguous collection/block literals must be disambiguated according to the expre
 
 ## Closure parameters
 
-Closure parameter syntax is intentionally narrower than ordinary Method parameter syntax.
+Closure parameter syntax is intentionally narrower than ordinary Method parameter syntax, but it supports both positional and fixed labeled lanes.
 
 A Closure supports:
 
 ```text
 fixed positional parameters
-optional terminal positional *rest
-```
-
-It does not currently support:
-
-```text
-labeled parameters
-**rest
-***rest
-multiple *rest parameters
-fixed parameters after *rest
+optional positional *rest
+fixed labeled parameters
 ```
 
 Examples:
@@ -205,46 +196,82 @@ Examples:
 ```telos
 || { ... }
 |x| { ... }
-|x, y| { ... }
+|x: Int, y: Int| { ... }
 |head, *tail| { ... }
+|doc: Document, debug flag: Bool| { ... }
+|doc: Document, _ debug: Bool| { ... }
+|doc: Document, debug _: Bool| { ... }
+|head, *tail, _ debug: Bool| { ... }
 ```
 
-### Discarding Closure parameters with `_`
+The detailed labeled-parameter grammar and acceptance rules are authoritative in
+[Closure Labeled Parameters](closure-labels.md).
 
-A Closure parameter may be named `_` to indicate that its value is received but
-not used in the body:
+### Positional parameters and `_`
+
+Existing Closure positional syntax is unchanged:
 
 ```telos
-|_| { expr }
+|doc: Document| { ... }   // positional
+|_| { ... }               // positional discard
+|_: Document| { ... }     // typed positional discard
+|*_| { ... }              // positional-rest discard
 ```
 
-Multiple parameters may independently use `_`; duplicate `_` names do not
-constitute a redeclaration conflict:
+For positional Closure parameters, `_` remains a discard marker and creates no local binding. Multiple positional parameters may independently use `_` without a redeclaration conflict.
+
+### Labeled parameters
+
+A labeled Closure parameter uses two tokens:
+
+```text
+external-label local-name
+external-label local-name: Type
+```
+
+For example:
 
 ```telos
-|_, _| { expr }
+|doc: Document, debug flag: Bool| {
+  render(doc, debug: flag)
+}
 ```
 
-The same convention applies to the positional rest parameter (the only rest form
-Closures support):
+uses external label `debug` and local binding `flag`.
+
+When external and local names should be identical, Closures use `_` in the external-label position:
 
 ```telos
-|*_| { expr }
+|doc: Document, _ debug: Bool| {
+  if debug { ... }
+}
 ```
 
-`**_` and `***_` are not applicable to Closures because Closures do not support
-labeled or complete rest parameters.
-Named Methods support all three discard-rest forms — see
-[Arguments and Parameters](arguments.md).
+Here `_` means **derive the external label from the local binding**, so both external and local names are `debug`. This is equivalent to the verbose spelling:
 
-`_` is not an identifier that can be referenced inside the body.
-It is a conventional discard marker and is never resolved as a local binding.
+```telos
+|doc: Document, debug debug: Bool| { ... }
+```
 
-The general argument-shape and rest-capture laws are defined by [Arguments and Parameters](arguments.md).
+When the labeled value should be accepted but not bound locally, `_` appears in the local-binding position instead:
 
-A Closure without rest accepts exactly its fixed positional count and requires an empty labeled lane.
+```telos
+|doc: Document, debug _: Bool| { ... }
+```
 
-A Closure with terminal `*rest` accepts at least the fixed positional prefix and still requires an empty labeled lane.
+Thus `_` is directional in labeled Closure syntax: `_ name` infers the external label from `name`, while `label _` discards the local binding. `_ _: T` is invalid as a labeled pair because there is no identifier from which to infer the external label. The one-token `_: T` remains positional discard.
+
+### Ordering and rest
+
+Closure parameter lanes are ordered as:
+
+```text
+fixed positionals
+optional positional *rest
+fixed labels
+```
+
+Thus `*rest` is terminal within the positional lane, but fixed labeled parameters may follow it. Closures still do not support `**rest`, `***rest`, multiple positional rest captures, or fixed positional parameters after `*rest`.
 
 Closure `*rest` follows the general Pack-native rest rules in
 [Arguments and Parameters](arguments.md):
@@ -254,7 +281,26 @@ Closure *rest -> positional Pack
 ```
 
 The empty rest value is `Pack()` under this positional-Pack specialization, not
-`()`: `Pack() != Unit`. Closure rest never produces `Unit` or `Tuple`.
+`()`: `Pack() != Unit`.
+
+### Acceptance
+
+For fixed positional count `F`, ordered fixed labels `K`, incoming positional count `P`, and incoming ordered labels `L`:
+
+```text
+without *rest:  P == F and L == K
+with *rest:     P >= F and L == K
+```
+
+The labeled lane is exact because Closures do not support labeled or complete rest capture.
+
+- **CLO-POSITIONAL-UNCHANGED.** `name` and `name: T` remain positional in Closures.
+- **CLO-LABEL-FORM.** Distinct labeled Closure bindings use `label local`.
+- **CLO-LABEL-INFER-EXTERNAL.** In labeled Closure syntax, `_ name` derives the external label from `name`.
+- **CLO-LABEL-DISCARD-LOCAL.** In labeled Closure syntax, `label _` preserves the label and discards locally.
+- **CLO-LABEL-DOUBLE-UNDERSCORE-INVALID.** `_ _: T` cannot denote a labeled Closure parameter.
+- **CLO-LABEL-SLOT-ORDER.** Fixed labels follow the complete positional lane.
+- **CLO-LABELS-IN-TYPE.** Labels are part of the Closure callable contract.
 
 ## Lexical capture
 
@@ -367,3 +413,5 @@ Any equality rule beyond ordinary object identity must be specified elsewhere.
 **`CLO-RETURN-LOCAL`**
 
 > A Closure `return` exits only the current Closure activation and never implicitly unwinds an enclosing callable activation.
+
+The parameter invariants `CLO-POSITIONAL-UNCHANGED`, `CLO-LABEL-FORM`, `CLO-LABEL-INFER-EXTERNAL`, `CLO-LABEL-DISCARD-LOCAL`, `CLO-LABEL-SAME-NAME`, `CLO-LABEL-DOUBLE-UNDERSCORE-INVALID`, `CLO-LABEL-SLOT-ORDER`, `CLO-LABELS-IN-TYPE`, and `CLO-LABEL-ACCEPTANCE` are defined by [Closure Labeled Parameters](closure-labels.md).

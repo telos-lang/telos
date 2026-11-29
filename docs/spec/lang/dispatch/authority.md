@@ -50,7 +50,7 @@ authority-bearing structural value. Crossing that boundary requires either:
 1. an independently valid proof using behavior accessible to the destination
    viewer; or
 2. an explicit authority-bearing capability such as a Proxy, attenuated
-   capability, Family, Method, MethodFamily or continuation.
+   capability, Family, Method, UnboundFrozenFamily or continuation.
 
 - **AUTH-BARE-NO-DELEGATION.** Plain structural subsumption does not delegate
   non-public callable authority across a viewer boundary.
@@ -125,7 +125,7 @@ freezing the implementation that will service it.
 
 Examples:
 
-- `Family<P>` and `UnboundFamily<S,P>`;
+- `Family<P>`, `UnboundFamily<S,P>` and `AssociatedFamily<P>`;
 - generated Proxy and attenuated capability stubs;
 - `Proceed<S,Arm>` for its retained continuation operation.
 
@@ -138,8 +138,8 @@ implementation inventory.
 
 Examples:
 
-- `MethodFamily<S,P>`;
-- `BoundMethodFamily<P>`.
+- `UnboundFrozenFamily<S,P>`;
+- `FrozenFamily<P>`.
 
 A snapshot may still least-arm select among captured arms, but it does not
 discover later implementations.
@@ -213,14 +213,14 @@ Exact acquisition must prove:
 - holder/receiver constraints required by the capability are representable;
 - no hidden implementation identity outside the authorized scope is exposed.
 
-A `MethodFamily` carries snapshot authority sufficient to execute its
+A `UnboundFrozenFamily` carries frozen-family authority sufficient to execute its
 captured route set through snapshot activation. It may internally retain linked
 arms whose implementation declarations were not individually nameable by the
 acquisition viewer, because those arms are legitimate runtime candidates for
 the public operation contract.
 
 That does **not** make every retained arm individually acquirable.
-`MethodFamily.methodFor<A,Sel>` is a separate implementation-authority
+`UnboundFrozenFamily.methodFor<A,Sel>` is a separate implementation-authority
 acquisition and succeeds only when the extraction viewer is authorized to
 acquire that exact arm. Success yields an acquired `DynamicMethod`; typed
 `Method<H,Sel,F>` is obtained by the separate checked narrowing operation.
@@ -231,12 +231,12 @@ not permitted to expose as an exact executable handle.
   implies exact implementation authority.
 - **AUTH-METHOD-ACQUIRE.** DynamicMethod/Method creation is an authority
   acquisition operation.
-- **AUTH-METHOD-FAMILY-INTERNAL.** Snapshot authority may retain hidden linked
+- **AUTH-FROZEN-FAMILY-INTERNAL.** Snapshot authority may retain hidden linked
   arms needed for frozen route semantics without exporting their exact
   implementation authority.
-- **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact arm from a MethodFamily
+- **AUTH-FROZEN-FAMILY-EXTRACT.** Extracting an exact arm from a UnboundFrozenFamily
   performs a bounded implementation-authority check and yields DynamicMethod;
-  snapshot authority alone is insufficient.
+  frozen-family authority alone is insufficient.
 - **AUTH-METHOD-ERROR-REDACTION.** Unauthorized acquisition never reveals
   inaccessible arm identities through a more specific error variant; it uses
   the privacy-safe failure of

@@ -204,7 +204,7 @@ original evaluated arguments as viewed at `Arm::Arguments`.
 
 ### Explicit forwarding authority
 
-`Invocation.forward(to:)` is an explicit redirect to a target supplied by the
+`Invocation.forward(to: _)` is an explicit redirect to a target supplied by the
 handler. It starts an ordinary live target send with the retained selector,
 fixed `G` and source-arm contract, but it does **not** spend the proxy
 creator's hidden-target authority on that arbitrary target.
@@ -241,7 +241,7 @@ It must obtain/construct one through ordinary typed language operations,
 including:
 
 - `invocation.proceed()`;
-- `invocation.forward(to:)`;
+- `invocation.forward(to: _)`;
 - typed construction after selector/arm refinement;
 - decode/type-test operations that prove the resulting type;
 - any other ordinary expression whose checked type is `Arm::Result`.
@@ -260,7 +260,7 @@ I |= Intercept<S>
 ```
 
 The resulting proxy retains semantic evidence identifying that conformance
-application and its `intercept(around)` requirement.
+application and its `intercept(around: _)` requirement.
 
 That evidence is not a frozen method body.
 

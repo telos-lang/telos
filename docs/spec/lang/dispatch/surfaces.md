@@ -1,6 +1,6 @@
 # Behavioral surfaces and protocols
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
 
 A behavioral surface is a selector-keyed structural row of callable contracts.
 It says what operations a value may receive from a particular viewer. It does
@@ -13,6 +13,8 @@ behavior-bearing types project viewer-relative surfaces.
 This document owns surface formation, row operators, access-relative
 projection, the universal reserved base and structural surface subtyping.
 Route-set contracts inside entries are defined by [route-sets.md](route-sets.md).
+
+The intrinsic traits defined here are language-level type vocabulary: they are publicly nameable in generic APIs and constraints. Where a trait is marked compiler-derived/sealed, public use does not imply user-defined implementation authority.
 
 ## Protocol rows
 
@@ -351,6 +353,8 @@ ending in `Surface` takes an already-formed `Protocol`; a name ending in
 ```telos
 type SurfaceOf<T> = T::Surface
 
+type AssociatedSurfaceOf<T> = T::Associated
+
 type PickSurface<S, P: SelectorPattern> = S::Pick<P>
 type OmitSurface<S, P: SelectorPattern> = S::Omit<P>
 type ClosedSurface<S> = S::Closed
@@ -366,6 +370,9 @@ type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> =
 
 type PickOf<T, P: SelectorPattern> =
   SurfaceOf<T>::Pick<P>
+
+type PickAssociatedOf<T, P: SelectorPattern> =
+  AssociatedSurfaceOf<T>::Pick<P>
 
 type OmitOf<T, P: SelectorPattern> =
   SurfaceOf<T>::Omit<P>
@@ -528,6 +535,11 @@ the compiler must not enumerate infinitely many rest selectors.
   exact-before-rest rules, not an optional/unknown textual match.
 - **SURF-UNDERSTANDS-EXISTENTIAL-ONLY.** Matching-fragment evidence cannot be
   upgraded to `Accepts`/`Applies` for an arbitrarily chosen exact selector.
+
+These intrinsic traits are part of the public language-level type vocabulary. User code may name them, project their associated types where permitted, and require them in generic `where` clauses. Their evidence remains compiler-derived and sealed: user code cannot implement, fabricate, or override them.
+
+- **SURF-INTRINSIC-PUBLIC.** Dispatch evidence traits are publicly nameable language-level types for generic programming.
+- **SURF-INTRINSIC-SEALED.** Public nameability does not permit user-defined evidence implementations.
 
 User implementations are forbidden.
 

@@ -1,8 +1,8 @@
 # Callable Values and Function
 
-> **Status:** Draft normative specification  
-> **Semantic ownership:** value application, the open `call` protocol, the abstract `Function` runtime hierarchy, the complete Function call gateway, concrete Function categories, `callWith`, and the distinction between complete callable values and reified behavior that still requires a receiver.  
-> **Related specifications:** [Arguments and Parameters](arguments.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Typed Callable Capabilities](../dispatch/typed-callables.md), [Typed Interception](../dispatch/typed-interception.md), [References](references.md).
+> **Status:** Draft normative specification; callable-family and Function-forwarding amendments ratified 2026-11-29
+> **Semantic ownership:** value application, the open `call` protocol, the abstract `Function` runtime hierarchy, the complete Function call gateway, concrete Function categories, `call(with:)`, and the distinction between complete callable values and reified behavior that still requires a receiver.
+> **Related specifications:** [Arguments and Parameters](arguments.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Typed Callable Capabilities](../dispatch/typed-callables.md), [AssociatedFamily](../dispatch/associated-family.md), [Typed Interception](../dispatch/typed-interception.md), [References](references.md).
 
 Telos distinguishes **callability** from the runtime class `Function`.
 
@@ -140,8 +140,9 @@ The concrete Function kinds are:
 Closure
 BoundMethod
 Family
+AssociatedFamily
 DynamicFamily
-BoundMethodFamily
+FrozenFamily
 Proceed
 ```
 
@@ -155,10 +156,13 @@ BoundMethod
     exact Method + stored receiver
 
 Family
-    selector capability + bound/associated target context
+    selector capability + bound receiver
 
-BoundMethodFamily
-    immutable MethodFamily snapshot + stored receiver
+AssociatedFamily
+    associated owner + associated selector capability
+
+FrozenFamily
+    immutable UnboundFrozenFamily snapshot + stored receiver
 
 Proceed
     opaque interception continuation + selected call-arm contract
@@ -175,21 +179,22 @@ The language-level callable object hierarchy is:
 ```text
 Object
 ├── Method
-├── MethodFamily
+├── UnboundFrozenFamily
 └── Function
     ├── Closure
     ├── BoundMethod
     ├── Family
+    ├── AssociatedFamily
     ├── DynamicFamily
-    ├── BoundMethodFamily
+    ├── FrozenFamily
     └── Proceed
 ```
 
 `Function` is abstract.
 
-`Closure`, `BoundMethod`, `Family`, `DynamicFamily`, `BoundMethodFamily`, and `Proceed` are concrete core Function categories.
+`Closure`, `BoundMethod`, `Family`, `AssociatedFamily`, `DynamicFamily`, `FrozenFamily`, and `Proceed` are concrete core Function categories.
 
-`Method` and `MethodFamily` deliberately remain outside `Function`.
+`Method` and `UnboundFrozenFamily` deliberately remain outside `Function`.
 
 The hierarchy expresses completeness, not merely “contains executable code.”
 
@@ -225,9 +230,9 @@ The detailed types and exact-invocation semantics belong to [Typed Callable Capa
 
 Calling an unbound Method as though it were an ordinary complete Function is invalid.
 
-## MethodFamily is not a Function
+## UnboundFrozenFamily is not a Function
 
-A `MethodFamily` is an immutable reflective snapshot of concrete Methods matching a reflective selector query.
+A `UnboundFrozenFamily` is an immutable reflective snapshot of concrete Methods matching a reflective selector query.
 
 It lacks a receiver and is therefore not a complete Function.
 
@@ -237,7 +242,7 @@ Binding it:
 snapshot.bind(receiver)
 ```
 
-produces a `BoundMethodFamily`.
+produces a `FrozenFamily`.
 
 This gives the conceptual symmetry:
 
@@ -246,9 +251,9 @@ Method
     + receiver
     → BoundMethod
 
-MethodFamily
+UnboundFrozenFamily
     + receiver
-    → BoundMethodFamily
+    → FrozenFamily
 ```
 
 A `Family` is different. It is produced by callable-reference semantics and represents a live selector capability rather than an immutable reflected Method snapshot. See [Typed Callable Capabilities](../dispatch/typed-callables.md).
@@ -292,9 +297,9 @@ This contrasts with `Family`, whose live selector capability performs lookup whe
 
 ## Family
 
-A `Family` is a Function produced by callable-reference semantics.
+A `Family` is a Function produced by receiver-bound callable-reference semantics.
 
-It stores an exact selector or selector pattern together with its bound receiver or associated context and routes the requested operation when activated.
+It stores an exact selector or selector pattern together with its bound receiver and routes the requested operation when activated.
 
 For bound Families, activation remains live under `FAM-VIRTUAL` and `FAM-LIVE-WORLD`.
 
@@ -302,31 +307,41 @@ Family can therefore be complete as a callable value without containing one froz
 
 Getter, Setter, Method, and subscript Family activation are specified in [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
-## BoundMethodFamily
+## AssociatedFamily
 
-A `BoundMethodFamily` combines:
+An `AssociatedFamily<P>` is a complete Function because its associated owner
+and callable fragment are already retained; no instance receiver remains to be
+supplied.
+
+Its normative type, acquisition, activation, Getter/constructor behavior and
+module distinction are owned by
+[AssociatedFamily](../dispatch/associated-family.md).
+
+## FrozenFamily
+
+A `FrozenFamily` combines:
 
 ```text
-an immutable MethodFamily snapshot
+an immutable UnboundFrozenFamily snapshot
 a receiver
 ```
 
 and is therefore a complete Function.
 
-Unlike a live `Family`, it routes only among the concrete Methods represented by its captured MethodFamily snapshot. Later receiver method-table changes do not turn the snapshot into a different reflected family.
+Unlike a live `Family`, it routes only among the concrete Methods represented by its captured UnboundFrozenFamily snapshot. Later receiver method-table changes do not turn the snapshot into a different reflected family.
 
-The MethodFamily/BoundMethodFamily typing and reflection surface belong to [Typed Callable Capabilities](../dispatch/typed-callables.md); this document establishes only why the bound form belongs to `Function`.
+The UnboundFrozenFamily/FrozenFamily typing and reflection surface belong to [Typed Callable Capabilities](../dispatch/typed-callables.md); this document establishes only why the bound form belongs to `Function`.
 
 ## Proceed
 
 `Proceed` is a VM-created `Function` for one selected interception arm. It carries an opaque target continuation and its call contract; source code cannot create it or choose its type indices.
 
-Its `callWith` operation accepts the selected arm's complete `Arguments` pack and returns its `Result`. Each activation starts a fresh target send.
+Its complete-product forwarding operation `call(with:)` accepts the selected arm's complete `Arguments` pack and returns its `Result`. Each activation starts a fresh target send.
 
 ## Typed capability activation versus erased Function activation
 
-The concrete typed contracts of `BoundMethod`, `Family`, `DynamicFamily`,
-`BoundMethodFamily`, and `Proceed` are owned by
+The concrete typed contracts of `BoundMethod`, `Family`, `AssociatedFamily`, `DynamicFamily`,
+`FrozenFamily`, and `Proceed` are owned by
 [Typed Callable Capabilities](../dispatch/typed-callables.md) and
 [Typed Interception](../dispatch/typed-interception.md).
 
@@ -433,24 +448,24 @@ Similarly:
 - a BoundMethod accepts only shapes permitted by its exact Method;
 - an exact Family accepts only the exact selector capability it retains;
 - a pattern Family accepts only candidate selectors matching its pattern;
-- a BoundMethodFamily routes only through its captured snapshot.
+- a FrozenFamily routes only through its captured snapshot.
 
 Transport and acceptance are therefore separate semantic stages.
 
 The argument-shape model and callable-specific parameter acceptance are defined in [Arguments and Parameters](arguments.md).
 
-## Complete forwarding with `callWith`
+## Complete forwarding with `call(with:)`
 
-`Function` provides complete-product forwarding:
+`Function` provides complete-product forwarding through the exact selector:
 
 ```telos
-function.callWith(arguments)
+function.call(with: arguments)
 ```
 
 with the semantic equivalence:
 
 ```telos
-function.callWith(arguments)
+function.call(with: arguments)
 ```
 
 ≡
@@ -469,7 +484,7 @@ Tuple
     complete positional + labeled shape
 ```
 
-`callWith` is not a List-based positional calling convention.
+`call(with:)` is not a List-based positional calling convention.
 
 It does not:
 
@@ -481,13 +496,16 @@ It does not:
 
 It is a convenience surface for feeding an already-materialized complete product through the same Function application machinery.
 
-### `callWith` belongs to Function
+### `call(with:)` belongs to Function
 
-The canonical `callWith` operation is part of the Function abstraction.
+The canonical `call(with:)` operation is a final exact member of the sealed Function abstraction.
 
-An ordinary user object that merely defines `call` does not automatically acquire `Function#callWith`.
+Because value application is itself `call`, the exact selector `call(with)` is reserved on core `Function` values for complete-product forwarding. Thus `function(with: arguments)` and `function.call(with: arguments)` select this forwarding operation rather than treating `with` as an underlying callable label.
 
-Such a class may define its own operation named `callWith`, but that is ordinary user behavior rather than inheritance of the core Function gateway.
+An ordinary user object outside the core `Function` hierarchy may still define its own `call(with:)`; that is ordinary open call-protocol behavior rather than inheritance of the Function forwarding gateway.
+
+- **FUN-CALL-WITH-FINAL.** The canonical Function `call(with:)` forwarding operation is final and cannot be replaced by concrete Function representations.
+- **FUN-CALL-WITH-RESERVED.** On core Function values, exact selector `call(with)` denotes complete-product forwarding.
 
 ## Argument shape through Function application
 
@@ -551,15 +569,25 @@ Family first applies the exact selector or selector-pattern capability retained 
 
 If admitted, it routes the resulting operation according to [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
+### AssociatedFamily
+
+AssociatedFamily validates the requested call shape against its retained
+associated `FamilySpec` and typed associated fragment, then performs the
+ordinary associated route/generic selection owned by
+[AssociatedFamily](../dispatch/associated-family.md).
+
+No instance receiver is synthesized, and Function transport does not reinterpret
+associated activation as class-object or module dispatch.
+
 ### DynamicFamily
 
 DynamicFamily activation is the explicit checked live-family boundary defined
 by [Typed Callable Capabilities](../dispatch/typed-callables.md). Erased
 Function transport does not weaken or duplicate those entry/result checks.
 
-### BoundMethodFamily
+### FrozenFamily
 
-BoundMethodFamily selects only among the concrete reflected Methods in its snapshot according to the snapshot's routing semantics.
+FrozenFamily selects only among the concrete reflected Methods in its snapshot according to the snapshot's routing semantics.
 
 It does not replace that snapshot with a live capture of the receiver's current family.
 
@@ -591,14 +619,17 @@ The concrete core categories:
 Closure
 BoundMethod
 Family
+AssociatedFamily
 DynamicFamily
-BoundMethodFamily
+FrozenFamily
 Proceed
 ```
 
 are the language-defined complete Function representations.
 
-All six are VM-owned classes within the sealed Function hierarchy. Typed interception creates `Proceed`; user code cannot add another representation by subclassing `Function`.
+All seven are VM-owned classes within the sealed Function hierarchy. Typed interception creates `Proceed`; user code cannot add another representation by subclassing `Function`.
+
+`AnyFamily` and `AnyFrozenFamily` are deliberate standard-library erasure wrappers, not additional core Function representations. `AnyFamily` may expose its retained bound Family through the existing erased `Function` boundary; `AnyFrozenFamily` erases an unbound frozen inventory and therefore is not itself a complete Function. No `AnyMethod` representation exists: executable erased exact Methods are `DynamicMethod`, while `MethodDescriptor` is observation-only.
 
 This closure of the representation hierarchy does not make callability closed.
 
@@ -644,7 +675,7 @@ The fundamental Function contract specified here is:
 ```text
 value application through call
 complete-shape Function gateway
-complete forwarding through callWith
+complete forwarding through `call(with:)`
 concrete Function acceptance
 ```
 
@@ -653,7 +684,7 @@ A single scalar `arity` is not sufficient to describe every Function capability:
 - labeled shapes make total argument count insufficient;
 - rest-capable callables accept multiple shapes;
 - pattern Families can route multiple selectors;
-- BoundMethodFamily can represent multiple captured Methods.
+- FrozenFamily can represent multiple captured Methods.
 
 Likewise, a generic scalar `name` does not define callable identity for every Function category.
 
@@ -671,7 +702,7 @@ In particular:
 
 - BoundMethod activation must respect the access semantics of its exact Method;
 - Family activation preserves caller authority as specified by [Typed Callable Capabilities](../dispatch/typed-callables.md);
-- BoundMethodFamily activation must not gain authority merely because the snapshot was captured elsewhere.
+- FrozenFamily activation must not gain authority merely because the snapshot was captured elsewhere.
 
 The gateway itself must not convert an access violation into a message miss.
 
