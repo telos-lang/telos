@@ -216,6 +216,20 @@ pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut Projectio
     result
 }
 
+/// Selects a known selector pattern from a concrete protocol surface.
+///
+/// Acquisition already has a normalized pattern, so it can use this entry
+/// point without encoding that pattern as a type-member argument. `None`
+/// leaves selection unresolved, including for symbolic subjects and rest
+/// routes that still require specialization.
+pub fn pick_known_surface(store: &mut TypeStore, surface: TypeId, pattern: &telos_common::selector::SelectorPattern) -> Option<TypeId> {
+    let TypeData::Surface(row) = store.get(surface) else {
+        return None;
+    };
+    let selected = crate::types::row::pick_surface_fragment(store.surface_row(*row), pattern)?;
+    Some(store.surface(selected))
+}
+
 fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut ProjectionNormalizationContext<'_>) -> ProjectionNormalizationResult {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeNormalizationCalls, 1);

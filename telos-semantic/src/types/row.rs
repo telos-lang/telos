@@ -2,7 +2,7 @@
 
 use super::id::{KindId, TypeId, TypeParameterId};
 use crate::field_key::FieldKey;
-use telos_common::selector::{Selector, SelectorPattern};
+use telos_common::selector::{Selector, SelectorKind, SelectorKindPattern, SelectorPattern};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StructuralMemberPresence {
@@ -273,3 +273,94 @@ impl SurfaceRowData {
             .map(|idx| &self.entries[idx])
     }
 }
+
+/// Selects a protocol fragment when the row and pattern contain enough
+/// information to represent it exactly. `None` means that selection needs
+/// additional resolution; it must not be interpreted as an empty fragment.
+///
+/// Exact rest-backed routes require the route specializer, and a partially
+/// overlapping rest pattern requires a representable pattern intersection.
+/// Neither can be approximated safely by copying the original rest entry.
+pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) -> Option<SurfaceRowData> {
+    if !pattern.has_gap
+        && let SelectorKindPattern::Exact(kind) = &pattern.kind
+    {
+        let mut slots = pattern.prefix.to_vec();
+        slots.extend_from_slice(&pattern.suffix);
+        let selector = Selector::new(pattern.base.clone(), *kind, slots.into_boxed_slice()).ok()?;
+        if let Some(entry) = row.find_entry(&selector) {
+            // An optional entry alone does not establish the required route.
+            if entry.optional {
+                return None;
+            }
+            return SurfaceRowData::closed(vec![entry.clone()]).ok();
+        }
+        if row.tail != SurfaceRowTail::Closed || row.rest_entries.iter().any(|rest| rest.pattern.matches(&selector)) {
+            return None;
+        }
+        return SurfaceRowData::closed(Vec::new()).ok();
+    }
+
+    // An unknown row tail may contribute routes in the selected domain.
+    if row.tail != SurfaceRowTail::Closed {
+        return None;
+    }
+    let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect();
+    let mut rest_entries = Vec::new();
+    for rest in row.rest_entries.iter() {
+        match pattern_relation(pattern, &rest.pattern) {
+            PatternRelation::Contains => rest_entries.push(rest.clone()),
+            PatternRelation::Disjoint => {}
+            PatternRelation::Unknown => return None,
+        }
+    }
+    SurfaceRowData::new(entries, rest_entries, SurfaceRowTail::Closed).ok()
+}
+
+enum PatternRelation {
+    Contains,
+    Disjoint,
+    Unknown,
+}
+
+/// Conservative relation between the selected domain and one rest domain.
+fn pattern_relation(selected: &SelectorPattern, rest: &SelectorPattern) -> PatternRelation {
+    if selected.base != rest.base || kind_mask(&selected.kind) & kind_mask(&rest.kind) == 0 {
+        return PatternRelation::Disjoint;
+    }
+    let prefix_conflicts = selected.prefix.iter().zip(rest.prefix.iter()).any(|(left, right)| left != right);
+    let suffix_conflicts = selected.suffix.iter().rev().zip(rest.suffix.iter().rev()).any(|(left, right)| left != right);
+    if prefix_conflicts || suffix_conflicts {
+        return PatternRelation::Disjoint;
+    }
+    let kind_contains = kind_mask(&rest.kind) & !kind_mask(&selected.kind) == 0;
+    let slot_contains = selected.has_gap
+        && rest.prefix.starts_with(&selected.prefix)
+        && rest.suffix.ends_with(&selected.suffix)
+        && rest.prefix.len() + rest.suffix.len() >= selected.prefix.len() + selected.suffix.len();
+    if kind_contains && (selected == rest || slot_contains) {
+        PatternRelation::Contains
+    } else {
+        PatternRelation::Unknown
+    }
+}
+
+fn kind_mask(kind: &SelectorKindPattern) -> u8 {
+    let bit = |kind| match kind {
+        SelectorKind::Getter => 1,
+        SelectorKind::Setter => 2,
+        SelectorKind::Method => 4,
+        SelectorKind::SubscriptGet => 8,
+        SelectorKind::SubscriptSet => 16,
+    };
+    match kind {
+        SelectorKindPattern::Exact(kind) => bit(*kind),
+        SelectorKindPattern::AnyNamed => 1 | 2 | 4,
+        SelectorKindPattern::NamedAccessors => 1 | 2,
+        SelectorKindPattern::AnySubscript => 8 | 16,
+    }
+}
+
+#[cfg(test)]
+#[path = "row_pick_tests.rs"]
+mod pick_tests;
