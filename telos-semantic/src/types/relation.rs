@@ -1303,6 +1303,39 @@ pub fn is_subtype(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, sub: Typ
     check_subtype_bounded(store, hierarchy, sub, sup, &mut budget, &cancellation).is_proven()
 }
 
+/// Proves that an explicit family-capability restriction can expose `target`
+/// from `source`. This does not change ordinary closed-surface subtyping.
+/// A consumer of this proof must enforce the target selector restriction when
+/// constructing the attenuated capability.
+pub fn check_family_fragment_attenuation(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    source: TypeId,
+    target: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> RelationOutcome {
+    if !matches!(store.get(source), TypeData::Surface(_)) {
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    }
+    let TypeData::Surface(target_row) = store.get(target) else {
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    };
+    let target_row = store.surface_row(*target_row).clone();
+    if !matches!(target_row.tail, crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open) {
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    }
+    let Some(open_target) = crate::types::row::SurfaceRowData::new(
+        target_row.entries.to_vec(),
+        target_row.rest_entries.to_vec(),
+        crate::types::row::SurfaceRowTail::Open,
+    ).ok() else {
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    };
+    let open_target = store.surface(open_target);
+    check_subtype_bounded(store, hierarchy, source, open_target, budget, cancellation)
+}
+
 /// Evaluates assignability with bounded queries, cancellation, and cycle tracking.
 pub fn check_assignability_bounded(
     store: &mut TypeStore,
@@ -1780,6 +1813,10 @@ pub fn lookup_unordered_field(
         RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => UnorderedFieldLookup::Unknown(RelationOutcome::Blocked(BlockReason::RecursiveFixpoint)),
     }
 }
+
+#[cfg(test)]
+#[path = "family_variance_tests.rs"]
+mod family_variance_tests;
 
 #[cfg(test)]
 mod tests {
