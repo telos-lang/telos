@@ -980,8 +980,9 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=20 => validate_schema_v5_feature_floor(bundle)?,
-        _ => unreachable!("version range checked above"),
+        // The supported-range check above is authoritative. All later
+        // feature floors are individually gated by introduction version.
+        _ => validate_schema_v5_feature_floor(bundle)?,
     }
 
     if bundle.header.schema_version < 13 && (!bundle.static_values.is_empty() || !bundle.static_constants.is_empty() || !bundle.static_definitions.is_empty()) {

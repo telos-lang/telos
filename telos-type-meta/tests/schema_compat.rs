@@ -733,6 +733,16 @@ fn test_v1_fixture_decodes_and_validates_under_v2_decoder() {
 }
 
 #[test]
+fn every_supported_metadata_schema_reaches_feature_validation() {
+    let limits = ValidationLimits::default();
+    for version in MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION..=TYPE_METADATA_SCHEMA_VERSION {
+        let bundle = sample_bundle(version, false);
+        validate_metadata_bundle(&bundle, &limits)
+            .unwrap_or_else(|error| panic!("supported schema {version} rejected its basic bundle: {error}"));
+    }
+}
+
+#[test]
 fn test_unsupported_schema_versions_rejected() {
     let limits = ValidationLimits::default();
 
