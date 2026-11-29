@@ -138,7 +138,7 @@ backing `FieldId`. A derived path that would collide with an explicit callable
 selector is invalid.
 
 The shared trailing `deriving` grammar also applies to `data`; the semantics of
-data construction remain owned by [Data Objects](data-objects.md). This rule
+data construction remain owned by [Product construction](../product/construction.md). This rule
 does not define general `Eq`, `Hash`, or user-defined derivation hooks.
 
 ## Inheritance and initializer order

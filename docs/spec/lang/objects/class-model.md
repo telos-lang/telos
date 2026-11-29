@@ -819,7 +819,7 @@ The object declaration specification owns the singleton cardinality and declarat
 
 ## 27. Data objects
 
-[Data Objects](../objects/data-objects.md) are nominal and non-inheritable but are not ordinary identity-bearing class-instance declarations.
+Data values are nominal and non-inheritable but are not ordinary identity-bearing class-instance declarations; see [Product and data semantics](../product/README.md).
 
 Their transparency, value identity, constructor semantics, and representation freedom are owned by the data specification.
 

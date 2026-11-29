@@ -803,7 +803,7 @@ impl Point {
 
 It may not add components or redefine component selectors.
 
-The data-object specification defines construction, immutability, exactness, and representation semantics.
+The [product/data specifications](../product/README.md) define construction, immutability, exactness, and representation semantics.
 
 ---
 
