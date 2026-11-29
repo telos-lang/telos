@@ -124,3 +124,22 @@ let reader = &PlainVersion::major
     assert_eq!(component.index, 0);
     assert_eq!(*logical_index, 0);
 }
+
+#[test]
+fn bound_family_does_not_expose_its_hidden_receiver() {
+    let source = r#"
+class Counter {
+  value -> Int { 42 }
+}
+let counter = Counter()
+let family = &counter.value
+"#;
+
+    run_inline(source).expect("ordinary bound Family construction should compile and execute");
+
+    let source_with_receiver_access = format!("{source}let leaked = family.receiver\n");
+    assert!(
+        run_inline(&source_with_receiver_access).is_err(),
+        "Family's bound receiver is opaque and cannot be read as `family.receiver`"
+    );
+}

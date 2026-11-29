@@ -25,14 +25,6 @@ fn associated_family<'a>(vm: &'a VM, receiver: &Value) -> Option<&'a crate::heap
     })
 }
 
-#[telos_native_macros::primitive(Family, "receiver")]
-pub fn family_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if let Some(family) = associated_family(vm, receiver) {
-        return Ok(family.bound_owner.unwrap_or_else(|| vm.none_value()));
-    }
-    Ok(vm.heap.family(family_id(vm, receiver)?).receiver)
-}
-
 #[telos_native_macros::primitive(Family, "selector")]
 pub fn family_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if associated_family(vm, receiver).is_some() {

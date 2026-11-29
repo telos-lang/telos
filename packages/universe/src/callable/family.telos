@@ -7,9 +7,6 @@ from .method import Method
 
 /// First-class method family callable produced by dynamic selector binding.
 export primitive class Family is Function {
-  /// Target receiver instance bound to this family.
-  native receiver -> Dynamic
-
   /// Canonical selector identifying this method family.
   native selector -> Selector
 
