@@ -1,0 +1,5 @@
+from ecom.foundation import EntityId, ProductKey, WarehouseKey
+
+fn reject(_ product: EntityId<ProductKey>) -> EntityId<WarehouseKey> {
+  product // ERROR: distinct entity key types
+}

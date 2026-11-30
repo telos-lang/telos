@@ -1,0 +1,74 @@
+from .foundation import Money
+from .policies import DiscountPolicy
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Independent adapters can participate without a shared nominal superclass.
+export trait WorkflowStep {
+  type Input
+  type Output
+  run(_ input: Self::Input) -> Self::Output
+}
+
+export data ValidateAmount()
+export data ValidatedAmount private(_ amount: Money)
+export data AmountFailure(_ reason: String)
+
+impl WorkflowStep for ValidateAmount {
+  type Input = Money
+  type Output = Option<ValidatedAmount>
+  run(_ input: Money) -> Option<ValidatedAmount> {
+    if input.minorUnits <= 0 { return None }
+    Some(ValidatedAmount(input))
+  }
+}
+
+export data DiscountStep(_ policy: DiscountPolicy)
+
+impl WorkflowStep for DiscountStep {
+  type Input = Option<ValidatedAmount>
+  type Output = Option<Money>
+  run(_ input: Option<ValidatedAmount>) -> Option<Money> {
+    match input {
+      Some(value) => Some(policy.apply(value.amount))
+      None => None
+    }
+  }
+}
+
+export fn runStep<S>(_ step: S, input: S::Input) -> S::Output
+  where S |= WorkflowStep {
+  step.run(input)
+}
+
+export data Pipeline<A, B>(_ first: A, _ second: B)
+  where A |= WorkflowStep, B |= WorkflowStep, <A as WorkflowStep>::Output == <B as WorkflowStep>::Input
+
+impl<A, B> Pipeline<A, B>
+  where A |= WorkflowStep, B |= WorkflowStep, <A as WorkflowStep>::Output == <B as WorkflowStep>::Input
+{
+  run(_ input: A::Input) -> B::Output {
+    second.run(first.run(input))
+  }
+}
+
+@test
+fn associatedTypesComposeAValidatedPricingPipeline() -> Unit {
+  let validate = ValidateAmount()
+  let discount = DiscountStep(DiscountPolicy(1000, Money(0)))
+  let pipeline = Pipeline<ValidateAmount, DiscountStep>(validate, discount)
+  match pipeline.run(Money(2000)) {
+    Some(value) => expectEqual(value.minorUnits, 1800)
+    None => expect(false)
+  }
+  match pipeline.run(Money(-1)) {
+    Some(_) => expect(false)
+    None => expect(true)
+  }
+  let first: Option<ValidatedAmount> = runStep(validate, input: Money(2000))
+  let second: Option<Money> = runStep(discount, input: first)
+  match second {
+    Some(value) => expectEqual(value.minorUnits, 1800)
+    None => expect(false)
+  }
+}

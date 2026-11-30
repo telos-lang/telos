@@ -1,0 +1,5 @@
+from ecom.capability_workflow import Pipeline, ValidateAmount
+
+fn reject() -> Pipeline<ValidateAmount, ValidateAmount> {
+  Pipeline<ValidateAmount, ValidateAmount>(ValidateAmount(), ValidateAmount()) // ERROR: Output != Input
+}

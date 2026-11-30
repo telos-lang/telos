@@ -1,0 +1,82 @@
+from .foundation import EntityId, RefundKey, OrderId, OrderTime, Quantity, Piece
+from .authorization import Permission, PermissionKind
+from .organization import OrganizationScope
+from .documents import CreditNote, CreditNoteKey
+from .inventory import StockBalance
+from .parcel import Payment, RefundedPhase, refund(_, reference)
+from .accounting import Journal, refundJournal(_, reference, net, tax)
+from .workflows import CheckoutReceipt
+
+export data ReturnDisposition {
+  Restock
+  Repair
+  Dispose
+}
+
+export data ReturnReason {
+  Damaged
+  WrongItem
+  Unwanted
+}
+
+export data ReturnRequest(
+  _ originalOrder: OrderId,
+  _ reason: ReturnReason,
+  _ disposition: ReturnDisposition,
+  _ returnedAt: OrderTime,
+)
+
+export data ReturnReceipt(
+  _ order: OrderId,
+  _ stock: StockBalance,
+  _ payment: Payment<RefundedPhase>,
+  _ credit: CreditNote,
+  _ journal: Journal,
+)
+
+export data ReturnFailure {
+  WrongOrder
+  WrongStock
+  InvalidTime
+  Unauthorized
+  StockRejected
+  AccountingRejected
+}
+
+export data ReturnOutcome {
+  Completed(_ receipt: ReturnReceipt)
+  Rejected(_ reason: ReturnFailure)
+}
+
+// Full-order return. The simulation service owns replay protection.
+export fn returnOrder(_ request: ReturnRequest, original: CheckoutReceipt, stock: StockBalance,
+  scope: OrganizationScope, permission: Permission<PermissionKind::IssueRefund>,
+  reference: EntityId<RefundKey>) -> ReturnOutcome {
+  if not scope.sameAs(permission.scope) { return Rejected(Unauthorized) }
+  if request.originalOrder.value != original.order.id.value { return Rejected(WrongOrder) }
+  if request.returnedAt.epochNanos < original.invoice.issuedAt.epochNanos { return Rejected(InvalidTime) }
+  if stock.product.value != original.stock.product.value or stock.warehouse.value != original.stock.warehouse.value {
+    return Rejected(WrongStock)
+  }
+
+  let updated = match request.disposition {
+    Restock => stock.receive(original.request.quantity)
+    Repair => Some(stock)
+    Dispose => Some(stock)
+  }
+
+  match updated {
+    None => Rejected(StockRejected)
+    Some(balance) => {
+      let credit = CreditNote(EntityId<CreditNoteKey>(reference.value), original.invoice.id,
+        request.returnedAt, original.invoice.net, original.invoice.tax)
+      match refundJournal(original.order.id, reference: reference, net: credit.net, tax: credit.tax) {
+        None => Rejected(AccountingRejected)
+        Some(journal) => {
+          let payment = refund(original.payment, reference: reference)
+          Completed(ReturnReceipt(original.order.id, balance, payment, credit, journal))
+        }
+      }
+    }
+  }
+}

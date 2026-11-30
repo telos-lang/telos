@@ -1,0 +1,67 @@
+from .foundation import OrderTime
+from .query import Order, OrderState, OrderField, read(_, from)
+from .foundation import OrderId, CustomerId, Money
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+// Generic result rows retain every positional type and arbitrary arity.
+export data ReportRow<*Ts>(_ cells: Pack<*Ts>)
+
+export fn reportRow<*Ts>(*cells: *Ts) -> ReportRow<*Ts> {
+  ReportRow<*Ts>(cells)
+}
+
+export fn replayRow<*Ts>(_ row: ReportRow<*Ts>) -> ReportRow<*Ts> {
+  reportRow(*row.cells)
+}
+
+export data ReportEnvelope<*Ts>(_ name: String, _ row: ReportRow<*Ts>)
+
+export fn namedReport<*Ts>(_ name: String, *cells: *Ts) -> ReportEnvelope<*Ts> {
+  ReportEnvelope<*Ts>(name, reportRow(*cells))
+}
+
+fn summarize(_ order: OrderId, _ total: Money, currency: String, audited: Bool) -> String {
+  if audited { return currency + ":audited" }
+  currency
+}
+
+@test
+fn heterogeneousReportsRetainArityAndTypes() -> Unit {
+  let row: ReportRow<OrderId, CustomerId, Money, String, Bool> =
+    reportRow(OrderId(1), CustomerId(2), Money(300), "USD", true)
+  let replayed: ReportRow<OrderId, CustomerId, Money, String, Bool> = replayRow(row)
+  expectEqual(replayed.cells.size, 5)
+  let empty: ReportRow<> = reportRow()
+  expectEqual(empty.cells.size, 0)
+  let report: ReportEnvelope<OrderId, Money> = namedReport("Totals", OrderId(1), Money(300))
+  expectEqual(report.row.cells.size, 2)
+}
+
+@test
+fn completePackExpansionPreservesLabels() -> Unit {
+  let arguments = Pack(OrderId(1), Money(300), currency: "USD", audited: true)
+  expectEqual(summarize(***arguments), "USD:audited")
+  let positionals = Pack(OrderId(2), Money(500))
+  let labels = Pack(currency: "EUR", audited: false)
+  expectEqual(summarize(*positionals, **labels), "EUR")
+}
+
+// Use the existing GADT field evaluator as the source of a heterogeneous row.
+export fn orderReport(_ order: Order) -> ReportRow<OrderId, CustomerId, Money, OrderTime, OrderState> {
+  reportRow(
+    read(OrderField<OrderId>::Id, from: order),
+    read(OrderField<CustomerId>::Customer, from: order),
+    read(OrderField<Money>::Total, from: order),
+    read(OrderField<OrderTime>::CreatedAt, from: order),
+    read(OrderField<OrderState>::State, from: order),
+  )
+}
+
+@test
+fn typedFieldEvaluatorFeedsHeterogeneousReport() -> Unit {
+  let order = Order(OrderId(1), CustomerId(2), Money(500), OrderTime(3), None, Paid)
+  let row: ReportRow<OrderId, CustomerId, Money, OrderTime, OrderState> = orderReport(order)
+  expectEqual(row.cells.size, 5)
+  expectEqual(row.cells, Pack(order.id, order.customer, order.total, order.createdAt, order.state))
+}

@@ -1,0 +1,5 @@
+from ecom.fiscal import FiscalAmount, Currency
+
+fn reject(_ left: FiscalAmount<Currency::USD>, _ right: FiscalAmount<Currency::EUR>) -> FiscalAmount<Currency::USD> {
+  left.plus(right) // ERROR: static currency classifier mismatch
+}

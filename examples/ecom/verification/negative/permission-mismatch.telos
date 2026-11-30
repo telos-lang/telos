@@ -1,0 +1,6 @@
+from ecom.authorization import Permission, PermissionKind
+from ecom.procurement import PurchaseOrder, RequisitionPhase, ApprovedPhase, approve(_, with)
+
+fn reject(_ purchase: PurchaseOrder<RequisitionPhase>, _ permission: Permission<PermissionKind::IssueRefund>) -> Option<PurchaseOrder<ApprovedPhase>> {
+  approve(purchase, with: permission) // ERROR: wrong permission classifier
+}

@@ -1,0 +1,4 @@
+data InvalidTerms(
+  _ total: Int = later, // ERROR: reads a later defaulted component
+  _ later: Int = 5,
+)

@@ -1,0 +1,101 @@
+from .foundation import Money, EntityId, ProductKey
+from .catalog import Offering, CustomerSegment
+from .policies import DiscountPolicy
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+export data Channel {
+  Store
+  Online
+}
+
+export data PricingContext(_ channel: Channel, _ segment: CustomerSegment)
+export data DispatchQuote(_ net: Money, _ rule: String)
+
+// Same-selector overloads are intentionally not translated into match.
+export data PricingEngine(_ wholesaleBasisPoints: Int)
+
+impl PricingEngine {
+  price(_ offering: Offering, context: PricingContext) -> DispatchQuote {
+    DispatchQuote(offering.price, "base")
+  }
+
+  price(_ offering: Offering::Digital, context: PricingContext) -> DispatchQuote {
+    DispatchQuote(offering.price, "digital")
+  }
+
+  price(_ offering: Offering::Physical, context: PricingContext) -> DispatchQuote {
+    DispatchQuote(offering.price, "physical")
+  }
+
+  price(_ offering: Offering::Physical, context: PricingContext,
+    quantity: Int) -> DispatchQuote {
+    let subtotal = offering.price.times(quantity)
+    match context.segment {
+      Wholesale => {
+        let policy = DiscountPolicy(wholesaleBasisPoints, Money(0))
+        DispatchQuote(policy.apply(subtotal), "physical-volume")
+      }
+      Retail => DispatchQuote(subtotal, "physical-retail")
+      Enterprise => DispatchQuote(subtotal, "physical-enterprise")
+    }
+  }
+
+  // Multi-dimensional route selection, with the overlap explicitly covered.
+  route(_ offering: Offering, channel: Channel) -> String = "general"
+  route(_ offering: Offering::Physical, channel: Channel) -> String = "physical"
+  route(_ offering: Offering, channel: Channel::Online) -> String = "online"
+  route(_ offering: Offering::Physical, channel: Channel::Online) -> String = "physical-online"
+}
+
+protocol QuoteService {
+  price(_ offering: Offering, context: PricingContext) -> DispatchQuote
+  ...
+}
+
+export QuoteService
+
+export fn requestQuote(_ service: QuoteService, offering: Offering,
+  context: PricingContext) -> DispatchQuote {
+  service.price(offering, context: context)
+}
+
+fn physicalFixture() -> Offering {
+  Offering::Physical(EntityId<ProductKey>(11), "Terminal", Money(1000), 800)
+}
+
+@test
+fn dispatchUsesRuntimeVariantThroughRootType() -> Unit {
+  let engine = PricingEngine(1000)
+  let offering: Offering = physicalFixture()
+  let context = PricingContext(Online, Wholesale)
+  let quote = requestQuote(engine, offering: offering, context: context)
+  expectEqual(quote.rule, "physical")
+  expectEqual(quote.net.minorUnits, 1000)
+}
+
+@test
+fn callableRoutesAgreeWithDirectMultiDispatch() -> Unit {
+  let engine = PricingEngine(1000)
+  let offering: Offering = physicalFixture()
+  let channel: Channel = Online
+  let bound = &engine.route(_, channel)
+  let unbound = &PricingEngine#route(_, channel)
+  let rebound = unbound.bind(engine)
+  expectEqual(engine.route(offering, channel: channel), "physical-online")
+  expectEqual(bound(offering, channel: channel), "physical-online")
+  expectEqual(rebound(offering, channel: channel), "physical-online")
+  let digital: Offering = Digital(EntityId<ProductKey>(12), "License", Money(500), "seat")
+  expectEqual(bound(digital, channel: channel), "online")
+  expectEqual(bound(digital, channel: Store), "general")
+}
+
+@test
+fn patternFamilyPreservesDistinctSelectors() -> Unit {
+  let engine = PricingEngine(1000)
+  let offering = Offering::Physical(EntityId<ProductKey>(11), "Terminal", Money(1000), 800)
+  let context = PricingContext(Online, Wholesale)
+  let prices = &engine.price(...)
+  expectEqual(prices(offering, context: context).rule, "physical")
+  expectEqual(prices(offering, context: context, quantity: 4).net.minorUnits, 3600)
+}

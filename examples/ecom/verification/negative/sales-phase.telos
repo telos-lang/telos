@@ -1,0 +1,6 @@
+from ecom.sales import SalesOrder, DraftPhase, FulfilledPhase, fulfill(_, at)
+from ecom.foundation import OrderTime
+
+fn reject(_ order: SalesOrder<DraftPhase>) -> Option<SalesOrder<FulfilledPhase>> {
+  fulfill(order, at: OrderTime(1)) // ERROR: draft is not confirmed
+}

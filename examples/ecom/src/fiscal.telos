@@ -1,0 +1,174 @@
+from .foundation import Money
+from universe.diagnostic import ArgumentError
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Synthetic commercial classifications, not real jurisdictional tax advice.
+export const data Currency {
+  USD
+  EUR
+  JPY
+}
+
+export const data Rounding {
+  TowardZero
+  HalfAway
+  HalfEven
+}
+
+export const data TaxClass {
+  Standard
+  Reduced
+  Exempt
+}
+
+export const data Jurisdiction {
+  Domestic
+  Export
+}
+
+export const data Rate private(_ numerator: Int, _ denominator: Int)
+
+impl Rate {
+  const Self.gcd(_ a: Int, _ b: Int) -> Int {
+    if b == 0 { return a }
+    Rate.gcd(b, a % b)
+  }
+
+  const Self.of(_ numerator: Int, over denominator: Int) -> Option<Rate> {
+    if numerator < 0 or denominator <= 0 { return None }
+    let divisor = Rate.gcd(numerator, denominator)
+    Some(Rate(numerator ~/ divisor, denominator ~/ divisor))
+  }
+
+  const Self.basisPoints(_ points: Int) -> Rate {
+    if points < 0 { throw ArgumentError("negative basis points") }
+    let divisor = Rate.gcd(points, 10000)
+    Rate(points ~/ divisor, 10000 ~/ divisor)
+  }
+
+  const apply(_ value: Int, rounding: Rounding) -> Int {
+    let scaled = value * numerator
+    let magnitude = if scaled < 0 { -scaled } else { scaled }
+    let quotient = magnitude ~/ denominator
+    let remainder = magnitude % denominator
+    let increment = match rounding {
+      TowardZero => false
+      HalfAway => remainder * 2 >= denominator
+      HalfEven => remainder * 2 > denominator or
+        (remainder * 2 == denominator and quotient % 2 == 1)
+    }
+    let result = if increment { quotient + 1 } else { quotient }
+    if scaled < 0 { -result } else { result }
+  }
+}
+
+export const data FiscalAmount<C: Currency>(_ minorUnits: Int)
+
+impl<C: Currency> FiscalAmount<C> {
+  const plus(_ other: FiscalAmount<C>) -> FiscalAmount<C> {
+    FiscalAmount<C>(minorUnits + other.minorUnits)
+  }
+
+  const scaled(_ rate: Rate, rounding: Rounding) -> FiscalAmount<C> {
+    FiscalAmount<C>(rate.apply(minorUnits, rounding: rounding))
+  }
+
+  const currency -> Currency = C
+}
+
+export const data FiscalPolicy<J: Jurisdiction>(
+  _ standard: Rate,
+  _ reduced: Rate,
+  _ rounding: Rounding,
+)
+
+impl<J: Jurisdiction> FiscalPolicy<J> {
+  const rate(for category: TaxClass) -> Rate {
+    if J === Jurisdiction::Export { return Rate.basisPoints(0) }
+    match category {
+      Standard => standard
+      Reduced => reduced
+      Exempt => Rate.basisPoints(0)
+    }
+  }
+
+  const tax<C: Currency>(_ amount: FiscalAmount<C>, category: TaxClass) -> FiscalAmount<C> {
+    amount.scaled(rate(for: category), rounding: rounding)
+  }
+}
+
+export const data FiscalQuote<C: Currency>(
+  _ net: FiscalAmount<C>,
+  _ tax: FiscalAmount<C>,
+  _ gross: FiscalAmount<C>,
+)
+
+export const fn fiscalQuote<C: Currency, J: Jurisdiction>(
+  _ net: FiscalAmount<C>, category: TaxClass, policy: FiscalPolicy<J>
+) -> FiscalQuote<C> {
+  let tax = policy.tax(net, category: category)
+  FiscalQuote<C>(net, tax, net.plus(tax))
+}
+
+// Cross-domain boundary: legacy operational Money is USD minor units.
+export fn operationalTotal(_ quote: FiscalQuote<Currency::USD>) -> Money {
+  Money(quote.gross.minorUnits)
+}
+
+const domestic = FiscalPolicy<Jurisdiction::Domestic>(
+  Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+)
+const staticNet = FiscalAmount<Currency::USD>(12345)
+const staticQuote = fiscalQuote(staticNet, category: TaxClass::Standard, policy: domestic)
+const staticTaxGetter = &staticQuote.tax
+const staticTax = staticTaxGetter.value
+
+@test
+fn compileTimeAndRuntimeFiscalQuotesAgree() -> Unit {
+  let policy = FiscalPolicy<Jurisdiction::Domestic>(
+    Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+  )
+  let runtime = fiscalQuote(FiscalAmount<Currency::USD>(12345),
+    category: TaxClass::Standard, policy: policy)
+  expectEqual(staticQuote.gross.minorUnits, 14814)
+  expectEqual(runtime.gross.minorUnits, staticQuote.gross.minorUnits)
+  expectEqual(staticTax.minorUnits, runtime.tax.minorUnits)
+  expectEqual(operationalTotal(runtime).minorUnits, 14814)
+}
+
+@test
+fn signedRoundingHasSymmetricTies() -> Unit {
+  let half = Rate.basisPoints(5000)
+  expectEqual(half.apply(5, rounding: HalfEven), 2)
+  expectEqual(half.apply(7, rounding: HalfEven), 4)
+  expectEqual(half.apply(-5, rounding: HalfEven), -2)
+  expectEqual(half.apply(-5, rounding: HalfAway), -3)
+  expectEqual(half.apply(-5, rounding: TowardZero), -2)
+}
+
+@test
+fn exportPolicyAndExemptionAreStaticallyIndexed() -> Unit {
+  let policy = FiscalPolicy<Jurisdiction::Export>(
+    Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+  )
+  let net = FiscalAmount<Currency::EUR>(1000)
+  expectEqual(policy.tax(net, category: Standard).minorUnits, 0)
+  expectEqual(domestic.tax(net, category: Exempt).minorUnits, 0)
+  expect(net.currency === Currency::EUR)
+}
+
+@test
+fn rationalRateIsCanonical() -> Unit {
+  match Rate.of(20, over: 100) {
+    Some(rate) => {
+      expectEqual(rate.numerator, 1)
+      expectEqual(rate.denominator, 5)
+    }
+    None => expect(false)
+  }
+  match Rate.of(1, over: 0) {
+    Some(_) => expect(false)
+    None => expect(true)
+  }
+}

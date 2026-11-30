@@ -1,0 +1,97 @@
+from .foundation import OrderId, OrderTime, Money, EntityId, ProductKey, WarehouseKey, Quantity, Piece, TransactionKey, RefundKey
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data OrderCompleted(_ order: OrderId, _ total: Money)
+export data PaymentCaptured(_ order: OrderId, _ transaction: EntityId<TransactionKey>, _ amount: Money)
+export data InventoryChanged(_ product: EntityId<ProductKey>, _ warehouse: EntityId<WarehouseKey>, _ delta: Quantity<Piece>)
+export data CustomerRefunded(_ order: OrderId, _ refund: EntityId<RefundKey>, _ amount: Money)
+
+export data EventTopic<T: Type> {
+  Orders -> EventTopic<OrderCompleted>
+  Payments -> EventTopic<PaymentCaptured>
+  Inventory -> EventTopic<InventoryChanged>
+  Refunds -> EventTopic<CustomerRefunded>
+}
+
+// Common root component contract, supplied independently by each variant.
+export data DomainEvent {
+  occurredAt: OrderTime
+
+  OrderEvent(_ payload: OrderCompleted, _ occurredAt: OrderTime)
+  PaymentEvent(_ payload: PaymentCaptured, _ occurredAt: OrderTime)
+  InventoryEvent(_ payload: InventoryChanged, _ occurredAt: OrderTime)
+  RefundEvent(_ payload: CustomerRefunded, _ occurredAt: OrderTime)
+}
+
+export fn publish<T: Type>(_ topic: EventTopic<T>, _ payload: T, at time: OrderTime) -> DomainEvent {
+  match topic {
+    Orders => OrderEvent(payload, time)
+    Payments => PaymentEvent(payload, time)
+    Inventory => InventoryEvent(payload, time)
+    Refunds => RefundEvent(payload, time)
+  }
+}
+
+export fn selectEvent<T: Type>(_ topic: EventTopic<T>, from event: DomainEvent) -> Option<T> {
+  match topic {
+    Orders => match event {
+      OrderEvent(payload, _) => Some(payload)
+      _ => None
+    }
+    Payments => match event {
+      PaymentEvent(payload, _) => Some(payload)
+      _ => None
+    }
+    Inventory => match event {
+      InventoryEvent(payload, _) => Some(payload)
+      _ => None
+    }
+    Refunds => match event {
+      RefundEvent(payload, _) => Some(payload)
+      _ => None
+    }
+  }
+}
+
+export fn deliver<T: Type>(_ event: DomainEvent, to topic: EventTopic<T>, using handler: (T) -> Unit) -> Bool {
+  match selectEvent(topic, from: event) {
+    None => false
+    Some(payload) => {
+      handler.call(payload)
+      true
+    }
+  }
+}
+
+export data EventLog {
+  Empty
+  Appended(_ event: DomainEvent, _ previous: EventLog)
+}
+
+impl EventLog {
+  append(_ event: DomainEvent) -> EventLog = Appended(event, self)
+
+  size -> Int {
+    match self {
+      Empty => 0
+      Appended(_, previous) => previous.size + 1
+    }
+  }
+}
+
+@test
+fn typedTopicSelectsOnlyItsPayload() -> Unit {
+  let topic: EventTopic<OrderCompleted> = Orders
+  let event = publish(topic, OrderCompleted(OrderId(1), Money(100)), at: OrderTime(10))
+  expectEqual(event.occurredAt.epochNanos, 10)
+  match selectEvent(topic, from: event) {
+    None => expect(false)
+    Some(payload) => expectEqual(payload.total.minorUnits, 100)
+  }
+  let refunds: EventTopic<CustomerRefunded> = Refunds
+  match selectEvent(refunds, from: event) {
+    None => expect(true)
+    Some(_) => expect(false)
+  }
+}

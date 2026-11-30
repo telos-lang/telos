@@ -1,0 +1,6 @@
+from ecom.query import OrderField, Predicate
+from ecom.foundation import CustomerId, OrderTime
+
+fn reject() -> Predicate {
+  OrderField<CustomerId>::Customer.eq(OrderTime(0)) // ERROR: field result type is CustomerId
+}

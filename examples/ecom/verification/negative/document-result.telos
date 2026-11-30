@@ -1,0 +1,5 @@
+from ecom.documents import DocumentKey, DocumentArchive, Invoice, CreditNote, findDocument(_, in)
+
+fn reject(_ key: DocumentKey<CreditNote>, _ archive: DocumentArchive) -> Option<Invoice> {
+  findDocument(key, in: archive) // ERROR: result type is Option<CreditNote>
+}

@@ -1,0 +1,66 @@
+@!documentation("Simulated commerce and ERP domain models, typed queries, and business workflows.")
+
+expose .foundation
+expose .organization
+expose .authorization
+expose .catalog
+expose .inventory
+expose .pricing
+expose .policies
+expose .parcel
+expose .sales
+expose .procurement
+expose .documents
+expose .accounting
+expose .returns
+expose .query
+expose .repository
+expose .events
+expose .workflows
+expose .simulation
+expose .reporting
+expose .manufacturing
+expose .commands
+expose .fixtures
+expose .fiscal
+expose .dispatch_pricing
+expose .report_packs
+expose .capability_workflow
+expose .schema
+expose .historical_pricing
+expose .logistics_measure
+expose .auditing
+expose .properties
+expose .product_shapes
+expose .stress
+expose .generated_properties
+
+export (OrderId, CustomerId, Money, OrderTime, EntityId, Amount, Quantity, UnitPrice, ExchangeRate, USD, EUR, TRY, Piece, Kilogram) from .foundation
+export (Tenant, LegalEntity, Branch, CostCenter, OrganizationScope) from .organization
+export (Permission, PermissionKind, Principal, Role) from .authorization
+export (Customer, Supplier, Offering) from .catalog
+export StockBalance from .inventory
+export (PricingRule, Quote) from .pricing
+export (Payment, PaymentState, ShippingRequest, ShippingService, AddressClassification) from .parcel
+export (SalesOrder, SalesLine, SalesHeader, SalesProgress) from .sales
+export (PurchaseOrder, PurchaseTerms, PurchaseProgress, GoodsReceipt, SupplierInvoice) from .procurement
+export (Invoice, CreditNote, DocumentKey, DocumentArchive) from .documents
+export (Journal, JournalSource, Posting, PostingChain) from .accounting
+export (ReturnRequest, ReturnOutcome, ReturnReceipt) from .returns
+export (Order, OrderState, OrderField, OrderQuery, OrderSelection, Predicate) from .query
+export (MemoryRepository, Revisioned, WriteOutcome) from .repository
+export (DomainEvent, EventTopic, EventLog) from .events
+export (CheckoutRequest, CheckoutOutcome, CheckoutReceipt) from .workflows
+export (SimulationState, SubmissionOutcome, RefundOutcome) from .simulation
+export (ReportMetric, SalesSummary) from .reporting
+export (BomNode, MaterialRequirement) from .manufacturing
+export (Command, SimulationCommand) from .commands
+export EnterpriseFixture from .fixtures
+export (FiscalAmount, FiscalPolicy, FiscalQuote, Currency, Jurisdiction, Rounding, Rate, TaxClass) from .fiscal
+export (PricingEngine, PricingContext, DispatchQuote, Channel, QuoteService) from .dispatch_pricing
+export (ReportRow, ReportEnvelope) from .report_packs
+export (WorkflowStep, Pipeline) from .capability_workflow
+export EntitySchema from .schema
+export HistoricalPrice from .historical_pricing
+export FreightProfile from .logistics_measure
+export (InvoiceRow, SettlementEnvelope, PaymentTerms) from .product_shapes

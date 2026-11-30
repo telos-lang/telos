@@ -1,0 +1,128 @@
+from universe.traits import Eq, PartialOrd
+from universe.ordering import Ordering
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+export data OrderId(_ value: Int)
+
+impl Eq for OrderId {
+  ==(_ other: Any) -> Bool
+    = if other is OrderId
+      then value == other.value
+        else false
+}
+
+
+export data CustomerId(_ value: Int)
+
+impl Eq for CustomerId {
+  ==(_ other: Any) -> Bool
+    = if other is CustomerId
+      then value == other.value
+        else false
+}
+
+
+export data Money(_ minorUnits: Int)
+
+impl Eq for Money {
+  ==(_ other: Any) -> Bool
+    = if other is Money
+      then minorUnits == other.minorUnits
+        else false
+}
+
+impl PartialOrd for Money {
+  <=>(_ other: Money) -> Ordering {
+    self.minorUnits <=> other.minorUnits
+  }
+}
+
+
+export data OrderTime(_ epochNanos: Int)
+
+impl Eq for OrderTime {
+  ==(_ other: Any) -> Bool
+    = if other is OrderTime
+      then epochNanos == other.epochNanos
+        else false
+}
+
+impl PartialOrd for OrderTime {
+  <=>(_ other: OrderTime) -> Ordering {
+    self.epochNanos <=> other.epochNanos
+  }
+}
+
+
+// All Money values in the operational demo are USD minor units.
+impl Money {
+  plus(_ other: Money) -> Money = Money(minorUnits + other.minorUnits)
+  minus(_ other: Money) -> Money = Money(minorUnits - other.minorUnits)
+  times(_ count: Int) -> Money = Money(minorUnits * count)
+}
+
+export data EntityId<E: Type>(_ value: Int)
+
+impl<E> Eq for EntityId<E> {
+  ==(_ other: Any) -> Bool {
+    if other is EntityId<E> { return value == other.value }
+    false
+  }
+}
+
+export data ProductKey()
+export data WarehouseKey()
+export data SupplierKey()
+export data InvoiceKey()
+export data AuthorizationKey()
+export data TransactionKey()
+export data RefundKey()
+
+export const data USD()
+export const data EUR()
+export const data TRY()
+
+export data Amount<C: Type>(_ minorUnits: Int)
+
+impl<C> Amount<C> {
+  plus(_ other: Amount<C>) -> Amount<C>
+    = Amount<C>(minorUnits + other.minorUnits)
+}
+
+export data ExchangeRate<F: Type, T: Type> private(
+  _ numerator: Int,
+  _ denominator: Int,
+)
+
+impl<F, T> ExchangeRate<F, T> {
+  Self.of(_ numerator: Int, over denominator: Int) -> Option<ExchangeRate<F, T>> {
+    if numerator <= 0 or denominator <= 0 { return None }
+    Some(ExchangeRate<F, T>(numerator, denominator))
+  }
+
+  convert(_ amount: Amount<F>) -> Amount<T>
+    = Amount<T>((amount.minorUnits * numerator) ~/ denominator)
+}
+
+export data Piece()
+export data Kilogram()
+export data Quantity<U: Type>(_ units: Int)
+
+impl<U> Quantity<U> {
+  plus(_ other: Quantity<U>) -> Quantity<U>
+    = Quantity<U>(units + other.units)
+}
+
+export data UnitPrice<C: Type, U: Type>(_ amount: Amount<C>)
+
+impl<C, U> UnitPrice<C, U> {
+  total(_ quantity: Quantity<U>) -> Amount<C>
+    = Amount<C>(amount.minorUnits * quantity.units)
+}
+
+@test
+fn typedPriceCarriesCurrencyAndUnit() -> Unit {
+  let price = UnitPrice<USD, Piece>(Amount<USD>(250))
+  let total: Amount<USD> = price.total(Quantity<Piece>(4))
+  expectEqual(total.minorUnits, 1000)
+}

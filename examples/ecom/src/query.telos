@@ -1,0 +1,1246 @@
+from universe.traits import Eq, PartialOrd
+from universe.ordering import Ordering
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+from .foundation import OrderId, CustomerId, Money, OrderTime
+
+export data OrderState {
+  Draft
+  Placed
+  Paid
+  Fulfilled
+  Cancelled
+}
+
+impl Eq for OrderState {
+  ==(_ other: Any) -> Bool
+    = if other is OrderState
+      then self === other
+        else false
+}
+
+
+export data Order(
+  _ id: OrderId,
+  _ customer: CustomerId,
+  _ total: Money,
+  _ createdAt: OrderTime,
+  _ shippedAt: Option<OrderTime>,
+  _ state: OrderState,
+)
+
+
+// =============================================================================
+// Typed field GADT
+// =============================================================================
+
+export data OrderField<T: Type> {
+  Id -> OrderField<OrderId>
+  Customer -> OrderField<CustomerId>
+  Total -> OrderField<Money>
+  CreatedAt -> OrderField<OrderTime>
+  ShippedAt -> OrderField<Option<OrderTime>>
+  State -> OrderField<OrderState>
+}
+
+
+// `field : OrderField<T>` determines the result type.
+//
+// Each match arm refines T:
+//
+//   Id        => T = OrderId
+//   Customer  => T = CustomerId
+//   Total     => T = Money
+//   ...
+//
+export fn read<T: Type>(
+  _ field: OrderField<T>,
+  from order: Order,
+) -> T {
+  match field {
+    Id => order.id
+    Customer => order.customer
+    Total => order.total
+    CreatedAt => order.createdAt
+    ShippedAt => order.shippedAt
+    State => order.state
+  }
+}
+
+
+// =============================================================================
+// Typed query expressions
+// =============================================================================
+
+export data OrderExpr<T: Type> {
+  Field(_ field: OrderField<T>) -> OrderExpr<T>
+  Value(_ value: T) -> OrderExpr<T>
+}
+
+
+export fn evaluate<T: Type>(
+  _ expression: OrderExpr<T>,
+  on order: Order,
+) -> T {
+  match expression {
+    Field(field) => read(field, from: order)
+    Value(value) => value
+  }
+}
+
+
+// =============================================================================
+// Predicate AST
+// =============================================================================
+//
+// The generic comparison cases existentially package T.
+//
+// Matching a case reopens that existential and restores both:
+//
+//   1. the common operand type T;
+//   2. the constructor-local trait evidence.
+//
+// For example:
+//
+//   Equal<T>(...) where T |= Eq
+//
+// gives its successful match branch:
+//
+//   left  : OrderExpr<T>
+//   right : OrderExpr<T>
+//   T |= Eq
+//
+
+export data Predicate {
+  Always
+  Never
+
+  Equal<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= Eq
+
+  NotEqual<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= Eq
+
+  LessThan<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= PartialOrd
+
+  LessThanOrEqual<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= PartialOrd
+
+  GreaterThan<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= PartialOrd
+
+  GreaterThanOrEqual<T: Type>(
+    _ left: OrderExpr<T>,
+    _ right: OrderExpr<T>,
+  ) -> Predicate
+    where T |= PartialOrd
+
+  IsNone<T: Type>(
+    _ expression: OrderExpr<Option<T>>,
+  ) -> Predicate
+
+  IsSome<T: Type>(
+    _ expression: OrderExpr<Option<T>>,
+  ) -> Predicate
+
+  And(
+    _ left: Predicate,
+    _ right: Predicate,
+  ) -> Predicate
+
+  Or(
+    _ left: Predicate,
+    _ right: Predicate,
+  ) -> Predicate
+
+  Not(
+    _ predicate: Predicate,
+  ) -> Predicate
+}
+
+
+export fn matchesOrder(
+  _ predicate: Predicate,
+  on order: Order,
+) -> Bool {
+  match predicate {
+    Predicate::Always => true
+
+    Predicate::Never => false
+
+    Predicate::Equal(left, right) =>
+      evaluate(left, on: order) == evaluate(right, on: order)
+
+    Predicate::NotEqual(left, right) =>
+      evaluate(left, on: order) != evaluate(right, on: order)
+
+    Predicate::LessThan(left, right) =>
+      evaluate(left, on: order) < evaluate(right, on: order)
+
+    Predicate::LessThanOrEqual(left, right) =>
+      evaluate(left, on: order) <= evaluate(right, on: order)
+
+    Predicate::GreaterThan(left, right) =>
+      evaluate(left, on: order) > evaluate(right, on: order)
+
+    Predicate::GreaterThanOrEqual(left, right) =>
+      evaluate(left, on: order) >= evaluate(right, on: order)
+
+    Predicate::IsNone(expression) =>
+      match evaluate(expression, on: order) {
+        None => true
+        Some(_) => false
+      }
+
+    Predicate::IsSome(expression) =>
+      match evaluate(expression, on: order) {
+        None => false
+        Some(_) => true
+      }
+
+    Predicate::And(left, right) =>
+      matchesOrder(left, on: order) and matchesOrder(right, on: order)
+
+    Predicate::Or(left, right) =>
+      matchesOrder(left, on: order) or matchesOrder(right, on: order)
+
+    Predicate::Not(inner) =>
+      not matchesOrder(inner, on: order)
+  }
+}
+
+
+// =============================================================================
+// Field -> predicate convenience behavior
+// =============================================================================
+
+impl<T> OrderField<T> {
+  expression -> OrderExpr<T> {
+    OrderExpr<T>::Field(self)
+  }
+}
+
+
+impl<T> OrderField<T>
+  where T |= Eq
+{
+  eq(_ value: T) -> Predicate
+    = Equal(self.expression, OrderExpr<T>::Value(value))
+
+  ne(_ value: T) -> Predicate
+    = NotEqual(self.expression, OrderExpr<T>::Value(value))
+}
+
+
+impl<T> OrderField<T>
+  where T |= PartialOrd
+{
+  lt(_ value: T) -> Predicate {
+    Predicate::LessThan(
+      self.expression,
+      OrderExpr<T>::Value(value),
+    )
+  }
+
+  lte(_ value: T) -> Predicate {
+    Predicate::LessThanOrEqual(
+      self.expression,
+      OrderExpr<T>::Value(value),
+    )
+  }
+
+  gt(_ value: T) -> Predicate {
+    Predicate::GreaterThan(
+      self.expression,
+      OrderExpr<T>::Value(value),
+    )
+  }
+
+  gte(_ value: T) -> Predicate {
+    Predicate::GreaterThanOrEqual(
+      self.expression,
+      OrderExpr<T>::Value(value),
+    )
+  }
+}
+
+
+impl<T> OrderField<Option<T>> {
+  isNone -> Predicate
+    = IsNone(self.expression)
+
+  isSome -> Predicate
+    = IsSome(self.expression)
+}
+
+
+impl Predicate {
+  and(_ other: Predicate) -> Predicate
+    = Predicate::And(self, other)
+
+  or(_ other: Predicate) -> Predicate
+    = Predicate::Or(self, other)
+
+  negated -> Predicate
+    = Predicate::Not(self)
+}
+
+
+// =============================================================================
+// Typed sorting
+// =============================================================================
+
+export data SortDirection {
+  Ascending
+  Descending
+}
+
+
+export data OrderSort {
+  By<T: Type>(
+    _ field: OrderField<T>,
+    _ direction: SortDirection,
+  ) -> OrderSort
+    where T |= PartialOrd
+}
+
+
+impl<T> OrderField<T>
+  where T |= PartialOrd
+{
+  ascending -> OrderSort {
+    By( self, SortDirection::Ascending, )
+  }
+
+  descending -> OrderSort {
+    By(self, SortDirection::Descending)
+  }
+}
+
+
+export fn compareBySort(
+  _ sort: OrderSort,
+  _ left: Order,
+  _ right: Order,
+) -> Ordering {
+  match sort {
+    By(field, direction) => {
+      let leftValue = read(field, from: left)
+      let rightValue = read(field, from: right)
+
+      let ordering = leftValue <=> rightValue
+
+      match direction {
+        Ascending => ordering
+        Descending => ordering.reverse
+      }
+    }
+  }
+}
+
+
+export fn compareOrders(
+  _ left: Order,
+  _ right: Order,
+  by sorting: List<OrderSort>,
+) -> Ordering {
+  let mut index = 0
+
+  while index < sorting.size {
+    let ordering =
+      compareBySort(
+        sorting.at(index),
+        left,
+        right,
+      )
+
+    if not (ordering === Ordering::Equal) {
+      return ordering
+    }
+
+    index = index + 1
+  }
+
+  Ordering::Equal
+}
+
+
+// Stable insertion sort.
+//
+// This is deliberately simple: the query model is the subject of the example,
+// not a production sorting implementation.
+export fn sortOrders(
+  _ orders: List<Order>,
+  by sorting: List<OrderSort>,
+) -> List<Order> {
+  if sorting.size == 0 {
+    let result = List<Order>()
+
+    let mut index = 0
+    while index < orders.size {
+      result.append(orders.at(index))
+      index = index + 1
+    }
+
+    return result
+  }
+
+  let result = List<Order>()
+
+  let mut sourceIndex = 0
+
+  while sourceIndex < orders.size {
+    let order = orders.at(sourceIndex)
+
+    let mut destinationIndex = 0
+    let mut inserted = false
+
+    while destinationIndex < result.size and not inserted {
+      let current = result.at(destinationIndex)
+
+      let ordering =
+        compareOrders(
+          order,
+          current,
+          by: sorting,
+        )
+
+      if ordering === Ordering::Less {
+        match result.insert(order, at: destinationIndex) {
+          Result::Ok(_) =>
+            inserted = true
+
+          Result::Error(error) =>
+            throw error
+        }
+      } else {
+        destinationIndex = destinationIndex + 1
+      }
+    }
+
+    if not inserted {
+      result.append(order)
+    }
+
+    sourceIndex = sourceIndex + 1
+  }
+
+  result
+}
+
+
+// =============================================================================
+// Typed selection GADT
+// =============================================================================
+
+export data OrderSelection<R: Type> {
+  Whole -> OrderSelection<Order>
+
+  Field(
+    _ field: OrderField<R>,
+  ) -> OrderSelection<R>
+
+  Pair<A: Type, B: Type>(
+    _ first: OrderSelection<A>,
+    _ second: OrderSelection<B>,
+  ) -> OrderSelection<(A, B)>
+
+  Triple<A: Type, B: Type, C: Type>(
+    _ first: OrderSelection<A>,
+    _ second: OrderSelection<B>,
+    _ third: OrderSelection<C>,
+  ) -> OrderSelection<(A, B, C)>
+}
+
+
+export fn project<R: Type>(
+  _ selection: OrderSelection<R>,
+  from order: Order,
+) -> R {
+  match selection {
+    OrderSelection::Whole => order
+
+    OrderSelection::Field(field) => read(field, from: order)
+
+    OrderSelection::Pair(first, second) =>
+      (
+        project(first, from: order),
+        project(second, from: order),
+      )
+
+    OrderSelection::Triple(first, second, third) =>
+      (
+        project(first, from: order),
+        project(second, from: order),
+        project(third, from: order),
+      )
+  }
+}
+
+
+// =============================================================================
+// Query
+// =============================================================================
+
+export data OrderQuery<R: Type>(
+  _ selection: OrderSelection<R>,
+  _ filter: Predicate,
+  _ sorting: List<OrderSort>,
+  _ limit: Option<Int>,
+)
+
+
+fn effectiveLimit(
+  _ limit: Option<Int>,
+  _ available: Int,
+) -> Int {
+  match limit {
+    Option::None => available
+
+    Option::Some(value) => {
+      if value <= 0 {
+        0
+      } else if value < available {
+        value
+      } else {
+        available
+      }
+    }
+  }
+}
+
+
+export fn execute<R: Type>(
+  _ query: OrderQuery<R>,
+  on orders: List<Order>,
+) -> List<R> {
+  let matched = List<Order>()
+
+  let mut inputIndex = 0
+
+  while inputIndex < orders.size {
+    let order = orders.at(inputIndex)
+
+    if matchesOrder(query.filter, on: order) {
+      matched.append(order)
+    }
+
+    inputIndex = inputIndex + 1
+  }
+
+  let sorted =
+    sortOrders(
+      matched,
+      by: query.sorting,
+    )
+
+  let count =
+    effectiveLimit(
+      query.limit,
+      sorted.size,
+    )
+
+  let result = List<R>()
+
+  let mut outputIndex = 0
+
+  while outputIndex < count {
+    result.append(
+      project(
+        query.selection,
+        from: sorted.at(outputIndex),
+      )
+    )
+
+    outputIndex = outputIndex + 1
+  }
+
+  result
+}
+
+
+// =============================================================================
+// Test fixtures
+// =============================================================================
+
+fn makeOrder(
+  _ id: Int,
+  customer: Int,
+  total: Int,
+  createdAt: Int,
+  shippedAt: Option<OrderTime>,
+  state: OrderState,
+) -> Order {
+  Order(
+    OrderId(id),
+    CustomerId(customer),
+    Money(total),
+    OrderTime(createdAt),
+    shippedAt,
+    state,
+  )
+}
+
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+@test
+fn orderFieldGadtCarriesExactValueType() -> Unit {
+  let customerField: OrderField<CustomerId> =
+    Customer
+
+  let totalField: OrderField<Money> =
+    Total
+
+  let createdAtField: OrderField<OrderTime> =
+    CreatedAt
+
+
+  let shippedAtField: OrderField<Option<OrderTime>> =
+    ShippedAt
+
+  let order =
+    makeOrder(
+      1,
+      customer: 7,
+      total: 12_500,
+      createdAt: 100,
+      shippedAt: Option::Some(OrderTime(150)),
+      state: OrderState::Paid,
+    )
+
+  let customer: CustomerId =
+    read(customerField, from: order)
+
+  let total: Money =
+    read(totalField, from: order)
+
+  let createdAt: OrderTime =
+    read(createdAtField, from: order)
+
+  let shippedAt: Option<OrderTime> =
+    read(shippedAtField, from: order)
+
+  expectEqual(customer, CustomerId(7))
+  expectEqual(total, Money(12_500))
+  expectEqual(createdAt, OrderTime(100))
+
+  match shippedAt {
+    Option::Some(value) =>
+      expectEqual(value, OrderTime(150))
+
+    Option::None =>
+      expect(false, message: "shippedAt should be present")
+  }
+}
+
+
+@test
+fn equalityPredicatePreservesFieldValueCorrelation() -> Unit {
+  let order =
+    makeOrder(
+      1,
+      customer: 42,
+      total: 7_500,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let matching =
+    OrderField<CustomerId>::Customer.eq(CustomerId(42))
+
+  let nonMatching =
+    OrderField<CustomerId>::Customer.eq(CustomerId(99))
+
+  expect(
+    matchesOrder(matching, on: order),
+    message: "customer equality should match",
+  )
+
+  expect(
+    not matchesOrder(nonMatching, on: order),
+    message: "different customer should not match",
+  )
+}
+
+
+@test
+fn equalityPredicateCarriesCaseLocalEqEvidence() -> Unit {
+  let order =
+    makeOrder(
+      1,
+      customer: 42,
+      total: 7_500,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let paid =
+    OrderField<OrderState>::State.eq(Paid)
+
+  let cancelled =
+    OrderField<OrderState>::State.eq(Cancelled)
+
+  expect(
+    matchesOrder(paid, on: order),
+    message: "Eq evidence should be usable after matching Predicate::Equal",
+  )
+
+  expect(
+    not matchesOrder(cancelled, on: order),
+    message: "different state should fail equality",
+  )
+}
+
+
+@test
+fn orderedPredicateCarriesCaseLocalPartialOrdEvidence() -> Unit {
+  let order =
+    makeOrder(
+      1,
+      customer: 42,
+      total: 12_500,
+      createdAt: 500,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  expect(
+    matchesOrder(
+      OrderField<Money>::Total.gt(Money(10_000)),
+      on: order,
+    ),
+    message: "total should be greater than threshold",
+  )
+
+  expect(
+    matchesOrder(
+      OrderField<Money>::Total.gte(Money(12_500)),
+      on: order,
+    ),
+    message: "total should satisfy inclusive lower bound",
+  )
+
+  expect(
+    matchesOrder(
+      OrderField<OrderTime>::CreatedAt.lt(OrderTime(600)),
+      on: order,
+    ),
+    message: "createdAt should compare through PartialOrd evidence",
+  )
+
+  expect(
+    not matchesOrder(
+      OrderField<OrderTime>::CreatedAt.gt(OrderTime(600)),
+      on: order,
+    ),
+    message: "inverse comparison should fail",
+  )
+}
+
+
+@test
+fn nullableFieldPredicatesPreserveOptionalElementType() -> Unit {
+  let shipped =
+    makeOrder(
+      1,
+      customer: 42,
+      total: 1_000,
+      createdAt: 100,
+      shippedAt: Option::Some(OrderTime(200)),
+      state: OrderState::Fulfilled,
+    )
+
+  let pending =
+    makeOrder(
+      2,
+      customer: 42,
+      total: 1_000,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  expect(
+    matchesOrder(
+      OrderField<Option<OrderTime>>::ShippedAt.isSome,
+      on: shipped,
+    ),
+    message: "present nullable field should satisfy isSome",
+  )
+
+  expect(
+    not matchesOrder(
+      OrderField<Option<OrderTime>>::ShippedAt.isNone,
+      on: shipped,
+    ),
+    message: "present nullable field should not satisfy isNone",
+  )
+
+  expect(
+    matchesOrder(
+      OrderField<Option<OrderTime>>::ShippedAt.isNone,
+      on: pending,
+    ),
+    message: "absent nullable field should satisfy isNone",
+  )
+}
+
+
+@test
+fn booleanPredicateCompositionIsStructural() -> Unit {
+  let order =
+    makeOrder(
+      1,
+      customer: 7,
+      total: 20_000,
+      createdAt: 500,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let predicate =
+    OrderField<CustomerId>::Customer.eq(CustomerId(7))
+      .and(
+        OrderField<OrderState>::State.eq(OrderState::Paid)
+      )
+      .and(
+        OrderField<Money>::Total.gt(Money(10_000))
+      )
+
+  expect(
+    matchesOrder(predicate, on: order),
+    message: "all conjunction terms should hold",
+  )
+
+  let alternative =
+    OrderField<OrderState>::State.eq(OrderState::Cancelled)
+      .or(
+        OrderField<Money>::Total.gt(Money(10_000))
+      )
+
+  expect(
+    matchesOrder(alternative, on: order),
+    message: "second disjunction term should hold",
+  )
+
+  expect(
+    matchesOrder(
+      OrderField<OrderState>::State.eq(OrderState::Cancelled)
+        .negated,
+      on: order,
+    ),
+    message: "negated false predicate should hold",
+  )
+}
+
+
+@test
+fn typedSortUsesFieldSpecificOrderingEvidence() -> Unit {
+  let early =
+    makeOrder(
+      1,
+      customer: 1,
+      total: 5_000,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let late =
+    makeOrder(
+      2,
+      customer: 1,
+      total: 9_000,
+      createdAt: 300,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let ascending =
+    compareBySort(
+      OrderField<OrderTime>::CreatedAt.ascending,
+      early,
+      late,
+    )
+
+  let descending =
+    compareBySort(
+      OrderField<OrderTime>::CreatedAt.descending,
+      early,
+      late,
+    )
+
+  expect(
+    ascending === Ordering::Less,
+    message: "ascending createdAt should place early first",
+  )
+
+  expect(
+    descending === Ordering::Greater,
+    message: "descending createdAt should reverse comparison",
+  )
+}
+
+
+@test
+fn multiKeySortUsesLaterKeyWhenEarlierKeyIsEqual() -> Unit {
+  let lowerTotal =
+    makeOrder(
+      1,
+      customer: 1,
+      total: 5_000,
+      createdAt: 300,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let higherTotal =
+    makeOrder(
+      2,
+      customer: 1,
+      total: 9_000,
+      createdAt: 300,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let sorting = List<OrderSort>()
+  sorting.append(OrderField<OrderTime>::CreatedAt.descending)
+  sorting.append(OrderField<Money>::Total.descending)
+
+  let ordering =
+    compareOrders(
+      higherTotal,
+      lowerTotal,
+      by: sorting,
+    )
+
+  expect(
+    ordering === Ordering::Less,
+    message: "second descending key should break the createdAt tie",
+  )
+}
+
+
+@test
+fn selectionGadtComputesProjectedResultType() -> Unit {
+  let first: OrderSelection<OrderId> = Field(OrderField<OrderId>::Id)
+  let second: OrderSelection<Money> = Field(OrderField<Money>::Total)
+  let third: OrderSelection<OrderTime> = Field(OrderField<OrderTime>::CreatedAt)
+  let selection = OrderSelection::Triple(first, second, third)
+
+  let order =
+    makeOrder(
+      17,
+      customer: 4,
+      total: 12_500,
+      createdAt: 900,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+
+  let projected: (OrderId, Money, OrderTime) =
+    project(
+      selection,
+      from: order,
+    )
+
+  let (id, total, createdAt) =
+    projected
+
+  expectEqual(id, OrderId(17))
+  expectEqual(total, Money(12_500))
+  expectEqual(createdAt, OrderTime(900))
+}
+
+
+@test
+fn pairSelectionComputesPairResultType() -> Unit {
+  let first: OrderSelection<CustomerId> = Field(OrderField<CustomerId>::Customer)
+  let second: OrderSelection<OrderState> = Field(OrderField<OrderState>::State)
+  let selection = OrderSelection::Pair(first, second)
+
+  let order =
+    makeOrder(
+      1,
+      customer: 88,
+      total: 100,
+      createdAt: 10,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Fulfilled,
+    )
+
+  let projected: (CustomerId, OrderState) =
+    project(
+      selection,
+      from: order,
+    )
+
+  let (customer, state) =
+    projected
+
+  expectEqual(customer, CustomerId(88))
+  expectEqual(state, OrderState::Fulfilled)
+}
+
+
+@test
+fn wholeSelectionReturnsTheOriginalOrder() -> Unit {
+  let order =
+    makeOrder(
+      11,
+      customer: 5,
+      total: 500,
+      createdAt: 123,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Draft,
+    )
+
+  let selection: OrderSelection<Order> =
+    OrderSelection<Order>::Whole
+
+  let projected: Order =
+    project(
+      selection,
+      from: order,
+    )
+
+  expectEqual(projected.id, OrderId(11))
+  expectEqual(projected.customer, CustomerId(5))
+  expectEqual(projected.total, Money(500))
+  expectEqual(projected.createdAt, OrderTime(123))
+  expectEqual(projected.state, OrderState::Draft)
+}
+
+
+@test
+fn fullQueryFiltersSortsProjectsAndLimits() -> Unit {
+  let customer =
+    CustomerId(7)
+
+  let cutoff =
+    OrderTime(100)
+
+  let first: OrderSelection<OrderId> = Field(OrderField<OrderId>::Id)
+  let second: OrderSelection<Money> = Field(OrderField<Money>::Total)
+  let third: OrderSelection<OrderTime> = Field(OrderField<OrderTime>::CreatedAt)
+  let selection = OrderSelection::Triple(first, second, third)
+
+  let filter =
+    OrderField<CustomerId>::Customer.eq(customer)
+      .and(
+        OrderField<OrderState>::State.eq(OrderState::Paid
+        )
+      )
+      .and(
+        OrderField<OrderTime>::CreatedAt.gte(cutoff
+        )
+      )
+      .and(
+        OrderField<Money>::Total.gt(Money(10_000)
+        )
+      )
+      .and(
+        OrderField<Option<OrderTime>>::ShippedAt.isSome
+      )
+
+  let sorting = List<OrderSort>()
+  sorting.append(OrderField<OrderTime>::CreatedAt.descending)
+  sorting.append(OrderField<Money>::Total.descending)
+
+  let query: OrderQuery<(OrderId, Money, OrderTime)> =
+    OrderQuery(
+      selection,
+      filter,
+      sorting,
+      Option::Some(2),
+    )
+
+  let orders = List<Order>()
+  orders.append(
+    makeOrder(
+      1,
+      customer: 7,
+      total: 15_000,
+      createdAt: 150,
+      shippedAt: Option::Some(OrderTime(170)),
+      state: OrderState::Paid,
+    )
+  )
+  orders.append(
+    makeOrder(
+      2,
+      customer: 7,
+      total: 20_000,
+      createdAt: 300,
+      shippedAt: Option::Some(OrderTime(320)),
+      state: OrderState::Paid,
+    )
+  )
+  orders.append(
+    makeOrder(
+      3,
+      customer: 7,
+      total: 18_000,
+      createdAt: 250,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+  )
+  orders.append(
+    makeOrder(
+      4,
+      customer: 8,
+      total: 50_000,
+      createdAt: 400,
+      shippedAt: Option::Some(OrderTime(420)),
+      state: OrderState::Paid,
+    )
+  )
+  orders.append(
+    makeOrder(
+      5,
+      customer: 7,
+      total: 50_000,
+      createdAt: 500,
+      shippedAt: Option::Some(OrderTime(520)),
+      state: OrderState::Draft,
+    )
+  )
+  orders.append(
+    makeOrder(
+      6,
+      customer: 7,
+      total: 11_000,
+      createdAt: 120,
+      shippedAt: Option::Some(OrderTime(140)),
+      state: OrderState::Paid,
+    )
+  )
+
+  let rows: List<(OrderId, Money, OrderTime)> =
+    execute(
+      query,
+      on: orders,
+    )
+
+  expectEqual(rows.size, 2)
+
+  let (firstId, firstTotal, firstCreatedAt) =
+    rows.at(0)
+
+  let (secondId, secondTotal, secondCreatedAt) =
+    rows.at(1)
+
+  expectEqual(firstId, OrderId(2))
+  expectEqual(firstTotal, Money(20_000))
+  expectEqual(firstCreatedAt, OrderTime(300))
+
+  expectEqual(secondId, OrderId(1))
+  expectEqual(secondTotal, Money(15_000))
+  expectEqual(secondCreatedAt, OrderTime(150))
+}
+
+
+@test
+fn zeroLimitProducesNoRows() -> Unit {
+  let query: OrderQuery<OrderId> =
+    OrderQuery(
+      Field(OrderField<OrderId>::Id),
+      Predicate::Always,
+      List<OrderSort>(),
+      Option::Some(0),
+    )
+
+  let orders = List<Order>()
+  orders.append(
+    makeOrder(
+      1,
+      customer: 1,
+      total: 100,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Draft,
+    )
+  )
+
+  let rows: List<OrderId> =
+    execute(
+      query,
+      on: orders,
+    )
+
+  expectEqual(rows.size, 0)
+}
+
+
+@test
+fn absentLimitReturnsEveryMatchedRow() -> Unit {
+  let query: OrderQuery<OrderId> =
+    OrderQuery(
+      Field(OrderField<OrderId>::Id),
+      Predicate::Always,
+      List<OrderSort>(),
+      Option<Int>::None,
+    )
+
+  let orders = List<Order>()
+  orders.append(
+    makeOrder(
+      1,
+      customer: 1,
+      total: 100,
+      createdAt: 100,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Draft,
+    )
+  )
+  orders.append(
+    makeOrder(
+      2,
+      customer: 1,
+      total: 200,
+      createdAt: 200,
+      shippedAt: Option<OrderTime>::None,
+      state: OrderState::Paid,
+    )
+  )
+
+  let rows: List<OrderId> =
+    execute(query, on: orders)
+
+  expectEqual(rows.size, 2)
+  expectEqual(rows.at(0), OrderId(1))
+  expectEqual(rows.at(1), OrderId(2))
+}
+// A focused regression for the runtime applied-sum method lookup defect.
+// The pre-expansion baseline accepted this call but raised DNU in the VM.
+@test
+fn constrainedFieldMethodDispatch() -> Unit {
+  let predicate = OrderField<CustomerId>::Customer.eq(CustomerId(7))
+  let order = makeOrder(1, customer: 7, total: 100, createdAt: 100,
+    shippedAt: Option<OrderTime>::None, state: Paid)
+  expect(matchesOrder(predicate, on: order))
+}

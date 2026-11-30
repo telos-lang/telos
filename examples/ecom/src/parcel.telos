@@ -1,74 +1,189 @@
-data PaymentStateKind {
-  Pending
-  Authorized
-  Captured
-  Refunded
+// Payment and shipping models adapted from the original parcel prototype.
+from .foundation import EntityId, AuthorizationKey, TransactionKey, RefundKey, OrderId, Money
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data PendingPhase()
+export data AuthorizedPhase()
+export data CapturedPhase()
+export data RefundedPhase()
+
+export data PaymentState<S: Type> {
+  Pending -> PaymentState<PendingPhase>
+  Authorized(_ authorization: EntityId<AuthorizationKey>) -> PaymentState<AuthorizedPhase>
+  Captured(_ transaction: EntityId<TransactionKey>) -> PaymentState<CapturedPhase>
+  Refunded(_ refund: EntityId<RefundKey>) -> PaymentState<RefundedPhase>
 }
 
-data PaymentState<S: PaymentPhase> {
-  Pending -> PaymentState<Pending>
+export data Payment<S: Type> module(
+  _ order: OrderId,
+  _ amount: Money,
+  _ state: PaymentState<S>,
+)
 
-  Authorized(
-    _ authorization: AuthorizationId
-  ) -> PaymentState<Authorized>
-
-  Captured(
-    _ transaction: TransactionId
-  ) -> PaymentState<Captured>
-
-  Refunded(
-    _ refund: RefundId
-  ) -> PaymentState<Refunded>
+export data GatewayDecision {
+  Approve
+  Decline(_ reason: String)
 }
 
-data ValidationState {
+export fn initiate(_ order: OrderId, amount: Money) -> Option<Payment<PendingPhase>> {
+  if amount.minorUnits <= 0 { return None }
+  Some(Payment<PendingPhase>(order, amount, Pending))
+}
+
+export fn authorize(_ payment: Payment<PendingPhase>, decision: GatewayDecision,
+  reference: EntityId<AuthorizationKey>) -> Option<Payment<AuthorizedPhase>> {
+  match decision {
+    Approve => Some(Payment<AuthorizedPhase>(payment.order, payment.amount, Authorized(reference)))
+    Decline(_) => None
+  }
+}
+
+export fn capture(_ payment: Payment<AuthorizedPhase>, reference: EntityId<TransactionKey>)
+  -> Payment<CapturedPhase> {
+  Payment<CapturedPhase>(payment.order, payment.amount, Captured(reference))
+}
+
+export fn refund(_ payment: Payment<CapturedPhase>, reference: EntityId<RefundKey>)
+  -> Payment<RefundedPhase> {
+  Payment<RefundedPhase>(payment.order, payment.amount, Refunded(reference))
+}
+
+export data ValidationState {
   Valid
-  Invalid(
-    _ reason: String
-  )
+  Invalid(_ reason: String)
 }
 
-trait AuthenticationScheme {
+// Synthetic credentials: no real PANs, security codes, or account numbers.
+export data CardCredential(_ token: String)
+export data BankCredential(_ mandate: String)
+
+export trait AuthenticationScheme {
   type Credential
+  validate(_ credential: Self::Credential) -> ValidationState
 }
 
-data CardAuthenticationScheme |= AuthenticationScheme {
+export data CardAuthenticationScheme()
+export data BankAuthenticationScheme()
+
+impl AuthenticationScheme for CardAuthenticationScheme {
   type Credential = CardCredential
+  validate(_ credential: CardCredential) -> ValidationState {
+    if credential.token == "" { return Invalid("missing card token") }
+    Valid
+  }
 }
 
-data BankAuthenticationScheme |= AuthenticationScheme {
+impl AuthenticationScheme for BankAuthenticationScheme {
   type Credential = BankCredential
+  validate(_ credential: BankCredential) -> ValidationState {
+    if credential.mandate == "" { return Invalid("missing mandate") }
+    Valid
+  }
 }
 
-data CardCredential {
-  number: String
-  expiration: Date
-  cvv: String
+export fn authenticate<S: Type>(_ scheme: S, credential: S::Credential) -> ValidationState
+  where S |= AuthenticationScheme
+{
+  scheme.validate(credential)
 }
 
-data BankCredential {
-  accountNumber: String
-  routingNumber: String
+export data DomesticRegion()
+export data InternationalRegion()
+export data CountryCode(_ code: String)
+
+export data ShippingService<R: Type> {
+  LocalCourier -> ShippingService<DomesticRegion>
+  PostalDomestic -> ShippingService<DomesticRegion>
+  InternationalCourier(_ country: CountryCode) -> ShippingService<InternationalRegion>
 }
 
-data RegionKind {
-  Domestic
-  International
+export data AddressClassification<R: Type> {
+  Domestic -> AddressClassification<DomesticRegion>
+  International(_ country: CountryCode) -> AddressClassification<InternationalRegion>
 }
 
-data ShippingService<R: RegionKind> {
-  LocalCourier -> ShippingService<Domestic>
-  PostalDomestic -> ShippingService<Domestic>
-  InternationalCourier(
-    _ country: CountryCode
-  ) -> ShippingService<International>
+export data ShippingRequest<R: Type>(
+  _ order: OrderId,
+  _ destination: AddressClassification<R>,
+  _ service: ShippingService<R>,
+)
+
+export fn shippingFee<R: Type>(_ request: ShippingRequest<R>) -> Money {
+  match request.service {
+    LocalCourier => Money(500)
+    PostalDomestic => Money(300)
+    InternationalCourier(_) => Money(2500)
+  }
 }
 
-data AddressClassification<R: RegionKind> {
-  Domestic -> AddressClassification<Domestic>
-  International(
-    _ country: CountryCode
-  ) -> AddressClassification<International>
+// Region compatibility is static; equality of runtime country values is not.
+export fn validateShipping<R: Type>(_ request: ShippingRequest<R>) -> ValidationState {
+  match request.service {
+    LocalCourier => Valid
+    PostalDomestic => Valid
+    InternationalCourier(serviceCountry) => {
+      match request.destination {
+        International(destinationCountry) => {
+          if serviceCountry.code == destinationCountry.code { return Valid }
+          Invalid("carrier destination does not match shipping address")
+        }
+      }
+    }
+  }
 }
 
-data
+export fn quoteShipping<R: Type>(_ request: ShippingRequest<R>) -> Option<Money> {
+  match validateShipping(request) {
+    Valid => Some(shippingFee(request))
+    Invalid(_) => None
+  }
+}
+
+@test
+fn countryCompatibilityStillRequiresRuntimeValidation() -> Unit {
+  let request = ShippingRequest<InternationalRegion>(OrderId(1),
+    International(CountryCode("DE")), InternationalCourier(CountryCode("TR")))
+  match quoteShipping(request) {
+    None => expect(true)
+    Some(_) => expect(false)
+  }
+}
+
+@test
+fn authenticationSchemeDeterminesCredentialType() -> Unit {
+  let valid = authenticate(CardAuthenticationScheme(), credential: CardCredential("mock-card-token"))
+  match valid {
+    Valid => expect(true)
+    Invalid(_) => expect(false)
+  }
+  let invalid = authenticate(BankAuthenticationScheme(), credential: BankCredential(""))
+  match invalid {
+    Invalid(_) => expect(true)
+    Valid => expect(false)
+  }
+}
+
+@test
+fn shippingServiceAndDestinationShareRegion() -> Unit {
+  let request = ShippingRequest<DomesticRegion>(OrderId(1), Domestic, LocalCourier)
+  expectEqual(shippingFee(request).minorUnits, 500)
+}
+
+@test
+fn capturedPaymentRetainsOrderAndAmount() -> Unit {
+  match initiate(OrderId(1), amount: Money(5000)) {
+    None => expect(false)
+    Some(pending) => {
+      match authorize(pending, decision: Approve, reference: EntityId<AuthorizationKey>(1)) {
+        None => expect(false)
+        Some(authorized) => {
+          let captured = capture(authorized, reference: EntityId<TransactionKey>(2))
+          let refunded = refund(captured, reference: EntityId<RefundKey>(3))
+          expectEqual(refunded.amount.minorUnits, 5000)
+          expectEqual(refunded.order.value, 1)
+        }
+      }
+    }
+  }
+}

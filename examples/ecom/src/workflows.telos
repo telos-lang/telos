@@ -1,0 +1,191 @@
+from .foundation import OrderId, CustomerId, OrderTime, Money, EntityId, ProductKey, WarehouseKey, AuthorizationKey, TransactionKey, InvoiceKey, Quantity, Piece
+from .catalog import Customer, CustomerSegment, Offering
+from .pricing import PricingRule, Quote, quote(_, for, quantity, rules, taxBasisPoints)
+from .inventory import StockBalance
+from .parcel import GatewayDecision, Payment, CapturedPhase, initiate(_, amount), authorize(_, decision, reference), capture(_, reference)
+from .accounting import Journal, invoiceJournal(_, quote), paymentJournal(_, transaction, amount)
+from .query import Order, OrderState, OrderField, matchesOrder(_, on)
+from .sales import SalesLine, SalesHeader, draftOrder(_), submit(_, at), confirm(_, at, total), fulfill(_, at), toReadModel(_)
+from .documents import Invoice, issueInvoice(_, order, customer, at, quote)
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data CheckoutRequest(
+  _ order: OrderId,
+  _ customer: Customer,
+  _ offering: Offering,
+  _ quantity: Quantity<Piece>,
+  _ placedAt: OrderTime,
+)
+
+export data CheckoutFailure {
+  InvalidRequest
+  WrongStock
+  InsufficientStock
+  PaymentDeclined
+  AccountingRejected
+}
+
+export data CheckoutReceipt(
+  _ request: CheckoutRequest,
+  _ order: Order,
+  _ quote: Quote,
+  _ stock: StockBalance,
+  _ payment: Payment<CapturedPhase>,
+  _ invoice: Invoice,
+  _ journal: Journal,
+  _ settlement: Journal,
+)
+
+export data CheckoutOutcome {
+  Completed(_ receipt: CheckoutReceipt)
+  Rejected(_ reason: CheckoutFailure)
+}
+
+fn completedOrder(_ request: CheckoutRequest, priced: Quote) -> Option<Order> {
+  let time = request.placedAt
+  match SalesLine.of(request.offering.identifier, quantity: request.quantity, unitPrice: request.offering.listPrice) {
+    None => None
+    Some(line) => {
+      let draft = draftOrder(SalesHeader(request.order, request.customer.id, Line(line, Empty), time))
+      match submit(draft, at: time) {
+        None => None
+        Some(submitted) => {
+          match confirm(submitted, at: time, total: priced.total) {
+            None => None
+            Some(confirmed) => {
+              match fulfill(confirmed, at: time) {
+                None => None
+                Some(fulfilled) => Some(toReadModel(fulfilled))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn finishCheckout(_ request: CheckoutRequest, priced: Quote, stock: StockBalance,
+  payment: Payment<CapturedPhase>, transaction: EntityId<TransactionKey>) -> CheckoutOutcome {
+  match completedOrder(request, priced: priced) {
+    None => Rejected(InvalidRequest)
+    Some(order) => {
+      match issueInvoice(EntityId<InvoiceKey>(order.id.value), order: order.id, customer: order.customer,
+        at: request.placedAt, quote: priced) {
+        None => Rejected(AccountingRejected)
+        Some(invoice) => {
+          match invoiceJournal(order.id, quote: priced) {
+            None => Rejected(AccountingRejected)
+            Some(journal) => {
+              match paymentJournal(order.id, transaction: transaction, amount: payment.amount) {
+                None => Rejected(AccountingRejected)
+                Some(settlement) => Completed(CheckoutReceipt(request, order, priced, stock, payment, invoice, journal, settlement))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// A pure simulation of a single physical SKU checkout. No intermediate result
+// is published if any step fails. Multi-SKU allocation is a later checkpoint.
+export fn checkout(_ request: CheckoutRequest, stock: StockBalance,
+  rules: List<PricingRule>, taxBasisPoints: Int, decision: GatewayDecision) -> CheckoutOutcome {
+  if stock.product.value != request.offering.identifier.value {
+    return Rejected(WrongStock)
+  }
+  match request.offering {
+    Physical(_, _, _, _) => {}
+    _ => { return Rejected(InvalidRequest) }
+  }
+  match quote(request.offering, for: request.customer, quantity: request.quantity,
+    rules: rules, taxBasisPoints: taxBasisPoints) {
+    None => Rejected(InvalidRequest)
+    Some(priced) => {
+      match stock.reserve(request.quantity) {
+        None => Rejected(InsufficientStock)
+        Some(reserved) => {
+          match initiate(request.order, amount: priced.total) {
+            None => Rejected(InvalidRequest)
+            Some(pending) => {
+              match authorize(pending, decision: decision,
+                reference: EntityId<AuthorizationKey>(request.order.value)) {
+                None => Rejected(PaymentDeclined)
+                Some(authorized) => {
+                  match reserved.ship(request.quantity) {
+                    None => Rejected(InsufficientStock)
+                    Some(shipped) => {
+                      let transaction = EntityId<TransactionKey>(request.order.value)
+                      let payment = capture(authorized, reference: transaction)
+                      finishCheckout(request, priced: priced, stock: shipped, payment: payment, transaction: transaction)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export data CheckoutFixture(
+  _ request: CheckoutRequest,
+  _ stock: StockBalance,
+  _ rules: List<PricingRule>,
+)
+
+export fn scannerFixture() -> Option<CheckoutFixture> {
+  let customer = Customer(CustomerId(7), "Meridian Retail", CustomerSegment::Wholesale, Money(1000000), true)
+  let offering: Offering = Physical(EntityId<ProductKey>(11), "Warehouse scanner", Money(10000), 900)
+  let request = CheckoutRequest(OrderId(101), customer, offering, Quantity<Piece>(3), OrderTime(1000))
+  let rules: List<PricingRule> = [Volume(3, 1000), PricingRule::Wholesale(500)]
+  match StockBalance.open(EntityId<ProductKey>(11), at: EntityId<WarehouseKey>(1), quantity: Quantity<Piece>(10)) {
+    None => None
+    Some(stock) => Some(CheckoutFixture(request, stock, rules))
+  }
+}
+
+@test
+fn checkoutProducesQueryableOrderAndBalancedJournal() -> Unit {
+  match scannerFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      match checkout(fixture.request, stock: fixture.stock, rules: fixture.rules, taxBasisPoints: 2000, decision: Approve) {
+        Rejected(_) => expect(false)
+        Completed(receipt) => {
+          expectEqual(receipt.stock.onHand.units, 7)
+          expectEqual(receipt.stock.reserved.units, 0)
+          expectEqual(receipt.order.total.minorUnits, 30780)
+          expectEqual(receipt.payment.amount.minorUnits, 30780)
+          expectEqual(Journal.balance(receipt.journal.postings), 0)
+          expectEqual(Journal.balance(receipt.settlement.postings), 0)
+          expectEqual(receipt.invoice.total.minorUnits, receipt.payment.amount.minorUnits)
+          expect(matchesOrder(OrderField<CustomerId>::Customer.eq(CustomerId(7)), on: receipt.order))
+          expect(matchesOrder(OrderField<OrderState>::State.eq(Fulfilled), on: receipt.order))
+        }
+      }
+    }
+  }
+}
+
+@test
+fn declinedPaymentLeavesOriginalStockUnchanged() -> Unit {
+  match scannerFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      match checkout(fixture.request, stock: fixture.stock, rules: fixture.rules, taxBasisPoints: 2000,
+        decision: Decline("scripted rejection")) {
+        Rejected(PaymentDeclined) => {
+          expectEqual(fixture.stock.onHand.units, 10)
+          expectEqual(fixture.stock.reserved.units, 0)
+        }
+        _ => expect(false)
+      }
+    }
+  }
+}

@@ -1,23 +1,18 @@
 from geo.point import Point
 from units.weight import Weight
 
-/*@definition.parcel*/
-class Parcel {
-  mut _id: String
-  mut _destination: Point
-  mut _weight: Weight
-
-  init Self(_ id: String, destination: Point, weight: Weight) {
-    _id = id
-    _destination = destination
-    _weight = weight
-  }
-
-  id -> String = _id
-
-  destination -> Point = _destination
-
-  weight -> Weight = _weight
+export class Parcel(...) {
+  id via mut _: String
+  destination via mut _: Point
+  weight via mut _: Weight
 }
 
-export Parcel
+export class Parcel(
+  id: UUID = _,
+  mut to destination: Point,
+  mut with weight: Weight
+)
+
+Parcel(id: _, to: destination, with: weight)
+
+

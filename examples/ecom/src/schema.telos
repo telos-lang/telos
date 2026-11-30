@@ -1,0 +1,60 @@
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.reflect.structural import StructuralObservation
+from universe.module import Module
+from .foundation import Amount, USD, EUR, EntityId, ProductKey, Money
+from .catalog import Offering
+from .fiscal import FiscalAmount, Currency
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// A schema carries semantic type identity, not a runtime class name.
+export data EntitySchema(_ name: String, _ descriptor: TypeDescriptor)
+
+export fn schemaFor<T>(name: String) -> EntitySchema {
+  EntitySchema(name, TypeDescriptor.reflect<T>())
+}
+
+export fn schemaOf(_ value: Any, name: String) -> EntitySchema {
+  EntitySchema(name, TypeDescriptor(of: value))
+}
+
+export fn observe(_ schema: EntitySchema, viewedFrom viewer: Module) -> StructuralObservation {
+  schema.descriptor.structural(viewedFrom: viewer)
+}
+
+@test
+fn appliedEntityTypesDoNotCollapseToRawClass() -> Unit {
+  let usd = schemaFor<Amount<USD>>(name: "USD balance")
+  let eur = schemaFor<Amount<EUR>>(name: "EUR balance")
+  let observed = schemaOf(Amount<USD>(12), name: "USD value")
+  expect(usd.descriptor != eur.descriptor)
+  expect(usd.descriptor == observed.descriptor)
+  expectEqual(usd.descriptor.structuralHash, observed.descriptor.structuralHash)
+}
+
+@test
+fn staticValueArgumentsSurviveRuntimeReification() -> Unit {
+  let usd = schemaOf(FiscalAmount<Currency::USD>(1200), name: "USD")
+  let eur = schemaOf(FiscalAmount<Currency::EUR>(1200), name: "EUR")
+  expect(usd.descriptor != eur.descriptor)
+  expect(usd.descriptor == TypeDescriptor.reflect<FiscalAmount<Currency::USD>>())
+}
+
+@test
+fn exactVariantAndSumHaveDifferentStructuralClassification() -> Unit {
+  let offering: Offering = Physical(EntityId<ProductKey>(9), "Kit", Money(200), 500)
+  let variant = schemaOf(offering, name: "physical")
+  let root = schemaFor<Offering>(name: "offerings")
+  expect(variant.descriptor != root.descriptor)
+  match observe(variant, viewedFrom: __module__) {
+    Product(_, _) => expect(true)
+    _ => expect(false)
+  }
+  match observe(root, viewedFrom: __module__) {
+    Sum(requirements, variants) => {
+      expectEqual(requirements.size, 3)
+      expectEqual(variants.size, 4)
+    }
+    _ => expect(false)
+  }
+}

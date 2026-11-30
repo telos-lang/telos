@@ -28,7 +28,7 @@ impl PhantomKind for Length {
 impl PhantomKind for Area {
   Self.name -> String = "Area"
   Self.dimension -> Dimension = phantomAreaDimension
-}
+
 
 impl PhantomKind for Volume {
   Self.name -> String = "Volume"

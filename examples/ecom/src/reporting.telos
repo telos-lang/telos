@@ -1,0 +1,60 @@
+from .foundation import Money, OrderId, Quantity, Piece
+from .simulation import SimulationState, RecordedSale
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+export data ReportMetric<R: Type> {
+  GrossSales -> ReportMetric<Money>
+  Refunds -> ReportMetric<Money>
+  NetSales -> ReportMetric<Money>
+  CompletedOrders -> ReportMetric<Int>
+  ReturnedOrders -> ReportMetric<Int>
+  AvailableStock -> ReportMetric<Quantity<Piece>>
+  AverageOrderValue -> ReportMetric<Option<Money>>
+}
+
+export data SalesSummary(
+  _ gross: Money,
+  _ refunded: Money,
+  _ completed: Int,
+  _ returned: Int,
+)
+
+export fn summarize(_ state: SimulationState) -> SalesSummary {
+  let rows = state.orders.rows
+  let mut gross = Money(0)
+  let mut refunded = Money(0)
+  let mut returned = 0
+  let mut i = 0
+  while i < rows.size {
+    let row = rows.at(i).value
+    gross = gross.plus(row.checkout.invoice.net)
+    match row.returned {
+      None => {}
+      Some(receipt) => {
+        returned = returned + 1
+        refunded = refunded.plus(receipt.credit.net)
+      }
+    }
+    i = i + 1
+  }
+  SalesSummary(gross, refunded, rows.size, returned)
+}
+
+// Revenue excludes tax; the gross and net sales names refer to before and
+// after returns, not to tax-inclusive cash receipts.
+export fn report<R: Type>(_ metric: ReportMetric<R>, on state: SimulationState) -> R {
+  let summary = summarize(state)
+  match metric {
+    GrossSales => summary.gross
+    Refunds => summary.refunded
+    NetSales => summary.gross.minus(summary.refunded)
+    CompletedOrders => summary.completed
+    ReturnedOrders => summary.returned
+    AvailableStock => state.stock.available
+    AverageOrderValue => {
+      if summary.completed == 0 { return None }
+      Some(Money(summary.gross.minorUnits ~/ summary.completed))
+    }
+  }
+}

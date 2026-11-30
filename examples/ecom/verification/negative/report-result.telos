@@ -1,0 +1,7 @@
+from ecom.reporting import ReportMetric, report(_, on)
+from ecom.simulation import SimulationState
+from ecom.foundation import Money
+
+fn reject(_ metric: ReportMetric<Int>, _ state: SimulationState) -> Money {
+  report(metric, on: state) // ERROR: result type is Int
+}

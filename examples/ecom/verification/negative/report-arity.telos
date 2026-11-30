@@ -1,0 +1,6 @@
+from ecom.report_packs import ReportRow, reportRow(...)
+from ecom.foundation import OrderId, Money
+
+fn reject() -> ReportRow<OrderId, Money> {
+  reportRow(OrderId(1), Money(500), true) // ERROR: exact pack has three entries
+}

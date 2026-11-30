@@ -1,0 +1,6 @@
+from ecom.foundation import EntityId, TransactionKey
+from ecom.parcel import Payment, PendingPhase, CapturedPhase, capture(_, reference)
+
+fn reject(_ payment: Payment<PendingPhase>, _ reference: EntityId<TransactionKey>) -> Payment<CapturedPhase> {
+  capture(payment, reference: reference) // ERROR: pending is not authorized
+}

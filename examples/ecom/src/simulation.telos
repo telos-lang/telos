@@ -1,0 +1,199 @@
+from .foundation import OrderId, Money, EntityId, TransactionKey, RefundKey, Quantity, Piece
+from .organization import OrganizationScope, TenantKey, CompanyKey
+from .authorization import Permission, PermissionKind, Principal, PrincipalKey, Role
+from .repository import MemoryRepository, WriteOutcome, Revisioned
+from .inventory import StockBalance
+from .pricing import PricingRule
+from .parcel import GatewayDecision
+from .workflows import CheckoutRequest, CheckoutReceipt, CheckoutFailure, CheckoutOutcome, checkout(_, stock, rules, taxBasisPoints, decision), scannerFixture()
+from .returns import ReturnRequest, ReturnReceipt, ReturnFailure, ReturnOutcome, returnOrder(_, original, stock, scope, permission, reference)
+from .events import EventLog, EventTopic, DomainEvent, OrderCompleted, PaymentCaptured, InventoryChanged, CustomerRefunded, publish(_, _, at)
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data RecordedSale(
+  _ checkout: CheckoutReceipt,
+  _ returned: Option<ReturnReceipt>,
+)
+
+// Immutable simulation state is published only after the entire transition
+// succeeds. The caller must retain the returned state, rather than reuse stale
+// snapshots. This is not a concurrent transaction manager.
+export data SimulationState module(
+  _ scope: OrganizationScope,
+  _ stock: StockBalance,
+  _ orders: MemoryRepository<OrderId, RecordedSale>,
+  _ events: EventLog,
+)
+
+export fn openSimulation(_ scope: OrganizationScope, stock: StockBalance) -> SimulationState {
+  SimulationState(scope, stock, MemoryRepository<OrderId, RecordedSale>.empty, Empty)
+}
+
+export data SubmissionFailure {
+  CheckoutFailed(_ reason: CheckoutFailure)
+  IdempotencyConflict
+  PersistenceRejected
+}
+
+export data SubmissionOutcome {
+  Committed(_ state: SimulationState, _ receipt: CheckoutReceipt)
+  Replayed(_ receipt: CheckoutReceipt)
+  Rejected(_ reason: SubmissionFailure)
+}
+
+fn sameRequest(_ left: CheckoutRequest, _ right: CheckoutRequest) -> Bool {
+  left.order.value == right.order.value
+    and left.customer.id.value == right.customer.id.value
+    and left.customer.segment === right.customer.segment
+    and left.customer.active == right.customer.active
+    and left.offering.identifier.value == right.offering.identifier.value
+    and left.offering.listPrice.minorUnits == right.offering.listPrice.minorUnits
+    and left.quantity.units == right.quantity.units
+    and left.placedAt.epochNanos == right.placedAt.epochNanos
+}
+
+fn checkoutEvents(_ previous: EventLog, receipt: CheckoutReceipt) -> EventLog {
+  let orders: EventTopic<OrderCompleted> = Orders
+  let payments: EventTopic<PaymentCaptured> = Payments
+  let inventory: EventTopic<InventoryChanged> = Inventory
+  let time = receipt.request.placedAt
+  let orderEvent = publish(orders, OrderCompleted(receipt.order.id, receipt.order.total), at: time)
+  let paymentEvent = publish(payments, PaymentCaptured(receipt.order.id,
+    EntityId<TransactionKey>(receipt.order.id.value), receipt.payment.amount), at: time)
+  let inventoryEvent = publish(inventory, InventoryChanged(receipt.stock.product, receipt.stock.warehouse,
+    Quantity<Piece>(-receipt.request.quantity.units)), at: time)
+  previous.append(orderEvent).append(paymentEvent).append(inventoryEvent)
+}
+
+export fn submitCheckout(_ state: SimulationState, request: CheckoutRequest, rules: List<PricingRule>,
+  taxBasisPoints: Int, decision: GatewayDecision) -> SubmissionOutcome {
+  match state.orders.find(request.order) {
+    Some(existing) => {
+      if sameRequest(existing.value.checkout.request, request) {
+        return Replayed(existing.value.checkout)
+      }
+      Rejected(IdempotencyConflict)
+    }
+    None => {
+      match checkout(request, stock: state.stock, rules: rules, taxBasisPoints: taxBasisPoints, decision: decision) {
+        CheckoutOutcome::Rejected(reason) => Rejected(CheckoutFailed(reason))
+        Completed(receipt) => {
+          match state.orders.create(request.order, value: RecordedSale(receipt, None)) {
+            WriteOutcome::Rejected(_) => Rejected(PersistenceRejected)
+            Written(store, _) => {
+              let events = checkoutEvents(state.events, receipt: receipt)
+              Committed(SimulationState(state.scope, receipt.stock, store, events), receipt)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export data RefundFailure {
+  UnknownOrder
+  AlreadyReturned
+  ReturnFailed(_ reason: ReturnFailure)
+  PersistenceRejected
+}
+
+export data RefundOutcome {
+  Committed(_ state: SimulationState, _ receipt: ReturnReceipt)
+  Rejected(_ reason: RefundFailure)
+}
+
+export fn submitReturn(_ state: SimulationState, request: ReturnRequest,
+  permission: Permission<PermissionKind::IssueRefund>, reference: EntityId<RefundKey>) -> RefundOutcome {
+  match state.orders.find(request.originalOrder) {
+    None => Rejected(UnknownOrder)
+    Some(row) => {
+      match row.value.returned {
+        Some(_) => Rejected(AlreadyReturned)
+        None => {
+          match returnOrder(request, original: row.value.checkout, stock: state.stock,
+            scope: state.scope, permission: permission, reference: reference) {
+            ReturnOutcome::Rejected(reason) => Rejected(ReturnFailed(reason))
+            Completed(receipt) => {
+              let record = RecordedSale(row.value.checkout, Some(receipt))
+              match state.orders.update(request.originalOrder, expectedRevision: row.revision, value: record) {
+                WriteOutcome::Rejected(_) => Rejected(PersistenceRejected)
+                Written(store, _) => {
+                  let refunds: EventTopic<CustomerRefunded> = Refunds
+                  let inventory: EventTopic<InventoryChanged> = Inventory
+                  let refundEvent = publish(refunds, CustomerRefunded(receipt.order, reference, receipt.payment.amount),
+                    at: request.returnedAt)
+                  let delta = receipt.stock.onHand.units - state.stock.onHand.units
+                  let inventoryEvent = publish(inventory, InventoryChanged(receipt.stock.product,
+                    receipt.stock.warehouse, Quantity<Piece>(delta)), at: request.returnedAt)
+                  let events = state.events.append(refundEvent)
+                  let updatedEvents = if delta == 0 { events } else { events.append(inventoryEvent) }
+                  Committed(SimulationState(state.scope, receipt.stock, store, updatedEvents), receipt)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@test
+fn repeatedCheckoutDoesNotReserveOrChargeAgain() -> Unit {
+  match scannerFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      let scope = OrganizationScope(EntityId<TenantKey>(1), EntityId<CompanyKey>(1))
+      let state = openSimulation(scope, stock: fixture.stock)
+      match submitCheckout(state, request: fixture.request, rules: fixture.rules, taxBasisPoints: 2000, decision: Approve) {
+        SubmissionOutcome::Committed(next, receipt) => {
+          expectEqual(next.stock.onHand.units, 7)
+          expectEqual(next.events.size, 3)
+          match submitCheckout(next, request: fixture.request, rules: fixture.rules, taxBasisPoints: 2000, decision: Approve) {
+            Replayed(previous) => expectEqual(previous.payment.amount.minorUnits, receipt.payment.amount.minorUnits)
+            _ => expect(false)
+          }
+        }
+        _ => expect(false)
+      }
+    }
+  }
+}
+
+@test
+fn fullReturnRestoresStockAndRejectsDuplicateRefund() -> Unit {
+  match scannerFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      let scope = OrganizationScope(EntityId<TenantKey>(1), EntityId<CompanyKey>(1))
+      let state = openSimulation(scope, stock: fixture.stock)
+      let principal = Principal(EntityId<PrincipalKey>(1), scope, Finance)
+      match Permission<PermissionKind::IssueRefund>.issue(principal) {
+        None => expect(false)
+        Some(permission) => {
+          match submitCheckout(state, request: fixture.request, rules: fixture.rules, taxBasisPoints: 2000, decision: Approve) {
+            SubmissionOutcome::Committed(next, sale) => {
+              let request = ReturnRequest(sale.order.id, Unwanted, Restock, sale.request.placedAt)
+              let reference = EntityId<RefundKey>(1)
+              match submitReturn(next, request: request, permission: permission, reference: reference) {
+                RefundOutcome::Committed(returned, receipt) => {
+                  expectEqual(returned.stock.onHand.units, 10)
+                  expectEqual(receipt.credit.total.minorUnits, sale.invoice.total.minorUnits)
+                  expectEqual(returned.events.size, 5)
+                  match submitReturn(returned, request: request, permission: permission, reference: reference) {
+                    RefundOutcome::Rejected(AlreadyReturned) => expect(true)
+                    _ => expect(false)
+                  }
+                }
+                _ => expect(false)
+              }
+            }
+            _ => expect(false)
+          }
+        }
+      }
+    }
+  }
+}

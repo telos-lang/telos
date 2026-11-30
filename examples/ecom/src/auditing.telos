@@ -1,0 +1,54 @@
+from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import CompletePack
+from .foundation import Money
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+// Deterministic mock audit sink. An enterprise implementation would inject
+// a transaction-scoped sink; this fixture deliberately exercises transforms.
+let auditEvents = List<String>()
+
+export const data audited(_ operation: String)
+impl Attribute for audited {}
+
+const data AuditTransform(_ operation: String)
+
+impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for AuditTransform {
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    auditEvents.append("enter:" + operation)
+    let result = invocation.proceed()
+    auditEvents.append("exit:" + operation)
+    result
+  }
+}
+
+impl<R, A: CompletePack<Type>, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for audited {
+  deriveImplementation(_ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {
+    context.transform(target, using: AuditTransform(operation))
+  }
+}
+
+export data PaymentAudit()
+
+impl PaymentAudit {
+  @audited("settle")
+  settle(_ amount: Money) -> Money = amount
+
+  @audited("refund")
+  refund(_ amount: Money) -> Money = Money(-amount.minorUnits)
+}
+
+@test
+fn attributeTransformSurvivesFamilyActivation() -> Unit {
+  let audit = PaymentAudit()
+  let start = auditEvents.size
+  let settle = &audit.settle(_)
+  expectEqual(settle(Money(500)).minorUnits, 500)
+  expectEqual(auditEvents.size, start + 2)
+  expectEqual(auditEvents.at(start), "enter:settle")
+  expectEqual(auditEvents.at(start + 1), "exit:settle")
+  expectEqual(audit.refund(Money(500)).minorUnits, -500)
+  expectEqual(auditEvents.at(start + 2), "enter:refund")
+  expectEqual(auditEvents.at(start + 3), "exit:refund")
+}

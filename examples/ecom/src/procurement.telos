@@ -1,0 +1,132 @@
+from .foundation import EntityId, SupplierKey, ProductKey, WarehouseKey, Quantity, Piece, Money, Amount, ExchangeRate, USD
+from .catalog import Supplier
+from .inventory import StockBalance
+from .organization import OrganizationScope
+from .authorization import Permission, PermissionKind, PrincipalKey
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data PurchaseOrderKey()
+export data GoodsReceiptKey()
+export data SupplierInvoiceKey()
+export data RequisitionPhase()
+export data ApprovedPhase()
+export data ReceivedPhase()
+export data MatchedPhase()
+
+// Supplier quotations can be denominated in a foreign currency; normalization
+// requires a directionally correct conversion to the operational USD currency.
+export data SupplierQuotation<C: Type>(
+  _ supplier: EntityId<SupplierKey>,
+  _ product: EntityId<ProductKey>,
+  _ quantity: Quantity<Piece>,
+  _ unitPrice: Amount<C>,
+)
+
+export fn normalizeUnitPrice<C: Type>(_ quotation: SupplierQuotation<C>,
+  using rate: ExchangeRate<C, USD>) -> Option<Money> {
+  if quotation.quantity.units <= 0 or quotation.unitPrice.minorUnits < 0 { return None }
+  let converted: Amount<USD> = rate.convert(quotation.unitPrice)
+  Some(Money(converted.minorUnits))
+}
+
+export data PurchaseTerms(
+  _ id: EntityId<PurchaseOrderKey>,
+  _ scope: OrganizationScope,
+  _ supplier: EntityId<SupplierKey>,
+  _ product: EntityId<ProductKey>,
+  _ warehouse: EntityId<WarehouseKey>,
+  _ quantity: Quantity<Piece>,
+  _ unitPrice: Money,
+)
+
+impl PurchaseTerms {
+  total -> Money = unitPrice.times(quantity.units)
+}
+
+export data GoodsReceipt(
+  _ id: EntityId<GoodsReceiptKey>,
+  _ purchase: EntityId<PurchaseOrderKey>,
+  _ quantity: Quantity<Piece>,
+)
+
+export data SupplierInvoice(
+  _ id: EntityId<SupplierInvoiceKey>,
+  _ purchase: EntityId<PurchaseOrderKey>,
+  _ supplier: EntityId<SupplierKey>,
+  _ quantity: Quantity<Piece>,
+  _ total: Money,
+)
+
+export data PurchaseProgress<S: Type> {
+  Requisition -> PurchaseProgress<RequisitionPhase>
+  Approved(_ approver: EntityId<PrincipalKey>) -> PurchaseProgress<ApprovedPhase>
+  Received(_ receipt: GoodsReceipt) -> PurchaseProgress<ReceivedPhase>
+  Matched(_ receipt: GoodsReceipt, _ invoice: SupplierInvoice) -> PurchaseProgress<MatchedPhase>
+}
+
+export data PurchaseOrder<S: Type> module(
+  _ terms: PurchaseTerms,
+  _ progress: PurchaseProgress<S>,
+)
+
+export fn requisition(_ terms: PurchaseTerms, from supplier: Supplier) -> Option<PurchaseOrder<RequisitionPhase>> {
+  if not supplier.active or supplier.id.value != terms.supplier.value { return None }
+  if terms.quantity.units <= 0 or terms.unitPrice.minorUnits < 0 { return None }
+  Some(PurchaseOrder<RequisitionPhase>(terms, Requisition))
+}
+
+export fn approve(_ purchase: PurchaseOrder<RequisitionPhase>, with permission: Permission<PermissionKind::ApprovePurchase>)
+  -> Option<PurchaseOrder<ApprovedPhase>> {
+  if not purchase.terms.scope.sameAs(permission.scope) { return None }
+  Some(PurchaseOrder<ApprovedPhase>(purchase.terms, Approved(permission.principal)))
+}
+
+export data ReceiptResult(
+  _ purchase: PurchaseOrder<ReceivedPhase>,
+  _ stock: StockBalance,
+)
+
+// Full receipt only for this checkpoint. Partial receipts need cumulative state.
+export fn receive(_ purchase: PurchaseOrder<ApprovedPhase>, stock: StockBalance, receiptId: EntityId<GoodsReceiptKey>) -> Option<ReceiptResult> {
+  let terms = purchase.terms
+  if stock.product.value != terms.product.value or stock.warehouse.value != terms.warehouse.value {
+    return None
+  }
+  match stock.receive(terms.quantity) {
+    None => None
+    Some(updated) => {
+      let receipt = GoodsReceipt(receiptId, terms.id, terms.quantity)
+      Some(ReceiptResult(PurchaseOrder<ReceivedPhase>(terms, Received(receipt)), updated))
+    }
+  }
+}
+
+export data MatchingFailure {
+  WrongPurchase
+  WrongSupplier
+  QuantityMismatch
+  PriceMismatch
+}
+
+export data MatchingOutcome {
+  Accepted(_ purchase: PurchaseOrder<MatchedPhase>)
+  Rejected(_ reason: MatchingFailure)
+}
+
+// Strict three-way matching: tolerance policies can be added without changing
+// the typed transition from received to matched.
+export fn matchInvoice(_ purchase: PurchaseOrder<ReceivedPhase>, invoice: SupplierInvoice) -> MatchingOutcome {
+  let terms = purchase.terms
+  if terms.id.value != invoice.purchase.value { return Rejected(WrongPurchase) }
+  if terms.supplier.value != invoice.supplier.value { return Rejected(WrongSupplier) }
+  match purchase.progress {
+    Received(receipt) => {
+      if invoice.quantity.units != receipt.quantity.units or invoice.quantity.units != terms.quantity.units {
+        return Rejected(QuantityMismatch)
+      }
+      if invoice.total.minorUnits != terms.total.minorUnits { return Rejected(PriceMismatch) }
+      Accepted(PurchaseOrder<MatchedPhase>(terms, Matched(receipt, invoice)))
+    }
+  }
+}

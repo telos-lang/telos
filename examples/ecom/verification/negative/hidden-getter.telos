@@ -1,0 +1,5 @@
+from ecom.product_shapes import SettlementEnvelope
+
+fn reject(_ envelope: SettlementEnvelope) -> String {
+  envelope.internalReference // ERROR: slot-only state has no synthesized getter
+}

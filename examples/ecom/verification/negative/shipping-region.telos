@@ -1,0 +1,6 @@
+from ecom.parcel import ShippingRequest, ShippingService, AddressClassification, DomesticRegion, InternationalRegion
+from ecom.foundation import OrderId
+
+fn reject(_ destination: AddressClassification<InternationalRegion>, _ service: ShippingService<DomesticRegion>) -> ShippingRequest<InternationalRegion> {
+  ShippingRequest<InternationalRegion>(OrderId(1), destination, service) // ERROR: domestic service cannot serve international region
+}

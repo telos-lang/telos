@@ -1,0 +1,14 @@
+from ecom.catalog import Offering
+from ecom.dispatch_pricing import Channel
+
+data AmbiguousEngine()
+
+impl AmbiguousEngine {
+  route(_ offering: Offering, channel: Channel) -> String = "fallback"
+  route(_ offering: Offering::Physical, channel: Channel) -> String = "physical"
+  route(_ offering: Offering, channel: Channel::Online) -> String = "online" // ERROR: overlapping incomparable domains
+}
+
+fn reject(_ engine: AmbiguousEngine, _ offering: Offering::Physical, _ channel: Channel::Online) -> String {
+  engine.route(offering, channel: channel) // ERROR: incomparable least applicable arms
+}

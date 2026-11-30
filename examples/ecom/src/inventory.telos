@@ -1,0 +1,70 @@
+from .foundation import EntityId, ProductKey, WarehouseKey, OrderId, Quantity, Piece
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data StockBalance private(
+  _ product: EntityId<ProductKey>,
+  _ warehouse: EntityId<WarehouseKey>,
+  _ onHand: Quantity<Piece>,
+  _ reserved: Quantity<Piece>,
+)
+
+impl StockBalance {
+  Self.open(_ product: EntityId<ProductKey>, at warehouse: EntityId<WarehouseKey>,
+    quantity: Quantity<Piece>) -> Option<StockBalance> {
+    if quantity.units < 0 { return None }
+    Some(StockBalance(product, warehouse, quantity, Quantity<Piece>(0)))
+  }
+
+  available -> Quantity<Piece> = Quantity<Piece>(onHand.units - reserved.units)
+
+  reserve(_ quantity: Quantity<Piece>) -> Option<StockBalance> {
+    if quantity.units <= 0 or quantity.units > available.units { return None }
+    Some(StockBalance(product, warehouse, onHand, reserved.plus(quantity)))
+  }
+
+  release(_ quantity: Quantity<Piece>) -> Option<StockBalance> {
+    if quantity.units <= 0 or quantity.units > reserved.units { return None }
+    Some(StockBalance(product, warehouse, onHand, Quantity<Piece>(reserved.units - quantity.units)))
+  }
+
+  ship(_ quantity: Quantity<Piece>) -> Option<StockBalance> {
+    if quantity.units <= 0 or quantity.units > reserved.units { return None }
+    Some(StockBalance(product, warehouse, Quantity<Piece>(onHand.units - quantity.units),
+      Quantity<Piece>(reserved.units - quantity.units)))
+  }
+
+  receive(_ quantity: Quantity<Piece>) -> Option<StockBalance> {
+    if quantity.units <= 0 { return None }
+    Some(StockBalance(product, warehouse, onHand.plus(quantity), reserved))
+  }
+}
+
+export data Reservation(
+  _ order: OrderId,
+  _ product: EntityId<ProductKey>,
+  _ warehouse: EntityId<WarehouseKey>,
+  _ quantity: Quantity<Piece>,
+)
+
+@test
+fn reservationPreservesStockInvariant() -> Unit {
+  match StockBalance.open(EntityId<ProductKey>(1), at: EntityId<WarehouseKey>(2), quantity: Quantity<Piece>(10)) {
+    None => expect(false)
+    Some(stock) => {
+      match stock.reserve(Quantity<Piece>(4)) {
+        None => expect(false)
+        Some(reserved) => {
+          expectEqual(reserved.available.units, 6)
+          match reserved.ship(Quantity<Piece>(4)) {
+            None => expect(false)
+            Some(shipped) => {
+              expectEqual(shipped.onHand.units, 6)
+              expectEqual(shipped.reserved.units, 0)
+            }
+          }
+        }
+      }
+    }
+  }
+}

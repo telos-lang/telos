@@ -14,7 +14,7 @@ type KindProduct<A: Type, B: Type>: Type {
 }
 
 data Q<K>(_ kind: K, _ magnitude: Int)
-where K |= QuantityKind
+  where K |= QuantityKind
 
 impl<K> Q<K>
   where K |= QuantityKind

@@ -1,0 +1,124 @@
+from universe.traits import Eq
+from .foundation import OrderId, Money
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data Revisioned<K: Type, E: Type>(
+  _ key: K,
+  _ revision: Int,
+  _ value: E,
+)
+
+// Persistent storage; a new revision is a new repository value.
+export data Entries<K: Type, E: Type> {
+  Empty
+  Entry(_ row: Revisioned<K, E>, _ rest: Entries<K, E>)
+}
+
+export data MemoryRepository<K: Type, E: Type> private(_ entries: Entries<K, E>)
+
+export data WriteFailure {
+  AlreadyExists
+  NotFound
+  StaleRevision(_ actual: Int)
+}
+
+export data WriteOutcome<K: Type, E: Type> {
+  Written(_ store: MemoryRepository<K, E>, _ row: Revisioned<K, E>)
+  Rejected(_ reason: WriteFailure)
+}
+
+impl<K, E> MemoryRepository<K, E> {
+  Self.empty -> MemoryRepository<K, E> {
+    MemoryRepository<K, E>(Empty)
+  }
+
+  rows -> List<Revisioned<K, E>> {
+    let result = List<Revisioned<K, E>>()
+    let mut cursor = entries
+    let mut finished = false
+    while not finished {
+      match cursor {
+        Empty => finished = true
+        Entry(row, rest) => {
+          result.append(row)
+          cursor = rest
+        }
+      }
+    }
+    result
+  }
+}
+
+fn lookup<K: Type, E: Type>(_ entries: Entries<K, E>, key: K) -> Option<Revisioned<K, E>>
+  where K |= Eq
+{
+  match entries {
+    Empty => None
+    Entry(row, rest) => {
+      if row.key == key { return Some(row) }
+      lookup(rest, key: key)
+    }
+  }
+}
+
+fn replace<K: Type, E: Type>(_ entries: Entries<K, E>, with row: Revisioned<K, E>) -> Entries<K, E>
+  where K |= Eq
+{
+  match entries {
+    Empty => Entry(row, Empty)
+    Entry(current, rest) => {
+      if current.key == row.key { return Entry(row, rest) }
+      Entry(current, replace(rest, with: row))
+    }
+  }
+}
+
+impl<K, E> MemoryRepository<K, E>
+  where K |= Eq
+{
+  find(_ key: K) -> Option<Revisioned<K, E>>
+    = lookup(entries, key: key)
+
+  create(_ key: K, value: E) -> WriteOutcome<K, E> {
+    match find(key) {
+      Some(_) => Rejected(AlreadyExists)
+      None => {
+        let row = Revisioned<K, E>(key, 1, value)
+        Written(MemoryRepository<K, E>(Entry(row, entries)), row)
+      }
+    }
+  }
+
+  update(_ key: K, expectedRevision: Int, value: E) -> WriteOutcome<K, E> {
+    match find(key) {
+      None => Rejected(NotFound)
+      Some(current) => {
+        if current.revision != expectedRevision { return Rejected(StaleRevision(current.revision)) }
+        let row = Revisioned<K, E>(key, expectedRevision + 1, value)
+        Written(MemoryRepository<K, E>(replace(entries, with: row)), row)
+      }
+    }
+  }
+}
+
+@test
+fn optimisticWriteRejectsStaleRevision() -> Unit {
+  let store = MemoryRepository<OrderId, Money>.empty
+  match store.create(OrderId(1), value: Money(100)) {
+    Rejected(_) => expect(false)
+    Written(created, row) => {
+      expectEqual(row.revision, 1)
+      match created.update(OrderId(1), expectedRevision: 1, value: Money(200)) {
+        Rejected(_) => expect(false)
+        Written(updated, second) => {
+          expectEqual(second.revision, 2)
+          match updated.update(OrderId(1), expectedRevision: 1, value: Money(300)) {
+            Rejected(StaleRevision(actual)) => expectEqual(actual, 2)
+            _ => expect(false)
+          }
+        }
+      }
+    }
+  }
+}

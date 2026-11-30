@@ -1,0 +1,7 @@
+from ecom.policies import DiscountPolicy
+from ecom.foundation import Money
+
+fn reject(_ policy: DiscountPolicy) -> Money {
+  let capability = &policy.apply(_)
+  capability(Money(100), unexpected: true) // ERROR: selector outside acquired fragment
+}

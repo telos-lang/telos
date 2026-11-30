@@ -1,0 +1,46 @@
+from .foundation import Money
+from .catalog import Customer, CustomerSegment
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// A first-class pricing strategy with a stable, typed callable contract.
+export data DiscountPolicy(_ basisPoints: Int, _ minimum: Money)
+
+impl DiscountPolicy {
+  apply(_ amount: Money) -> Money {
+    if amount.minorUnits < minimum.minorUnits { return amount }
+    if basisPoints < 0 or basisPoints > 10000 { return amount }
+    Money(amount.minorUnits - (amount.minorUnits * basisPoints) ~/ 10000)
+  }
+}
+
+export fn applyPolicies(_ amount: Money, using policies: List<(Money) -> Money>) -> Money {
+  let mut result = amount
+  let mut i = 0
+  while i < policies.size {
+    result = policies.at(i).call(result)
+    i = i + 1
+  }
+  result
+}
+
+export fn eligible(_ customer: Customer, using predicate: (Customer) -> Bool) -> Bool {
+  customer.active and predicate.call(customer)
+}
+
+@test
+fn boundFamilyRetainsPolicyReceiver() -> Unit {
+  let policy = DiscountPolicy(1000, Money(1000))
+  let apply = &policy.apply(_)
+  let discounted: Money = apply(Money(2000))
+  expectEqual(discounted.minorUnits, 1800)
+}
+
+@test
+fn closuresComposeIndependentPolicies() -> Unit {
+  let policies = List<(Money) -> Money>()
+  let fixed = Money(100)
+  policies.append(|amount: Money| { amount.minus(fixed) })
+  policies.append(|amount: Money| { Money(amount.minorUnits ~/ 2) })
+  expectEqual(applyPolicies(Money(1000), using: policies).minorUnits, 450)
+}

@@ -1,0 +1,117 @@
+// Cohesive, synthetic enterprise seed data. Every identifier is deterministic.
+from .foundation import EntityId, ProductKey, WarehouseKey, SupplierKey, CustomerId, Money, Amount, EUR, USD, ExchangeRate, Quantity, Piece
+from .organization import Tenant, TenantKey, LegalEntity, CompanyKey, Branch, BranchKey, OrganizationScope
+from .catalog import Customer, CustomerSegment, Supplier, Offering
+from .parcel import CountryCode
+from .inventory import StockBalance
+from .authorization import Principal, PrincipalKey, Role, Permission, PermissionKind
+from .procurement import PurchaseOrderKey, GoodsReceiptKey, SupplierInvoiceKey, SupplierQuotation, PurchaseTerms, SupplierInvoice, MatchingOutcome, requisition(_, from), approve(_, with), receive(_, stock, receiptId), matchInvoice(_, invoice), normalizeUnitPrice(_, using)
+from .accounting import Journal, supplierJournal(_)
+from .workflows import CheckoutFixture, scannerFixture()
+from .simulation import SimulationState, openSimulation(_, stock)
+from .reporting import ReportMetric, report(_, on)
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data EnterpriseFixture(
+  _ tenant: Tenant,
+  _ company: LegalEntity,
+  _ branch: Branch,
+  _ scope: OrganizationScope,
+  _ buyer: Principal,
+  _ finance: Principal,
+  _ supplier: Supplier,
+  _ checkout: CheckoutFixture,
+)
+
+export fn meridianFixture() -> Option<EnterpriseFixture> {
+  let tenant = Tenant(EntityId<TenantKey>(1), "Meridian Commerce Group")
+  let company = LegalEntity(EntityId<CompanyKey>(1), tenant.id, "Meridian Commerce US", CountryCode("US"))
+  let branch = Branch(EntityId<BranchKey>(1), company.id, "Regional distribution", EntityId<WarehouseKey>(1))
+  let scope = OrganizationScope(tenant.id, company.id)
+  let buyer = Principal(EntityId<PrincipalKey>(1), scope, Buyer)
+  let finance = Principal(EntityId<PrincipalKey>(2), scope, Finance)
+  let supplier = Supplier(EntityId<SupplierKey>(1), "Meridian Equipment Supply", true)
+  match scannerFixture() {
+    None => None
+    Some(fixture) => Some(EnterpriseFixture(tenant, company, branch, scope, buyer, finance, supplier, fixture))
+  }
+}
+
+@test
+fn purchaseToPayRequiresApprovalAndThreeWayMatching() -> Unit {
+  match meridianFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      let terms = PurchaseTerms(EntityId<PurchaseOrderKey>(1), fixture.scope, fixture.supplier.id,
+        fixture.checkout.stock.product, fixture.branch.warehouse, Quantity<Piece>(5), Money(6000))
+      match requisition(terms, from: fixture.supplier) {
+        None => expect(false)
+        Some(draft) => {
+          match Permission<PermissionKind::ApprovePurchase>.issue(fixture.buyer) {
+            None => expect(false)
+            Some(permission) => {
+              match approve(draft, with: permission) {
+                None => expect(false)
+                Some(approved) => {
+                  match receive(approved, stock: fixture.checkout.stock, receiptId: EntityId<GoodsReceiptKey>(1)) {
+                    None => expect(false)
+                    Some(received) => {
+                      expectEqual(received.stock.onHand.units, 15)
+                      let bad = SupplierInvoice(EntityId<SupplierInvoiceKey>(1), terms.id, terms.supplier, terms.quantity, Money(30001))
+                      match matchInvoice(received.purchase, invoice: bad) {
+                        Rejected(PriceMismatch) => expect(true)
+                        _ => expect(false)
+                      }
+                      let bill = SupplierInvoice(EntityId<SupplierInvoiceKey>(2), terms.id, terms.supplier, terms.quantity, terms.total)
+                      match matchInvoice(received.purchase, invoice: bill) {
+                        Rejected(_) => expect(false)
+                        Accepted(matched) => {
+                          match supplierJournal(matched) {
+                            None => expect(false)
+                            Some(journal) => expectEqual(Journal.balance(journal.postings), 0)
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@test
+fn supplierQuoteUsesDirectionallyTypedExchangeRate() -> Unit {
+  let supplier = EntityId<SupplierKey>(1)
+  let quotation = SupplierQuotation<EUR>(supplier, EntityId<ProductKey>(11), Quantity<Piece>(5), Amount<EUR>(5000))
+  match ExchangeRate<EUR, USD>.of(6, over: 5) {
+    None => expect(false)
+    Some(rate) => {
+      match normalizeUnitPrice(quotation, using: rate) {
+        None => expect(false)
+        Some(price) => expectEqual(price.minorUnits, 6000)
+      }
+    }
+  }
+}
+
+@test
+fn reportResultTypeDependsOnMetric() -> Unit {
+  match meridianFixture() {
+    None => expect(false)
+    Some(fixture) => {
+      let state = openSimulation(fixture.scope, stock: fixture.checkout.stock)
+      let salesMetric: ReportMetric<Money> = GrossSales
+      let inventoryMetric: ReportMetric<Quantity<Piece>> = AvailableStock
+      let gross: Money = report(salesMetric, on: state)
+      let available: Quantity<Piece> = report(inventoryMetric, on: state)
+      expectEqual(gross.minorUnits, 0)
+      expectEqual(available.units, 10)
+    }
+  }
+}

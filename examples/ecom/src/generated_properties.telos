@@ -1,0 +1,69 @@
+from hypothesis.core.settings import Settings
+from hypothesis.core.result import PropertyResult
+from hypothesis.property.property import Property
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+from testkit import test, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from testkit.assertions import expect(_), expectEqual(_, _)
+from .foundation import EntityId, ProductKey, WarehouseKey, Piece, Quantity
+from .inventory import StockBalance
+from .fiscal import Rate, Rounding
+
+fn deterministicContext(_ name: String) -> TestContext {
+  let path = List<String>()
+  path.append("ecom")
+  path.append(name)
+  let id = TestId(lane: TestLane::Runtime, namespace: "ecom", path: path)
+  let instance = TestInstanceIdentity(run: TestRunIdentity(key: "ecom-fixed-seed"), test: id, ordinal: 0)
+  TestContext(instance: instance, seedRoot: 20261130, laneOrdinal: 0)
+}
+
+fn roundTrip(_ units: Int) -> Bool {
+  match StockBalance.open(EntityId<ProductKey>(1), at: EntityId<WarehouseKey>(1),
+    quantity: Quantity<Piece>(units + 1)) {
+    None => false
+    Some(stock) => {
+      match stock.reserve(Quantity<Piece>(units + 1)) {
+        None => false
+        Some(reserved) => {
+          match reserved.release(Quantity<Piece>(units + 1)) {
+            None => false
+            Some(restored) => restored.onHand.units == stock.onHand.units and
+              restored.available.units == stock.available.units and restored.reserved.units == 0
+          }
+        }
+      }
+    }
+  }
+}
+
+@test
+fn generatedStockRoundTrips() -> Unit {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 1000000, shrinkTowards: 0),
+    property: |units: Int| { roundTrip(units) },
+    identity: #stockRoundTrip,
+  )
+  let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
+  match Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("stock")) {
+    Passed(statistics) => expectEqual(statistics.validExamples, 100)
+    _ => expect(false)
+  }
+}
+
+@test
+fn generatedSignedFiscalRounding() -> Unit {
+  let rate = Rate.basisPoints(1750)
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: -1000000, max: 1000000, shrinkTowards: 0),
+    property: |amount: Int| {
+      rate.apply(-amount, rounding: HalfEven) == -rate.apply(amount, rounding: HalfEven)
+    },
+    identity: #signedRounding,
+  )
+  let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
+  match Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("rounding")) {
+    Passed(statistics) => expectEqual(statistics.validExamples, 100)
+    _ => expect(false)
+  }
+}

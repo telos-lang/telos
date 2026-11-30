@@ -1,0 +1,96 @@
+from .foundation import EntityId, InvoiceKey, OrderId, CustomerId, Money, OrderTime
+from .pricing import Quote
+from .procurement import PurchaseOrderKey, SupplierInvoiceKey, SupplierInvoice
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data CreditNoteKey()
+export data Invoice(
+  _ id: EntityId<InvoiceKey>,
+  _ order: OrderId,
+  _ customer: CustomerId,
+  _ issuedAt: OrderTime,
+  _ net: Money,
+  _ tax: Money,
+)
+
+impl Invoice {
+  total -> Money = net.plus(tax)
+}
+
+export data CreditNote(
+  _ id: EntityId<CreditNoteKey>,
+  _ invoice: EntityId<InvoiceKey>,
+  _ issuedAt: OrderTime,
+  _ net: Money,
+  _ tax: Money,
+)
+
+impl CreditNote {
+  total -> Money = net.plus(tax)
+}
+
+export fn issueInvoice(_ id: EntityId<InvoiceKey>, order: OrderId, customer: CustomerId, at time: OrderTime,
+  quote: Quote) -> Option<Invoice> {
+  if quote.net.minorUnits < 0 or quote.tax.minorUnits < 0 { return None }
+  if quote.total.minorUnits != quote.net.minorUnits + quote.tax.minorUnits { return None }
+  Some(Invoice(id, order, customer, time, quote.net, quote.tax))
+}
+
+// Document keys carry both the identity and the corresponding result type.
+export data DocumentKey<D: Type> {
+  CustomerInvoice(_ id: EntityId<InvoiceKey>) -> DocumentKey<Invoice>
+  SupplierBill(_ id: EntityId<SupplierInvoiceKey>) -> DocumentKey<SupplierInvoice>
+  CustomerCredit(_ id: EntityId<CreditNoteKey>) -> DocumentKey<CreditNote>
+}
+
+export data DocumentArchive(
+  _ invoices: List<Invoice>,
+  _ supplierBills: List<SupplierInvoice>,
+  _ creditNotes: List<CreditNote>,
+)
+
+export fn findDocument<D: Type>(_ key: DocumentKey<D>, in archive: DocumentArchive) -> Option<D> {
+  match key {
+    CustomerInvoice(id) => {
+      let mut i = 0
+      while i < archive.invoices.size {
+        let invoice = archive.invoices.at(i)
+        if invoice.id.value == id.value { return Some(invoice) }
+        i = i + 1
+      }
+      None
+    }
+    SupplierBill(id) => {
+      let mut i = 0
+      while i < archive.supplierBills.size {
+        let invoice = archive.supplierBills.at(i)
+        if invoice.id.value == id.value { return Some(invoice) }
+        i = i + 1
+      }
+      None
+    }
+    CustomerCredit(id) => {
+      let mut i = 0
+      while i < archive.creditNotes.size {
+        let note = archive.creditNotes.at(i)
+        if note.id.value == id.value { return Some(note) }
+        i = i + 1
+      }
+      None
+    }
+  }
+}
+
+@test
+fn documentKeyDeterminesLookupResult() -> Unit {
+  let invoices = List<Invoice>()
+  invoices.append(Invoice(EntityId<InvoiceKey>(1), OrderId(10), CustomerId(7), OrderTime(100), Money(1000), Money(200)))
+  let archive = DocumentArchive(invoices, List<SupplierInvoice>(), List<CreditNote>())
+  let key: DocumentKey<Invoice> = CustomerInvoice(EntityId<InvoiceKey>(1))
+  let invoice: Option<Invoice> = findDocument(key, in: archive)
+  match invoice {
+    Some(value) => expectEqual(value.total.minorUnits, 1200)
+    None => expect(false)
+  }
+}

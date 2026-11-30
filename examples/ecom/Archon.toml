@@ -1,0 +1,12 @@
+[package]
+name = "ecom"
+namespace = "ecom"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../packages/testkit" }
+
+measure = { path = "../../packages/measure" }
+hypothesis = { path = "../../packages/hypothesis" }

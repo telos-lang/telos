@@ -1,0 +1,81 @@
+from .foundation import Money, Quantity, Piece, CustomerId, EntityId, ProductKey
+from .catalog import Customer, CustomerSegment, Offering
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data PricingRule {
+  Volume(_ minimum: Int, _ basisPoints: Int)
+  Wholesale(_ basisPoints: Int)
+  Fixed(_ reduction: Money)
+}
+
+export data PriceAdjustment(_ rule: PricingRule, _ reduction: Money)
+export data Quote(
+  _ subtotal: Money,
+  _ adjustments: List<PriceAdjustment>,
+  _ net: Money,
+  _ tax: Money,
+  _ total: Money,
+)
+
+fn boundedReduction(_ proposed: Int, _ remaining: Int) -> Int {
+  if proposed < 0 { return 0 }
+  if proposed > remaining { return remaining }
+  proposed
+}
+
+fn discount(_ rule: PricingRule, for customer: Customer, quantity: Int, remaining: Int) -> Int {
+  match rule {
+    Volume(minimum, basisPoints) => {
+      if quantity < minimum { return 0 }
+      boundedReduction((remaining * basisPoints) ~/ 10000, remaining)
+    }
+    PricingRule::Wholesale(basisPoints) => {
+      match customer.segment {
+        Retail => 0
+        CustomerSegment::Wholesale => boundedReduction((remaining * basisPoints) ~/ 10000, remaining)
+        Enterprise => boundedReduction((remaining * basisPoints) ~/ 10000, remaining)
+      }
+    }
+    Fixed(reduction) => boundedReduction(reduction.minorUnits, remaining)
+  }
+}
+
+export fn quote(_ offering: Offering, for customer: Customer, quantity: Quantity<Piece>,
+  rules: List<PricingRule>, taxBasisPoints: Int) -> Option<Quote> {
+  if not customer.active or quantity.units <= 0 or offering.listPrice.minorUnits < 0 { return None }
+  if taxBasisPoints < 0 or taxBasisPoints > 10000 { return None }
+  let subtotal = offering.listPrice.times(quantity.units)
+  let adjustments = List<PriceAdjustment>()
+  let mut remaining = subtotal.minorUnits
+  let mut i = 0
+  while i < rules.size {
+    let rule = rules.at(i)
+    let reduction = discount(rule, for: customer, quantity: quantity.units, remaining: remaining)
+    if reduction > 0 {
+      adjustments.append(PriceAdjustment(rule, Money(reduction)))
+      remaining = remaining - reduction
+    }
+    i = i + 1
+  }
+  let net = Money(remaining)
+  let tax = Money((remaining * taxBasisPoints) ~/ 10000)
+  Some(Quote(subtotal, adjustments, net, tax, net.plus(tax)))
+}
+
+@test
+fn stackedPricingProducesExplainableQuote() -> Unit {
+  let customer = Customer(CustomerId(1), "Meridian", CustomerSegment::Wholesale, Money(100000), true)
+  let offering: Offering = Physical(EntityId<ProductKey>(1), "Scanner", Money(10000), 900)
+  let rules: List<PricingRule> = [Volume(3, 1000), PricingRule::Wholesale(500)]
+  match quote(offering, for: customer, quantity: Quantity<Piece>(3), rules: rules, taxBasisPoints: 2000) {
+    Some(value) => {
+      expectEqual(value.subtotal.minorUnits, 30000)
+      expectEqual(value.adjustments.size, 2)
+      expectEqual(value.net.minorUnits, 25650)
+      expectEqual(value.tax.minorUnits, 5130)
+      expectEqual(value.total.minorUnits, 30780)
+    }
+    None => expect(false)
+  }
+}

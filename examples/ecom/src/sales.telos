@@ -1,0 +1,135 @@
+from .foundation import OrderId, CustomerId, ProductKey, EntityId, Money, OrderTime, Quantity, Piece
+from .query import Order, OrderState
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data DraftPhase()
+export data SubmittedPhase()
+export data ConfirmedPhase()
+export data FulfilledPhase()
+export data CancelledPhase()
+
+// A line is an immutable commercial commitment, not a mutable catalog reference.
+export data SalesLine private(
+  _ product: EntityId<ProductKey>,
+  _ quantity: Quantity<Piece>,
+  _ unitPrice: Money,
+)
+
+impl SalesLine {
+  Self.of(_ product: EntityId<ProductKey>, quantity: Quantity<Piece>, unitPrice: Money) -> Option<SalesLine> {
+    if quantity.units <= 0 or unitPrice.minorUnits < 0 { return None }
+    Some(SalesLine(product, quantity, unitPrice))
+  }
+
+  total -> Money = unitPrice.times(quantity.units)
+}
+
+export data SalesLines {
+  Empty
+  Line(_ item: SalesLine, _ remaining: SalesLines)
+}
+
+impl SalesLines {
+  total -> Money {
+    match self {
+      Empty => Money(0)
+      Line(item, remaining) => item.total.plus(remaining.total)
+    }
+  }
+}
+
+export data SalesHeader(
+  _ id: OrderId,
+  _ customer: CustomerId,
+  _ lines: SalesLines,
+  _ createdAt: OrderTime,
+)
+
+export data SalesProgress<S: Type> {
+  Draft -> SalesProgress<DraftPhase>
+  Submitted(_ submittedAt: OrderTime) -> SalesProgress<SubmittedPhase>
+  Confirmed(_ confirmedAt: OrderTime, _ total: Money) -> SalesProgress<ConfirmedPhase>
+  Fulfilled(_ fulfilledAt: OrderTime, _ total: Money) -> SalesProgress<FulfilledPhase>
+  Cancelled(_ reason: String) -> SalesProgress<CancelledPhase>
+}
+
+export data SalesOrder<S: Type> module(
+  _ header: SalesHeader,
+  _ progress: SalesProgress<S>,
+)
+
+export fn draftOrder(_ header: SalesHeader) -> SalesOrder<DraftPhase> {
+  SalesOrder<DraftPhase>(header, Draft)
+}
+
+export fn submit(_ order: SalesOrder<DraftPhase>, at time: OrderTime) -> Option<SalesOrder<SubmittedPhase>> {
+  if time.epochNanos < order.header.createdAt.epochNanos { return None }
+  match order.header.lines {
+    Empty => None
+    Line(_, _) => Some(SalesOrder<SubmittedPhase>(order.header, Submitted(time)))
+  }
+}
+
+export fn confirm(_ order: SalesOrder<SubmittedPhase>, at time: OrderTime, total: Money) -> Option<SalesOrder<ConfirmedPhase>> {
+  if total.minorUnits < 0 { return None }
+  match order.progress {
+    Submitted(submittedAt) => {
+      if time.epochNanos < submittedAt.epochNanos { return None }
+      Some(SalesOrder<ConfirmedPhase>(order.header, Confirmed(time, total)))
+    }
+  }
+}
+
+export fn fulfill(_ order: SalesOrder<ConfirmedPhase>, at time: OrderTime) -> Option<SalesOrder<FulfilledPhase>> {
+  match order.progress {
+    Confirmed(confirmedAt, total) => {
+      if time.epochNanos < confirmedAt.epochNanos { return None }
+      Some(SalesOrder<FulfilledPhase>(order.header, Fulfilled(time, total)))
+    }
+  }
+}
+
+export fn cancel(_ order: SalesOrder<SubmittedPhase>, reason: String) -> SalesOrder<CancelledPhase> {
+  SalesOrder<CancelledPhase>(order.header, Cancelled(reason))
+}
+
+// The query record is deliberately a read model rather than the write aggregate.
+export fn toReadModel<S: Type>(_ order: SalesOrder<S>) -> Order {
+  let header = order.header
+  match order.progress {
+    Draft => Order(header.id, header.customer, header.lines.total, header.createdAt, None, OrderState::Draft)
+    Submitted(_) => Order(header.id, header.customer, header.lines.total, header.createdAt, None, Placed)
+    Confirmed(_, total) => Order(header.id, header.customer, total, header.createdAt, None, Placed)
+    Fulfilled(time, total) => Order(header.id, header.customer, total, header.createdAt, Some(time), OrderState::Fulfilled)
+    Cancelled(_) => Order(header.id, header.customer, header.lines.total, header.createdAt, None, OrderState::Cancelled)
+  }
+}
+
+@test
+fn orderLifecycleHasTypedTransitions() -> Unit {
+  match SalesLine.of(EntityId<ProductKey>(11), quantity: Quantity<Piece>(2), unitPrice: Money(1500)) {
+    None => expect(false)
+    Some(line) => {
+      let draft = draftOrder(SalesHeader(OrderId(1), CustomerId(7), Line(line, Empty), OrderTime(10)))
+      match submit(draft, at: OrderTime(11)) {
+        None => expect(false)
+        Some(submitted) => {
+          match confirm(submitted, at: OrderTime(12), total: Money(3000)) {
+            None => expect(false)
+            Some(confirmed) => {
+              match fulfill(confirmed, at: OrderTime(13)) {
+                None => expect(false)
+                Some(fulfilled) => {
+                  let readModel = toReadModel(fulfilled)
+                  expectEqual(readModel.total.minorUnits, 3000)
+                  expect(readModel.state === OrderState::Fulfilled)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

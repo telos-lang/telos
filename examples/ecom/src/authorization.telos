@@ -1,0 +1,58 @@
+from .foundation import EntityId
+from .organization import OrganizationScope
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Static value classifier: the permission itself indexes the capability type.
+export const data PermissionKind {
+  ApprovePurchase
+  IssueRefund
+  PostJournal
+  ReadReports
+}
+
+export data Role {
+  Clerk
+  Buyer
+  Finance
+  Administrator
+}
+
+export data PrincipalKey()
+export data Principal(
+  _ id: EntityId<PrincipalKey>,
+  _ scope: OrganizationScope,
+  _ role: Role,
+)
+
+export fn permits(_ role: Role, permission: PermissionKind) -> Bool {
+  match role {
+    Clerk => permission === PermissionKind::ReadReports
+    Buyer => permission === PermissionKind::ApprovePurchase or permission === PermissionKind::ReadReports
+    Finance => permission === PermissionKind::IssueRefund or permission === PermissionKind::PostJournal or permission === PermissionKind::ReadReports
+    Administrator => true
+  }
+}
+
+// This is a simulated authorization token, not a cryptographic credential.
+// Only the policy factory may construct one.
+export data Permission<P: PermissionKind> private(
+  _ principal: EntityId<PrincipalKey>,
+  _ scope: OrganizationScope,
+)
+
+impl<P: PermissionKind> Permission<P> {
+  Self.issue(_ principal: Principal) -> Option<Permission<P>> {
+    if not permits(principal.role, permission: P) { return None }
+    Some(Permission<P>(principal.id, principal.scope))
+  }
+
+  kind -> PermissionKind = P
+}
+
+@test
+fn staticPermissionClassifierRetainsItsValue() -> Unit {
+  let role: Role = Buyer
+  expect(permits(role, permission: ApprovePurchase))
+  expect(not permits(role, permission: IssueRefund))
+}

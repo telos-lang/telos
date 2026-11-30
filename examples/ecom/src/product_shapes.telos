@@ -1,0 +1,77 @@
+from .foundation import OrderId, CustomerId, OrderTime, Money
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Reusable record shape aliases contribute structure, not nominal identity.
+export type DocumentIdentity = {
+  order: OrderId
+  customer: CustomerId
+}
+
+export type DocumentDates = {
+  issuedAt: OrderTime
+  dueAt: OrderTime
+}
+
+export type InvoiceFields = {
+  **DocumentIdentity
+  **DocumentDates
+  total: Money
+}
+
+export data InvoiceRow {
+  **InvoiceFields
+}
+
+export data SettlementEnvelope(
+  _ order: OrderId,
+  _ amount: Money,
+  _ _internalReference: String,
+)
+
+impl SettlementEnvelope {
+  matchesReference(_ candidate: String) -> Bool = _internalReference == candidate
+}
+
+export const data PaymentTerms(
+  _ days: Int = 30,
+  _ graceDays: Int = 5,
+  _ totalDays: Int = days + graceDays,
+)
+
+const standardTerms = PaymentTerms()
+
+@test
+fn productCompositionPreservesNamedComponents() -> Unit {
+  let invoice = InvoiceRow {
+    order: OrderId(1)
+    customer: CustomerId(2)
+    issuedAt: OrderTime(0)
+    dueAt: OrderTime(30)
+    total: Money(1000)
+  }
+  expectEqual(invoice.order.value, 1)
+  expectEqual(invoice.customer.value, 2)
+  expectEqual(invoice.total.minorUnits, 1000)
+}
+
+@test
+fn hiddenSlotIsStateButNotPublicBehavior() -> Unit {
+  let first = SettlementEnvelope(OrderId(1), Money(500), "internal-a")
+  let second = SettlementEnvelope(OrderId(1), Money(500), "internal-b")
+  expect(first.matchesReference("internal-a"))
+  expect(not second.matchesReference("internal-a"))
+  expect(not (first === second))
+  expect(first === SettlementEnvelope(OrderId(1), Money(500), "internal-a"))
+}
+
+@test
+fn defaultsObserveEarlierInitializedComponents() -> Unit {
+  let custom = PaymentTerms(10, 2)
+  let override = PaymentTerms(10, 2, 99)
+  let explicitDefault = PaymentTerms(_, 2, _)
+  expectEqual(standardTerms.totalDays, 35)
+  expectEqual(custom.totalDays, 12)
+  expectEqual(override.totalDays, 99)
+  expectEqual(explicitDefault.totalDays, 32)
+}

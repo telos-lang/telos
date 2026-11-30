@@ -1,0 +1,5 @@
+from ecom.events import DomainEvent, EventTopic, OrderCompleted, CustomerRefunded, deliver(_, to, using)
+
+fn reject(_ event: DomainEvent, _ topic: EventTopic<OrderCompleted>, _ handler: (CustomerRefunded) -> Unit) -> Bool {
+  deliver(event, to: topic, using: handler) // ERROR: incompatible handler payload
+}

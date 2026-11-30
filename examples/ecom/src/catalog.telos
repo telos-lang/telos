@@ -1,0 +1,67 @@
+from .foundation import EntityId, ProductKey, SupplierKey, CustomerId, Money
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data CustomerSegment {
+  Retail
+  Wholesale
+  Enterprise
+}
+
+export data Customer(
+  _ id: CustomerId,
+  _ name: String,
+  _ segment: CustomerSegment,
+  _ creditLimit: Money,
+  _ active: Bool,
+)
+
+export data Supplier(
+  _ id: EntityId<SupplierKey>,
+  _ name: String,
+  _ active: Bool,
+)
+
+// The variants own their concrete structural state.
+export data Offering {
+  id: EntityId<ProductKey>
+  name: String
+  price: Money
+
+  Physical(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ weightGrams: Int)
+  Digital(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ license: String)
+  Service(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ durationMinutes: Int)
+  Bundle(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ components: List<Offering>)
+}
+
+impl Offering {
+  identifier -> EntityId<ProductKey> = id
+
+  listPrice -> Money = price
+
+  requiresStock -> Bool {
+    match self {
+      Physical(_, _, _, _) => true
+      Digital(_, _, _, _) => false
+      Service(_, _, _, _) => false
+      Bundle(_, _, _, components) => {
+        let mut i = 0
+        while i < components.size {
+          if components.at(i).requiresStock { return true }
+          i = i + 1
+        }
+        false
+      }
+    }
+  }
+}
+
+@test
+fn bundleRecursivelyRequiresStock() -> Unit {
+  let digital: Offering = Digital(EntityId<ProductKey>(1), "License", Money(500), "seat")
+  let physical: Offering = Physical(EntityId<ProductKey>(2), "Scanner", Money(2500), 900)
+  let bundle: Offering = Bundle(EntityId<ProductKey>(3), "Starter kit", Money(2700), [digital, physical])
+  expect(not digital.requiresStock)
+  expect(bundle.requiresStock)
+  expectEqual(bundle.listPrice.minorUnits, 2700)
+}

@@ -1,0 +1,132 @@
+from .foundation import Money, OrderId, EntityId, TransactionKey, RefundKey
+from .pricing import Quote
+from .procurement import PurchaseOrder, MatchedPhase, SupplierInvoiceKey
+from testkit import test
+from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+
+export data Account {
+  Cash
+  Receivable
+  SalesRevenue
+  TaxPayable
+  InventoryAsset
+  CostOfGoods
+  Payable
+}
+
+export data Posting {
+  Debit(_ account: Account, _ amount: Money)
+  Credit(_ account: Account, _ amount: Money)
+}
+
+// Store an immutable recursive posting chain to prevent mutation after validation.
+export data PostingChain {
+  End
+  Entry(_ posting: Posting, _ rest: PostingChain)
+}
+
+export data JournalSource {
+  SalesInvoice(_ order: OrderId)
+  PaymentCapture(_ order: OrderId, _ transaction: EntityId<TransactionKey>)
+  CustomerRefund(_ order: OrderId, _ refund: EntityId<RefundKey>)
+  SupplierBill(_ invoice: EntityId<SupplierInvoiceKey>)
+}
+
+export data Journal private(_ source: JournalSource, _ postings: PostingChain)
+
+impl Journal {
+  Self.balance(_ postings: PostingChain) -> Int {
+    match postings {
+      End => 0
+      Entry(posting, rest) => {
+        let amount = match posting {
+          Debit(_, value) => value.minorUnits
+          Credit(_, value) => -value.minorUnits
+        }
+        amount + Journal.balance(rest)
+      }
+    }
+  }
+
+  Self.valid(_ postings: PostingChain) -> Bool {
+    match postings {
+      End => true
+      Entry(posting, rest) => {
+        let amount = match posting {
+          Debit(_, value) => value.minorUnits
+          Credit(_, value) => value.minorUnits
+        }
+        amount >= 0 and Journal.valid(rest)
+      }
+    }
+  }
+
+  Self.post(_ order: OrderId, postings: PostingChain) -> Option<Journal> {
+    Journal.postFor(SalesInvoice(order), postings: postings)
+  }
+
+  Self.debitTotal(_ postings: PostingChain) -> Int {
+    match postings {
+      End => 0
+      Entry(posting, rest) => {
+        let amount = match posting {
+          Debit(_, value) => value.minorUnits
+          Credit(_, _) => 0
+        }
+        amount + Journal.debitTotal(rest)
+      }
+    }
+  }
+
+  Self.postFor(_ source: JournalSource, postings: PostingChain) -> Option<Journal> {
+    match postings {
+      End => None
+      Entry(_, _) => {
+        if not Journal.valid(postings) or Journal.balance(postings) != 0 or Journal.debitTotal(postings) <= 0 { return None }
+        Some(Journal(source, postings))
+      }
+    }
+  }
+}
+
+export fn invoiceJournal(_ order: OrderId, quote: Quote) -> Option<Journal> {
+  Journal.post(order, postings: Entry(Debit(Receivable, quote.total),
+    Entry(Credit(SalesRevenue, quote.net), Entry(Credit(TaxPayable, quote.tax), End))))
+}
+
+// The customer invoice and settlement are separate business events.
+export fn paymentJournal(_ order: OrderId, transaction: EntityId<TransactionKey>, amount: Money) -> Option<Journal> {
+  Journal.postFor(PaymentCapture(order, transaction), postings:
+    Entry(Debit(Cash, amount), Entry(Credit(Receivable, amount), End)))
+}
+
+export fn refundJournal(_ order: OrderId, reference: EntityId<RefundKey>, net: Money, tax: Money) -> Option<Journal> {
+  Journal.postFor(CustomerRefund(order, reference), postings:
+    Entry(Debit(SalesRevenue, net), Entry(Debit(TaxPayable, tax), Entry(Credit(Cash, net.plus(tax)), End))))
+}
+
+// Simplified periodic purchase accounting. No tax or landed-cost policy is assumed.
+export fn supplierJournal(_ purchase: PurchaseOrder<MatchedPhase>) -> Option<Journal> {
+  match purchase.progress {
+    Matched(_, invoice) => Journal.postFor(SupplierBill(invoice.id), postings:
+      Entry(Debit(InventoryAsset, invoice.total), Entry(Credit(Payable, invoice.total), End)))
+  }
+}
+
+@test
+fn rejectsUnbalancedJournal() -> Unit {
+  let postings: PostingChain = Entry(Debit(Cash, Money(100)), Entry(Credit(SalesRevenue, Money(99)), End))
+  match Journal.post(OrderId(1), postings: postings) {
+    None => expect(true)
+    Some(_) => expect(false)
+  }
+}
+
+@test
+fn admitsBalancedJournal() -> Unit {
+  let postings: PostingChain = Entry(Debit(Cash, Money(100)), Entry(Credit(SalesRevenue, Money(100)), End))
+  match Journal.post(OrderId(1), postings: postings) {
+    None => expect(false)
+    Some(journal) => expectEqual(Journal.balance(journal.postings), 0)
+  }
+}

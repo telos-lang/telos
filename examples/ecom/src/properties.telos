@@ -1,0 +1,53 @@
+from .foundation import EntityId, ProductKey, WarehouseKey, Piece, Quantity
+from .inventory import StockBalance
+from .fiscal import Rate, Rounding
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Deterministic bounded exhaustive workloads, no external random source.
+@test
+fn reserveThenReleaseRestoresEverySmallStockState() -> Unit {
+  let mut onHand = 1
+  while onHand <= 20 {
+    match StockBalance.open(EntityId<ProductKey>(1), at: EntityId<WarehouseKey>(1),
+      quantity: Quantity<Piece>(onHand)) {
+      None => expect(false)
+      Some(stock) => {
+        let mut count = 1
+        while count <= onHand {
+          match stock.reserve(Quantity<Piece>(count)) {
+            None => expect(false)
+            Some(reserved) => {
+              expectEqual(reserved.available.units + reserved.reserved.units, onHand)
+              match reserved.release(Quantity<Piece>(count)) {
+                None => expect(false)
+                Some(restored) => {
+                  expectEqual(restored.onHand.units, stock.onHand.units)
+                  expectEqual(restored.reserved.units, stock.reserved.units)
+                }
+              }
+            }
+          }
+          count = count + 1
+        }
+      }
+    }
+    onHand = onHand + 1
+  }
+}
+
+@test
+fn roundedRateIsMonotoneAndOddAcrossSignedDomain() -> Unit {
+  let mut points = 0
+  while points <= 10000 {
+    let rate = Rate.basisPoints(points)
+    let mut value = 0
+    while value <= 100 {
+      let rounded = rate.apply(value, rounding: HalfEven)
+      expectEqual(rate.apply(-value, rounding: HalfEven), -rounded)
+      expect(rate.apply(value + 1, rounding: HalfEven) >= rounded)
+      value = value + 1
+    }
+    points = points + 250
+  }
+}

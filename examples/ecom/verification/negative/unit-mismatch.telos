@@ -1,0 +1,5 @@
+from ecom.foundation import UnitPrice, Quantity, USD, Piece, Kilogram, Amount
+
+fn reject(_ price: UnitPrice<USD, Piece>, _ mass: Quantity<Kilogram>) -> Amount<USD> {
+  price.total(mass) // ERROR: nominal unit mismatch
+}

@@ -1,0 +1,44 @@
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+from measure.standard.kinds import Mass, Length, ElapsedTime, Velocity
+from measure.standard.si.base import kg, g, km, h
+from measure.standard.si.mechanics import kmph
+from .foundation import Money
+from universe.diagnostic import ArgumentError
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+// Unit-normalized dimensional values come from a separately compiled package.
+export const data FreightProfile(
+  _ parcelMass: Quantity<Mass, Rational>,
+  _ distance: Quantity<Length, Rational>,
+  _ speed: Quantity<Velocity, Rational>,
+)
+
+impl FreightProfile {
+  const travelTime -> Quantity<ElapsedTime, Rational> = distance / speed
+}
+
+const referenceProfile = FreightProfile(kg(2) + g(500), km(180), kmph(90))
+const referenceHours = referenceProfile.travelTime.in(h)
+
+export fn freightCharge(_ profile: FreightProfile, perKilogram: Money) -> Money {
+  let mass = profile.parcelMass.in(kg)
+  if mass.numerator < 0 or perKilogram.minorUnits < 0 {
+    throw ArgumentError("freight mass and unit charge must be nonnegative")
+  }
+  // Round a nonnegative synthetic freight amount upward to a minor unit.
+  let numerator = mass.numerator * perKilogram.minorUnits
+  Money((numerator + mass.denominator - 1) ~/ mass.denominator)
+}
+
+@test
+fn crossPackageStaticDimensionalArithmetic() -> Unit {
+  let runtime = FreightProfile(kg(2) + g(500), km(180), kmph(90))
+  let hours = runtime.travelTime.in(h)
+  expectEqual(referenceHours.numerator, 2)
+  expectEqual(referenceHours.denominator, 1)
+  expectEqual(hours.numerator, referenceHours.numerator)
+  expectEqual(hours.denominator, referenceHours.denominator)
+  expectEqual(freightCharge(runtime, perKilogram: Money(100)).minorUnits, 250)
+}

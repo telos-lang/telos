@@ -1,0 +1,6 @@
+from ecom.inventory import StockBalance
+from ecom.foundation import EntityId, ProductKey, WarehouseKey, Quantity, Piece
+
+fn reject() -> StockBalance {
+  StockBalance(EntityId<ProductKey>(1), EntityId<WarehouseKey>(1), Quantity<Piece>(1), Quantity<Piece>(99)) // ERROR: private constructor
+}

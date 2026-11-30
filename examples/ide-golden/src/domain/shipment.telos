@@ -2,26 +2,24 @@ from .parcel import Parcel
 from .status import ShipmentStatus
 from geo.route import Route
 
-class Shipment {
-  mut _parcel: Parcel
-  mut _route: Route
-  mut _status: ShipmentStatus
+class Shipment internal(...) {
+  parcel via mut _parcel: Parcel
+  route via mut _route: Route
+  status via mut _status: ShipmentStatus
 
-  init Self(_ parcel: Parcel, route: Route, status: ShipmentStatus) {
-    _parcel = parcel
-    _route = route
-    _status = status
-  }
-
-  parcel -> Parcel = _parcel
-  route -> Route = _route
-  status -> ShipmentStatus = _status
   serviceName -> String = "standard"
 }
 
-class ExpressShipment is Shipment {
-  expressCode -> String = "EXPRESS"
-  serviceName -> String = "express"
+class Shipment internal(
+  parcel via mut _: Parcel,
+  route via mut _: Route,
+  status via mut _: ShipmentStatus,
+) {
+  serviceName: String = "standard"
 }
 
-export Shipment, ExpressShipment
+class Parcels {
+  Self.createParcel(_ parcel: Parcel) -> Parcel {
+    parcel
+  }
+}

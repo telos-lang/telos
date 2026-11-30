@@ -1,0 +1,57 @@
+from .foundation import EntityId, WarehouseKey
+from .parcel import CountryCode
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data TenantKey()
+export data CompanyKey()
+export data BranchKey()
+export data CostCenterKey()
+
+export data Tenant(_ id: EntityId<TenantKey>, _ name: String)
+
+export data LegalEntity(
+  _ id: EntityId<CompanyKey>,
+  _ tenant: EntityId<TenantKey>,
+  _ name: String,
+  _ registeredIn: CountryCode,
+)
+
+export data Branch(
+  _ id: EntityId<BranchKey>,
+  _ company: EntityId<CompanyKey>,
+  _ name: String,
+  _ warehouse: EntityId<WarehouseKey>,
+)
+
+export data CostCenter(
+  _ id: EntityId<CostCenterKey>,
+  _ company: EntityId<CompanyKey>,
+  _ name: String,
+  _ parent: Option<EntityId<CostCenterKey>>,
+)
+
+// Runtime tenancy remains explicit despite the nominal identity distinction.
+export data OrganizationScope(
+  _ tenant: EntityId<TenantKey>,
+  _ company: EntityId<CompanyKey>,
+)
+
+impl OrganizationScope {
+  sameAs(_ other: OrganizationScope) -> Bool {
+    tenant.value == other.tenant.value and company.value == other.company.value
+  }
+
+  permits(_ entity: LegalEntity) -> Bool {
+    tenant.value == entity.tenant.value and company.value == entity.id.value
+  }
+}
+
+@test
+fn tenantScopeIsNotInferredFromIdentityType() -> Unit {
+  let scope = OrganizationScope(EntityId<TenantKey>(1), EntityId<CompanyKey>(10))
+  let own = LegalEntity(EntityId<CompanyKey>(10), EntityId<TenantKey>(1), "Meridian US", CountryCode("US"))
+  let otherTenant = LegalEntity(EntityId<CompanyKey>(10), EntityId<TenantKey>(2), "Other company", CountryCode("DE"))
+  expect(scope.permits(own))
+  expect(not scope.permits(otherTenant))
+}

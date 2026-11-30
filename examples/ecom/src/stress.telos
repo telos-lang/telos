@@ -1,0 +1,46 @@
+from .foundation import Money
+from .fiscal import Rate, Rounding
+from .policies import DiscountPolicy
+from testkit import test, bench
+from testkit.assertions import expectEqual(_, _)
+
+// Runtime volume is independent of the compiler's source-level complexity.
+export fn priceBatch(_ count: Int) -> Money {
+  let policy = DiscountPolicy(1000, Money(0))
+  let apply = &policy.apply(_)
+  let mut total = Money(0)
+  let mut index = 0
+  while index < count {
+    total = total.plus(apply(Money(1000 + index % 10 * 10)))
+    index = index + 1
+  }
+  total
+}
+
+@test
+fn batchTotalsAgreeAcrossScale() -> Unit {
+  // Each ten orders contributes 900 + 909 + ... + 981 = 9405.
+  expectEqual(priceBatch(100).minorUnits, 94050)
+  expectEqual(priceBatch(1000).minorUnits, 940500)
+}
+
+@bench
+fn pricingEnterpriseBatch() -> Unit {
+  let _ = priceBatch(10000)
+}
+
+@bench
+fn pricingStressBatch() -> Unit {
+  let _ = priceBatch(100000)
+}
+
+@bench
+fn signedFiscalRoundingBatch() -> Unit {
+  let rate = Rate.basisPoints(1750)
+  let mut i = 0
+  let mut total = 0
+  while i < 10000 {
+    total = total + rate.apply(i, rounding: HalfEven)
+    i = i + 1
+  }
+}

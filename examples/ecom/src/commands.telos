@@ -1,0 +1,67 @@
+from .foundation import OrderId, Money, EntityId, RefundKey
+from .query import Order, OrderQuery, execute(_, on)
+from .workflows import CheckoutRequest, CheckoutOutcome, checkout(_, stock, rules, taxBasisPoints, decision)
+from .inventory import StockBalance
+from .pricing import PricingRule
+from .parcel import GatewayDecision
+from .simulation import SimulationState, SubmissionOutcome, RefundOutcome, submitCheckout(_, request, rules, taxBasisPoints, decision), submitReturn(_, request, permission, reference)
+from .authorization import Permission, PermissionKind
+from .returns import ReturnRequest
+from .reporting import ReportMetric, report(_, on)
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+// A command determines its response, not merely its payload.
+export data Command<R: Type> {
+  FindOrder(_ id: OrderId) -> Command<Option<Order>>
+  QueryOrders<T: Type>(_ query: OrderQuery<T>) -> Command<List<T>>
+  Checkout(_ request: CheckoutRequest, _ stock: StockBalance, _ rules: List<PricingRule>,
+    _ taxBasisPoints: Int, _ decision: GatewayDecision) -> Command<CheckoutOutcome>
+}
+
+export fn interpret<R: Type>(_ command: Command<R>, orders: List<Order>) -> R {
+  match command {
+    FindOrder(id) => {
+      let mut index = 0
+      let mut found: Option<Order> = None
+      while index < orders.size {
+        let order = orders.at(index)
+        if order.id.value == id.value { found = Some(order) }
+        index = index + 1
+      }
+      found
+    }
+    QueryOrders(query) => execute(query, on: orders)
+    Checkout(request, stock, rules, taxBasisPoints, decision) =>
+      checkout(request, stock: stock, rules: rules, taxBasisPoints: taxBasisPoints, decision: decision)
+  }
+}
+
+@test
+fn typedCommandReturnsExactResponse() -> Unit {
+  let command: Command<Option<Order>> = FindOrder(OrderId(1))
+  let response: Option<Order> = interpret(command, orders: List<Order>())
+  match response {
+    None => expectEqual(0, 0)
+    Some(_) => expectEqual(0, 1)
+  }
+}
+
+// The application-facing command algebra operates on a current simulation
+// snapshot; state-changing responses carry the new snapshot explicitly.
+export data SimulationCommand<R: Type> {
+  Submit(_ request: CheckoutRequest, _ rules: List<PricingRule>, _ taxBasisPoints: Int,
+    _ decision: GatewayDecision) -> SimulationCommand<SubmissionOutcome>
+  Return(_ request: ReturnRequest, _ permission: Permission<PermissionKind::IssueRefund>,
+    _ reference: EntityId<RefundKey>) -> SimulationCommand<RefundOutcome>
+  Report<T: Type>(_ metric: ReportMetric<T>) -> SimulationCommand<T>
+}
+
+export fn executeCommand<R: Type>(_ command: SimulationCommand<R>, on state: SimulationState) -> R {
+  match command {
+    Submit(request, rules, taxBasisPoints, decision) =>
+      submitCheckout(state, request: request, rules: rules, taxBasisPoints: taxBasisPoints, decision: decision)
+    Return(request, permission, reference) =>
+      submitReturn(state, request: request, permission: permission, reference: reference)
+    Report(metric) => report(metric, on: state)
+  }
+}

@@ -1,0 +1,74 @@
+from .foundation import Money
+from universe.selector import Selector
+from universe.message import Message
+from .policies import DiscountPolicy
+from .dispatch_pricing import PricingEngine, PricingContext, Channel
+from .catalog import Offering, CustomerSegment
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Historical quotes retain a callable, rather than recomputing the policy
+// from the latest configuration. This does not itself publish a dispatch world.
+export data HistoricalPrice(
+  _ amount: Money,
+  _ policy: (Money) -> Money,
+)
+
+impl HistoricalPrice {
+  replay -> Money = policy.call(amount)
+}
+
+export fn capturePrice(_ amount: Money, policy: DiscountPolicy) -> HistoricalPrice {
+  let frozen = DiscountPolicy.frozenFamily(#apply(_))
+  let bound = frozen.bind(policy)
+  HistoricalPrice(amount, bound)
+}
+
+@test
+fn exactLiveUnboundAndFrozenPricingAgreeInOneWorld() -> Unit {
+  let policy = DiscountPolicy(1250, Money(0))
+  let direct = policy.apply(Money(8000))
+  let live = &policy.apply(_)
+  let unbound = &DiscountPolicy#apply(_)
+  let frozen = DiscountPolicy.frozenFamily(#apply(_))
+  let historical = capturePrice(Money(8000), policy: policy)
+  expectEqual(direct.minorUnits, 7000)
+  expectEqual(live(Money(8000)).minorUnits, direct.minorUnits)
+  expectEqual(unbound.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)
+  expectEqual(frozen.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)
+  expectEqual(historical.replay.minorUnits, direct.minorUnits)
+  // Exact implementation acquisition is separate from an unbound Family.
+  match frozen.methodFor<Pack<Money>, #apply(_)>(#apply(_)) {
+    Ok(method) => {
+      match Message<Selector, Pack<Money>, Money>(for: #apply(_), with: Pack(Money(8000))) {
+        Ok(message) => expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)
+        Error(_) => expect(false)
+      }
+    }
+    Error(_) => expect(false)
+  }
+}
+
+@test
+fn associatedVariantConstructionPreservesType() -> Unit {
+  let some = &Option<Money>::Some(_)
+  let none = &Option<Money>::None
+  let value: Option<Money> = some(Money(1250))
+  match value {
+    Some(amount) => expectEqual(amount.minorUnits, 1250)
+    None => expect(false)
+  }
+  match none.value {
+    Some(_) => expect(false)
+    None => expect(true)
+  }
+}
+
+@test
+fn historicalPriceDoesNotReadNewPolicyConfiguration() -> Unit {
+  let old = DiscountPolicy(1000, Money(0))
+  let replacement = DiscountPolicy(2000, Money(0))
+  let historical = capturePrice(Money(1000), policy: old)
+  expectEqual(historical.replay.minorUnits, 900)
+  expectEqual(replacement.apply(Money(1000)).minorUnits, 800)
+}

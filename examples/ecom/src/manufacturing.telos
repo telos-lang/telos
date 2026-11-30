@@ -1,0 +1,86 @@
+from .foundation import EntityId, ProductKey, Quantity, Piece
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export data MaterialRequirement(_ product: EntityId<ProductKey>, _ quantity: Quantity<Piece>)
+
+// A finite, immutable bill-of-materials tree. Assembly children are requirements
+// per unit of the parent. External BOM graph loading and cycle detection are
+// outside this pure expansion model.
+export data BomNode {
+  Component(_ product: EntityId<ProductKey>, _ units: Quantity<Piece>)
+  Assembly(_ product: EntityId<ProductKey>, _ units: Quantity<Piece>, _ children: BomChildren)
+}
+
+export data BomChildren {
+  Empty
+  Child(_ node: BomNode, _ rest: BomChildren)
+}
+
+fn expandNode(_ node: BomNode, multiplier: Int, into result: List<MaterialRequirement>) -> Bool {
+  match node {
+    Component(product, units) => {
+      if units.units <= 0 { return false }
+      result.append(MaterialRequirement(product, Quantity<Piece>(units.units * multiplier)))
+      true
+    }
+    Assembly(_, units, children) => {
+      if units.units <= 0 { return false }
+      expandChildren(children, multiplier: units.units * multiplier, into: result)
+    }
+  }
+}
+
+fn expandChildren(_ children: BomChildren, multiplier: Int, into result: List<MaterialRequirement>) -> Bool {
+  match children {
+    Empty => true
+    Child(node, rest) => expandNode(node, multiplier: multiplier, into: result)
+      and expandChildren(rest, multiplier: multiplier, into: result)
+  }
+}
+
+export fn requirements(_ bom: BomNode, quantity: Quantity<Piece>) -> Option<List<MaterialRequirement>> {
+  if quantity.units <= 0 { return None }
+  let expanded = List<MaterialRequirement>()
+  if not expandNode(bom, multiplier: quantity.units, into: expanded) { return None }
+  // Consolidate duplicate component identities without losing dimensional types.
+  let result = List<MaterialRequirement>()
+  let mut i = 0
+  while i < expanded.size {
+    let item = expanded.at(i)
+    let mut earlier = false
+    let mut j = 0
+    while j < i {
+      if expanded.at(j).product.value == item.product.value { earlier = true }
+      j = j + 1
+    }
+    if not earlier {
+      let mut total = item.quantity.units
+      j = i + 1
+      while j < expanded.size {
+        let other = expanded.at(j)
+        if other.product.value == item.product.value { total = total + other.quantity.units }
+        j = j + 1
+      }
+      result.append(MaterialRequirement(item.product, Quantity<Piece>(total)))
+    }
+    i = i + 1
+  }
+  Some(result)
+}
+
+@test
+fn recursiveBillOfMaterialsConsolidatesComponents() -> Unit {
+  let bolt = EntityId<ProductKey>(1)
+  let assembly: BomNode = Assembly(EntityId<ProductKey>(2), Quantity<Piece>(1),
+    Child(Component(bolt, Quantity<Piece>(2)),
+      Child(Assembly(EntityId<ProductKey>(3), Quantity<Piece>(2),
+        Child(Component(bolt, Quantity<Piece>(3)), Empty)), Empty)))
+  match requirements(assembly, quantity: Quantity<Piece>(4)) {
+    None => expect(false)
+    Some(items) => {
+      expectEqual(items.size, 1)
+      expectEqual(items.at(0).quantity.units, 32)
+    }
+  }
+}
