@@ -1,12 +1,22 @@
 //! Executable callable abstractions.
 //!
 //! Exposes first-class callable types in Telos:
-//! - [`Function`] — Abstract superclass for all callable values.
+//! - [`Function`] and [`Proceed`] — Abstract callable root and interception continuation.
 //! - [`Closure`] — Lexically scoped first-class closures.
-//! - [`Method`] and [`BoundMethod`] — Reified methods and bound instance methods.
-//! - [`Family`], [`MethodFamily`], and [`BoundMethodFamily`] — Multi-method families.
+//! - [`Method`] and [`BoundMethod`] — Exact frozen implementation handles.
+//! - [`DispatchSide`] and [`FamilySpec`] — Selector-domain specifications.
+//! - [`Family`], [`UnboundFamily`], and [`AssociatedFamily`] — Live selector-family capabilities.
+//! - [`MethodFamily`] and [`BoundMethodFamily`] — Legacy method-family snapshots.
 
 expose .dispatch
+expose .function
+expose .closure
+expose .method
+expose .spec
+expose .family
+expose .unbound_family
+expose .associated_family
+expose .legacy_family
 
 export Function from .function
 export Proceed from .function
@@ -16,20 +26,34 @@ export (
   BoundMethod
 ) from .method
 export (
-  Family,
+  DispatchSide,
+  FamilySpec
+) from .spec
+export Family from .family
+export UnboundFamily from .unbound_family
+export AssociatedFamily from .associated_family
+export (
   MethodFamily,
   BoundMethodFamily
-) from .family
+) from .legacy_family
 export (
+  Behavioral,
+  Protocol,
   CallShape,
   Responds,
   Understands,
   Accepts,
   Applies,
   CallKey,
+  CallSite,
   Call,
+  ArmOf,
   Intercepted,
   MappedArmOf,
+  SurfaceOf,
+  AssociatedSurfaceOf,
+  PickOf,
+  PickAssociatedOf,
   TransformedSurface,
   Intercept,
   TransformSend,

@@ -1,30 +1,30 @@
-//! Indexed queries over a behavior's executable method table.
+//! Indexed queries over a behavior's descriptive method table.
 
 from universe.collection import MutMap
 from universe.behavior import Behavior
 from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution, MethodTable
-from universe.reflect.routes import DispatchRoute, DynamicMethod, ImplementationKind
+from universe.reflect.routes import DispatchRoute, MethodDescriptor, ImplementationKind
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from weave.support import Packs
 
-/// A read-only index over the `DynamicMethod`s of one `MethodTable`.
+/// A read-only index over the `MethodDescriptor`s of one `MethodTable`.
 ///
 /// The table lists each rest declaration once (MTH-REST-ONCE). The index keeps
 /// that property: `named` returns exact arms and rest declarations that can
 /// serve the base name, and never expands a rest arm into exact selectors.
 class MethodIndex {
   _table: MethodTable
-  _methods: List<DynamicMethod>
-  _byBase: MutMap<Symbol, List<DynamicMethod>>
+  _methods: List<MethodDescriptor>
+  _byBase: MutMap<Symbol, List<MethodDescriptor>>
 
   /// Indexes every entry of `table`.
   init Self(_ table: MethodTable) {
     _table = table
-    _methods = List<DynamicMethod>()
-    _byBase = MutMap<Symbol, List<DynamicMethod>>()
-    for method in Packs.typed<DynamicMethod>(table.entries) {
+    _methods = List<MethodDescriptor>()
+    _byBase = MutMap<Symbol, List<MethodDescriptor>>()
+    for method in Packs.typed<MethodDescriptor>(table.entries) {
       _methods.append(method)
       let base = MethodIndex.baseOf(method)
       match _byBase.get(base) {
@@ -32,7 +32,7 @@ class MethodIndex {
           existing.append(method)
         }
         Option::None => {
-          let created = List<DynamicMethod>()
+          let created = List<MethodDescriptor>()
           created.append(method)
           _byBase.insert(created, for: base)
         }
@@ -51,12 +51,11 @@ class MethodIndex {
   }
 
   /// The base symbol that a method serves, for exact and rest declarations alike.
-  Self.baseOf(_ method: DynamicMethod) -> Symbol {
+  Self.baseOf(_ method: MethodDescriptor) -> Symbol {
     MethodIndex.routeBase(method.route)
   }
 
-  /// The base symbol of `route`. `DynamicMethod#route` is native and reaches
-  /// callers as Dynamic, so the match lives behind a typed parameter.
+  /// The base symbol of a descriptive declaration route.
   Self.routeBase(_ route: DispatchRoute) -> Symbol {
     match route {
       DispatchRoute::Exact(selector) => selector.baseName.unwrapOr(Symbol("[]"))
@@ -78,7 +77,7 @@ class MethodIndex {
   }
 
   /// Every method, in table order.
-  all -> List<DynamicMethod> {
+  all -> List<MethodDescriptor> {
     _methods
   }
 
@@ -97,13 +96,13 @@ class MethodIndex {
   }
 
   /// Methods that serve `base`.
-  named(_ base: Symbol) -> List<DynamicMethod> {
-    _byBase.get(base).unwrapOr(List<DynamicMethod>())
+  named(_ base: Symbol) -> List<MethodDescriptor> {
+    _byBase.get(base).unwrapOr(List<MethodDescriptor>())
   }
 
   /// Methods declared for one exact selector.
-  exact -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  exact -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       if MethodIndex.isExactRoute(method.route) {
         out.append(method)
@@ -113,8 +112,8 @@ class MethodIndex {
   }
 
   /// Rest declarations, each once.
-  rest -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  rest -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       if not MethodIndex.isExactRoute(method.route) {
         out.append(method)
@@ -124,8 +123,8 @@ class MethodIndex {
   }
 
   /// Arms guarded per receiver type.
-  conditional -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  conditional -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       if method.isConditional {
         out.append(method)
@@ -135,8 +134,8 @@ class MethodIndex {
   }
 
   /// Methods written in Telos source.
-  fromSource -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  fromSource -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       match method.kind {
         ImplementationKind::Source => out.append(method)
@@ -147,8 +146,8 @@ class MethodIndex {
   }
 
   /// Methods that are generated proxy stubs.
-  proxyStubs -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  proxyStubs -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       match method.kind {
         ImplementationKind::ProxyStub => out.append(method)
@@ -159,8 +158,8 @@ class MethodIndex {
   }
 
   /// Methods provided by a trait.
-  traitProvided -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  traitProvided -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       match method.kind {
         ImplementationKind::TraitProvided(_) => out.append(method)
@@ -171,8 +170,8 @@ class MethodIndex {
   }
 
   /// Methods whose declaring behavior is `holder`.
-  declaredBy(_ holder: TypeDescriptor) -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  declaredBy(_ holder: TypeDescriptor) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
       if method.holder == holder {
         out.append(method)
@@ -182,8 +181,8 @@ class MethodIndex {
   }
 
   /// Exact methods with `arity` structural slots.
-  withArity(_ arity: Int) -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  withArity(_ arity: Int) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in self.exact {
       match method.selector {
         Option::Some(selector) => {
@@ -198,8 +197,8 @@ class MethodIndex {
   }
 
   /// Exact methods that take a labeled argument named `label`.
-  withLabel(_ label: Symbol) -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  withLabel(_ label: Symbol) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in self.exact {
       match method.selector {
         Option::Some(selector) => {
@@ -217,11 +216,14 @@ class MethodIndex {
 
   /// Methods carrying at least one attribute of type `A` (MTH-TYPED-ATTRIBUTES).
   /// Attributes are how a library discovers members: patterns cannot select by name prefix.
-  attributed<A>() -> List<DynamicMethod> {
-    let out = List<DynamicMethod>()
+  attributed<A>() -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
     for method in _methods {
-      if method.attributes<A>().size > 0 {
-        out.append(method)
+      for attribute in Packs.typed<Any>(method.attributes) {
+        if attribute is A {
+          out.append(method)
+          break
+        }
       }
     }
     out

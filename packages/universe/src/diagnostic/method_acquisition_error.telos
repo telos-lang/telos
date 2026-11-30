@@ -1,0 +1,23 @@
+//! Recoverable failures when acquiring an exact implementation capability.
+
+/// Exact Method acquisition failure (METHODACQ-STRUCTURED).
+/// This value does not represent a send failure or a method-body exception.
+export data MethodAcquisitionError {
+  /// The arm or operation cannot be disclosed to the acquiring viewer.
+  Unavailable
+
+  /// No authorized declared arm covers the requested complete argument pack.
+  NoApplicableArm
+
+  /// No unique least authorized arm covers the requested pack.
+  AmbiguousArm
+
+  /// The receiver domain is incompatible with the represented holder.
+  IncompatibleHolder
+
+  /// The descriptor or snapshot cannot be revalidated in the represented world.
+  IncompatibleWorld
+
+  /// A symbolic rest declaration requires an explicit exact-selector scope.
+  ExactSelectorRequired
+}

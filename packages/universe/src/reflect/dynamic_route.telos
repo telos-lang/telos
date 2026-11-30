@@ -1,79 +1,68 @@
-//! Reflection over one selector's frozen executable route snapshot.
+//! Observational reflection over immutable route and method-table snapshots.
 
 from universe.pack import PositionalPack
 from universe.selector import Selector
-from .type_descriptor import TypeDescriptor
-from .routes import (
-  DynamicMethod,
-  DynamicMethodView,
-  DynamicRouteResolution,
-  RouteMethodSelection,
-  RouteSetDescriptor,
-  TypeArgumentView,
-  TypeDescriptorView,
-)
+from .type_descriptor import CallableSignature, TypeDescriptor
+from .routes import MethodDescriptor, RouteSetDescriptor
 
-/// Frozen executable route for one exact selector in one method-table snapshot.
-/// Its wrapper identity is not semantic route-contract identity.
+/// Observed logical arms of one exact selector in a captured query world.
+/// A route snapshot is metadata, not an executable capability.
 primitive class DynamicRoute is Object {
-  /// Exact selector represented by this frozen route.
   native selector -> Selector
-
-  /// Canonical semantic route contract represented by the snapshot.
   native descriptor -> RouteSetDescriptor
+  native methods -> PositionalPack<MethodDescriptor>
 
-  /// Exact executable arm methods, aligned with the descriptor arm order.
-  native methods -> DynamicMethodView
-
-  /// Resolves with already-fixed generic arguments using the shared route kernel.
+  /// Resolves the represented route under already-fixed generic arguments.
   native resolve(
-    typeArguments: TypeArgumentView,
-    for arguments: TypeDescriptorView,
-  ) -> RouteMethodSelection
+    typeArguments: PositionalPack<TypeDescriptor>,
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<MethodSelectionDescriptor>
 
-  /// Infers Dynamic generic arguments, then resolves through the shared kernel.
+  /// Infers generic arguments once, then resolves the represented route.
   native resolveDynamic(
-    for arguments: TypeDescriptorView,
-  ) -> DynamicRouteResolution
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<MethodResolution>
 }
 
-/// Result of resolving a method table with inferred generic arguments.
-intrinsic data MethodResolution(
-  /// Exact selector that was resolved, even when the method has a rest route.
+/// Selection of one logical declaration under an exact incoming selector and
+/// fixed generic arguments. The signature is instantiated under those arguments.
+intrinsic data MethodSelectionDescriptor(
+  method: MethodDescriptor,
   selector: Selector,
-
-  /// The executable method selected from the table.
-  method: DynamicMethod,
-
-  /// Generic arguments used for selection and invocation.
   typeArguments: PositionalPack<TypeDescriptor>,
+  signature: CallableSignature,
 )
 
-/// Declared implementations of one behavior, with each rest arm listed once.
+/// Descriptive result of Dynamic generic inference followed by route selection.
+intrinsic data MethodResolution(
+  selection: MethodSelectionDescriptor,
+  inferredTypeArguments: PositionalPack<TypeDescriptor>,
+)
+
+/// Observed declared or effective methods, with each rest arm listed once.
 intrinsic data MethodTable internal(
-  entries: PositionalPack<DynamicMethod>,
+  entries: PositionalPack<MethodDescriptor>,
 )
 
 impl MethodTable {
-  /// Exact declared arms only, in canonical order; rest declarations are omitted.
-  native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
+  /// Exact declared arms only, in canonical order.
+  native lookup(_ selector: Selector) -> PositionalPack<MethodDescriptor>
 
-  /// Exact lookup first, then compatible rest declaration, with generic
-  /// arguments already fixed before route selection.
+  /// Exact lookup precedes compatible symbolic rest declarations.
   native resolve(
     _ selector: Selector,
     typeArguments: PositionalPack<TypeDescriptor>,
     for arguments: PositionalPack<TypeDescriptor>,
-  ) -> Option<DynamicMethod>
+  ) -> Option<MethodSelectionDescriptor>
 
-  /// Uses Dynamic-send inference, then resolves with the inferred type arguments.
+  /// Infers generic arguments once before route selection.
   native resolveDynamic(
     _ selector: Selector,
     for arguments: PositionalPack<TypeDescriptor>,
   ) -> Option<MethodResolution>
 
-  /// Number of executable declarations in this table.
+  /// Number of observed logical arms.
   count -> Int { entries.size }
 }
 
-export DynamicRoute, MethodTable, MethodResolution
+export DynamicRoute, MethodTable, MethodSelectionDescriptor, MethodResolution

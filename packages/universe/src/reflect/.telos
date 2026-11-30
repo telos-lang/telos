@@ -54,6 +54,9 @@ export (
   RestKind,
   RestContractDescriptor,
   CallableSignature,
+  PackElementDescriptor,
+  PackTailDescriptor,
+  PackShapeDescriptor,
   RowTail,
   RecordFieldDescriptor,
   RecordRowDescriptor,
@@ -95,7 +98,7 @@ export (
   DataVariantDescriptor,
   DeclarationMetadata
 ) from .attribute
-export (DynamicRoute, MethodTable, MethodResolution) from .dynamic_route
+export (DynamicRoute, MethodTable, MethodSelectionDescriptor, MethodResolution) from .dynamic_route
 export (
   Product,
   OrderedProduct,

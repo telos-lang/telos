@@ -1,12 +1,19 @@
-//! Method family reference produced by selector binding.
+//! Live bound selector-family capabilities produced by reference acquisition.
 //!
-//! Supports dispatch over multi-method families and dynamic selector shapes.
+//! [`Family`] wraps a hidden receiver and a selector-domain specification,
+//! activating through live dispatch in the latest published world.
 
 from universe.selector import Selector, SelectorPattern
-from .method import Method
+from .dispatch import Protocol
+from .spec import FamilySpec
 
-/// First-class method family callable produced by dynamic selector binding.
-export primitive class Family is Function {
+/// Live bound selector-family capability over a hidden receiver.
+export primitive class Family<+P> is Function
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this family.
+  native spec -> FamilySpec
+
   /// Canonical selector identifying this method family.
   native selector -> Selector
 
@@ -47,26 +54,3 @@ export primitive class Family is Function {
   /// @param value — Value to assign.
   native set(_ shape: Dynamic, _ value: Dynamic) -> Dynamic
 }
-
-/// Method family dictionary holding methods sharing a base name across selectors.
-export primitive class MethodFamily is Object {
-  /// Binds this method family to `receiver`, returning a [`BoundMethodFamily`].
-  ///
-  /// @param receiver — Target instance to bind.
-  native bind(_ receiver: Dynamic) -> BoundMethodFamily
-
-  /// Returns the list of selectors registered in this family.
-  native selectors -> List<Selector>
-
-  /// Returns the number of distinct selectors in this family.
-  native size -> Int
-
-  /// Looks up the specific method registered for `selector`.
-  ///
-  /// @param selector — The exact selector to look up.
-  /// @returns The [`Method`] object corresponding to `selector`.
-  native methodFor(_ selector: Selector) -> Method
-}
-
-/// Method family bound to a concrete receiver instance.
-export primitive class BoundMethodFamily is Function {}

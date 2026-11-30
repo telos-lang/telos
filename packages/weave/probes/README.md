@@ -120,7 +120,7 @@ and the Universe currently reports errors of its own on that path.
 
 ## Blocker 2: selector literals are `Symbol`
 
-`#name(_)` should adopt `Selector` at a `Selector` site (`docs/buildwork/ratified/conversions.md:10`,
+`#name(_)` should adopt `Selector` at a `Selector` site (`docs/work/history/buildwork/ratified/conversions.md:10`,
 rule SYM-LITERAL-INFER, `docs/spec/lang/dispatch/selectors.md`). The checker gives it type `Symbol`
 (`let s: Selector = #square(_)` → proven `Symbol`). The library has no selector literals, so it is
 unaffected; the 48 test errors and 11 bench errors are all this. Nothing to fix in weave short of

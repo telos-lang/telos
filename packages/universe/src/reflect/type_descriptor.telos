@@ -130,12 +130,33 @@ intrinsic data RecordRowDescriptor(
   tail: RowTail,
 )
 
+/// One fixed entry of an ordered argument pack, retaining its external label.
+intrinsic data PackElementDescriptor {
+  Positional(_ descriptor: TypeDescriptor)
+  Labeled(_ label: Symbol, _ descriptor: TypeDescriptor)
+}
+
+/// Independent remainder contract of one Pack lane.
+intrinsic data PackTailDescriptor {
+  Closed
+  Unconstrained
+  Typed(_ descriptor: TypeDescriptor)
+}
+
+/// Exact semantic Pack shape; never interchangeable with Tuple.
+intrinsic data PackShapeDescriptor(
+  elements: PositionalPack<PackElementDescriptor>,
+  positionalTail: PackTailDescriptor,
+  labeledTail: PackTailDescriptor,
+)
+
 /// A reified type. Parameters occur only inside generic declarations.
 intrinsic data TypeDescriptor {
   Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
   Variant(_ sum: TypeDescriptor, _ selector: Selector)
   Existential(_ traitConstructor: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
   Tuple(_ elements: PositionalPack<TypeDescriptor>)
+  Pack(_ shape: PackShapeDescriptor)
   Record(_ row: RecordRowDescriptor)
   Callable(_ signature: CallableSignature)
   Routes(_ arms: PositionalPack<CallableSignature>)
@@ -197,6 +218,9 @@ export (
   RowTail,
   RecordFieldDescriptor,
   RecordRowDescriptor,
+  PackElementDescriptor,
+  PackTailDescriptor,
+  PackShapeDescriptor,
   TypeDescriptor
 )
 

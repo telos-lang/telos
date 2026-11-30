@@ -4,7 +4,7 @@ Typed interception, declaration attributes, reflection mirrors and reflective di
 
 `weave` is a library people can use, and a deliberate load test of the language's
 reflection, typed dispatch, typed interception and ATTR001 declaration attributes. Every feature
-is built on the ratified surface (`docs/buildwork/ratified/typed-interception.md`,
+is built on the ratified surface (`docs/work/history/buildwork/ratified/typed-interception.md`,
 `typed-dispatch.md`, `reflection.md`, `methods.md`, `families.md`, and `universe.attribute`) and
 nothing else: no private hooks, no compiler special cases, no untyped escape hatches.
 

@@ -69,9 +69,17 @@ export (
   Closure,
   Method,
   BoundMethod,
+  DispatchSide,
+  FamilySpec,
   Family,
+  UnboundFamily,
+  AssociatedFamily,
   MethodFamily,
-  BoundMethodFamily
+  BoundMethodFamily,
+  SurfaceOf,
+  AssociatedSurfaceOf,
+  PickOf,
+  PickAssociatedOf
 ) from .callable
 export Char from .char
 export Class from .class

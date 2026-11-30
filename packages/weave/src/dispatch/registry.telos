@@ -4,7 +4,7 @@ from universe.attribute import Attribute
 from universe.message import Message
 from universe.module import Module
 from universe.pack import Pack
-from universe.reflect.routes import DynamicMethod
+from universe.reflect.routes import DynamicMethod, MethodDescriptor
 from universe.reflect.type_descriptor import ParameterDescriptor, TypeDescriptor
 from universe.selector import Selector
 from weave.errors import AmbiguousDispatchError, NoHandlerError
@@ -89,12 +89,12 @@ class Registry {
   /// becomes the command type. Raises `NoHandlerError` when `target` has no
   /// such exact method or its shape is wrong.
   bind(_ target: Any, _ selector: Selector) -> Registry {
-    let found = Packs.typed<DynamicMethod>(target.class.effectiveMethods.lookup(selector))
+    let found = Packs.typed<MethodDescriptor>(target.class.effectiveMethods.lookup(selector))
     if found.size == 0 {
       throw NoHandlerError("\(TypeText.render(TypeDescriptor(of: target))) has no exact method \(selector)")
     }
     for method in found {
-      self.register(target, selector, method)
+      self.register(target, selector, target.class.acquire(method, for: selector).unwrap)
     }
     self
   }
@@ -104,7 +104,7 @@ class Registry {
     let index = MethodIndex.of(target.class)
     for method in index.attributed<Handles>() {
       match method.selector {
-        Option::Some(selector) => self.register(target, selector, method)
+        Option::Some(selector) => self.register(target, selector, target.class.acquire(method, for: selector).unwrap)
         Option::None => {}
       }
     }

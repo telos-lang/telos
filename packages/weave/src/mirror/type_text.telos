@@ -9,6 +9,9 @@ from universe.reflect.type_descriptor import (
   GenericParameterDescriptor,
   ParameterDescriptor,
   ParameterIdentity,
+  PackElementDescriptor,
+  PackShapeDescriptor,
+  PackTailDescriptor,
   RecordFieldDescriptor,
   RecordRowDescriptor,
   RestContractDescriptor,
@@ -40,6 +43,7 @@ class TypeText {
       TypeDescriptor::Tuple(elements) => {
         "(\(TypeText.list(elements)))"
       }
+      TypeDescriptor::Pack(shape) => TypeText.packShape(shape)
       TypeDescriptor::Record(row) => {
         TypeText.row(row)
       }
@@ -106,6 +110,28 @@ class TypeText {
       ParameterIdentity::Declaration(owner, index) => "\(TypeText.name(owner.name))#\(index)"
       ParameterIdentity::Binder(depth, index) => "T\(depth).\(index)"
     }
+  }
+
+  /// Text of a Pack, retaining each lane and its independent remainder.
+  Self.packShape(_ shape: PackShapeDescriptor) -> String {
+    let parts = List<String>()
+    for element in Packs.typed<PackElementDescriptor>(shape.elements) {
+      match element {
+        PackElementDescriptor::Positional(descriptor) => parts.append(TypeText.render(descriptor))
+        PackElementDescriptor::Labeled(label, descriptor) => parts.append("\(TypeText.name(label)): \(TypeText.render(descriptor))")
+      }
+    }
+    match shape.positionalTail {
+      PackTailDescriptor::Closed => {}
+      PackTailDescriptor::Unconstrained => parts.append("*")
+      PackTailDescriptor::Typed(descriptor) => parts.append("*: \(TypeText.render(descriptor))")
+    }
+    match shape.labeledTail {
+      PackTailDescriptor::Closed => {}
+      PackTailDescriptor::Unconstrained => parts.append("**")
+      PackTailDescriptor::Typed(descriptor) => parts.append("**: \(TypeText.render(descriptor))")
+    }
+    "Pack<\(parts.join(", "))>"
   }
 
   /// Text for a record row.

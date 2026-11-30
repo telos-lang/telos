@@ -61,7 +61,7 @@ class Send {
           Option::None => Option<Result<R, Error>>::None
           Option::Some(resolution) => {
             Option<Result<R, Error>>::Some(
-              Attempt.run<R>(|| { resolution.method.invoke(message, on: receiver) })
+              Attempt.run<R>(|| { receiver.class.acquire(resolution.selection.method, for: selector).unwrap.invoke(message, on: receiver) })
             )
           }
         }

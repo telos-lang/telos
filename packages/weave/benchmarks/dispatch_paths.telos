@@ -44,8 +44,9 @@ match prebuilt {
     })
     match resolved {
       Option::Some(resolution) => {
+        let method = calc.class.acquire(resolution.selection.method, for: doubleSelector).unwrap
         Bench.micro("6 DynamicMethod#invoke (arm prebuilt)", body: || {
-          resolution.method.invoke(message, on: calc)
+          method.invoke(message, on: calc)
         })
       }
       Option::None => System.print("resolution failed")

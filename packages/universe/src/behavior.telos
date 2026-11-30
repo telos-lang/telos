@@ -5,6 +5,8 @@
 
 from universe.reflect.attribute import DeclarationMetadata
 from universe.reflect.dynamic_route import MethodTable
+from universe.reflect.routes import DynamicMethod, MethodDescriptor
+from universe.diagnostic.method_acquisition_error import MethodAcquisitionError
 from universe.selector import Selector
 from universe.collection.list import List
 from universe.class import Class
@@ -25,6 +27,17 @@ export primitive abstract base class Behavior is Object {
 
   /// Returns declared, inherited, trait-provided, and forwarded methods.
   native effectiveMethods -> MethodTable
+
+  /// Acquires one authorized exact implementation described by this behavior.
+  /// A symbolic rest declaration requires the explicit-selector overload.
+  native acquire(_ descriptor: MethodDescriptor) -> Result<DynamicMethod, MethodAcquisitionError>
+
+  /// Acquires the one exact selector specialization of a logical declaration.
+  /// Does not authorize another selector accepted by the declaration.
+  native acquire(
+    _ descriptor: MethodDescriptor,
+    for selector: Selector,
+  ) -> Result<DynamicMethod, MethodAcquisitionError>
 
   /// Binds or looks up the method family for `selector`.
   ///

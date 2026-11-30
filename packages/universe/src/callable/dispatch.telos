@@ -9,7 +9,7 @@
 //! derivation still make these declarations compiler-owned.
 
 from universe.pack import CompletePack, PositionalPack
-from universe.selector import Selector
+from universe.selector import Selector, SelectorPattern
 from universe.message import Message
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.type.type import Type
@@ -104,6 +104,18 @@ export trait Intercepted<S> |= ArmOf<S> {}
 /// source protocol `S` with its arguments mapped by `FA` and its result by
 /// `FR` (XFORM-UNIFORM). `S` is already a `Protocol`.
 export type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> = S::MapArguments<FA>::MapResults<FR>
+
+/// Viewer-relative instance behavioral surface of `T`.
+export type SurfaceOf<T> = T::Surface
+
+/// Viewer-relative associated (`::`) callable surface of `T`.
+export type AssociatedSurfaceOf<T> = T::Associated
+
+/// Instance behavioral protocol fragment selected by selector pattern `P`.
+export type PickOf<T, P: SelectorPattern> = SurfaceOf<T>::Pick<P>
+
+/// Associated (`::`) protocol fragment selected by selector pattern `P`.
+export type PickAssociatedOf<T, P: SelectorPattern> = AssociatedSurfaceOf<T>::Pick<P>
 
 /// Compiler-derived mapping provenance of one exposed arm of
 /// `TransformedSurface<S, FA, FR>` (XFORM-CORRESPONDENCE). No user

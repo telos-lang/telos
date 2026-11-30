@@ -81,8 +81,8 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
     Result::Ok(message) => {
       match index.resolve(describe, for: message.argumentTypes) {
         Option::Some(resolution) => {
-          Test.expectEqual(resolution.method.selector, Option::Some(describe), "exact arm")
-          Test.expectEqual(Packs.count(resolution.typeArguments), 0, "monomorphic: no type arguments")
+          Test.expectEqual(resolution.selection.method.selector, Option::Some(describe), "exact arm")
+          Test.expectEqual(Packs.count(resolution.inferredTypeArguments), 0, "monomorphic: no type arguments")
         }
         Option::None => Test.expect(false, "describe(_) must resolve")
       }
@@ -94,9 +94,9 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
     Result::Ok(message) => {
       match index.resolve(echo, for: message.argumentTypes) {
         Option::Some(resolution) => {
-          Test.expectEqual(Packs.count(resolution.typeArguments), 1, "generic: one inferred type argument")
+          Test.expectEqual(Packs.count(resolution.inferredTypeArguments), 1, "generic: one inferred type argument")
           Test.expectEqual(
-            Packs.types(resolution.typeArguments).at(0),
+            Packs.types(resolution.inferredTypeArguments).at(0),
             TypeDescriptor.reflect<Int>(),
             "T = Int (DSP-DYNAMIC-GENERIC-INFER)"
           )
@@ -111,8 +111,8 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
     Result::Ok(message) => {
       match index.resolve(sum, for: message.argumentTypes) {
         Option::Some(resolution) => {
-          Test.expectEqual(resolution.selector, sum, "the exact selector is kept")
-          match resolution.method.route {
+          Test.expectEqual(resolution.selection.selector, sum, "the exact selector is kept")
+          match resolution.selection.method.route {
             DispatchRoute::RestMethod(_, _) => Test.expect(true, "served by the rest declaration")
             DispatchRoute::Exact(_) => Test.expect(false, "sum has no exact arm")
           }

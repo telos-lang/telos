@@ -19,6 +19,9 @@ intrinsic data Message<
   /// Exact selector value at the precision carried by TSel.
   selector: TSel,
 
+  /// Fixed route generic arguments retained by a VM-built Message.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
   /// The arguments for this message.
   arguments: A,
 )
@@ -41,7 +44,7 @@ impl<
     if not Message.rawShapeAgrees(selector, arguments) {
       return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
     }
-    return Result::Ok(Message<TSel, A, R>(selector: selector, arguments: arguments))
+    return Result::Ok(Message<TSel, A, R>(selector: selector, typeArguments: Pack(), arguments: arguments))
   }
 
   /// MSG-OF-CHECKED shape test: one positional per positional slot (plus a
