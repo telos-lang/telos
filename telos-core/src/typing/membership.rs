@@ -830,7 +830,13 @@ fn check_callable_membership(vm: &mut VM, value: Value, target: CallableCheckTar
             check_method_arm_callable(vm, arm_id, bound_receiver, target, viewer)
         }
         Object::Family(family) => {
-            if !family.conditional.is_empty() || family.trait_dispatch.is_some() {
+            if !family.conditional.is_empty()
+                || family.trait_dispatch.is_some()
+                || family
+                    .pattern_authority
+                    .as_ref()
+                    .is_some_and(|authority| !authority.lease.trait_dispatch.is_empty())
+            {
                 return ReflectedMembership::Unavailable;
             }
             let receiver = family.receiver;

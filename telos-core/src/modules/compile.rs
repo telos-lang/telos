@@ -1495,6 +1495,12 @@ pub(super) fn runtime_metadata_type_requirements(
                     continue;
                 };
                 if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind {
+                    for selection in members.iter().filter_map(|member| member.trait_dispatch.as_ref()) {
+                        add_conformance_type_roots(module, range, &selection.evidence, &mut roots);
+                        if let Some(evidence) = snapshot.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
+                            roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
+                        }
+                    }
                     for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
                         roots.extend(capability.applicability.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
                         for conformance in capability.applicability.conformance_provenance.iter().flatten() {
@@ -3293,6 +3299,19 @@ impl ProgramCompiler {
                     let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
                         continue;
                     };
+                    for selection in members.iter().filter_map(|member| member.trait_dispatch.as_ref()) {
+                        if let Some(evidence) = analyzed.semantic.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
+                            add_runtime_trait_environment_roots(
+                                &mut runtime_trait_root_specs,
+                                &mut runtime_trait_root_seen,
+                                id,
+                                call_site,
+                                &selection.source_head,
+                                &selection.requirement,
+                                evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
+                            );
+                        }
+                    }
                     for (member_index, capability) in members.iter().filter_map(|member| member.conditional_capability.as_ref()).enumerate() {
                         for (parameter, ty) in close_covering_body_bindings(
                             &analyzed.semantic,

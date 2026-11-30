@@ -523,6 +523,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
+        EXECUTABLE_SCHEMA_V17,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -538,6 +539,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V14
             | EXECUTABLE_SCHEMA_V15
             | EXECUTABLE_SCHEMA_V16
+            | EXECUTABLE_SCHEMA_V17
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -2035,6 +2037,8 @@ fn validate_acquired_family_sites(
             modules.insert(from_stable_module(module).map_err(ExecutableValidationError::PackageAuthority)?);
         }
     }
+    let requirement_slots = crate::modules::semantic_lowering::trait_default_requirement_slots(snapshot)
+        .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
     let mut sites = BTreeMap::<_, Vec<_>>::new();
     for (callable, analysis) in snapshot.executable_analyses() {
         let module = callable.owner.module();
@@ -2109,7 +2113,7 @@ fn validate_acquired_family_sites(
                 }
                 _ => false,
             });
-            let (_, _, resolution) = matching
+            let (caller, _, resolution) = matching
                 .next()
                 .ok_or_else(|| invalid("Family acquisition does not belong to the prototype's lexical owner"))?;
             if matching.next().is_some() {
@@ -2134,6 +2138,56 @@ fn validate_acquired_family_sites(
                 .collect::<Vec<_>>();
             if portable.members != expected {
                 return Err(invalid("acquisition inventory disagrees with checked member identities or domains"));
+            }
+
+            let trait_members = pool
+                .trait_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let expected_trait_count = members.iter().filter(|member| member.trait_dispatch.is_some()).count();
+            if trait_members.len() != expected_trait_count {
+                return Err(invalid("trait Family evidence inventory disagrees with checked acquisition"));
+            }
+            for (index, member) in members.iter().enumerate() {
+                let Some(selection) = &member.trait_dispatch else { continue };
+                let entry = trait_members
+                    .iter()
+                    .find(|entry| usize::from(entry.member) == index)
+                    .ok_or_else(|| invalid("missing checked trait Family member evidence"))?;
+                let invocation = &pool.trait_invocations[entry.invocation as usize];
+                if invocation.source_impl != to_stable_impl(&selection.source_impl)
+                    || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
+                    || !trait_family_target_matches(&invocation.selection, &selection.selection)
+                    || invocation.selection_is_trait_default
+                        != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
+                    || invocation.requirement_targets.len() != selection.requirement_targets.len()
+                    || selection.requirement_targets.iter().any(|(requirement, target)| {
+                        !invocation
+                            .requirement_targets
+                            .iter()
+                            .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
+                    })
+                {
+                    return Err(invalid("trait Family member evidence disagrees with checked selection"));
+                }
+                let (selected_slot, slots) =
+                    crate::modules::semantic_lowering::project_trait_invocation_requirement_layout(selection, &requirement_slots, None, snapshot)
+                        .map_err(|_| invalid("trait Family requirement layout cannot be projected"))?;
+                if invocation.requirement_slot != selected_slot
+                    || invocation.requirement_slots.len() != slots.len()
+                    || slots.iter().any(|(requirement, slot)| {
+                        !invocation
+                            .requirement_slots
+                            .iter()
+                            .any(|row| row.slot == *slot && trait_family_requirement_matches(&row.requirement, requirement))
+                    })
+                {
+                    return Err(invalid("trait Family requirement layout disagrees with checked acquisition"));
+                }
+                if !trait_family_antecedents_match(invocation, selection, caller, snapshot, pool) {
+                    return Err(invalid("trait Family antecedent evidence disagrees with checked acquisition"));
+                }
             }
 
             let conditional_members = members
@@ -2163,6 +2217,93 @@ fn validate_acquired_family_sites(
         }
     }
     Ok(())
+}
+
+/// Re-certify the unspecialized acquisition's antecedents, including the exact
+/// caller witness-slot number of each forwarded proof. A portable call-entry
+/// recipe may not introduce additional method-local evidence at acquisition.
+fn trait_family_antecedents_match(
+    portable: &telos_compiler_artifact::executable::semantic::PortableTraitInvocationV1,
+    checked: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    caller: &telos_semantic::identity::CallableId,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    pool: &PortableSemanticPoolV1,
+) -> bool {
+    use crate::modules::semantic_lowering::{ProjectedAntecedentSlot, caller_evidence_slot_for, project_antecedent_slots};
+    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+    let Ok(projected) = project_antecedent_slots(&checked.evidence, snapshot) else {
+        return false;
+    };
+    let forwarded = projected.iter().any(|slot| matches!(slot, ProjectedAntecedentSlot::Assumed { .. }));
+    if !forwarded {
+        return portable.call_environment.is_none()
+            && portable.antecedent_slots.len() == projected.len()
+            && projected.iter().all(|slot| match slot {
+                ProjectedAntecedentSlot::Selection { slot, selection, selector } => portable
+                    .antecedent_slots
+                    .iter()
+                    .any(|row| row.slot == *slot && row.selector == selector.encode() && trait_family_target_matches(&row.target, selection)),
+                ProjectedAntecedentSlot::Assumed { .. } => false,
+            });
+    }
+    let Some(recipe) = portable.call_environment.and_then(|id| pool.call_environments.get(id.0 as usize)) else {
+        return false;
+    };
+    let Some(selected) = telos_semantic::trait_dispatch::selected_callable(&checked.selection) else {
+        return false;
+    };
+    if !portable.antecedent_slots.is_empty()
+        || !recipe.bindings.is_empty()
+        || recipe.callable != to_stable_callable(&selected)
+        || recipe.conformance_slots.len() != projected.len()
+    {
+        return false;
+    }
+    let Ok(caller_evidence) = crate::modules::compile::callable_generic_evidence(snapshot, caller) else {
+        return false;
+    };
+    projected.iter().all(|slot| match slot {
+        ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+            let Some(selected) = telos_semantic::trait_dispatch::selected_callable(selection) else {
+                return false;
+            };
+            matches!(recipe.conformance_slots.get(*slot as usize), Some(PortableConformanceSlotV1::Selection { callable, selector: actual, nested })
+                if *callable == to_stable_callable(&selected) && *actual == super::semantic::exact_selector_pattern(selector) && nested.is_empty())
+        }
+        ProjectedAntecedentSlot::Assumed {
+            slot,
+            conformance,
+            requirement,
+            ..
+        } => {
+            let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+            matches!(recipe.conformance_slots.get(*slot as usize), Some(PortableConformanceSlotV1::Forwarded { slot })
+                if Some(*slot) == caller_evidence_slot_for(&caller_evidence, caller, &key, snapshot))
+        }
+    })
+}
+
+fn trait_family_requirement_matches(portable: &PortableTraitRequirementV1, checked: &telos_semantic::traits::TraitRequirementId) -> bool {
+    portable.owner == to_stable_declaration(&checked.owner)
+        && portable.selector == checked.selector.encode()
+        && portable.side == telos_semantic::metadata::stable_identity::to_stable_dispatch_side(checked.side)
+}
+
+fn trait_family_target_matches(portable: &PortableTraitSelectionTargetV1, checked: &telos_semantic::impls::RequirementSelectionTemplate) -> bool {
+    use telos_semantic::impls::RequirementSelectionTemplate as S;
+    match (portable, checked) {
+        (
+            PortableTraitSelectionTargetV1::Callable { callable: actual },
+            S::ConformanceCallable { callable } | S::InherentCallable { callable, .. } | S::TraitDefault { callable },
+        ) => *actual == to_stable_callable(callable),
+        (PortableTraitSelectionTargetV1::Callable { callable }, S::ConditionalInherent { candidate, .. }) => {
+            *callable == to_stable_callable(&candidate.callable)
+        }
+        (PortableTraitSelectionTargetV1::DataComponent { component: actual, .. }, S::DataComponent { component, .. }) => {
+            actual.owner == to_stable_declaration(&component.owner) && actual.index == component.index
+        }
+        _ => false,
+    }
 }
 
 /// Certifies every portable typed route instruction against the route sets
@@ -7290,6 +7431,7 @@ mod tests {
             family_descriptors: vec![],
             conditional_families: vec![],
             acquired_families: Vec::new(),
+            trait_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -7343,6 +7485,7 @@ mod tests {
             family_descriptors: vec![],
             conditional_families: vec![],
             acquired_families: Vec::new(),
+            trait_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -8119,6 +8262,7 @@ mod tests {
             family_descriptors: vec![],
             conditional_families: vec![],
             acquired_families: Vec::new(),
+            trait_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],

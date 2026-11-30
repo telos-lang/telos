@@ -198,7 +198,14 @@ pub(crate) fn project_semantic_pool(
         }
         project.output.conditional_families.push(PortableConditionalFamilyV1 { entries });
     }
-    for descriptor in &source.acquired_family_descriptors {
+    for (inventory, descriptor) in source.acquired_family_descriptors.iter().enumerate() {
+        for (member, invocation) in descriptor.trait_invocations.iter() {
+            project.output.trait_family_members.push(PortableTraitFamilyMemberV1 {
+                inventory: inventory as u16,
+                member: *member,
+                invocation: *invocation,
+            });
+        }
         project.output.acquired_families.push(PortableAcquiredFamilyV1 {
             members: descriptor
                 .members
@@ -1926,6 +1933,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         family_descriptors: Vec::new(),
         conditional_families: Vec::new(),
         acquired_families: Vec::new(),
+        trait_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
@@ -2056,7 +2064,7 @@ pub(crate) fn portable_type_parameter(parameter: &telos_type_meta::StableTypePar
     }
 }
 
-fn exact_selector_pattern(selector: &telos_common::selector::Selector) -> SelectorPatternV1 {
+pub(super) fn exact_selector_pattern(selector: &telos_common::selector::Selector) -> SelectorPatternV1 {
     let pattern = telos_common::selector::SelectorPattern {
         base: selector.base.clone(),
         kind: telos_common::selector::SelectorKindPattern::Exact(selector.kind),

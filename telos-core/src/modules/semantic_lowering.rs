@@ -468,6 +468,7 @@ pub enum CallableReferenceLoweringSpec {
         admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
         trait_invocation: Option<Box<TraitInvocationSpec>>,
+        pattern_trait_invocations: Box<[(u16, TraitInvocationSpec)]>,
     },
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
@@ -2399,17 +2400,24 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
 
     for (site, spec) in lowering.callable_references.iter_mut() {
         if let CallableReferenceLoweringSpec::MakeBoundFamily {
-            trait_invocation: Some(invocation),
+            trait_invocation,
+            pattern_trait_invocations,
             ..
         } = spec
         {
-            let key = (
-                site.call_environment_site(),
-                invocation.selection.source_head.clone(),
-                invocation.selection.requirement.clone(),
-            );
-            if let Some(bindings) = environments.get(&key) {
-                invocation.type_bindings = bindings.clone();
+            for invocation in trait_invocation
+                .iter_mut()
+                .map(Box::as_mut)
+                .chain(pattern_trait_invocations.iter_mut().map(|(_, invocation)| invocation))
+            {
+                let key = (
+                    site.call_environment_site(),
+                    invocation.selection.source_head.clone(),
+                    invocation.selection.requirement.clone(),
+                );
+                if let Some(bindings) = environments.get(&key) {
+                    invocation.type_bindings = bindings.clone();
+                }
             }
         }
     }
@@ -8222,6 +8230,27 @@ fn project_callable_reference_resolution(
             } else {
                 None
             };
+            let mut pattern_trait_invocations = Vec::new();
+            if matches!(spec, BehavioralFamilySpec::Pattern(_)) {
+                for (index, member) in members.iter().enumerate() {
+                    if let Some(selection) = &member.trait_dispatch {
+                        let index = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
+                        // A pattern acquisition has no single method specialization.
+                        // Project each selected member independently.
+                        let invocation = project_evidenced_trait_invocation_spec(
+                            selection,
+                            CallEnvironmentSite::for_expression(expr_analysis),
+                            requirement_slots,
+                            &BTreeMap::new(),
+                            generic_evidence,
+                            callable_id,
+                            snapshot,
+                            projects,
+                        )?;
+                        pattern_trait_invocations.push((index, invocation));
+                    }
+                }
+            }
             let conditional_members = members
                 .iter()
                 .filter_map(|member| {
@@ -8245,6 +8274,7 @@ fn project_callable_reference_resolution(
                 admitted_members,
                 conditional_members,
                 trait_invocation,
+                pattern_trait_invocations: pattern_trait_invocations.into_boxed_slice(),
             })
         }
         CallableReferenceResolutionKind::Associated(associated) => {
@@ -8776,23 +8806,20 @@ pub(crate) fn trait_default_body_evidence_layout(
     Ok(layout)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn project_evidenced_trait_invocation_spec(
+/// Canonical selected trait call layout, also used to recertify portable
+/// pattern acquisitions. An unspecialized acquisition has no method-local
+/// call environment; forwarded owner antecedents do not change this layout.
+pub(crate) fn project_trait_invocation_requirement_layout(
     selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
-    call_site: CallEnvironmentSite,
     requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
-    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
-    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
-    callable_id: &telos_semantic::identity::CallableId,
+    call_environment_len: Option<usize>,
     snapshot: &SemanticSnapshot,
-    projects: &telos_modules::ProjectUniverse,
-) -> Result<TraitInvocationSpec, ProjectionError> {
+) -> Result<(u16, Box<[(telos_semantic::traits::TraitRequirementId, u16)]>), ProjectionError> {
     let Some(&raw_slot) = requirement_slots.get(&selection.requirement) else {
         return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
     };
-    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
-    let callee_generic_evidence_len = if let Some(recipe) = &call_environment_recipe {
-        u16::try_from(recipe.conformance_slots.len()).map_err(|_| ProjectionError::SlotOverflow(recipe.conformance_slots.len()))?
+    let callee_generic_evidence_len = if let Some(len) = call_environment_len {
+        u16::try_from(len).map_err(|_| ProjectionError::SlotOverflow(len))?
     } else if let telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
         u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
@@ -8811,12 +8838,39 @@ fn project_evidenced_trait_invocation_spec(
             })
             .map_or(0, |env| env.len() as u16)
     };
-    let requirement_slot = callee_generic_evidence_len + raw_slot;
+    let offset_slot = |slot: u16| {
+        callee_generic_evidence_len
+            .checked_add(slot)
+            .ok_or(ProjectionError::SlotOverflow(usize::from(callee_generic_evidence_len) + usize::from(slot)))
+    };
+    let requirement_slot = offset_slot(raw_slot)?;
     let req_slots = requirement_slots
         .iter()
         .filter(|(requirement, _)| requirement.owner == selection.requirement.owner)
-        .map(|(requirement, slot)| (requirement.clone(), callee_generic_evidence_len + *slot))
-        .collect();
+        .map(|(requirement, slot)| Ok((requirement.clone(), offset_slot(*slot)?)))
+        .collect::<Result<Vec<_>, ProjectionError>>()?
+        .into_boxed_slice();
+    Ok((requirement_slot, req_slots))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project_evidenced_trait_invocation_spec(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    call_site: CallEnvironmentSite,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    callable_id: &telos_semantic::identity::CallableId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<TraitInvocationSpec, ProjectionError> {
+    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
+    let (requirement_slot, req_slots) = project_trait_invocation_requirement_layout(
+        selection,
+        requirement_slots,
+        call_environment_recipe.as_ref().map(|recipe| recipe.conformance_slots.len()),
+        snapshot,
+    )?;
     // A checked call-entry recipe already supplies the complete selected
     // callable generic prefix (owner and method bounds). Project trait-header
     // antecedents only for unspecialized edges, so they cannot overwrite

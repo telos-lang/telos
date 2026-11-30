@@ -1152,3 +1152,137 @@ System.print(directTraitFamily.get())
     loaded.install_into(&mut vm).expect("execute cross-module Families source-free");
     assert_eq!(captured.bytes(), b"107\n12\n24\n<cross-module>\ncross-module\n");
 }
+
+#[test]
+fn trait_pattern_family_roundtrips_and_rejects_missing_evidence() {
+    use super::modules_package_chain_support::with_edited_executable;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "traitpatternfamily",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Tagged {
+  tag -> Int
+  tag(_ value: Int) -> Int { self.tag + value }
+}
+class User {
+  init Self() {}
+  tag(_ first: Int, _ second: Int) -> Int { first + second }
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+let user = User()
+let family: Dynamic = &user.tag...
+System.print(family.get())
+System.print(family(32))
+System.print(family(20, 22))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish pattern trait Family");
+    let missing = with_edited_executable(&artifact.bytes, &limits, |image| {
+        assert_eq!(image.compatibility.executable_schema, 17);
+        let pool = image
+            .semantic_pools
+            .iter_mut()
+            .find(|pool| !pool.trait_family_members.is_empty())
+            .expect("trait member evidence");
+        assert_eq!(pool.trait_family_members.len(), 2);
+        pool.trait_family_members.pop();
+    });
+    let wrong_layout = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let pool = image.semantic_pools.iter_mut().find(|pool| !pool.trait_family_members.is_empty()).unwrap();
+        let index = pool.trait_family_members[0].invocation as usize;
+        let invocation = &mut pool.trait_invocations[index];
+        invocation.requirement_slot += 100;
+        for slot in &mut invocation.requirement_slots {
+            slot.slot += 100;
+        }
+    });
+    remove_package_source(&project);
+    let error = load_package_telosc_from_bytes(&wrong_layout, &universe, &[], &limits)
+        .err()
+        .expect("forged requirement layout must fail closed");
+    assert!(error.to_string().contains("trait Family requirement layout"), "{error}");
+    let error = load_package_telosc_from_bytes(&missing, &universe, &[], &limits)
+        .err()
+        .expect("missing trait member evidence must fail closed");
+    assert!(error.to_string().contains("trait Family evidence inventory"), "{error}");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load trait pattern Family source-free");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute pattern trait Family");
+    assert_eq!(captured.bytes(), b"10\n42\n42\n");
+}
+
+#[test]
+fn trait_pattern_family_escaped_generic_and_rest_survive_source_free_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "traitpatternescape",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Formatter {
+  format(_ prefix: String, *items: String) -> String
+}
+class Joiner {
+  init Self() {}
+}
+impl Formatter for Joiner {
+  format(_ prefix: String, *items: String) -> String { prefix }
+}
+trait Printable {
+  print -> String
+}
+class User {
+  init Self() {}
+}
+impl Printable for User {
+  print -> String = "ada"
+}
+data Box<T>(_ value: T)
+impl<T> Printable for Box<T> where T |= Printable {
+  print -> String { "box(" + self.value.print + ")" }
+}
+class Capture {
+  Self.make<T>(_ box: Box<T>) -> Dynamic where T |= Printable {
+    &box.print...
+  }
+}
+let joiner = Joiner()
+let restFamily: Dynamic = &joiner.format(...)
+let escaped: Dynamic = Capture.make(Box(User()))
+System.print(restFamily("head", "one", "two"))
+System.print(escaped.get())
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish escaped trait pattern Families");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load escaped trait pattern Families");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute escaped trait pattern Families");
+    assert_eq!(captured.bytes(), b"head\nbox(ada)\n");
+}

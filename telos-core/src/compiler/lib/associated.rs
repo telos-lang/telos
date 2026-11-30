@@ -160,6 +160,7 @@ impl<'vm> Compiler<'vm> {
                 conditional_members,
                 admitted_members,
                 trait_invocation,
+                pattern_trait_invocations,
             } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
@@ -188,10 +189,23 @@ impl<'vm> Compiler<'vm> {
                     } else {
                         Some(self.compile_conditional_family_descriptor(&conditional_members, expr.range)?)
                     };
+                    let mut trait_invocations = Vec::new();
+                    for (member, invocation) in pattern_trait_invocations.into_vec() {
+                        self.prepare_trait_invocation_methods(&invocation)?;
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .unwrap()
+                            .chunk
+                            .executable_semantics
+                            .add_trait_invocation(invocation, expr.range)?;
+                        trait_invocations.push((member, index));
+                    }
                     let inventory = self.functions.last_mut().unwrap().chunk.executable_semantics.add_acquired_family_descriptor(
                         crate::chunk::AcquiredFamilyDescriptor {
                             members: Arc::from(admitted_members),
                             conditional,
+                            trait_invocations: trait_invocations.into_boxed_slice(),
                         },
                         expr.range,
                     )?;

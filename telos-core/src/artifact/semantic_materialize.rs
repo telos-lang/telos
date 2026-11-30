@@ -192,7 +192,7 @@ impl<'a> SemanticPoolRelocator<'a> {
             });
         }
 
-        for row in &self.source.acquired_families {
+        for (index, row) in self.source.acquired_families.iter().enumerate() {
             let members = row
                 .members
                 .iter()
@@ -212,6 +212,14 @@ impl<'a> SemanticPoolRelocator<'a> {
             output.acquired_family_descriptors.push(crate::chunk::AcquiredFamilyDescriptor {
                 members: Arc::from(members.into_boxed_slice()),
                 conditional: row.conditional,
+                trait_invocations: self
+                    .source
+                    .trait_family_members
+                    .iter()
+                    .filter(|entry| entry.inventory as usize == index)
+                    .map(|entry| (entry.member, entry.invocation))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
             });
         }
 

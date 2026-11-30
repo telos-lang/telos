@@ -2258,6 +2258,7 @@ impl VM {
         spec: crate::heap::FamilySpec,
         members: std::sync::Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
         conditional: &[crate::heap::ConditionalFamilyDispatchEntry],
+        trait_dispatch: Box<[(u16, crate::heap::TraitFamilyDispatchEntry)]>,
         capture: &DispatchWorldCapture,
     ) -> PhResult<crate::heap::PatternFamilyAuthority> {
         let crate::heap::FamilySpec::Pattern(pattern_id) = spec else {
@@ -2265,7 +2266,7 @@ impl VM {
         };
         let pattern = self.heap.selector_pattern(pattern_id).pattern.clone();
         let (access, origin) = self.current_caller_authority();
-        for member in members.iter() {
+        for (index, member) in members.iter().enumerate() {
             let domain = &member.domain;
             if !domain.intersects(&pattern) || domain.fixed() != &member.callable.selector {
                 return Err(RuntimeError::NotAllowed("invalid acquired Family declaration domain".into()).into());
@@ -2273,7 +2274,21 @@ impl VM {
             let selector = self.get_or_intern(&domain.fixed().encode());
             let rest = domain.positional_rest() || domain.labeled_rest();
             let entry = conditional.iter().find(|entry| entry.selector == selector);
-            let method = if rest {
+            let trait_entry = trait_dispatch.iter().find(|(member, _)| usize::from(*member) == index).map(|(_, entry)| entry);
+            let method = if let Some(entry) = trait_entry {
+                if &entry.invocation.requirement.selector != domain.fixed() || entry.invocation.requirement.side != member.callable.side {
+                    return Err(RuntimeError::NotAllowed("trait Family evidence disagrees with acquired declaration".into()).into());
+                }
+                let (_, binding, _) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
+                    receiver,
+                    &entry.invocation,
+                    entry.caller_type_environment,
+                    entry.caller_conformance_environment,
+                    &[],
+                    capture,
+                )?;
+                Some(binding.head())
+            } else if rest {
                 // A conditional rest declaration is authenticated by the
                 // semantically selected fallback, not by an unrelated exact
                 // overload at its minimum shape. A pre-existing subclass
@@ -2336,6 +2351,7 @@ impl VM {
             target_class: receiver.class(self),
             pattern,
             members,
+            trait_dispatch,
         });
         self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
         self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
@@ -2548,14 +2564,15 @@ impl VM {
         };
         // Shape validation precedes use of the retained grant. Root the
         // capability itself until the selected activation has taken ownership.
-        let (authority, acquired_selector) = if let Some(pattern) = &family.pattern_authority {
+        let (authority, acquired_selector, acquired_member) = if let Some(pattern) = &family.pattern_authority {
             let structural =
                 telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)).map_err(|e| RuntimeError::Internal(e.to_string()))?;
-            let member = pattern
+            let (member_index, member) = pattern
                 .lease
                 .members
                 .iter()
-                .find(|member| member.domain.contains(&structural))
+                .enumerate()
+                .find(|(_, member)| member.domain.contains(&structural))
                 .ok_or_else(|| RuntimeError::NotAllowed("Family activation exceeds its acquired operation inventory".into()))?;
             let acquired_selector = self.get_or_intern(&member.domain.fixed().encode());
             (
@@ -2565,9 +2582,10 @@ impl VM {
                     origin: pattern.origin,
                 }),
                 Some(acquired_selector),
+                Some(member_index),
             )
         } else {
-            (family.exact_authority, None)
+            (family.exact_authority, None, None)
         };
         if let Some(authority) = authority {
             if authority.selector != selector {
@@ -2575,8 +2593,17 @@ impl VM {
             }
             let depth = self.temp_root_depth();
             self.push_temp_root(Value::obj(family_id));
-            let result =
-                self.activate_acquired_exact_family(&family, authority, acquired_selector, view, source_range, call_environment, send_site, capture);
+            let result = self.activate_acquired_exact_family(
+                &family,
+                authority,
+                acquired_selector,
+                acquired_member,
+                view,
+                source_range,
+                call_environment,
+                send_site,
+                capture,
+            );
             self.truncate_temp_roots(depth);
             return result;
         }
@@ -2622,6 +2649,7 @@ impl VM {
         family: &crate::heap::FamilyObject,
         authority: crate::heap::ExactFamilyAuthority,
         acquired_selector: Option<Symbol>,
+        acquired_member: Option<usize>,
         view: ArgumentView,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
@@ -2637,7 +2665,18 @@ impl VM {
         let conditional = family.conditional.iter().find(|entry| entry.selector == conditional_selector);
         let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
         let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
-        let binding = if let Some(entry) = family.trait_dispatch.as_deref() {
+        let trait_entry = family.trait_dispatch.as_deref().or_else(|| {
+            let index = acquired_member?;
+            family
+                .pattern_authority
+                .as_ref()?
+                .lease
+                .trait_dispatch
+                .iter()
+                .find(|(member, _)| usize::from(*member) == index)
+                .map(|(_, entry)| entry)
+        });
+        let binding = if let Some(entry) = trait_entry {
             let (trait_conformance, binding, trait_types) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
                 receiver,
                 &entry.invocation,
@@ -2689,7 +2728,7 @@ impl VM {
             self.validate_specialized_call(recipe, method)?;
             let call_types = self.materialize_call_environment(recipe)?;
             let call_conformance = self.materialize_conformance_environment_in_world(recipe, capture)?;
-            if family.trait_dispatch.is_some() {
+            if trait_entry.is_some() {
                 if call_types != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
                     let mut merged = self
                         .runtime_type_environments
@@ -2774,7 +2813,7 @@ impl VM {
             entry_authority,
             type_environment,
             conformance_environment,
-            if conditional.is_some() || family.trait_dispatch.is_some() || call_environment.is_some() {
+            if conditional.is_some() || trait_entry.is_some() || call_environment.is_some() {
                 None
             } else {
                 send_site
@@ -4031,6 +4070,7 @@ impl Tagged for User {
 }
 let user = User()
 let family = &user.tag(_)
+let pattern = &user.tag...
 "#;
         let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(crate::modules::compile::EntrySelection::Inline(Arc::from(source)))
             .expect("trait-derived family fixture should compile");
@@ -4054,8 +4094,11 @@ let family = &user.tag(_)
             other => panic!("expected callable trait selection, got {other:?}"),
         };
 
+        let pattern_sym = vm.get_or_intern("pattern");
+        let pattern = vm.heap.module(module).get(pattern_sym).expect("pattern Family binding");
         let call_one = vm.get_or_intern("call(_)");
         assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(pattern, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
 
         let tag_sel = vm.get_or_intern("tag(_)");
         let user_sym = vm.get_or_intern("user");
@@ -4072,6 +4115,12 @@ let family = &user.tag(_)
             vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(),
             Value::int(141),
             "trait-derived Family must resolve its detached conformance method live on each activation"
+        );
+        vm.force_gc();
+        assert_eq!(
+            vm.send_dynamic(pattern, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "trait pattern must observe the same live detached replacement"
         );
     }
 }

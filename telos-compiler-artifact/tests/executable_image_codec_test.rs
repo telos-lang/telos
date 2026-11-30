@@ -71,6 +71,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         family_descriptors: Vec::new(),
         conditional_families: Vec::new(),
         acquired_families: Vec::new(),
+        trait_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
@@ -1163,7 +1164,7 @@ fn intrinsic_context_metadata_round_trips_and_rejects_invalid_wire_tag() {
 #[test]
 fn acquired_family_inventory_round_trips_and_requires_schema_sixteen() {
     use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
-    use telos_compiler_artifact::executable::semantic::{PortableAcquiredFamilyMemberV1, PortableAcquiredFamilyV1};
+    use telos_compiler_artifact::executable::semantic::{PortableAcquiredFamilyMemberV1, PortableAcquiredFamilyV1, PortableTraitFamilyMemberV1};
     let mut original = image();
     original.compatibility = ExecutableCompatibilityV1::current_v15(CompilationProfileV1::Debug, &[], &[]).unwrap();
     let old = original.encode().unwrap();
@@ -1207,6 +1208,54 @@ fn acquired_family_inventory_round_trips_and_requires_schema_sixteen() {
     let mut budget = AllocationBudget::new(4 * 1024 * 1024);
     let legacy = ExecutableImageV1::decode(&old, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
     assert!(legacy.semantic_pools[0].acquired_families.is_empty());
+    assert!(legacy.semantic_pools[0].trait_family_members.is_empty());
+    assert!(decoded.semantic_pools[0].trait_family_members.is_empty());
+
+    // Schema 17 adds only the per-member evidence table, retaining bytecode ABI 8.
+    let mut trait_pattern = original.clone();
+    let requirement = PortableTraitRequirementV1 {
+        owner: StableDeclarationRef {
+            module: module_ref(),
+            path: Box::new(["Readable".into()]),
+        },
+        selector: "read(_)".into(),
+        side: StableDispatchSide::Instance,
+    };
+    let callable = trait_pattern.semantic_pools[0].acquired_families[0].members[0].callable.clone();
+    trait_pattern.semantic_pools[0].trait_invocations.push(PortableTraitInvocationV1 {
+        source_impl: conformance_owner(7),
+        selection: PortableTraitSelectionTargetV1::Callable { callable },
+        selection_is_trait_default: false,
+        requirement: requirement.clone(),
+        requirement_slot: 0,
+        requirement_slots: vec![PortableTraitRequirementSlotV1 { requirement, slot: 0 }],
+        requirement_targets: Vec::new(),
+        antecedent_slots: Vec::new(),
+        type_bindings: Vec::new(),
+        call_environment: None,
+    });
+    trait_pattern.semantic_pools[0].trait_family_members.push(PortableTraitFamilyMemberV1 {
+        inventory: 0,
+        member: 0,
+        invocation: 0,
+    });
+    assert!(trait_pattern.encode().unwrap_err().to_string().contains("schema 17"));
+    trait_pattern.compatibility = ExecutableCompatibilityV1::current_v17(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = trait_pattern.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, trait_pattern);
+
+    let mut forged = trait_pattern.clone();
+    forged.semantic_pools[0].trait_family_members[0].invocation = 1;
+    assert!(forged.encode().unwrap_err().to_string().contains("trait Family invocation index"));
+    let mut forged = trait_pattern.clone();
+    forged.semantic_pools[0].trait_family_members[0].member = 1;
+    assert!(forged.encode().unwrap_err().to_string().contains("trait Family member index"));
+    let mut forged = trait_pattern.clone();
+    let duplicate = forged.semantic_pools[0].trait_family_members[0].clone();
+    forged.semantic_pools[0].trait_family_members.push(duplicate);
+    assert!(forged.encode().unwrap_err().to_string().contains("duplicate trait Family member"));
 
     let mut bad_index = original.clone();
     bad_index.prototypes[0].code[1] = PortableInstructionV1::MakeAcquiredFamily {

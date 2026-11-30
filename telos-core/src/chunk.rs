@@ -261,6 +261,8 @@ pub struct ConditionalFamilyDescriptor {
 pub struct AcquiredFamilyDescriptor {
     pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
     pub conditional: Option<u16>,
+    /// Member index and owner-local trait invocation pool index.
+    pub trait_invocations: Box<[(u16, u16)]>,
 }
 
 /// Runtime descriptor for one `InvokeConditional` instruction. All constant

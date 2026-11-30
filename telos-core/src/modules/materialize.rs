@@ -349,6 +349,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeBoundFamily {
                 conditional_members,
                 trait_invocation,
+                pattern_trait_invocations,
                 ..
             } => {
                 for member in conditional_members.iter_mut() {
@@ -357,6 +358,9 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                     }
                 }
                 if let Some(invocation) = trait_invocation.as_deref_mut() {
+                    remap_trait_invocation(invocation, pool_id);
+                }
+                for (_, invocation) in pattern_trait_invocations.iter_mut() {
                     remap_trait_invocation(invocation, pool_id);
                 }
             }

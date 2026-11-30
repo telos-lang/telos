@@ -54,6 +54,8 @@ pub const EXECUTABLE_SCHEMA_V14: u32 = 14;
 pub const EXECUTABLE_SCHEMA_V15: u32 = 15;
 /// Proof-directed live Family acquisition inventories.
 pub const EXECUTABLE_SCHEMA_V16: u32 = 16;
+/// Per-member trait evidence for acquired pattern Families.
+pub const EXECUTABLE_SCHEMA_V17: u32 = 17;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

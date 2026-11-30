@@ -1238,3 +1238,93 @@ let leaked = &account.auditCode
         assert!(format!("{error:?}").contains("member.protected_access"), "{error:?}");
     }
 }
+
+#[test]
+fn trait_pattern_family_mixed_members_keep_live_authority() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Tagged {
+  tag -> Int
+  tag(_ value: Int) -> Int { self.tag + value }
+}
+class User {
+  init Self() {}
+  tag(_ first: Int, _ second: Int) -> Int { first + second }
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+let user = User()
+let family: Dynamic = &user.tag...
+let getterResult = family.get()
+let defaultResult = family(32)
+let inherentResult = family(20, 22)
+let typedFamily = &user.tag...
+let typedGetter = typedFamily.get()
+let typedDefault = typedFamily(32)
+let typedInherent = typedFamily(20, 22)
+"#,
+    );
+    let family = module_binding(&mut vm, module, "family");
+    assert!(matches!(vm.heap.get(family.as_obj().unwrap()), Object::Family(_)));
+    assert_eq!(module_binding(&mut vm, module, "getterResult"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "defaultResult"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "inherentResult"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "typedGetter"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "typedDefault"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "typedInherent"), Value::int(42));
+    vm.force_gc();
+    let call = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(family, call, &[Value::int(2)]).unwrap(), Value::int(12));
+    let bad = vm.get_or_intern("call(_,_,_)");
+    assert!(vm.send_dynamic(family, bad, &[Value::int(1); 3]).is_err());
+}
+
+#[test]
+fn trait_pattern_family_preserves_symbolic_rest_and_escaped_generic_evidence() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Formatter {
+  format(_ prefix: String, *items: String) -> String
+}
+class Joiner {
+  init Self() {}
+}
+impl Formatter for Joiner {
+  format(_ prefix: String, *items: String) -> String { prefix }
+}
+trait Printable {
+  print -> String
+}
+class User {
+  init Self() {}
+}
+impl Printable for User {
+  print -> String = "ada"
+}
+data Box<T>(_ value: T)
+impl<T> Printable for Box<T> where T |= Printable {
+  print -> String { "box(" + self.value.print + ")" }
+}
+class Capture {
+  Self.make<T>(_ box: Box<T>) -> Dynamic where T |= Printable {
+    &box.print...
+  }
+}
+let joiner = Joiner()
+let restFamily: Dynamic = &joiner.format(...)
+let restResult = restFamily("head", "one", "two")
+let escaped: Dynamic = Capture.make(Box(User()))
+let escapedResult = escaped.get()
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "restResult").to_string(&vm), "head");
+    assert_eq!(module_binding(&mut vm, module, "escapedResult").to_string(&vm), "box(ada)");
+    let escaped = module_binding(&mut vm, module, "escaped");
+    vm.force_gc();
+    let get = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(escaped, get, &[]).unwrap().to_string(&vm), "box(ada)");
+    let rest = module_binding(&mut vm, module, "restFamily");
+    let zero = vm.get_or_intern("call()");
+    assert!(vm.send_dynamic(rest, zero, &[]).is_err());
+}

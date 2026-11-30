@@ -299,6 +299,7 @@ pub(crate) struct PatternFamilyPublicationLease {
     pub target_class: ClassId,
     pub pattern: telos_common::selector::SelectorPattern,
     pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
+    pub trait_dispatch: Box<[(u16, TraitFamilyDispatchEntry)]>,
 }
 
 #[derive(Debug, Clone, Copy)]

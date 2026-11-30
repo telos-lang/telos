@@ -3719,7 +3719,7 @@ impl VM {
                         Bytecode::MakeConditionalFamily { conditional, .. } => (Some(conditional), None),
                         Bytecode::MakeAcquiredFamily { inventory, .. } => {
                             let descriptor = &callable.chunk.executable_semantics.acquired_family_descriptors[inventory as usize];
-                            (descriptor.conditional, Some(descriptor.members.clone()))
+                            (descriptor.conditional, Some(descriptor.clone()))
                         }
                         _ => unreachable!(),
                     };
@@ -3779,7 +3779,34 @@ impl VM {
                         })
                         .collect::<PhResult<Vec<_>>>()?;
                     let pattern_authority = inventory
-                        .map(|members| self.acquire_pattern_family_authority(recv, family_spec, members, &entries, &dispatch_world))
+                        .map(|descriptor| {
+                            let caller_type_environment = self
+                                .frames
+                                .last()
+                                .map(|f| f.type_environment)
+                                .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                            let caller_conformance_environment = self
+                                .frames
+                                .last()
+                                .map(|f| f.conformance_environment)
+                                .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                            let trait_dispatch = descriptor
+                                .trait_invocations
+                                .iter()
+                                .map(|(member, invocation)| {
+                                    (
+                                        *member,
+                                        crate::heap::TraitFamilyDispatchEntry {
+                                            invocation: Arc::new(callable.chunk.executable_semantics.trait_invocation(*invocation).clone()),
+                                            caller_type_environment,
+                                            caller_conformance_environment,
+                                        },
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                                .into_boxed_slice();
+                            self.acquire_pattern_family_authority(recv, family_spec, descriptor.members, &entries, trait_dispatch, &dispatch_world)
+                        })
                         .transpose()?;
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &entries, &dispatch_world)?;
                     self.stack.pop();
