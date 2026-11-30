@@ -1739,12 +1739,23 @@ fn normalize_intrinsic_projection(
             let ProjectionSubject::Type(subject_ty) = subject else {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            let [TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern))] = arguments else {
+            let decoded_pattern: Option<telos_common::selector::SelectorPattern> = match arguments {
+                [TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern))] => Some(pattern.clone()),
+                [TypeMemberArgument::Type(ty)] => match store.get(*ty) {
+                    TypeData::Exact(val_id) => match store.value_data(*val_id) {
+                        Some(crate::static_value::StaticValueData::SelectorPattern(pattern)) => Some(pattern.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(pattern) = decoded_pattern else {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
             // Nominal surface projection does not yet preserve every generic
             // and rest route. Only select an already canonical surface here.
-            Some(match pick_known_surface(store, *subject_ty, pattern) {
+            Some(match pick_known_surface(store, *subject_ty, &pattern) {
                 Some(fragment) => ProjectionNormalizationResult::Normalized(fragment),
                 None => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
             })

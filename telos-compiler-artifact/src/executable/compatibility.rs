@@ -319,6 +319,20 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    pub fn current_v20(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V20,
+            super::PORTABLE_BYTECODE_ABI_V11,
+        )
+    }
+
     fn current_for_schema(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

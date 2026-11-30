@@ -9907,7 +9907,7 @@ impl<'source> Parser<'source> {
     }
 
     /// Parses the `is` operator suite following `left`: the semantic type
-    /// test `is T` / `is not T` (`docs/specs/typing/type-tests.md` §3), and
+    /// test `is T` / `is not T` (`docs/spec/lang/typing/type-tests.md` §3), and
     /// the separately owned candidate-membership forms `is in`, `is! in`,
     /// `is not in`, `is! not in`.
     ///

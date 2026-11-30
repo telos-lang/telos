@@ -2,7 +2,7 @@
 
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
 use crate::semantic::static_value::ArtifactStaticValueId;
-use crate::semantic::type_store::ArtifactTypeId;
+use crate::semantic::type_store::{ArtifactTypeId, TypeMemberSelectorV1};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
 use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableProjectRef};
 
@@ -82,7 +82,10 @@ macro_rules! operational_op_v1 {
             fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
                 input.nested(|input| match input.reader.read_u8()? {
                     $(
-                        $tag if $tag < 25 || input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V26) => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
+                        $tag if $tag < 25
+                            || ($tag < 27 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V26))
+                            || ($tag >= 27 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V29))
+                            => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
                     )*
                     24 if input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V10) => Ok(Self::ProofPredicate {
                         goal: ProofPredicateGoalV1::read(input)?,
@@ -123,6 +126,7 @@ operational_op_v1! {
     23 => Raise,
     25 => BoundFamily { provenance: u32, receiver: Box<OperationalOpV1>, receiver_type: ArtifactTypeId, family_type: ArtifactTypeId, spec: super::world::BehavioralFamilySpecV1, viewer: StableModuleRef, members: Vec<StableCallableRef> },
     26 => FamilyCall { provenance: u32, site: u32, family: Box<OperationalOpV1>, family_type: ArtifactTypeId, operation: super::world::FamilyOperationShapeV1, arguments: Vec<OperationalOpV1> },
+    27 => TypeMemberProjection { subject: Box<OperationalOpV1>, selector: TypeMemberSelectorV1, arguments: Vec<OperationalOpV1> },
 }
 
 record!(OperationalMatchArmV1 {
@@ -314,6 +318,40 @@ pub(crate) fn validate_op(
                 limits,
                 context,
             )?;
+        }
+        OperationalOpV1::TypeMemberProjection { subject, selector, arguments } => {
+            if let TypeMemberSelectorV1::Named { name } = selector
+                && (name.is_empty() || name.len() > limits.max_string_bytes)
+            {
+                return Err(invalid("invalid type-member projection selector"));
+            }
+            if arguments.len() > limits.max_semantic_entries_per_family {
+                return Err(invalid("type-member projection argument budget exceeded"));
+            }
+            validate_op(
+                subject,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+            for argument in arguments {
+                validate_op(
+                    argument,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
+            }
         }
         OperationalOpV1::If {
             condition,

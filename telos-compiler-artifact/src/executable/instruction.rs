@@ -536,6 +536,7 @@ instructions! {
     144 => MakeAcquiredFamily => Fallthrough { spec: u16 => SelectorSpecification, kind: PortableFamilyKindV1 => FamilyKind, inventory: u16 => AcquiredFamily },
     145 => MakeAssumedFamily => Fallthrough { operand0: u16 => TraitRequirementInvocation },
     146 => MakeExistentialFamily => Fallthrough { operand0: u16 => ExistentialRequirementInvocation },
+    147 => MakeUnboundFamily => Fallthrough { spec: u16 => SelectorSpecification, kind: PortableFamilyKindV1 => FamilyKind, inventory: u16 => AcquiredFamily, callable: bool => Flag },
 }
 
 const _: () = {
@@ -562,7 +563,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 146);
+        assert_eq!(variants.len(), 147);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

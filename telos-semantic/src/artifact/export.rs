@@ -3151,6 +3151,61 @@ fn export_callable_analysis_record(
                     members: portable_members,
                 }
             }
+            crate::checker::associated::CallableReferenceResolutionKind::UnboundFamily {
+                receiver_type,
+                protocol_type,
+                callable_type,
+                spec,
+                members,
+            } => {
+                let spec = match spec {
+                    crate::checker::associated::BehavioralFamilySpec::Exact(selector) => wire::BehavioralFamilySpecV1::Exact {
+                        selector: export_exact_selector(selector),
+                    },
+                    crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => wire::BehavioralFamilySpecV1::Pattern {
+                        pattern: export_selector_pattern(pattern),
+                    },
+                };
+                let mut portable_members = Vec::with_capacity(members.len());
+                for member in members.iter() {
+                    let conditional_capability = member
+                        .conditional_capability
+                        .as_ref()
+                        .map(|capability| {
+                            if member.conditional.as_ref() != Some(&capability.selection) {
+                                return Err(referential("unbound behavioral capability disagrees with its conditional selection"));
+                            }
+                            conformance_export.conditional_capability(capability, 0)
+                        })
+                        .transpose()?;
+                    portable_members.push(wire::CallableBoundBehavioralMemberV1 {
+                        operation: export_family_operation_shape(&member.operation),
+                        member_kind: match member.member_kind {
+                            crate::types::family::FamilyMemberTypeKind::Value => wire::CallableFamilyMemberKindV1::Value,
+                            crate::types::family::FamilyMemberTypeKind::Callable => wire::CallableFamilyMemberKindV1::Callable,
+                        },
+                        target: export_invocation_target(&member.target, types.identity_context()),
+                        callable_type: types.ty(member.callable_type)?,
+                        conditional: member
+                            .conditional
+                            .as_ref()
+                            .map(|selection| export_conditional_dispatch_selection(selection, types.identity_context())),
+                        conditional_capability,
+                        trait_dispatch: member
+                            .trait_dispatch
+                            .as_ref()
+                            .map(|site| conformance_export.trait_dispatch_site(site, 0))
+                            .transpose()?,
+                    });
+                }
+                wire::CallableReferenceResolutionKindV1::UnboundFamily {
+                    receiver_type: types.ty(*receiver_type)?,
+                    protocol_type: types.ty(*protocol_type)?,
+                    callable_type: callable_type.map(|ty| types.ty(ty)).transpose()?,
+                    spec,
+                    members: portable_members,
+                }
+            }
             crate::checker::associated::CallableReferenceResolutionKind::Associated(associated) => {
                 let family = associated.family.as_ref().map(|family| wire::AssociatedFamilyIdentityV1 {
                     owner: to_stable_declaration_with_context(&family.owner, types.identity_context()),
@@ -4042,7 +4097,7 @@ pub(super) fn export_enum_requirements_scoped(
     Ok(owners)
 }
 
-fn export_type_member_selector(selector: &crate::types::type_member::TypeMemberSelector) -> TypeMemberSelectorV1 {
+pub(crate) fn export_type_member_selector(selector: &crate::types::type_member::TypeMemberSelector) -> TypeMemberSelectorV1 {
     match selector {
         crate::types::type_member::TypeMemberSelector::Named(name) => TypeMemberSelectorV1::Named { name: name.to_string() },
         crate::types::type_member::TypeMemberSelector::Subscript => TypeMemberSelectorV1::Subscript,

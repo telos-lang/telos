@@ -441,6 +441,11 @@ fn import_attribute_static_value(
         PortableAttributeStaticValueV1::Float { bits } => static_values.intern_float(StaticFloat::from_bits(*bits)),
         PortableAttributeStaticValueV1::String { text } => static_values.intern_string(text),
         PortableAttributeStaticValueV1::Symbol { text } => static_values.intern_symbol(text),
+        PortableAttributeStaticValueV1::SelectorPattern { encoded } => {
+            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                .map_err(|_| referential("invalid static selector pattern in attribute"))?;
+            static_values.intern_selector_pattern(pattern)
+        }
         PortableAttributeStaticValueV1::Type { ty } => static_values.intern_type_reconstructed(type_relocation.ty(*ty)?),
         PortableAttributeStaticValueV1::Tuple { elements } => {
             let mut elems = Vec::with_capacity(elements.len());

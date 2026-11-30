@@ -4669,7 +4669,7 @@ fn import_selector_base_with_allocation_budget(
     })
 }
 
-fn import_type_member_selector_with_allocation_budget(
+pub(crate) fn import_type_member_selector_with_allocation_budget(
     selector: &TypeMemberSelectorV1,
     allocations: &mut AllocationBudget,
 ) -> Result<crate::types::type_member::TypeMemberSelector, ArtifactError> {
@@ -5973,6 +5973,63 @@ pub(super) fn import_callable_resolution_authority(
                 }
                 CallableReferenceResolutionKind::BoundFamily {
                     family_type: relocation.ty(*family_type)?,
+                    spec: import_behavioral_family_spec_with_allocation_budget(spec, importer.allocations)?,
+                    members: importer.allocations.boxed_slice(imported_members).map_err(allocation_error)?,
+                }
+            }
+            wire::CallableReferenceResolutionKindV1::UnboundFamily {
+                receiver_type,
+                protocol_type,
+                callable_type,
+                spec,
+                members,
+            } => {
+                let mut imported_members = importer.allocations.vector(members.len()).map_err(allocation_error)?;
+                for member in members {
+                    let conditional_capability = member
+                        .conditional_capability
+                        .as_ref()
+                        .map(|capability| -> Result<_, ArtifactError> {
+                            if member.conditional.as_ref() != Some(&capability.selection)
+                                || capability.selection.impl_id != capability.applicability.impl_id
+                            {
+                                return Err(referential("unbound callable reference capability disagrees with its selected implementation"));
+                            }
+                            Ok(crate::dispatch::ConditionalSelectedCallCapability {
+                                selection: import_conditional_dispatch_selection(&capability.selection, importer.allocations)?,
+                                applicability: import_callable_inherent_specialization(
+                                    &capability.applicability,
+                                    &record.conformance_evidence,
+                                    &mut importer,
+                                )?,
+                            })
+                        })
+                        .transpose()?;
+                    imported_members.push(BoundBehavioralMember {
+                        operation: import_family_operation_shape_with_allocation_budget(&member.operation, importer.allocations)?,
+                        member_kind: match member.member_kind {
+                            wire::CallableFamilyMemberKindV1::Value => crate::types::family::FamilyMemberTypeKind::Value,
+                            wire::CallableFamilyMemberKindV1::Callable => crate::types::family::FamilyMemberTypeKind::Callable,
+                        },
+                        target: import_invocation_target(&member.target, importer.allocations)?,
+                        callable_type: relocation.ty(member.callable_type)?,
+                        conditional: member
+                            .conditional
+                            .as_ref()
+                            .map(|selection| import_conditional_dispatch_selection(selection, importer.allocations))
+                            .transpose()?,
+                        conditional_capability,
+                        trait_dispatch: member
+                            .trait_dispatch
+                            .as_ref()
+                            .map(|site| import_callable_trait_dispatch_site(site, &record.conformance_evidence, &mut importer))
+                            .transpose()?,
+                    });
+                }
+                CallableReferenceResolutionKind::UnboundFamily {
+                    receiver_type: relocation.ty(*receiver_type)?,
+                    protocol_type: relocation.ty(*protocol_type)?,
+                    callable_type: callable_type.map(|ty| relocation.ty(ty)).transpose()?,
                     spec: import_behavioral_family_spec_with_allocation_budget(spec, importer.allocations)?,
                     members: importer.allocations.boxed_slice(imported_members).map_err(allocation_error)?,
                 }

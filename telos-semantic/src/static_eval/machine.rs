@@ -185,6 +185,13 @@ impl<'a> EvaluatorBody<'a> {
         }
     }
 
+    pub fn type_member_projections(&self) -> Option<&'a BTreeMap<ExpressionId, crate::static_definition::OperationalNode>> {
+        match self {
+            Self::Definition(d) => Some(&d.type_member_projections),
+            Self::CanonicalDefinition { .. } | Self::Constant(_) | Self::Expression(_) => None,
+        }
+    }
+
     pub fn sequence_literals(&self) -> &'a SequenceLiteralResolutionIndex {
         match self {
             Self::Definition(d) => &d.sequence_literals,
@@ -848,6 +855,19 @@ enum Work<'a> {
     FinishOperationalSequence(crate::types::id::TypeId, usize),
     FinishOperationalConstruction(crate::static_definition::OperationalTarget, crate::types::id::TypeId, usize),
     FinishOperationalMemberProjection(Box<str>),
+    AfterOperationalTypeMemberProjectionSubject {
+        selector: crate::types::type_member::TypeMemberSelector,
+        arguments: &'a [crate::static_definition::OperationalNode],
+        stack_base: usize,
+    },
+    CollectOperationalTypeMemberProjectionArgument {
+        subject_ty: TypeId,
+        selector: crate::types::type_member::TypeMemberSelector,
+        arguments: &'a [crate::static_definition::OperationalNode],
+        next_index: usize,
+        collected: Vec<crate::types::type_member::TypeMemberArgument>,
+        stack_base: usize,
+    },
     CollectOperationalArgument(
         &'a crate::static_definition::CanonicalCheckedStaticApplication,
         &'a [crate::static_definition::OperationalNode],
@@ -3294,10 +3314,27 @@ impl<'a> StaticEvaluator<'a> {
                             stack.push(self.values.intern_char(*value));
                         }
                         Expr::Symbol(symbol) => {
-                            let spelling = canonical_symbol_spelling(&symbol.kind).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                            self.charge_variable_work(spelling.len())?;
-                            self.charge_value_size(crate::static_eval::value_cost::symbol_shallow_bytes(spelling.len()))?;
-                            stack.push(self.values.intern_symbol(spelling));
+                            let id = self.expression_id(symbol.range)?;
+                            let expects_selector_pattern = self
+                                .find_expression_analysis(id)
+                                .and_then(|analysis| analysis.knowledge.ty())
+                                .is_some_and(|ty| {
+                                    evaluator_type_store_ref(&self.canonical_types)
+                                        .is_some_and(|types| types.is_selector_pattern_type(ty))
+                                });
+                            if expects_selector_pattern {
+                                let pattern = selector_pattern_from_symbol_kind(&symbol.kind)
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                let encoded_len = pattern.encode().len();
+                                self.charge_variable_work(encoded_len)?;
+                                self.charge_value_size(crate::static_eval::value_cost::symbol_shallow_bytes(encoded_len))?;
+                                stack.push(self.values.intern_selector_pattern(pattern));
+                            } else {
+                                let spelling = canonical_symbol_spelling(&symbol.kind).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                self.charge_variable_work(spelling.len())?;
+                                self.charge_value_size(crate::static_eval::value_cost::symbol_shallow_bytes(spelling.len()))?;
+                                stack.push(self.values.intern_symbol(spelling));
+                            }
                         }
                         Expr::CallableReference(reference) => {
                             use crate::checker::associated::CallableReferenceResolutionKind;
@@ -3402,6 +3439,8 @@ impl<'a> StaticEvaluator<'a> {
                             if let Some(predicate) = self.find_proof_predicate(id) {
                                 let result = self.evaluate_proof_predicate(&predicate.goal, predicate.result_type)?;
                                 stack.push(self.values.intern_bool(result));
+                            } else if let Some(projection) = self.body.type_member_projections().and_then(|projections| projections.get(&id)) {
+                                work.push(Work::EvaluateOperational(projection));
                             } else if let Some(application) = self.body.static_applications().iter().find(|application| application.expression == id) {
                                 let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else {
                                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -5045,6 +5084,17 @@ impl<'a> StaticEvaluator<'a> {
                         work.push(Work::FinishOperationalMemberProjection(member.clone()));
                         work.push(Work::EvaluateOperational(target));
                     }
+                    OperationalNode::TypeMemberProjection { subject, selector, arguments } => {
+                        if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        work.push(Work::AfterOperationalTypeMemberProjectionSubject {
+                            selector: selector.clone(),
+                            arguments: arguments.as_slice(),
+                            stack_base: stack.len(),
+                        });
+                        work.push(Work::EvaluateOperational(subject));
+                    }
                     OperationalNode::StaticApplication {
                         application_ordinal,
                         arguments,
@@ -5684,6 +5734,51 @@ impl<'a> StaticEvaluator<'a> {
                             }
                             _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                         }
+                    }
+                }
+                Work::AfterOperationalTypeMemberProjectionSubject {
+                    selector,
+                    arguments,
+                    stack_base,
+                } => {
+                    let subject_ty = self.take_operational_type_result(&mut stack, stack_base)?;
+                    if arguments.is_empty() {
+                        self.finish_operational_type_member_projection(subject_ty, selector, Vec::new())?;
+                    } else {
+                        work.push(Work::CollectOperationalTypeMemberProjectionArgument {
+                            subject_ty,
+                            selector,
+                            arguments,
+                            next_index: 0,
+                            collected: Vec::with_capacity(arguments.len()),
+                            stack_base: stack.len(),
+                        });
+                        work.push(Work::EvaluateOperational(&arguments[0]));
+                    }
+                }
+                Work::CollectOperationalTypeMemberProjectionArgument {
+                    subject_ty,
+                    selector,
+                    arguments,
+                    next_index,
+                    mut collected,
+                    stack_base,
+                } => {
+                    let argument = self.take_operational_type_member_argument(&mut stack, stack_base)?;
+                    collected.push(argument);
+                    let next = next_index + 1;
+                    if next < arguments.len() {
+                        work.push(Work::CollectOperationalTypeMemberProjectionArgument {
+                            subject_ty,
+                            selector,
+                            arguments,
+                            next_index: next,
+                            collected,
+                            stack_base: stack.len(),
+                        });
+                        work.push(Work::EvaluateOperational(&arguments[next]));
+                    } else {
+                        self.finish_operational_type_member_projection(subject_ty, selector, collected)?;
                     }
                 }
                 Work::CollectOperationalArgument(application, arguments, index, mut args) => {
@@ -7007,6 +7102,105 @@ impl<'a> StaticEvaluator<'a> {
             return Ok(());
         }
         self.completed_kinded_result = Some(specialized);
+        Ok(())
+    }
+
+    fn take_operational_type_result(&mut self, stack: &mut Vec<StaticValueRef>, stack_base: usize) -> Result<TypeId, Stop> {
+        if let Some(ty) = self.completed_kinded_result.take() {
+            if stack.len() != stack_base {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            return Ok(ty);
+        }
+        if self.completed_residual_result.is_some() || stack.len() != stack_base.saturating_add(1) {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
+        let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        match self.values.get(val).map_err(Stop::from)? {
+            StaticValueData::Type(ty) => Ok(*ty),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+
+    fn take_operational_type_member_argument(
+        &mut self,
+        stack: &mut Vec<StaticValueRef>,
+        stack_base: usize,
+    ) -> Result<crate::types::type_member::TypeMemberArgument, Stop> {
+        use crate::types::type_member::{ConstTerm, TypeMemberArgument};
+        if let Some(ty) = self.completed_kinded_result.take() {
+            if stack.len() != stack_base {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            return Ok(TypeMemberArgument::Type(ty));
+        }
+        if self.completed_residual_result.is_some() || stack.len() != stack_base.saturating_add(1) {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
+        let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        enum ExtractedArg {
+            Pattern(telos_common::selector::SelectorPattern),
+            Int(crate::scalar::StaticInt),
+            Ty(TypeId),
+        }
+        let extracted = match self.values.get(val).map_err(Stop::from)? {
+            StaticValueData::SelectorPattern(pattern) => ExtractedArg::Pattern(pattern.clone()),
+            StaticValueData::Int(int_value) => ExtractedArg::Int(int_value.clone()),
+            StaticValueData::Type(ty) => ExtractedArg::Ty(*ty),
+            _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        };
+        match extracted {
+            ExtractedArg::Pattern(pattern) => Ok(TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))),
+            ExtractedArg::Int(int_value) => {
+                let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                Ok(TypeMemberArgument::Type(types.exact_int(int_value)))
+            }
+            ExtractedArg::Ty(ty) => Ok(TypeMemberArgument::Type(ty)),
+        }
+    }
+
+    fn finish_operational_type_member_projection(
+        &mut self,
+        subject_ty: TypeId,
+        selector: crate::types::type_member::TypeMemberSelector,
+        collected: Vec<crate::types::type_member::TypeMemberArgument>,
+    ) -> Result<(), Stop> {
+        use crate::types::type_member::{
+            IntrinsicTypeOperation, ProjectionSubject, TypeLevelProjection, TypeMemberApplicationError, derived_surface_operation,
+            intrinsic_owner_for_type, lookup_intrinsic_type_operation, resolve_intrinsic_projection_operation,
+        };
+        let is_behavioral = matches!(
+            derived_surface_operation(&selector),
+            Some(IntrinsicTypeOperation::BehavioralSurface | IntrinsicTypeOperation::BehavioralAssociated)
+        );
+        let viewer = if is_behavioral { self.body.source_module() } else { None };
+        let declarations_opt = self.conformance.map(|(_, _, _, declarations)| declarations);
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let projection_subject = ProjectionSubject::Type(subject_ty);
+        let derived_or_intrinsic = intrinsic_owner_for_type(types, declarations_opt, subject_ty)
+            .and_then(|owner| lookup_intrinsic_type_operation(owner, &selector))
+            .or_else(|| derived_surface_operation(&selector));
+        let result_kind = derived_or_intrinsic
+            .map(|operation| operation.signature_kinds(types).1)
+            .unwrap_or(crate::types::id::KindId::TYPE);
+        match resolve_intrinsic_projection_operation(types, declarations_opt, &projection_subject, &selector, &collected, None, result_kind) {
+            Ok(_) | Err(TypeMemberApplicationError::NotIntrinsic) => {}
+            Err(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+        let raw_projection = types.type_member_projection(
+            TypeLevelProjection {
+                subject: projection_subject,
+                selector,
+                arguments: collected.into_boxed_slice(),
+                source_declaration: None,
+                viewer,
+            },
+            result_kind,
+        );
+        let normalized = self.normalize_condition_type(raw_projection)?;
+        if self.completed_kinded_result.replace(normalized).is_some() || self.completed_residual_result.is_some() {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
         Ok(())
     }
 
@@ -8388,6 +8582,32 @@ pub(crate) fn canonical_symbol_spelling(kind: &SymbolLiteralKind) -> Option<Stri
             .map(|selector| selector.encode())
         }
         SymbolLiteralKind::Pattern(_) => None,
+    }
+}
+
+pub(crate) fn selector_pattern_from_symbol_kind(kind: &SymbolLiteralKind) -> Option<telos_common::selector::SelectorPattern> {
+    use telos_common::selector::{Selector, SelectorPattern};
+    match kind {
+        SymbolLiteralKind::Pattern(pattern) => pattern.normalize().ok(),
+        SymbolLiteralKind::Name(text) => Selector::try_decode_exact(text).ok().map(|selector| SelectorPattern::exact(&selector)),
+        SymbolLiteralKind::Selector { name, labels } => {
+            let slots = labels
+                .iter()
+                .map(|label| label.as_deref().unwrap_or("_"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let spelling = format!("{name}({slots})");
+            Selector::try_decode_exact(&spelling).ok().map(|selector| SelectorPattern::exact(&selector))
+        }
+        SymbolLiteralKind::Subscript { labels, setter } => {
+            let slots = labels
+                .iter()
+                .map(|label| label.as_deref().unwrap_or("_"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let spelling = if *setter { format!("[{slots}]=(_)") } else { format!("[{slots}]") };
+            Selector::try_decode_exact(&spelling).ok().map(|selector| SelectorPattern::exact(&selector))
+        }
     }
 }
 

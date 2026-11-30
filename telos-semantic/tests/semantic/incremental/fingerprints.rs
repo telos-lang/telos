@@ -2135,6 +2135,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         static_applications: Arc::from([application]),
         static_constructions: Arc::new(constructions),
         member_projections: Arc::new(projections),
+        type_member_projections: Default::default(),
         associated_resolutions: Arc::new(BTreeMap::new().into()),
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),

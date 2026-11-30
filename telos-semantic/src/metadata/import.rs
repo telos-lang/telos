@@ -321,6 +321,11 @@ impl<'a> SemanticMetadataImporter<'a> {
             StaticValueNode::FloatBits(bits) => self.store.intern_float(StaticFloat::from_bits(*bits)),
             StaticValueNode::String(s) => self.store.intern_string(s),
             StaticValueNode::Symbol(s) => self.store.intern_symbol(s),
+            StaticValueNode::SelectorPattern(encoded) => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                    .map_err(|_| MetadataExportError::StaticValue("invalid static selector pattern".into()))?;
+                self.store.intern_selector_pattern(pattern)
+            }
             StaticValueNode::Type(node) => {
                 let ty = self.resolve_type(*node)?;
                 self.store

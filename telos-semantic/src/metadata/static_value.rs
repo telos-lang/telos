@@ -115,6 +115,7 @@ impl<'a> StaticValueTableExporter<'a> {
                     .ok_or_else(|| MetadataExportError::StaticValue("unknown static symbol".into()))?;
                 StaticValueNode::Symbol(s.into())
             }
+            StaticValueData::SelectorPattern(pattern) => StaticValueNode::SelectorPattern(pattern.encode().into()),
             StaticValueData::Type(ty) => {
                 let (node_id, fp) = export_type(*ty)?;
                 self.table.state.borrow_mut().type_fingerprints.insert(node_id, fp);

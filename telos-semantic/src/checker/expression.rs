@@ -14,8 +14,8 @@ use crate::checker::analysis::{AnalysisStatus, SemanticDependency};
 use crate::checker::associated::{
     AssociatedOwnerResolution, AssociatedResolution, AssociatedResolutionKind, BehavioralFamilySpec, CallableReferenceResolution,
     CallableReferenceResolutionKind, FamilyApplicationCandidate, FamilyApplicationResolution, FamilyApplicationSelection, check_reification_underconstrained,
-    contains_any_type_parameter, contains_only_variant_constructor_parameters, resolve_associated_owner, resolve_bound_behavioral_family,
-    resolve_effective_associated_family, specialize_associated_member,
+    behavioral_family_protocol_fragment, contains_any_type_parameter, contains_only_variant_constructor_parameters, resolve_associated_owner,
+    resolve_bound_behavioral_family, resolve_effective_associated_family, specialize_associated_member,
 };
 use crate::checker::binding::{BindingConsistency, BindingWriteResult, reconcile_binding_relation};
 use crate::checker::causal::CausalInvalidity;
@@ -33,7 +33,7 @@ use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::outcome::{BlockReason, DynamicBoundaryObligation, RelationOutcome};
 use crate::types::relation::{TypeHierarchy, is_subtype};
 use crate::types::row::{RecordRowFormationError, RecordRowTail};
-use crate::types::store::{RecordTypeField, TupleTypeElement, TypeData};
+use crate::types::store::{CallableParameterType, CallableType, RecordTypeField, TupleTypeElement, TypeData};
 use std::collections::HashMap;
 use telos_ast::ast::{
     AssociatedInvokeExpr, AssociatedLookupExpr, AssociatedMemberSyntax, AssociatedNamedMode, BinaryExpr, BinaryOp, CallableReferenceExpr,
@@ -2683,6 +2683,45 @@ fn behavioral_family_spec(_name: &str, selector: &telos_ast::ast::SelectorSpecSy
     }
 }
 
+/// Applies the ratified contextual one-selector conversion without changing the
+/// runtime representation category. This deliberately starts with the
+/// strongest unambiguous case: one exact acquired operation with one callable
+/// route. Broader single-selector route-set conversion is added only when the
+/// expected callable can be proven to cover the complete route set.
+fn contextual_unbound_family_callable_type(
+    ctx: &mut CheckingContext<'_>,
+    receiver_type: TypeId,
+    spec: &BehavioralFamilySpec,
+    members: &[crate::checker::associated::BoundBehavioralMember],
+    expected: &ExpectedType,
+) -> Option<TypeId> {
+    let BehavioralFamilySpec::Exact(_) = spec else {
+        return None;
+    };
+    let [member] = members else {
+        return None;
+    };
+    let expected_type = expected.ty()?;
+    if !matches!(ctx.store.get(expected_type), TypeData::Callable(_)) {
+        return None;
+    }
+    let TypeData::Callable(member_callable) = ctx.store.get(member.callable_type).clone() else {
+        return None;
+    };
+    let mut parameters = Vec::with_capacity(member_callable.parameters.len() + 1);
+    parameters.push(CallableParameterType {
+        label: None,
+        ty: receiver_type,
+        rest: telos_ast::ast::RestMode::None,
+    });
+    parameters.extend(member_callable.parameters.iter().cloned());
+    let callable = ctx.store.callable(CallableType {
+        parameters: parameters.into_boxed_slice(),
+        return_type: member_callable.return_type,
+    });
+    is_subtype(ctx.store, ctx.hierarchy.inner(), callable, expected_type).then_some(callable)
+}
+
 /// Synthesizes a prefix-`&` reference. The AST target fixes the semantic
 /// namespace: bound targets use ordinary behavioral dispatch, while
 /// associated targets require a declaration-backed type form.
@@ -2750,15 +2789,66 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                 })),
             )
         }
-        CallableReferenceTarget::Unbound { receiver, .. } => {
-            let _ = analyze_expression(ctx, receiver, &ExpectedType::None);
-            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::AnalysisBlocked,
-                "unbound family acquisition is not yet supported by semantic analysis",
+        CallableReferenceTarget::Unbound { receiver, member, .. } => {
+            let receiver = analyze_expression(ctx, receiver, &ExpectedType::None);
+            let Some(receiver_type) = receiver_type_form(&receiver) else {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AssociatedOwnerUnresolved,
+                    "unbound `#` family acquisition requires a type or surface receiver",
+                    reference.range,
+                ));
+                return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            };
+            let (name, selector) = match member {
+                telos_ast::ast::CallableReferenceMemberSyntax::Named { name, selector, .. } => (name.as_str(), selector),
+                telos_ast::ast::CallableReferenceMemberSyntax::Operator(selector) | telos_ast::ast::CallableReferenceMemberSyntax::Subscript(selector) => {
+                    (selector.base(), selector)
+                }
+            };
+            let Some(spec) = behavioral_family_spec(name, selector) else {
+                return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            };
+            let Ok((_lookup_owner, _structural_family_type, members)) = resolve_bound_behavioral_family(
+                ctx,
+                receiver_type,
+                None,
+                crate::dispatch::DispatchLookup::Normal,
+                spec.clone(),
                 reference.range,
-            ));
-            TypedExpression::unknown(UnknownReason::InferenceBlocked)
+            ) else {
+                return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            };
+            let Ok(protocol_type) = behavioral_family_protocol_fragment(ctx, &members) else {
+                return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            };
+            let unbound_decl = crate::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::UnboundFamily);
+            let Some(unbound_form) = ctx.nominal_type_of(&unbound_decl) else {
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            };
+            let Ok(value_type) = ctx.store.apply_type_form(unbound_form, &[receiver_type, protocol_type]) else {
+                return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            };
+            let contextual_callable = contextual_unbound_family_callable_type(ctx, receiver_type, &spec, &members, expected);
+            if let Some(expression) = ctx.current_expression_id() {
+                ctx.record_callable_reference_resolution(
+                    expression,
+                    CallableReferenceResolution {
+                        kind: CallableReferenceResolutionKind::UnboundFamily {
+                            receiver_type,
+                            protocol_type,
+                            callable_type: contextual_callable,
+                            spec: spec.clone(),
+                            members: members.into_boxed_slice(),
+                        },
+                    },
+                );
+            }
+            TypedExpression::established(
+                contextual_callable.unwrap_or(value_type),
+                EvidenceOrigin::DeclarationSemantics,
+                reference.range,
+            )
         }
         CallableReferenceTarget::Associated { receiver, member, .. } => {
             synthesize_associated_callable_reference(ctx, receiver, member, reference.range, expected)

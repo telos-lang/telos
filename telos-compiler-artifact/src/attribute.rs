@@ -213,6 +213,7 @@ tagged!(PortableAttributeStaticValueV1 {
         key: String,
         result_type: ArtifactTypeId
     },
+    15 => SelectorPattern { encoded: String },
 });
 
 tagged!(PortableStagedHookEffectV1 {
@@ -848,6 +849,7 @@ fn count_static_value(value: &PortableAttributeStaticValueV1) -> usize {
         | PortableAttributeStaticValueV1::Float { .. }
         | PortableAttributeStaticValueV1::String { .. }
         | PortableAttributeStaticValueV1::Symbol { .. }
+        | PortableAttributeStaticValueV1::SelectorPattern { .. }
         | PortableAttributeStaticValueV1::Type { .. }
         | PortableAttributeStaticValueV1::LayoutSlot { .. } => 1,
         PortableAttributeStaticValueV1::Tuple { elements } | PortableAttributeStaticValueV1::Sequence { elements, .. } => {

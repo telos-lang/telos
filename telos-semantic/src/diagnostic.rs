@@ -63,25 +63,25 @@ pub enum DiagnosticCode {
     AnnotationUnsupported,
     AnnotationUnsaturatedConstructor,
     KindExpectedType,
-    /// The right operand of `is` does not denote a proper `Type`. (`docs/specs/typing/type-tests.md` §35)
+    /// The right operand of `is` does not denote a proper `Type`. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestInvalidTargetKind,
-    /// The tested expression has no completed static typing judgment. (`docs/specs/typing/type-tests.md` §35)
+    /// The tested expression has no completed static typing judgment. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestUnresolvedSubjectType,
-    /// Membership is undecided statically and no sound runtime test exists. (`docs/specs/typing/type-tests.md` §35)
+    /// Membership is undecided statically and no sound runtime test exists. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestRuntimeTestUnavailable,
-    /// Runtime membership against a type parameter has no transported witness. (`docs/specs/typing/type-tests.md` §35)
+    /// Runtime membership against a type parameter has no transported witness. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestMissingTypeWitness,
-    /// Runtime membership would need an erased generic specialization. (`docs/specs/typing/type-tests.md` §35)
+    /// Runtime membership would need an erased generic specialization. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestErasedSpecialization,
-    /// Structural or callable membership cannot be validated from runtime evidence. (`docs/specs/typing/type-tests.md` §35)
+    /// Structural or callable membership cannot be validated from runtime evidence. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestStructuralTestUnavailable,
-    /// The type test is statically always true. (`docs/specs/typing/type-tests.md` §35)
+    /// The type test is statically always true. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestAlwaysTrue,
-    /// The type test is statically always false. (`docs/specs/typing/type-tests.md` §35)
+    /// The type test is statically always false. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestAlwaysFalse,
-    /// `Dynamic` is not a membership target. (`docs/specs/typing/type-tests.md` §35)
+    /// `Dynamic` is not a membership target. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestDynamicTarget,
-    /// A required membership proof was blocked, cancelled, or exceeded its budget. (`docs/specs/typing/type-tests.md` §35)
+    /// A required membership proof was blocked, cancelled, or exceeded its budget. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestProofBlocked,
     ApplicationNotConstructor,
     ApplicationTooManyArguments,

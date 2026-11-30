@@ -278,7 +278,8 @@ impl StaticExportContext {
                 | StaticValueData::Int(_)
                 | StaticValueData::Float(_)
                 | StaticValueData::String(_)
-                | StaticValueData::Symbol(_) => {}
+                | StaticValueData::Symbol(_)
+                | StaticValueData::SelectorPattern(_) => {}
             }
             for ty in type_roots.into_iter().flatten() {
                 let mut key = key.clone();
@@ -374,6 +375,7 @@ impl StaticExportContext {
                             self.context.symbol_order.push(*sym);
                         }
                     }
+                    StaticValueData::SelectorPattern(_) => {}
                     StaticValueData::Type(ty) => {
                         self.type_export.export_type(*ty)?;
                     }
@@ -699,6 +701,7 @@ impl StaticExportContext {
                     StaticValueData::Symbol(sym) => StaticValueV1::Symbol {
                         id: *self.symbol_ids.get(sym).ok_or_else(|| referential("missing symbol id"))?,
                     },
+                    StaticValueData::SelectorPattern(pattern) => StaticValueV1::SelectorPattern { encoded: pattern.encode() },
                     StaticValueData::Type(ty) => StaticValueV1::Type {
                         ty: type_export.export_type(*ty)?,
                     },
@@ -1176,6 +1179,11 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
             StaticValueV1::Float { bits } => StaticValueData::Float(StaticFloat::from_bits(*bits)),
             StaticValueV1::String { id } => StaticValueData::String(StaticStringId(id.0)),
             StaticValueV1::Symbol { id } => StaticValueData::Symbol(StaticSymbolId(id.0)),
+            StaticValueV1::SelectorPattern { encoded } => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                    .map_err(|_| referential("invalid static selector pattern"))?;
+                StaticValueData::SelectorPattern(pattern)
+            }
             StaticValueV1::Type { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
             // Legacy: imported StaticTerm values are now unified into Type.
             StaticValueV1::StaticTerm { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
@@ -1387,6 +1395,11 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     .get(id.0 as usize)
                     .ok_or_else(|| referential("static symbol identity is out of range"))?;
                 candidate.intern_symbol(spelling)
+            }
+            StaticValueV1::SelectorPattern { encoded } => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                    .map_err(|_| referential("invalid static selector pattern"))?;
+                candidate.intern_selector_pattern(pattern)
             }
             StaticValueV1::Type { ty } => candidate.intern_type(type_relocation.ty(*ty)?, types).map_err(store_error)?,
             StaticValueV1::StaticTerm { ty } => candidate.intern_static_term(type_relocation.ty(*ty)?, types).map_err(store_error)?,
@@ -1676,6 +1689,11 @@ pub(crate) fn reconstruct_paired_value(
         StaticValueV1::Symbol { id } => {
             let spelling = row(&graph.symbols, id.0, "symbol")?;
             source.paired_store().intern_symbol(spelling)
+        }
+        StaticValueV1::SelectorPattern { encoded } => {
+            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                .map_err(|_| referential("invalid static selector pattern"))?;
+            source.paired_store().intern_selector_pattern(pattern)
         }
         StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } => {
             let ty = source.paired_type(*ty)?;

@@ -429,6 +429,7 @@ fn hash_static_value(value: StaticValueRef, store: &StaticValueStore, type_store
         StaticValueData::Float(f) => f.bits().hash(hasher),
         StaticValueData::String(s) => store.get_string(*s).hash(hasher),
         StaticValueData::Symbol(s) => store.get_symbol(*s).hash(hasher),
+        StaticValueData::SelectorPattern(pattern) => pattern.hash(hasher),
         StaticValueData::Type(ty) => hash_type_structure(*ty, type_store, hasher, depth + 1),
         StaticValueData::Tuple(id) => {
             if let Ok(items) = store.get_tuple(*id) {

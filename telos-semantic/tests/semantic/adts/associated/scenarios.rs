@@ -27,7 +27,7 @@ fn resolution<'a>(case: &'a super::super::support::AdtCase, text: &str) -> &'a t
                         }
                         match &reference.kind {
                             CallableReferenceResolutionKind::Associated(associated) => Some(associated.as_ref()),
-                            CallableReferenceResolutionKind::BoundFamily { .. } => None,
+                            CallableReferenceResolutionKind::BoundFamily { .. } | CallableReferenceResolutionKind::UnboundFamily { .. } => None,
                         }
                     })
                 })

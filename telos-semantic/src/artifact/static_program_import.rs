@@ -18,6 +18,7 @@ use crate::static_domain::StaticValueDomain;
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::parameter::GenericParameterMode;
+use crate::types::type_member::TypeMemberSelector;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::operational::{OperationalOpV1, OperationalTargetV1, ProofPredicateGoalV1, StaticBinaryOpV1, StaticUnaryOpV1};
 use telos_compiler_artifact::semantic::type_store::ParameterModeV1;
@@ -102,6 +103,11 @@ pub enum ImportedOperationalNode {
     MemberProjection {
         target: Box<ImportedOperationalNode>,
         member: Box<str>,
+    },
+    TypeMemberProjection {
+        subject: Box<ImportedOperationalNode>,
+        selector: TypeMemberSelector,
+        arguments: Box<[ImportedOperationalNode]>,
     },
     If {
         condition: Box<ImportedOperationalNode>,
@@ -439,6 +445,11 @@ fn reconstruct_op(
         OperationalOpV1::MemberProjection { target, member } => ImportedOperationalNode::MemberProjection {
             target: boxed_op(target, static_values, types, owners, program, depth + 1, limits, allocations)?,
             member: allocations.boxed_str(member).map_err(ArtifactError::Allocation)?,
+        },
+        OperationalOpV1::TypeMemberProjection { subject, selector, arguments } => ImportedOperationalNode::TypeMemberProjection {
+            subject: boxed_op(subject, static_values, types, owners, program, depth + 1, limits, allocations)?,
+            selector: super::import::import_type_member_selector_with_allocation_budget(selector, allocations)?,
+            arguments: op_slice(arguments, static_values, types, owners, program, depth + 1, limits, allocations)?,
         },
         OperationalOpV1::If {
             condition,

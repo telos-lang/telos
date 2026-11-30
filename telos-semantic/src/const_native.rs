@@ -194,7 +194,8 @@ fn value_identified_equal(values: &StaticValueStore, left: StaticValueRef, right
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::String(_)
-        | StaticValueData::Symbol(_) => true,
+        | StaticValueData::Symbol(_)
+        | StaticValueData::SelectorPattern(_) => true,
         StaticValueData::Variant(id) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
         _ => false,
     };
@@ -225,7 +226,7 @@ pub(crate) fn value_identified_same(
         return Some(left.allocation == right.allocation);
     }
     let immediate = |value: StaticValueRef| match values.get(value).ok() {
-        Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_)) => true,
+        Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_) | StaticValueData::SelectorPattern(_)) => true,
         Some(StaticValueData::Variant(id)) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
         _ => false,
     };

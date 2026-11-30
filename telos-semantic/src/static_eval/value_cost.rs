@@ -82,6 +82,7 @@ pub(crate) fn semantic_shallow_bytes(values: &StaticValueStore, value: StaticVal
             let spelling = values.get_symbol(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?;
             symbol_shallow_bytes(spelling.len())
         }
+        StaticValueData::SelectorPattern(pattern) => symbol_shallow_bytes(pattern.encode().len()),
         StaticValueData::Type(_) => add(NODE_BYTES, TYPE_REFERENCE_BYTES),
         StaticValueData::Tuple(id) => {
             let elements = values.get_tuple(*id)?;

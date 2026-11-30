@@ -337,6 +337,7 @@ fn export_attribute_static_value(
         StaticValueData::Symbol(id) => PortableAttributeStaticValueV1::Symbol {
             text: store.get_symbol(*id).ok_or_else(|| referential("missing static symbol spelling"))?.to_owned(),
         },
+        StaticValueData::SelectorPattern(pattern) => PortableAttributeStaticValueV1::SelectorPattern { encoded: pattern.encode() },
         StaticValueData::Type(ty) => PortableAttributeStaticValueV1::Type { ty: types.ty(*ty)? },
         StaticValueData::Tuple(id) => {
             let elems = store.get_tuple(*id).map_err(|_| referential("missing static tuple"))?;

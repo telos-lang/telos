@@ -98,6 +98,13 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    pub fn requires_executable_schema_v20(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|op| matches!(op, PortableInstructionV1::MakeUnboundFamily { .. }))
+    }
+
     /// Reports whether caller surfaces, specialized super sends, or inherited
     /// route aliases require schema 14.
     pub fn requires_executable_schema_v14(&self) -> bool {
@@ -405,6 +412,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V16 | super::EXECUTABLE_SCHEMA_V17 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V8,
             super::EXECUTABLE_SCHEMA_V18 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V9,
             super::EXECUTABLE_SCHEMA_V19 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V10,
+            super::EXECUTABLE_SCHEMA_V20 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V11,
             _ => false,
         };
         if !compatible_abi
@@ -457,6 +465,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V20 && self.requires_executable_schema_v20() {
+            return Err(invalid("unbound Family acquisition requires executable schema 20 and portable bytecode ABI 11"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V19 && self.requires_executable_schema_v19() {
             return Err(invalid("assumed/existential pattern or existential exact Family acquisition requires executable schema 19"));
@@ -631,6 +642,21 @@ impl ExecutableImageV1 {
                     {
                         return Err(invalid(format!(
                             "prototype row {index} instruction {instruction_index} has an invalid acquired Family operand"
+                        )));
+                    }
+                }
+                if let PortableInstructionV1::MakeUnboundFamily { spec, kind, inventory, callable } = instruction {
+                    let spec_constant = prototype.constants.get(*spec as usize).and_then(|id| self.constants.get(id.0 as usize));
+                    let valid_spec = match kind {
+                        super::instruction::PortableFamilyKindV1::Exact => matches!(spec_constant, Some(ConstantRecipeV1::Symbol { .. })),
+                        super::instruction::PortableFamilyKindV1::Pattern => matches!(spec_constant, Some(ConstantRecipeV1::SelectorPattern { .. })),
+                    };
+                    if !valid_spec
+                        || (*callable && !matches!(kind, super::instruction::PortableFamilyKindV1::Exact))
+                        || semantic_pool.acquired_families.get(*inventory as usize).is_none()
+                    {
+                        return Err(invalid(format!(
+                            "prototype row {index} instruction {instruction_index} has an invalid unbound Family operand"
                         )));
                     }
                 }
@@ -1101,6 +1127,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V17
             | super::EXECUTABLE_SCHEMA_V18
             | super::EXECUTABLE_SCHEMA_V19
+            | super::EXECUTABLE_SCHEMA_V20
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

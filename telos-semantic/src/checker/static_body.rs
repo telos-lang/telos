@@ -897,6 +897,10 @@ fn analyze_static_body_inner(
         .filter(|(expression, _)| expressions.contains_key(expression))
         .collect();
     let static_iteration_products = std::mem::take(&mut context.static_iteration_products);
+    let type_member_projections = std::mem::take(&mut context.checked_static_type_member_projections)
+        .into_iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .collect();
 
     let mut bindings: BindingAnalysisIndex = context.binding_history.clone().into();
     bindings
@@ -927,6 +931,7 @@ fn analyze_static_body_inner(
         static_applications: Arc::from(static_applications),
         static_constructions: Arc::new(static_constructions),
         member_projections: Arc::new(member_projections),
+        type_member_projections: Arc::new(type_member_projections),
         associated_resolutions: Arc::new(associated_resolutions),
         callable_reference_resolutions: Arc::new(callable_reference_resolutions),
         family_applications: Arc::new(family_applications),
@@ -1212,6 +1217,7 @@ mod tests {
             static_applications: expression.static_applications.clone(),
             static_constructions: expression.static_constructions.clone(),
             member_projections: Default::default(),
+            type_member_projections: Default::default(),
             associated_resolutions: expression.associated_resolutions.clone(),
             callable_reference_resolutions: expression.callable_reference_resolutions.clone(),
             family_applications: expression.family_applications.clone(),

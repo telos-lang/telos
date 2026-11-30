@@ -1241,6 +1241,7 @@ pub struct CheckingContext<'a> {
     unresolved_lexical_names: BTreeMap<ExpressionId, (Box<str>, SourceRange)>,
     pub(crate) checked_static_applications: Vec<crate::static_definition::CheckedStaticApplication>,
     pub(crate) checked_static_constructions: BTreeMap<ExpressionId, crate::static_definition::CheckedStaticConstruction>,
+    pub(crate) checked_static_type_member_projections: BTreeMap<ExpressionId, crate::static_definition::OperationalNode>,
     pub for_iteration_lanes: crate::checker::analysis::ForIterationLaneResolutionIndex,
     pub static_iteration_lanes: crate::checker::static_iteration::StaticIterationLaneResolutionIndex,
     pub positional_expansions: crate::checker::analysis::PositionalExpansionIterationResolutionIndex,
@@ -1469,6 +1470,7 @@ impl<'a> CheckingContext<'a> {
             unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
+            checked_static_type_member_projections: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
             static_iteration_lanes: Default::default(),
             positional_expansions: Default::default(),
@@ -1616,6 +1618,7 @@ impl<'a> CheckingContext<'a> {
             unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
+            checked_static_type_member_projections: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
             static_iteration_lanes: Default::default(),
             positional_expansions: Default::default(),
@@ -1742,6 +1745,7 @@ impl<'a> CheckingContext<'a> {
             unresolved_lexical_names: self.unresolved_lexical_names.clone(),
             checked_static_applications: self.checked_static_applications.clone(),
             checked_static_constructions: self.checked_static_constructions.clone(),
+            checked_static_type_member_projections: self.checked_static_type_member_projections.clone(),
             for_iteration_lanes: self.for_iteration_lanes.clone(),
             static_iteration_lanes: self.static_iteration_lanes.clone(),
             positional_expansions: self.positional_expansions.clone(),
@@ -4750,6 +4754,16 @@ impl<'a> CheckingContext<'a> {
                     }
                 }
                 TypeData::ExactCase { enum_type, .. } => self.dispatch_owner_for_lookup(*enum_type, lookup),
+                // Structural Family types are the precise compiler-owned view
+                // of a bound live family. Runtime values still have the nominal
+                // Universe `Family` class, so ordinary reflective members such
+                // as `spec`, `selector`, `pattern`, `isExact`, and `class` must
+                // resolve through that nominal surface without erasing the
+                // structural member row carried by the type itself.
+                TypeData::Family(_) => Some((
+                    crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Family),
+                    DispatchSide::Instance,
+                )),
                 // The top type owns the universal `Any` surface (`class`,
                 // `toString`, `==`, `perform`, ...): every value answers it.
                 TypeData::Any => Some((
@@ -5749,6 +5763,7 @@ impl<'a> CheckingContext<'a> {
         let specialization_receiver = specialization_receiver
             .filter(|receiver| matches!(self.store.get(*receiver), TypeData::Applied { .. } | TypeData::ExactCase { .. }))
             .unwrap_or(dispatch_receiver);
+        let structural_family_receiver = matches!(self.store.get(specialization_receiver), TypeData::Family(_));
         let visited_owners = match &result {
             ResolvedDispatchResult::Found(resolved) => resolved.visited_owners.clone(),
             ResolvedDispatchResult::Ambiguous(resolved) => resolved.first().map(|resolved| resolved.visited_owners.clone()).unwrap_or_else(|| Box::new([])),
@@ -5768,19 +5783,21 @@ impl<'a> CheckingContext<'a> {
                 }
                 self.dependencies.insert(resolved.callable.clone());
                 self.record_consumed_callable_signature(&resolved.callable, &resolved.signature);
-                let unspecialized_return = resolved.signature.return_type.clone();
-                let declaring_owner = resolved.callable.declaration_owner().clone();
-                let Ok((signature, specialization)) = self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature) else {
-                    return ResolvedDispatchResult::Dynamic;
-                };
-                resolved.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
-                    receiver: specialization_receiver,
-                    declaring_owner,
-                    environment: specialization.environment,
-                    path: specialization.path,
-                    unspecialized_return,
-                });
-                resolved.signature = signature;
+                if !structural_family_receiver {
+                    let unspecialized_return = resolved.signature.return_type.clone();
+                    let declaring_owner = resolved.callable.declaration_owner().clone();
+                    let Ok((signature, specialization)) = self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature) else {
+                        return ResolvedDispatchResult::Dynamic;
+                    };
+                    resolved.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
+                        receiver: specialization_receiver,
+                        declaring_owner,
+                        environment: specialization.environment,
+                        path: specialization.path,
+                        unspecialized_return,
+                    });
+                    resolved.signature = signature;
+                }
                 if let Some(expression) = self.current_expression_id() {
                     self.resolved_callables.insert(expression, resolved.callable.clone());
                 }
@@ -5794,21 +5811,23 @@ impl<'a> CheckingContext<'a> {
                     }
                     self.dependencies.insert(resolved.callable.clone());
                     self.record_consumed_callable_signature(&resolved.callable, &resolved.signature);
-                    let unspecialized_return = resolved.signature.return_type.clone();
-                    let declaring_owner = resolved.callable.declaration_owner().clone();
-                    let Ok((signature, specialization)) =
-                        self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature.clone())
-                    else {
-                        return ResolvedDispatchResult::Dynamic;
-                    };
-                    resolved.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
-                        receiver: specialization_receiver,
-                        declaring_owner,
-                        environment: specialization.environment,
-                        path: specialization.path,
-                        unspecialized_return,
-                    });
-                    resolved.signature = signature;
+                    if !structural_family_receiver {
+                        let unspecialized_return = resolved.signature.return_type.clone();
+                        let declaring_owner = resolved.callable.declaration_owner().clone();
+                        let Ok((signature, specialization)) =
+                            self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature.clone())
+                        else {
+                            return ResolvedDispatchResult::Dynamic;
+                        };
+                        resolved.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
+                            receiver: specialization_receiver,
+                            declaring_owner,
+                            environment: specialization.environment,
+                            path: specialization.path,
+                            unspecialized_return,
+                        });
+                        resolved.signature = signature;
+                    }
                 }
                 ResolvedDispatchResult::Ambiguous(ambiguous)
             }

@@ -1437,3 +1437,73 @@ fn generalized_family_acquisition_requires_schema_nineteen_and_abi_ten() {
     original.compatibility.portable_bytecode_abi = 9;
     assert!(original.encode().is_err());
 }
+
+
+#[test]
+fn unbound_family_instruction_round_trips_and_requires_schema_twenty() {
+    use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
+    use telos_compiler_artifact::executable::semantic::{PortableAcquiredFamilyMemberV1, PortableAcquiredFamilyV1};
+
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v19(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let mut callable = dependency_callable();
+    callable.selector = "read(_)".into();
+    original.semantic_pools[0].acquired_families.push(PortableAcquiredFamilyV1 {
+        members: vec![PortableAcquiredFamilyMemberV1 {
+            callable,
+            selector: "read(_)".into(),
+            positional_rest: false,
+            labeled_rest: false,
+        }],
+        conditional: None,
+    });
+    original.constants.push(ConstantRecipeV1::Symbol { text: "read(_)".into() });
+    original.prototypes[0].constants.push(ConstantId(0));
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::MakeUnboundFamily {
+            spec: 0,
+            kind: PortableFamilyKindV1::Exact,
+            inventory: 0,
+            callable: false,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 2];
+
+    assert!(original.encode().unwrap_err().to_string().contains("schema 20"));
+    original.compatibility = ExecutableCompatibilityV1::current_v20(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+
+    let mut converted = original.clone();
+    converted.prototypes[0].code[0] = PortableInstructionV1::MakeUnboundFamily {
+        spec: 0,
+        kind: PortableFamilyKindV1::Exact,
+        inventory: 0,
+        callable: true,
+    };
+    let bytes = converted.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, converted);
+
+    let mut bad_kind = original.clone();
+    bad_kind.prototypes[0].code[0] = PortableInstructionV1::MakeUnboundFamily {
+        spec: 0,
+        kind: PortableFamilyKindV1::Pattern,
+        inventory: 0,
+        callable: false,
+    };
+    assert!(bad_kind.encode().unwrap_err().to_string().contains("invalid unbound Family operand"));
+
+    let mut bad_inventory = original;
+    bad_inventory.prototypes[0].code[0] = PortableInstructionV1::MakeUnboundFamily {
+        spec: 0,
+        kind: PortableFamilyKindV1::Exact,
+        inventory: 1,
+        callable: false,
+    };
+    assert!(bad_inventory.encode().unwrap_err().to_string().contains("invalid unbound Family operand"));
+}

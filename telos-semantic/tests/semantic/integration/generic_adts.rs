@@ -62,6 +62,8 @@ fn callable_resolution<'a>(
         .kind
     {
         CallableReferenceResolutionKind::Associated(resolution) => resolution.as_ref(),
-        CallableReferenceResolutionKind::BoundFamily { .. } => panic!("expected associated callable reference"),
+        CallableReferenceResolutionKind::BoundFamily { .. } | CallableReferenceResolutionKind::UnboundFamily { .. } => {
+            panic!("expected associated callable reference")
+        }
     }
 }

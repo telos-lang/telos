@@ -1,5 +1,5 @@
 //! Semantic type tests `e is T` / `e is not T`
-//! (`docs/specs/typing/type-tests.md`).
+//! (`docs/spec/lang/typing/type-tests.md`).
 //!
 //! A type test is compiler-owned membership, never an ordinary `is` send.
 //! This module forms the right operand as a proper type, classifies the

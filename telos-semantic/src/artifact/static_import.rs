@@ -148,6 +148,11 @@ impl<'a> StaticValueImporter<'a> {
                     .ok_or_else(|| referential("invalid static symbol reference"))?;
                 self.store.intern_symbol(text)
             }
+            StaticValueV1::SelectorPattern { encoded } => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&encoded)
+                    .map_err(|_| referential("invalid static selector pattern"))?;
+                self.store.intern_selector_pattern(pattern)
+            }
             StaticValueV1::Type { ty } => {
                 let ty = self.type_id(ty)?;
                 self.store.intern_type(ty, &self.types.store).map_err(|error| referential(error.to_string()))?

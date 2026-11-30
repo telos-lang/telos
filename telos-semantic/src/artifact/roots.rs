@@ -1103,6 +1103,26 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
+            CallableReferenceResolutionKind::UnboundFamily {
+                receiver_type,
+                protocol_type,
+                callable_type,
+                members,
+                ..
+            } => {
+                self.ty(*receiver_type)?;
+                self.ty(*protocol_type)?;
+                if let Some(callable_type) = callable_type {
+                    self.ty(*callable_type)?;
+                }
+                for member in members.iter() {
+                    self.ty(member.callable_type)?;
+                    if let Some(site) = &member.trait_dispatch {
+                        self.trait_dispatch_site(site)?;
+                    }
+                }
+                Ok(())
+            }
             CallableReferenceResolutionKind::Associated(resolution) => self.associated_resolution(resolution),
         }
     }
@@ -1938,7 +1958,8 @@ fn register_static_value_type_roots(
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
         | StaticValueData::String(_)
-        | StaticValueData::Symbol(_) => {}
+        | StaticValueData::Symbol(_)
+        | StaticValueData::SelectorPattern(_) => {}
     }
     Ok(())
 }

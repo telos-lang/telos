@@ -549,6 +549,7 @@ tagged!(PortableSurfaceStaticValueV1 {
         fields: Vec<PortableSurfaceIndexedValueV1>
     },
     13 => Pack { positionals: Vec<PortableSurfaceStaticValueV1>, labeled: Vec<PortableSurfaceLabeledValueV1> },
+    14 => SelectorPattern { encoded: String },
 });
 
 // Static argument of an applied surface term.
@@ -665,7 +666,8 @@ fn visit_surface_value<E>(value: &mut PortableSurfaceStaticValueV1, f: &mut impl
         | PortableSurfaceStaticValueV1::Int { .. }
         | PortableSurfaceStaticValueV1::FloatBits { .. }
         | PortableSurfaceStaticValueV1::String { .. }
-        | PortableSurfaceStaticValueV1::Symbol { .. } => Ok(()),
+        | PortableSurfaceStaticValueV1::Symbol { .. }
+        | PortableSurfaceStaticValueV1::SelectorPattern { .. } => Ok(()),
         PortableSurfaceStaticValueV1::Type { ty } => visit_surface_term(ty, f),
         PortableSurfaceStaticValueV1::Tuple { elements } => elements.iter_mut().try_for_each(|element| visit_surface_value(element, f)),
         PortableSurfaceStaticValueV1::Sequence { result_type, elements } => {

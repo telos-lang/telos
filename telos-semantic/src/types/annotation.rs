@@ -41,6 +41,7 @@ pub enum TypeLevelBinding {
     TypeForm(TypeId),
     RecordRow(TypeParameterId),
     SelectorRow(TypeParameterId),
+    StaticValue { index: u32, value_type: TypeId },
 }
 
 /// Exact module-route lookup result.
@@ -306,7 +307,7 @@ pub trait TypeResolver {
     fn resolve_type_parameter(&self, name: &str) -> Option<TypeId> {
         match self.resolve_type_level_binding(name) {
             Some(TypeLevelBinding::TypeForm(form)) => Some(form),
-            Some(TypeLevelBinding::RecordRow(_)) | Some(TypeLevelBinding::SelectorRow(_)) | None => None,
+            Some(TypeLevelBinding::RecordRow(_)) | Some(TypeLevelBinding::SelectorRow(_)) | Some(TypeLevelBinding::StaticValue { .. }) | None => None,
         }
     }
 
@@ -2106,6 +2107,15 @@ fn lower_scoped_type_form(
                             ));
                             TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::SELECTOR_ROW })
                         }
+                        TypeLevelBinding::StaticValue { value_type, .. } => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "static value parameter cannot be used as an ordinary type",
+                                annotation.range,
+                            ));
+                            TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: store.kind_of(value_type) })
+                        }
                     };
                 }
                 match name {
@@ -2918,6 +2928,16 @@ fn lower_scoped_type_form(
                                     annotation.range,
                                 ));
                                 return TypeFormationOutcome::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual: KindId::SELECTOR_ROW });
+                            }
+                            Some(TypeLevelBinding::StaticValue { value_type, .. }) => {
+                                let actual = store.kind_of(value_type);
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::RecordRowTailKindMismatch,
+                                    format!("record row tail `{}` must have kind RecordFields", named_tail.name),
+                                    annotation.range,
+                                ));
+                                return TypeFormationOutcome::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual });
                             }
                             None => {
                                 diagnostics.push(SemanticDiagnostic::error_in(
@@ -3889,6 +3909,15 @@ pub fn resolve_type_form(
                                 annotation.range,
                             ));
                             TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::SELECTOR_ROW })
+                        }
+                        TypeLevelBinding::StaticValue { value_type, .. } => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "static value parameter cannot be used as an ordinary type",
+                                annotation.range,
+                            ));
+                            TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: store.kind_of(value_type) })
                         }
                     };
                 }
@@ -4898,6 +4927,16 @@ pub fn resolve_type_form(
                         ));
                         return TypeFormResolution::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual: KindId::SELECTOR_ROW });
                     }
+                    Some(TypeLevelBinding::StaticValue { value_type, .. }) => {
+                        let actual = store.kind_of(value_type);
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::RecordRowTailKindMismatch,
+                            format!("record row tail `{}` must have kind RecordFields", tail.name),
+                            annotation.range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual });
+                    }
                     Some(TypeLevelBinding::TypeForm(form)) => {
                         let actual = store.kind_of(form);
                         diagnostics.push(SemanticDiagnostic::error_in(
@@ -5790,6 +5829,15 @@ fn resolve_protocol_type_form(
                             return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
                         }
                         TypeLevelBinding::TypeForm(_) => {}
+                        TypeLevelBinding::StaticValue { .. } => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                format!("protocol row tail `{}` must have kind SelectorRow", sym_ref.leaf_name()),
+                                tail_ann.range,
+                            ));
+                            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                        }
                     }
                 }
             }

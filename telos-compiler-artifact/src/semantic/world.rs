@@ -935,6 +935,13 @@ tagged!(CallableReferenceResolutionKindV1 {
     1 => Associated {
         resolution: CallableReferenceAssociatedResolutionV1
     },
+    2 => UnboundFamily {
+        receiver_type: ArtifactTypeId,
+        protocol_type: ArtifactTypeId,
+        callable_type: Option<ArtifactTypeId>,
+        spec: BehavioralFamilySpecV1,
+        members: Vec<CallableBoundBehavioralMemberV1>
+    },
 });
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -3437,6 +3444,50 @@ impl SemanticWorldValidationView<'_> {
                             }
                         }
                     }
+                    CallableReferenceResolutionKindV1::UnboundFamily {
+                        receiver_type,
+                        protocol_type,
+                        callable_type,
+                        spec,
+                        members,
+                    } => {
+                        self.validate_denotation_type(*receiver_type)?;
+                        self.validate_denotation_type(*protocol_type)?;
+                        if let Some(callable_type) = callable_type {
+                            self.validate_denotation_type(*callable_type)?;
+                        }
+                        if members.len() > limits.max_semantic_entries_per_family {
+                            return Err(invalid("unbound callable reference member count exceeds its owner-local limit"));
+                        }
+                        match spec {
+                            BehavioralFamilySpecV1::Exact { selector } => validate_static_case_selector(selector, limits)?,
+                            BehavioralFamilySpecV1::Pattern { pattern } => {
+                                validate_selector_base(&pattern.base, limits)?;
+                                validate_selector_slots(&pattern.prefix, limits)?;
+                                validate_selector_slots(&pattern.suffix, limits)?;
+                            }
+                        }
+                        for member in members {
+                            validate_family_operation_shape(&member.operation, limits)?;
+                            self.validate_invocation_target(&member.target, allocations)?;
+                            self.validate_denotation_type(member.callable_type)?;
+                            if let Some(conditional) = &member.conditional {
+                                self.validate_conditional_dispatch_selection(conditional)?;
+                            }
+                            if let Some(capability) = &member.conditional_capability {
+                                self.validate_conditional_dispatch_selection(&capability.selection)?;
+                                if member.conditional.as_ref() != Some(&capability.selection)
+                                    || capability.selection.impl_id != capability.applicability.impl_id
+                                {
+                                    return Err(invalid("unbound behavioral capability disagrees with its conditional selection"));
+                                }
+                                validate_witness_specialization(&capability.applicability, self.type_graph, limits)?;
+                            }
+                            if let Some(site) = &member.trait_dispatch {
+                                self.validate_callable_trait_dispatch_site(site, limits)?;
+                            }
+                        }
+                    }
                     CallableReferenceResolutionKindV1::Associated { resolution } => {
                         self.validate_denotation_type(resolution.owner_form)?;
                         if resolution.family.as_ref().is_some_and(|family| family.owner != resolution.lookup_owner) {
@@ -4472,7 +4523,13 @@ pub const SEMANTIC_WORLD_SCHEMA_V27: u32 = 27;
 /// `Option<TraitDispatchSelection>` to `Option<TraitDispatchSite>`, supporting
 /// evidenced, assumed, abstract-requirement, and existential family members.
 pub const SEMANTIC_WORLD_SCHEMA_V28: u32 = 28;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V28;
+/// Schema V29 transports first-class static `SelectorPattern` values and
+/// operational `TypeMemberProjection` static definitions (`PickOf` / `PickAssociatedOf`).
+pub const SEMANTIC_WORLD_SCHEMA_V29: u32 = 29;
+/// Schema V30 transports typed live `UnboundFamily<S, P>` callable-reference
+/// acquisition authority without a captured receiver.
+pub const SEMANTIC_WORLD_SCHEMA_V30: u32 = 30;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V30;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -4658,6 +4715,19 @@ impl SemanticWorldV4 {
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V30
+                && world.callable_analyses.iter().any(|analysis| {
+                    analysis
+                        .callable_reference_resolutions
+                        .iter()
+                        .any(|resolution| matches!(resolution.kind, CallableReferenceResolutionKindV1::UnboundFamily { .. }))
+                })
+            {
+                return Err(invalid("unbound callable families require semantic world schema V30"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V29 && (world.static_values.uses_selector_pattern() || world.type_graph.values.uses_selector_pattern()) {
+                return Err(invalid("static selector pattern values require semantic world schema V29"));
+            }
             if schema < SEMANTIC_WORLD_SCHEMA_V25 && (world.static_values.uses_bound_family() || world.type_graph.values.uses_bound_family()) {
                 return Err(invalid("static bound families require semantic world schema V25"));
             }
@@ -4804,8 +4874,10 @@ impl SemanticWorldV4 {
                     .iter()
                     .any(|expression| matches!(expression.trait_dispatch.as_deref(), Some(CallableTraitDispatchSiteV1::Existential { .. })))
                     || analysis.callable_reference_resolutions.iter().any(|resolution| {
-                        let CallableReferenceResolutionKindV1::BoundFamily { members, .. } = &resolution.kind else {
-                            return false;
+                        let members = match &resolution.kind {
+                            CallableReferenceResolutionKindV1::BoundFamily { members, .. }
+                            | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members,
+                            CallableReferenceResolutionKindV1::Associated { .. } => return false,
                         };
                         members
                             .iter()
@@ -7767,7 +7839,8 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             .and_then(|total| {
                 record.callable_reference_resolutions.iter().try_fold(total, |total, resolution| {
                     let nested = match &resolution.kind {
-                        CallableReferenceResolutionKindV1::BoundFamily { members, .. } => members.len(),
+                        CallableReferenceResolutionKindV1::BoundFamily { members, .. }
+                        | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members.len(),
                         CallableReferenceResolutionKindV1::Associated { resolution } => match &resolution.kind {
                             CallableReferenceAssociatedKindV1::ExactCallable { .. } => 0,
                             CallableReferenceAssociatedKindV1::Family { members, .. } => members.len(),
@@ -8161,8 +8234,10 @@ fn validate_callable_conformance_evidence_graph(
         }
     }
     for resolution in record.callable_reference_resolutions {
-        let CallableReferenceResolutionKindV1::BoundFamily { members, .. } = &resolution.kind else {
-            continue;
+        let members = match &resolution.kind {
+            CallableReferenceResolutionKindV1::BoundFamily { members, .. }
+            | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members,
+            CallableReferenceResolutionKindV1::Associated { .. } => continue,
         };
         for member in members {
             if let Some(capability) = &member.conditional_capability {

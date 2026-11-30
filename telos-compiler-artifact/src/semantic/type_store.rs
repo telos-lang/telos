@@ -17,6 +17,8 @@ pub const TYPE_GRAPH_SCHEMA_V4: u32 = 4;
 pub const TYPE_GRAPH_SCHEMA_V5: u32 = 5;
 /// Graphs embedding static bound Family values.
 pub const TYPE_GRAPH_SCHEMA_V6: u32 = 6;
+/// Graphs embedding static `SelectorPattern` values.
+pub const TYPE_GRAPH_SCHEMA_V7: u32 = 7;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -440,7 +442,7 @@ impl TypeGraphV1 {
     }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V6);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V7);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -448,7 +450,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V6);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V7);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -494,7 +496,7 @@ impl TypeGraphV1 {
             let schema = input.reader.read_u32()?;
             // V1 and V2 graphs have no paired value section, and V3 parameter
             // rows have no value classifier; neither layout can be read as V4.
-            if schema != TYPE_GRAPH_SCHEMA_V4 && schema != TYPE_GRAPH_SCHEMA_V5 && schema != TYPE_GRAPH_SCHEMA_V6 {
+            if schema != TYPE_GRAPH_SCHEMA_V4 && schema != TYPE_GRAPH_SCHEMA_V5 && schema != TYPE_GRAPH_SCHEMA_V6 && schema != TYPE_GRAPH_SCHEMA_V7 {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
@@ -503,6 +505,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V6 && graph.values.uses_bound_family() {
                 return Err(invalid("static Family values require type graph schema V6"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V7 && graph.values.uses_selector_pattern() {
+                return Err(invalid("static selector pattern values require type graph schema V7"));
             }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing type graph bytes"));

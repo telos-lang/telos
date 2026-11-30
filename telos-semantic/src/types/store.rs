@@ -1135,6 +1135,14 @@ impl TypeStore {
         self.intern_with_kind(TypeData::TypeMemberProjection(projection), kind)
     }
 
+    pub(crate) fn is_selector_pattern_type(&self, ty: TypeId) -> bool {
+        matches!(
+            self.get(ty),
+            TypeData::Nominal { declaration }
+                if *declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern)
+        )
+    }
+
     #[inline]
     /// Number of type parameters owned by the frozen prefix, if any.
     pub(crate) fn frozen_type_parameter_count(&self) -> usize {
@@ -1692,6 +1700,7 @@ impl TypeStore {
                 | StaticValueData::Float(_)
                 | StaticValueData::String(_)
                 | StaticValueData::Symbol(_)
+                | StaticValueData::SelectorPattern(_)
                 | StaticValueData::Tuple(_)
                 | StaticValueData::Record(_)
                 | StaticValueData::Pack(_)
@@ -1853,6 +1862,7 @@ impl TypeStore {
             StaticValueData::Float(_) => UniverseKey::Float,
             StaticValueData::String(_) => UniverseKey::String,
             StaticValueData::Symbol(_) => UniverseKey::Symbol,
+            StaticValueData::SelectorPattern(_) => UniverseKey::SelectorPattern,
             StaticValueData::Data(id) => return self.values.get_data(id).ok().map(|data| data.result_type),
             StaticValueData::Variant(id) => return self.values.get_variant(id).ok().map(|variant| variant.result_type),
             StaticValueData::Sequence(id) => return self.values.get_sequence(id).ok().map(|sequence| sequence.result_type),
@@ -1909,6 +1919,7 @@ impl TypeStore {
             Some(StaticValueData::Float(value)) => value.to_f64().to_string(),
             Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
             Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
+            Some(StaticValueData::SelectorPattern(pattern)) => format!("#{pattern}"),
             Some(StaticValueData::Type(ty)) => self.format_type(*ty),
             Some(StaticValueData::Variant(id)) => match self.values.get_variant(*id) {
                 Ok(variant) if variant.fields.is_empty() => format!("{}::{}", variant.variant.owner.name, variant.variant.selector),

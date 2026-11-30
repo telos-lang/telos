@@ -609,6 +609,10 @@ impl<'store> PortableIdentity<'store> {
                 }
                 None => return unresolved("static symbol", sid.raw()),
             },
+            StaticValueData::SelectorPattern(pattern) => {
+                16u8.hash(&mut hasher);
+                pattern.encode().hash(&mut hasher);
+            }
             StaticValueData::Type(ty) => {
                 7u8.hash(&mut hasher);
                 self.ty(*ty).hash(&mut hasher);

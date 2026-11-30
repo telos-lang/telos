@@ -570,7 +570,7 @@ impl<'a> OrderedProduct<'a> {
     }
 }
 
-/// Relates two ordered products (`docs/specs/structural-products.md` §4).
+/// Relates two ordered products (`docs/spec/lang/product/recognized-products.md` §4).
 ///
 /// Both lanes are ordered: target fixed entry `i` is compared with source
 /// fixed entry `i` only, and labeled entries must agree on the label at that

@@ -69,6 +69,9 @@ pub enum StaticValueNode {
         result_type: TypeNodeId,
         fields: Box<[(StableVariantFieldRef, StaticValueNodeId)]>,
     },
+
+    /// Canonical selector pattern encoded string (`SelectorPattern::encode()`).
+    SelectorPattern(Box<str>),
 }
 
 /// One entry in the metadata bundle's deduplicated static value table.
@@ -267,6 +270,10 @@ where
                 fp.write_u32(field.index);
                 fp.write_fingerprint(child_fingerprint(*val));
             }
+        }
+        StaticValueNode::SelectorPattern(encoded) => {
+            fp.write_u8(15);
+            fp.write_str(encoded);
         }
     }
     fp.finish()

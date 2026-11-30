@@ -3329,6 +3329,29 @@ fn hash_callable_reference_resolutions(
                 1u8.hash(hasher);
                 hash_associated_resolution(associated, identity, hasher);
             }
+            CallableReferenceResolutionKind::UnboundFamily {
+                receiver_type,
+                protocol_type,
+                callable_type,
+                spec,
+                members,
+            } => {
+                2u8.hash(hasher);
+                identity.ty(*receiver_type).hash(hasher);
+                identity.ty(*protocol_type).hash(hasher);
+                callable_type.map(|ty| identity.ty(ty)).hash(hasher);
+                spec.hash(hasher);
+                members.len().hash(hasher);
+                for member in members.iter() {
+                    member.operation.hash(hasher);
+                    member.member_kind.hash(hasher);
+                    member.target.hash(hasher);
+                    identity.ty(member.callable_type).hash(hasher);
+                    member.conditional.hash(hasher);
+                    hash_conditional_selected_call_capability(member.conditional_capability.as_ref(), identity, hasher);
+                    hash_trait_dispatch_site(member.trait_dispatch.as_ref(), identity, hasher);
+                }
+            }
         }
     }
 }
@@ -4667,6 +4690,12 @@ fn hash_operational_node(
             hash_operational_node(target, semantic, hasher)?;
             member.hash(hasher);
         }
+        N::TypeMemberProjection { subject, selector, arguments } => {
+            27u8.hash(hasher);
+            hash_operational_node(subject, semantic, hasher)?;
+            selector.hash(hasher);
+            hash_operational_nodes(arguments, semantic, hasher)?;
+        }
         N::If {
             condition,
             then_branch,
@@ -4879,6 +4908,7 @@ pub fn checked_static_body_product_fingerprint(
         static_applications,
         static_constructions,
         member_projections,
+        type_member_projections,
         associated_resolutions,
         callable_reference_resolutions,
         family_applications,
@@ -4971,6 +5001,14 @@ pub fn checked_static_body_product_fingerprint(
     for (expression, projection) in member_projections.iter() {
         expression.hash(hasher);
         hash_member_projection(projection, &identity, hasher);
+    }
+    type_member_projections.len().hash(hasher);
+    if !type_member_projections.is_empty() {
+        let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(store, values, None, projects);
+        for (expression, projection) in type_member_projections.iter() {
+            expression.hash(hasher);
+            hash_operational_node(projection, &mut semantic, hasher)?;
+        }
     }
     hash_associated_resolutions(associated_resolutions, &identity, hasher);
     hash_callable_reference_resolutions(callable_reference_resolutions, &identity, hasher);

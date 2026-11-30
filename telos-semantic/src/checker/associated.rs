@@ -14,8 +14,9 @@ use crate::types::family::FamilyOperationShape;
 use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::TypeParameterOwner;
 use crate::types::relation::is_subtype;
+use crate::types::row::{SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry};
 use crate::types::store::{CallableParameterType, CallableType, TypeData, TypeStore};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern, SelectorSlot};
 
@@ -103,6 +104,20 @@ pub enum CallableReferenceResolutionKind {
     /// A behavioral family bound to the reference receiver.
     BoundFamily {
         family_type: TypeId,
+        spec: BehavioralFamilySpec,
+        members: Box<[BoundBehavioralMember]>,
+    },
+    /// A live instance family acquired from a type/surface without capturing a
+    /// receiver. `receiver_type` is the contravariant bind contract and
+    /// `protocol_type` is the covariant selector fragment exposed by `P` in
+    /// `UnboundFamily<S, P>`.
+    UnboundFamily {
+        receiver_type: TypeId,
+        protocol_type: TypeId,
+        /// Present only when acquisition occurred under a proven contextual
+        /// callable conversion. This is authority for the runtime call gateway,
+        /// not a change to the nominal `UnboundFamily` class.
+        callable_type: Option<TypeId>,
         spec: BehavioralFamilySpec,
         members: Box<[BoundBehavioralMember]>,
     },
@@ -638,6 +653,42 @@ pub fn resolve_bound_behavioral_family(
         .collect::<Vec<_>>();
     let family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
     Ok((owner.map(|(lookup_owner, _)| lookup_owner), family_type, members))
+}
+
+/// Projects the statically admitted operations of a behavioral family into the
+/// structural protocol fragment carried by nominal `Family<P>`/
+/// `UnboundFamily<S, P>` types. Each admitted selector has exactly the checked
+/// callable signature used during acquisition; the row is closed because the
+/// family capability exposes only the acquired selector domain, not arbitrary
+/// behavior of its receiver.
+pub fn behavioral_family_protocol_fragment(
+    ctx: &mut CheckingContext<'_>,
+    members: &[BoundBehavioralMember],
+) -> Result<TypeId, AssociatedResolutionError> {
+    let mut grouped = BTreeMap::<Selector, Vec<SurfaceRouteArm>>::new();
+    for member in members {
+        let InvocationTargetId::Behavioral(callable) = &member.target else {
+            return Err(AssociatedResolutionError);
+        };
+        grouped.entry(callable.selector.clone()).or_default().push(SurfaceRouteArm {
+            signature: member.callable_type,
+            // Family protocol fragments describe callable contracts. Route
+            // finality/interception authority remains attached to the
+            // acquired executable member and is not invented here.
+            is_final: false,
+            routable: true,
+        });
+    }
+    let entries = grouped
+        .into_iter()
+        .map(|(selector, arms)| SurfaceRowEntry {
+            selector,
+            optional: false,
+            arms: arms.into_boxed_slice(),
+        })
+        .collect();
+    let row = SurfaceRowData::closed(entries).map_err(|_| AssociatedResolutionError)?;
+    Ok(ctx.store.surface(row))
 }
 
 pub(super) fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature) -> Option<TypeId> {

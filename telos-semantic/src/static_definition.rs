@@ -118,6 +118,11 @@ pub enum OperationalNode {
         target: Box<OperationalNode>,
         member: Box<str>,
     },
+    TypeMemberProjection {
+        subject: Box<OperationalNode>,
+        selector: crate::types::type_member::TypeMemberSelector,
+        arguments: Vec<OperationalNode>,
+    },
     If {
         condition: Box<OperationalNode>,
         then_branch: Box<OperationalNode>,
@@ -379,6 +384,8 @@ pub struct CheckedStaticBody {
     pub static_constructions: Arc<BTreeMap<ExpressionId, CheckedStaticConstruction>>,
     /// Canonical structural member-projection requests by checked expression site.
     pub member_projections: Arc<CheckedStaticMemberProjectionIndex>,
+    /// Lowered operational type-member projections that reference value-domain static parameters.
+    pub type_member_projections: Arc<BTreeMap<ExpressionId, OperationalNode>>,
     /// Ordinary associated-resolution facts for expressions owned by this body.
     pub associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     /// Checked reference candidates and dispatch authority for static execution.

@@ -2,7 +2,7 @@
 
 use super::import::{
     import_generic_conformance_key_with_allocation_budget, import_generic_signature_with_allocation_budget, import_stable_declaration_with_allocation_budget,
-    import_stable_module_with_allocation_budget, import_stable_selector_with_allocation_budget,
+    import_stable_module_with_allocation_budget, import_stable_selector_with_allocation_budget, import_type_member_selector_with_allocation_budget,
 };
 use crate::identity::VariantId;
 use crate::metadata::stable_identity::{to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context};
@@ -793,6 +793,12 @@ pub fn register_operational_template_roots(
             OperationalNode::MemberProjection { target, .. } => {
                 walk(target, static_context, type_context, owner, ordinal)?;
             }
+            OperationalNode::TypeMemberProjection { subject, arguments, .. } => {
+                walk(subject, static_context, type_context, owner, ordinal)?;
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
+            }
             OperationalNode::StaticApplication { arguments, .. } => {
                 for arg in arguments {
                     walk(arg, static_context, type_context, owner, ordinal)?;
@@ -903,6 +909,12 @@ pub(crate) fn register_static_callable_program_roots(
             }
             OperationalNode::MemberProjection { target, .. } | OperationalNode::ComponentProjection { target, .. } => {
                 walk(target, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::TypeMemberProjection { subject, arguments, .. } => {
+                walk(subject, static_context, type_context, owner, ordinal)?;
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
             }
             OperationalNode::StaticApplication { arguments, .. } => {
                 for argument in arguments {
@@ -1297,6 +1309,14 @@ pub(crate) fn export_op(
             target: Box::new(export_op(target, static_context, type_context)?),
             member: member.clone(),
         },
+        OperationalNode::TypeMemberProjection { subject, selector, arguments } => OperationalOpV1::TypeMemberProjection {
+            subject: Box::new(export_op(subject, static_context, type_context)?),
+            selector: super::export::export_type_member_selector(selector),
+            arguments: arguments
+                .iter()
+                .map(|a| export_op(a, static_context, type_context))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
         OperationalNode::StaticApplication {
             application_ordinal,
             arguments,
@@ -1504,6 +1524,11 @@ pub(crate) fn import_op(
         OperationalOpV1::MemberProjection { target, member } => OperationalNode::MemberProjection {
             target: import_boxed_op(target, static_relocation, type_relocation, allocations)?,
             member: allocations.boxed_str(member)?,
+        },
+        OperationalOpV1::TypeMemberProjection { subject, selector, arguments } => OperationalNode::TypeMemberProjection {
+            subject: import_boxed_op(subject, static_relocation, type_relocation, allocations)?,
+            selector: import_type_member_selector_with_allocation_budget(selector, allocations)?,
+            arguments: import_ops(arguments, static_relocation, type_relocation, allocations)?,
         },
         OperationalOpV1::StaticApplication {
             application_ordinal,

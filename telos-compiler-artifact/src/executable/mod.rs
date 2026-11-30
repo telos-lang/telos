@@ -60,6 +60,8 @@ pub const EXECUTABLE_SCHEMA_V17: u32 = 17;
 pub const EXECUTABLE_SCHEMA_V18: u32 = 18;
 /// Pattern assumed/abstract/existential Family evidence and exact existential Family acquisition.
 pub const EXECUTABLE_SCHEMA_V19: u32 = 19;
+/// Receiver-independent live `UnboundFamily` acquisition.
+pub const EXECUTABLE_SCHEMA_V20: u32 = 20;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -82,6 +84,8 @@ pub const PORTABLE_BYTECODE_ABI_V8: u32 = 8;
 pub const PORTABLE_BYTECODE_ABI_V9: u32 = 9;
 /// Adds MakeExistentialFamily.
 pub const PORTABLE_BYTECODE_ABI_V10: u32 = 10;
+/// Adds MakeUnboundFamily.
+pub const PORTABLE_BYTECODE_ABI_V11: u32 = 11;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

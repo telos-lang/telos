@@ -677,6 +677,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 hash.write_u8(6);
                 hash.write_str(self.values.get_symbol(id).ok_or("missing static Symbol")?);
             }
+            StaticValueData::SelectorPattern(pattern) => {
+                hash.write_u8(16);
+                hash.write_str(&pattern.encode());
+            }
             StaticValueData::Type(ty) => {
                 hash.write_u8(7);
                 hash.write_fingerprint(self.ty(ty)?);

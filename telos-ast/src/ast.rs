@@ -3290,7 +3290,7 @@ pub enum Expr {
     /// A type membership test `left is in candidates` / `left is! in candidates` / `left is not in candidates` / `left is! not in candidates`.
     IsMembership(Box<IsMembershipExpr>),
     /// A semantic type test `subject is T` / `subject is not T`
-    /// (`docs/specs/typing/type-tests.md`). Never an ordinary message send.
+    /// (`docs/spec/lang/typing/type-tests.md`). Never an ordinary message send.
     TypeTest(Box<TypeTestExpr>),
     /// A value-space type form expression (e.g. `List<Int>` or `<T> =>> Result<T, Error>`) (Spec 04).
     TypeForm(Box<TypeAnnotation>),
@@ -4238,7 +4238,7 @@ pub struct MembershipExpr {
 }
 
 /// A semantic type test `subject is T` or `subject is not T`
-/// (`docs/specs/typing/type-tests.md` §3).
+/// (`docs/spec/lang/typing/type-tests.md` §3).
 ///
 /// The target is a static type form, never a runtime expression. The
 /// semantic checker owns its meaning; lowering never dispatches `is`.

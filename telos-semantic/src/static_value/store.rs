@@ -362,6 +362,8 @@ pub enum StaticValueData {
     String(StaticStringId),
     /// Symbol spelling in the owning store.
     Symbol(StaticSymbolId),
+    /// Canonical selector pattern value (`SelectorPattern`).
+    SelectorPattern(telos_common::selector::SelectorPattern),
     /// Type-level value (proper type or other kinded term).
     Type(TypeId),
     /// Ordered immutable tuple value.
@@ -665,6 +667,7 @@ impl StaticValueStore {
             StaticValueData::Float(value) => self.intern_float(value),
             StaticValueData::String(id) => self.intern_string(source.get_string(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::Symbol(id) => self.intern_symbol(source.get_symbol(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
+            StaticValueData::SelectorPattern(pattern) => self.intern_selector_pattern(pattern),
             StaticValueData::Type(ty) => self.intern(StaticValueData::Type(ty)),
             StaticValueData::BoundFamily(family) => {
                 let mut family = *family;
@@ -930,6 +933,11 @@ impl StaticValueStore {
     pub fn intern_symbol(&mut self, spelling: impl AsRef<str>) -> StaticValueRef {
         let id = self.intern_symbol_id(spelling);
         self.intern(StaticValueData::Symbol(id))
+    }
+
+    /// Interns a canonical selector pattern value.
+    pub fn intern_selector_pattern(&mut self, pattern: telos_common::selector::SelectorPattern) -> StaticValueRef {
+        self.intern(StaticValueData::SelectorPattern(pattern))
     }
 
     /// Interns an ordered tuple. Only already-existing same-lineage refs can
@@ -1526,7 +1534,8 @@ impl StaticValueStore {
             | StaticValueData::Int(_)
             | StaticValueData::Float(_)
             | StaticValueData::String(_)
-            | StaticValueData::Symbol(_) => Vec::new(),
+            | StaticValueData::Symbol(_)
+            | StaticValueData::SelectorPattern(_) => Vec::new(),
             StaticValueData::Type(ty) => vec![StaticValueEdgeRef::Type(*ty)],
             StaticValueData::BoundFamily(family) => vec![
                 StaticValueEdgeRef::Value(family.receiver.value_id()),
@@ -1770,6 +1779,7 @@ impl StaticValueStore {
             StaticValueData::Float(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Float)?,
             StaticValueData::String(_) => self.builtin_type(types, telos_native_meta::UniverseKey::String)?,
             StaticValueData::Symbol(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?,
+            StaticValueData::SelectorPattern(_) => self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?,
             StaticValueData::Type(ty) => {
                 self.checked_kind(ty, types)?;
                 ty
@@ -1955,6 +1965,9 @@ impl StaticValueStore {
             StaticValueData::Float(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Float)?),
             StaticValueData::String(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::String)?),
             StaticValueData::Symbol(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?),
+            StaticValueData::SelectorPattern(_) => {
+                StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?)
+            }
             StaticValueData::Type(ty) => StaticValueDomain::Kind(self.checked_kind(*ty, types)?),
             StaticValueData::Tuple(_)
             | StaticValueData::Sequence(_)
@@ -1982,6 +1995,7 @@ impl StaticValueStore {
             (StaticValueData::Float(a), StaticValueData::Float(b)) => static_float_eq(a, b),
             (StaticValueData::String(a), StaticValueData::String(b)) => self.get_string(*a) == self.get_string(*b),
             (StaticValueData::Symbol(a), StaticValueData::Symbol(b)) => self.get_symbol(*a) == self.get_symbol(*b),
+            (StaticValueData::SelectorPattern(a), StaticValueData::SelectorPattern(b)) => a == b,
             (StaticValueData::Type(a), StaticValueData::Type(b)) => a == b,
             (StaticValueData::Tuple(a), StaticValueData::Tuple(b)) => {
                 let left = self.get_tuple(*a)?;
@@ -2094,6 +2108,10 @@ impl StaticValueStore {
                 hash.byte(5);
                 let s = self.get_symbol(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?;
                 hash.bytes(s.as_bytes());
+            }
+            StaticValueData::SelectorPattern(pattern) => {
+                hash.byte(16);
+                hash.bytes(pattern.encode().as_bytes());
             }
             StaticValueData::Type(ty) => {
                 hash.byte(6);
@@ -2213,6 +2231,10 @@ impl StaticValueStore {
                 hash.byte(5);
                 let s = self.get_symbol(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?;
                 hash.bytes(s.as_bytes());
+            }
+            StaticValueData::SelectorPattern(pattern) => {
+                hash.byte(16);
+                hash.bytes(pattern.encode().as_bytes());
             }
             StaticValueData::Type(ty) => {
                 hash.byte(6);

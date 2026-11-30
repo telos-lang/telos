@@ -406,7 +406,8 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
             use crate::checker::associated::CallableReferenceResolutionKind;
             match &resolution.kind {
                 CallableReferenceResolutionKind::Associated(_) => false,
-                CallableReferenceResolutionKind::BoundFamily { members, .. } => members.iter().any(|member| {
+                CallableReferenceResolutionKind::BoundFamily { members, .. }
+                | CallableReferenceResolutionKind::UnboundFamily { members, .. } => members.iter().any(|member| {
                     member.conditional_capability.is_some() || member.trait_dispatch.is_some()
                 }),
             }

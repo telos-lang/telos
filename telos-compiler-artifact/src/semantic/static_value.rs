@@ -14,6 +14,7 @@ use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, St
 
 pub const STATIC_VALUE_GRAPH_SCHEMA_V1: u32 = 1;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V2: u32 = 2;
+pub const STATIC_VALUE_GRAPH_SCHEMA_V3: u32 = 3;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
@@ -121,6 +122,7 @@ tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
         viewer: StableModuleRef,
         members: Vec<StableCallableRef>
     },
+    16 => SelectorPattern { encoded: String },
 });
 
 record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
@@ -141,7 +143,7 @@ impl StaticValueGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V2);
+        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V3);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -164,12 +166,15 @@ impl StaticValueGraphV1 {
             semantic_world_schema: None,
         };
         let schema = input.reader.read_u32()?;
-        if schema != STATIC_VALUE_GRAPH_SCHEMA_V1 && schema != STATIC_VALUE_GRAPH_SCHEMA_V2 {
+        if schema != STATIC_VALUE_GRAPH_SCHEMA_V1 && schema != STATIC_VALUE_GRAPH_SCHEMA_V2 && schema != STATIC_VALUE_GRAPH_SCHEMA_V3 {
             return Err(invalid("unsupported static-value graph schema"));
         }
         let graph = Self::read(&mut input)?;
         if schema < STATIC_VALUE_GRAPH_SCHEMA_V2 && graph.uses_bound_family() {
             return Err(invalid("static bound families require static-value graph schema V2"));
+        }
+        if schema < STATIC_VALUE_GRAPH_SCHEMA_V3 && graph.uses_selector_pattern() {
+            return Err(invalid("static selector pattern values require static-value graph schema V3"));
         }
         if input.reader.has_remaining() {
             return Err(invalid("trailing static-value graph bytes"));
@@ -186,6 +191,10 @@ impl StaticValueGraphV1 {
 
     pub fn uses_bound_family(&self) -> bool {
         self.values.iter().any(|value| matches!(value, StaticValueV1::BoundFamily { .. }))
+    }
+
+    pub fn uses_selector_pattern(&self) -> bool {
+        self.values.iter().any(|value| matches!(value, StaticValueV1::SelectorPattern { .. }))
     }
 
     /// Validates the graph while charging traversal scratch to the enclosing
@@ -328,6 +337,11 @@ impl StaticValueGraphV1 {
                         }
                     }
                     family_allocations.push((allocation_module, *allocation_owner, *allocation_revision, *ordinal));
+                }
+                StaticValueV1::SelectorPattern { encoded } => {
+                    budget.text(encoded)?;
+                    telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                        .map_err(|_| malformed("invalid static selector pattern"))?;
                 }
             }
         }
@@ -491,7 +505,8 @@ impl StaticValueGraphV1 {
                 | StaticValueV1::Int { .. }
                 | StaticValueV1::Float { .. }
                 | StaticValueV1::String { .. }
-                | StaticValueV1::Symbol { .. } => {}
+                | StaticValueV1::Symbol { .. }
+                | StaticValueV1::SelectorPattern { .. } => {}
             }
         }
         Ok(())
@@ -864,6 +879,9 @@ impl StaticValueGraphV1 {
                     });
                     StaticValueV1::Pack { id: pack_id }
                 }
+                StaticValueNode::SelectorPattern(encoded) => StaticValueV1::SelectorPattern {
+                    encoded: encoded.to_string(),
+                },
             };
             values.push(v);
         }
@@ -1010,6 +1028,7 @@ impl StaticValueGraphV1 {
                     }
                 }
                 StaticValueV1::BoundFamily { .. } => return Err(invalid("static Family values are not representable in type metadata")),
+                StaticValueV1::SelectorPattern { encoded } => StaticValueNode::SelectorPattern(encoded.as_str().into()),
             };
             entries.push(StaticValueNodeEntry {
                 node,

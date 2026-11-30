@@ -1779,7 +1779,8 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         crate::checker::associated::CallableReferenceResolutionKind::Associated(associated) => {
                             add_associated_resolution_owner_requirements(module_id, associated, range, &mut generated_requirements);
                         }
-                        crate::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } => {
+                        crate::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
+                        | crate::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } => {
                             for member in members.iter() {
                                 push_invocation_target_owner_requirement(module_id, &member.target, range, &mut generated_requirements);
                                 if let Some(selection) = member.conditional.as_ref() {
