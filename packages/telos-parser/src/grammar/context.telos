@@ -1,0 +1,113 @@
+//! Typed recursion boundary between grammar domains.
+//!
+//! A context owns exactly one mutable parser state. Domain productions are
+//! generic over this contract, avoiding cyclic module imports and unauthorized
+//! cross-module inherent implementations.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import TokenKind
+from ..syntax.arguments import CallArgument, CollectionKind
+from ..syntax.declarations import NominalKind, HeaderComponent
+from ..syntax.headers import Parameter, AttributeSyntax, GenericParameter, ConstraintSyntax, ProtocolBody
+from ..syntax.identity import ExprId, TypeId, PatternId, ItemId, MemberId
+from ..syntax.members import BehaviorBody, TypeDeclaration
+from ..syntax.selectors import SelectorSlotSyntax, SelectorSyntax
+from .state import ParserState
+
+export trait GrammarContext {
+  state -> ParserState
+
+  parseArguments(_ end: TokenKind) -> List<CallArgument>
+  parseAttribute() -> AttributeSyntax
+  parseAttributes() -> List<AttributeSyntax>
+  parseBackingName() -> TokenIndex
+  parseBehaviorBody() -> BehaviorBody
+  parseBinding(_ constant: Bool) -> ItemId
+  parseBlock() -> ExprId
+  parseClosure() -> ExprId
+  closureAhead() -> Bool
+  parseCollection(_ kind: CollectionKind, _ end: TokenKind) -> ExprId
+  parseCollectionFrom(_ kind: CollectionKind, _ end: TokenKind, _ start: ByteOffset) -> ExprId
+  parseConditional() -> ExprId
+  parseConstraints() -> List<ConstraintSyntax>
+  parseDataDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId
+  declarationAhead() -> Bool
+  parseDerivations() -> List<TypeId>
+  parseExpressionAt(_ minimum: Int) -> ExprId
+  parseListLiteral() -> ExprId
+  parseForExpression() -> ExprId
+  parseFunctionDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId
+  parseGenericArgument() -> TypeId
+  parseGenerics() -> List<GenericParameter>
+  hasModifier(_ modifiers: List<TokenIndex>, _ kind: TokenKind) -> Bool
+  parseHeaderComponents() -> List<HeaderComponent>
+  parseImplementationDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId
+  parseItem() -> ItemId
+  parseItems(_ end: TokenKind) -> List<ItemId>
+  labelledClosureAhead() -> Bool
+  parseMatchExpression() -> ExprId
+  parseMember(_ allowStorage: Bool) -> MemberId
+  parseMemberFrom(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ allowStorage: Bool,
+  ) -> MemberId
+  parseMembers(_ allowStorage: Bool) -> List<MemberId>
+  parseModifiers() -> List<TokenIndex>
+  parseNominalDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ kind: NominalKind,
+  ) -> ItemId
+  parseParameter() -> Parameter
+  parseParameters(_ end: TokenKind) -> List<Parameter>
+  parseParenthesized() -> ExprId
+  parsePattern() -> PatternId
+  parsePrefix() -> ExprId
+  parseProtocolBody() -> ProtocolBody
+  recordAhead() -> Bool
+  parseReference() -> ExprId
+  parseSelector(_ adjacent: Bool) -> SelectorSyntax
+  parseSelectorName() -> TokenIndex
+  parseSelectorSlots(_ end: TokenKind) -> List<SelectorSlotSyntax>
+  parseSelectorSuffix(
+    _ name: Option<TokenIndex>,
+    _ start: ByteOffset,
+    _ subscript: Bool,
+    _ adjacent: Bool,
+  ) -> SelectorSyntax
+  parseThenBinding() -> ExprId
+  parseTrailingArgument() -> CallArgument
+  parseTryExpression() -> ExprId
+  typeArgumentsAhead() -> Bool
+  parseTypeDeclaration(
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ associated: Bool,
+  ) -> TypeDeclaration
+  parseTypeForm(_ minimum: Int) -> TypeId
+  parseWhileExpression() -> ExprId
+}

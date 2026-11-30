@@ -1,0 +1,148 @@
+//! Currency-indexed exact commercial units interoperate with measure quantities.
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+from measure.standard.kinds import Mass, ElapsedTime
+from measure.standard.si.base import kg, h
+from universe.operators import Mul, RMul
+from .fiscal import Currency, FiscalAmount, Rate, Rounding
+from .foundation import Money
+from universe.diagnostic import ArgumentError
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+// Keep fractional minor units exact until the explicit settlement boundary.
+export const data ExactCharge<C: Currency>(_ minorUnits: Rational)
+
+impl<C: Currency> ExactCharge<C> {
+  const +(_ other: ExactCharge<C>) -> ExactCharge<C> {
+    ExactCharge<C>(minorUnits + other.minorUnits)
+  }
+
+  const settled(rounding: Rounding) -> FiscalAmount<C> {
+    match Rate.of(1, over: minorUnits.denominator) {
+      Some(rate) => FiscalAmount<C>(rate.apply(minorUnits.numerator, rounding: rounding))
+      None => throw ArgumentError("invalid rational denominator")
+    }
+  }
+}
+
+// A tariff is indexed by currency; its operand must be a mass, not a count.
+export const data MassTariff<C: Currency>(_ minorUnitsPerKg: Rational)
+
+impl<C: Currency> MassTariff<C> {
+  const *(_ mass: Quantity<Mass, Rational>) -> ExactCharge<C> {
+    ExactCharge<C>(minorUnitsPerKg * mass.in(kg))
+  }
+
+  const *(from mass: Quantity<Mass, Rational>) -> ExactCharge<C> {
+    self * mass
+  }
+}
+
+impl<C: Currency> Mul<Quantity<Mass, Rational>> for MassTariff<C> {
+  type Output = ExactCharge<C>
+}
+
+impl<C: Currency> RMul<Quantity<Mass, Rational>> for MassTariff<C> {
+  type Output = ExactCharge<C>
+}
+
+export const data LaborTariff<C: Currency>(_ minorUnitsPerHour: Rational)
+
+impl<C: Currency> LaborTariff<C> {
+  const *(_ duration: Quantity<ElapsedTime, Rational>) -> ExactCharge<C> {
+    ExactCharge<C>(minorUnitsPerHour * duration.in(h))
+  }
+
+  const *(from duration: Quantity<ElapsedTime, Rational>) -> ExactCharge<C> {
+    self * duration
+  }
+}
+
+// Ordinary exported bindings, not compiler-recognized unit names.
+export const fn usd(_ whole: Int) -> FiscalAmount<Currency::USD> {
+  FiscalAmount<Currency::USD>(whole * 100)
+}
+
+export const fn usdCents(_ cents: Int) -> FiscalAmount<Currency::USD> {
+  FiscalAmount<Currency::USD>(cents)
+}
+
+export const fn eur(_ whole: Int) -> FiscalAmount<Currency::EUR> {
+  FiscalAmount<Currency::EUR>(whole * 100)
+}
+
+export const fn usdPerKg(_ dollars: Int) -> MassTariff<Currency::USD> {
+  MassTariff<Currency::USD>(Rational.whole(dollars * 100))
+}
+
+export const fn centsPerKg(_ cents: Int) -> MassTariff<Currency::USD> {
+  MassTariff<Currency::USD>(Rational.whole(cents))
+}
+
+export const fn eurPerKg(_ euros: Int) -> MassTariff<Currency::EUR> {
+  MassTariff<Currency::EUR>(Rational.whole(euros * 100))
+}
+
+export const fn usdPerHour(_ dollars: Int) -> LaborTariff<Currency::USD> {
+  LaborTariff<Currency::USD>(Rational.whole(dollars * 100))
+}
+
+export fn operationalMoney(_ value: FiscalAmount<Currency::USD>) -> Money {
+  Money(value.minorUnits)
+}
+
+// Generic direct and reflected evidence must survive static evaluation.
+export const fn tariffProduct<A, B>(_ left: A, _ right: B) -> <A as Mul<B>>::Output
+  where A |= Mul<B> {
+  left * right
+}
+
+export const fn reflectedTariffProduct<A, B>(_ left: A, _ right: B) -> <B as RMul<A>>::Output
+  where B |= RMul<A> {
+  right.*(from: left)
+}
+
+const referenceCharge = 50kg * 10usdPerKg
+const referenceGenericDirect = tariffProduct(10usdPerKg, 50kg)
+const referenceGenericReflected = reflectedTariffProduct(50kg, 10usdPerKg)
+const referenceSettlement = referenceCharge.settled(rounding: Rounding::HalfEven)
+const referenceLabor = 2h * 45usdPerHour
+
+@test
+fn mixedUnitAndCurrencySuffixesComposeInBothDirections() -> Unit {
+  let mass = 50kg
+  let rate = 10usdPerKg
+  let forward: ExactCharge<Currency::USD> = rate * mass
+  let reflected: ExactCharge<Currency::USD> = mass * rate
+  expectEqual(forward.minorUnits.numerator, 50000)
+  expectEqual(reflected.minorUnits.numerator, forward.minorUnits.numerator)
+  expectEqual(referenceSettlement.minorUnits, 50000)
+  expectEqual(referenceGenericDirect.minorUnits.numerator, 50000)
+  expectEqual(referenceGenericReflected.minorUnits.numerator, 50000)
+  expectEqual(tariffProduct(rate, mass).minorUnits.numerator, forward.minorUnits.numerator)
+  expectEqual(reflectedTariffProduct(mass, rate).minorUnits.numerator, reflected.minorUnits.numerator)
+  expectEqual(referenceCharge.minorUnits.denominator, 1)
+  let euroCharge: ExactCharge<Currency::EUR> = mass * 10eurPerKg
+  expectEqual(euroCharge.settled(rounding: HalfEven).minorUnits, 50000)
+  expectEqual(referenceLabor.settled(rounding: HalfEven).minorUnits, 9000)
+}
+
+@test
+fn exactChargesRoundOnceAfterAggregation() -> Unit {
+  let halfCent = kg.exact(Rational.of(1, over: 2)) * 1centsPerKg
+  let total = halfCent + halfCent
+  expectEqual(halfCent.minorUnits.numerator, 1)
+  expectEqual(halfCent.minorUnits.denominator, 2)
+  expectEqual(halfCent.settled(rounding: HalfEven).minorUnits, 0)
+  expectEqual(total.settled(rounding: HalfEven).minorUnits, 1)
+}
+
+@test
+fn commercialSuffixCallsRetainValueClassifiers() -> Unit {
+  let amount: FiscalAmount<Currency::USD> = 20usd
+  expectEqual(amount.plus(75usdCents).minorUnits, 2075)
+  expectEqual(operationalMoney(20usd).minorUnits, 2000)
+  expect(5eur.currency === Currency::EUR)
+  expectEqual(10usdPerKg.minorUnitsPerKg.numerator, usdPerKg(10).minorUnitsPerKg.numerator)
+}

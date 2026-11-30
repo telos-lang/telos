@@ -1,0 +1,27 @@
+//! Nominal syntax identifiers and source-ranged syntax envelopes.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+
+/// Index into the expression arena of one parse result.
+export data ExprId(_ index: Int)
+
+/// Index into the type-form arena of one parse result.
+export data TypeId(_ index: Int)
+
+/// Index into the pattern arena of one parse result.
+export data PatternId(_ index: Int)
+
+/// Index into the module or block item arena of one parse result.
+export data ItemId(_ index: Int)
+
+/// Half-open range of physical token ordinals.
+export data TokenRange(_ start: TokenIndex, _ end: TokenIndex)
+
+/// A syntax value paired with its half-open source span.
+export data SyntaxNode<T>(_ value: T, _ span: Span)
+
+/// Index into the member arena of one parse result.
+export data MemberId(_ index: Int)

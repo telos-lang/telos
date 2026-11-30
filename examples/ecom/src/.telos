@@ -35,6 +35,12 @@ expose .product_shapes
 expose .stress
 expose .generated_properties
 
+expose .commercial_units
+expose .packaging_units
+expose .cold_chain
+expose .literal_resolution
+expose .production_measure
+
 export (OrderId, CustomerId, Money, OrderTime, EntityId, Amount, Quantity, UnitPrice, ExchangeRate, USD, EUR, TRY, Piece, Kilogram) from .foundation
 export (Tenant, LegalEntity, Branch, CostCenter, OrganizationScope) from .organization
 export (Permission, PermissionKind, Principal, Role) from .authorization
@@ -64,3 +70,8 @@ export EntitySchema from .schema
 export HistoricalPrice from .historical_pricing
 export FreightProfile from .logistics_measure
 export (InvoiceRow, SettlementEnvelope, PaymentTerms) from .product_shapes
+
+export (ExactCharge, MassTariff, LaborTariff) from .commercial_units
+export (CaseCount, ItemCount, ItemsPerCase) from .packaging_units
+export (ColdChainPolicy, TemperatureReading, ColdChainDecision) from .cold_chain
+export ProductionProfile from .production_measure

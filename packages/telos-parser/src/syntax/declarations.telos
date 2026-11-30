@@ -1,0 +1,108 @@
+//! Nominal, data, function and implementation declarations.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from ..token import TokenKind
+from .headers import (
+  DeclarationHeader,
+  Parameter,
+  ProtocolTail,
+)
+from .identity import (
+  ExprId,
+  MemberId,
+  TokenRange,
+  TypeId,
+)
+
+/// Syntactic nominal declaration category.
+export data NominalKind {
+  Class
+  Trait
+  Protocol
+  Object
+}
+
+/// Header components describe structural composition or primary class storage,
+/// never callable rest-capture bindings.
+export data HeaderComponent {
+  Declared(_ parameter: Parameter)
+  Expansion(_ mode: TokenKind, _ source: TypeId, _ span: Span)
+  SuperForwarding(_ mode: TokenKind, _ span: Span)
+}
+
+/// Class, object, trait or protocol head and its member syntax.
+export data NominalDeclaration(
+  _ kind: NominalKind,
+  _ name: TokenIndex,
+  _ attachedClass: Option<TokenIndex>,
+  _ superclass: Option<TypeId>,
+  _ requirements: List<TypeId>,
+  _ header: DeclarationHeader,
+  _ primaryHeader: Option<List<HeaderComponent>>,
+  _ members: List<MemberId>,
+  _ protocolTail: ProtocolTail,
+)
+
+/// Inherent or conformance implementation with typed target and members.
+export data ImplementationDeclaration(
+  _ header: DeclarationHeader,
+  _ requirements: List<TypeId>,
+  _ target: TypeId,
+  _ members: List<MemberId>,
+)
+
+/// These are syntactic candidates, not semantically formed fields or variants.
+export data DataBodyItem {
+  Component(_ parameter: Parameter)
+  Variant(_ declaration: VariantDeclaration)
+  SignatureCandidate(_ declaration: VariantDeclaration)
+  Behavior(_ member: MemberId)
+  Unclassified(_ tokens: TokenRange)
+}
+
+/// Distinguishes nullary, ordered and braced case payload syntax.
+export data VariantPayloadKind {
+  Nullary
+  Ordered
+  Braced
+}
+
+/// Case candidate with its payload, optional result index and local behavior.
+export data VariantDeclaration(
+  _ header: DeclarationHeader,
+  _ name: TokenIndex,
+  _ parameters: List<Parameter>,
+  _ payloadKind: VariantPayloadKind,
+  _ result: Option<TypeId>,
+  _ members: List<MemberId>,
+  _ payloadBody: List<DataBodyItem>,
+)
+
+/// Preserves ordered versus neutral braced data declaration syntax.
+export data DataShape {
+  Ordered(_ components: List<HeaderComponent>, _ body: List<DataBodyItem>)
+  Braced(_ body: List<DataBodyItem>)
+  Missing
+}
+
+/// Data declaration with constructor visibility and static capability spelling.
+export data DataDeclaration(
+  _ name: TokenIndex,
+  _ header: DeclarationHeader,
+  _ shape: DataShape,
+  _ constant: Bool,
+  _ constructorVisibility: Option<TokenIndex>,
+)
+
+/// Module function signature, metadata and optional executable body.
+export data FunctionDeclaration(
+  _ name: TokenIndex,
+  _ parameters: List<Parameter>,
+  _ result: Option<TypeId>,
+  _ body: Option<ExprId>,
+  _ header: DeclarationHeader,
+  _ constant: Bool,
+)

@@ -1,0 +1,18 @@
+// Expected: immutable grammar metadata is computed and frozen at compile time.
+const data OperatorClass {
+  Add
+  Multiply
+}
+
+const data Rule(_ bindingPower: Int, _ rightAssociative: Bool)
+
+const fn rule(_ kind: OperatorClass) -> Rule {
+  match kind {
+    OperatorClass::Add => Rule(8, false)
+    OperatorClass::Multiply => Rule(9, false)
+  }
+}
+
+const multiply = rule(OperatorClass::Multiply)
+const power = multiply.bindingPower
+if power != 9 { throw Error("compile-time rule metadata") }

@@ -1,0 +1,34 @@
+//! Pattern syntax, including selector gaps and structural remainder captures.
+
+from ..source import TokenIndex
+from ..token import TokenKind
+from .identity import (
+  ExprId,
+  PatternId,
+)
+
+/// Source pattern syntax, before binding and exhaustiveness analysis.
+export data Pattern {
+  Name(_ token: TokenIndex)
+  Wildcard
+  Literal(_ token: TokenIndex)
+  Group(_ inner: PatternId)
+  Tuple(_ elements: List<PatternEntry>)
+  Variant(_ owner: List<TokenIndex>, _ name: TokenIndex, _ arguments: List<PatternEntry>)
+  VariantFamily(_ owner: List<TokenIndex>, _ name: TokenIndex)
+  ListPattern(_ elements: List<PatternEntry>)
+  RecordPattern(_ fields: List<PatternEntry>)
+  MapPattern(_ entries: List<PatternEntry>)
+  Alternative(_ left: PatternId, _ right: PatternId)
+  Error
+}
+
+/// One pattern lane, selector gap, pun or remainder capture.
+export data PatternEntry {
+  Positional(_ pattern: PatternId)
+  Labeled(_ label: TokenIndex, _ pattern: PatternId)
+  Computed(_ key: ExprId, _ pattern: PatternId)
+  Punned(_ name: TokenIndex)
+  Gap(_ token: TokenIndex)
+  Rest(_ mode: TokenKind, _ pattern: PatternId)
+}

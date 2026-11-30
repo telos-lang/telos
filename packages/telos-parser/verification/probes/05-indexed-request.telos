@@ -1,0 +1,8 @@
+// Expected: distinct result-indexed exact cases remain in their own applied roots.
+data Request<R: Type> {
+  Count -> Request<Int>
+  Text -> Request<String>
+}
+
+let count: Request<Int> = Request::Count
+let text: Request<String> = Request::Text

@@ -1,0 +1,91 @@
+//! Domain-owned measure kinds: case and item counts are distinct dimensions.
+from measure.algebra.kind import QuantityKind, ProductKind, QuotientKind
+from measure.dimension.dimension import Dimension
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity as MeasuredQuantity
+from measure.unit.linear import LinearUnit
+from measure.standard.kinds import Mass
+from measure.standard.si.base import kg
+from .foundation import Quantity, Piece
+from universe.diagnostic import ArgumentError
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+const caseDimension = Dimension.base("ecom.packaging.case")
+const itemDimension = Dimension.base("ecom.packaging.item")
+
+export const data CaseCount()
+export const data ItemCount()
+export const data ItemsPerCase()
+
+impl QuantityKind for CaseCount {
+  const Self.canonical -> CaseCount = CaseCount()
+  name -> String = "CaseCount"
+  const dimension -> Dimension = caseDimension
+}
+
+impl QuantityKind for ItemCount {
+  const Self.canonical -> ItemCount = ItemCount()
+  name -> String = "ItemCount"
+  const dimension -> Dimension = itemDimension
+}
+
+impl QuantityKind for ItemsPerCase {
+  const Self.canonical -> ItemsPerCase = ItemsPerCase()
+  name -> String = "ItemsPerCase"
+  const dimension -> Dimension = itemDimension / caseDimension
+}
+
+// All kind relations belong to the module owning their Self types.
+impl ProductKind<ItemsPerCase> for CaseCount { type Output = ItemCount }
+impl ProductKind<CaseCount> for ItemsPerCase { type Output = ItemCount }
+impl QuotientKind<CaseCount> for ItemCount { type Output = ItemsPerCase }
+impl QuotientKind<ItemsPerCase> for ItemCount { type Output = CaseCount }
+
+const cases = LinearUnit<CaseCount>.base(CaseCount(), "case")
+const items = LinearUnit<ItemCount>.base(ItemCount(), "item")
+const itemsPerCase = LinearUnit<ItemsPerCase>.define(ItemsPerCase(), "item/case", items / cases)
+const dozen = items.scaled(by: Rational.whole(12), symbol: "dozen")
+const bag25kg = kg.scaled(by: Rational.whole(25), symbol: "25kg-bag")
+
+export cases, items, itemsPerCase, dozen, bag25kg
+
+// Inventory counts must be whole, nonnegative items; case ratios may be rational.
+export fn inventoryPieces(_ count: MeasuredQuantity<ItemCount, Rational>) -> Option<Quantity<Piece>> {
+  let value = count.in(items)
+  if value.denominator != 1 or value.numerator < 0 { return None }
+  Some(Quantity<Piece>(value.numerator))
+}
+
+const referenceItems = 12cases * 24itemsPerCase
+const referenceMass = 2bag25kg + 5kg
+
+@test
+fn domainOwnedDimensionsAndAssociatedResults() -> Unit {
+  let count: MeasuredQuantity<ItemCount, Rational> = 12cases * 24itemsPerCase
+  let inverse: MeasuredQuantity<CaseCount, Rational> = count / 24itemsPerCase
+  let ratio: MeasuredQuantity<ItemsPerCase, Rational> = count / 12cases
+  expectEqual(count.in(items).numerator, 288)
+  expectEqual(count.in(dozen).numerator, 24)
+  expectEqual(inverse.in(cases).numerator, 12)
+  expectEqual(ratio.in(itemsPerCase).numerator, 24)
+  expectEqual(referenceItems.in(items).numerator, 288)
+  expectEqual(referenceMass.in(kg).numerator, 55)
+  expectEqual((24itemsPerCase * 12cases).in(items).numerator, 288)
+}
+
+@test
+fn packagingConversionToOperationalStockIsChecked() -> Unit {
+  match inventoryPieces(3dozen) {
+    Some(quantity) => expectEqual(quantity.units, 36)
+    None => expect(false)
+  }
+  match inventoryPieces(items.exact(Rational.of(1, over: 2))) {
+    Some(_) => expect(false)
+    None => expect(true)
+  }
+  match inventoryPieces(-1items) {
+    Some(_) => expect(false)
+    None => expect(true)
+  }
+}

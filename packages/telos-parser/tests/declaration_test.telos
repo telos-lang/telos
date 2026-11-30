@@ -1,0 +1,563 @@
+from testkit import Suite
+from telos_parser import (
+  SourceDocument,
+  Item,
+  NominalKind,
+  Member,
+  MemberSide,
+  BehaviorKind,
+  BehaviorBody,
+  StorageKind,
+  DataShape,
+  DataBodyItem,
+  ConstraintRelation,
+  TypeSyntax,
+  StaticDefinitionBody,
+  Pattern,
+  PatternEntry,
+  HandlerClause,
+  ModuleDirective,
+  HeaderComponent,
+  VariantPayloadKind,
+  TokenKind,
+  Expr,
+  parseModule(_),
+  parseExpression(_),
+  parseType(_),
+  parsePattern(_),
+)
+
+let suite = Suite("telos-parser.declarations")
+
+suite.case("class members preserve storage and behavioral selectors") || {
+  let output = parseModule(SourceDocument("export class Counter {\nmut _count: Int\ninit Self(_ initial: Int) { _count = initial }\ncount -> Int = _count\ncount=(_ value: Int) { _count = value }\nSelf.zero() -> Counter = Counter(0)\n[_ index: Int] -> Int = index\n}"))
+  if output.diagnostics.size != 0 or output.root.size != 1 {
+    throw Error("class parse")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Nominal(declaration) => {
+      if not (declaration.kind === NominalKind::Class) or declaration.members.size != 6 {
+        throw Error("class shape")
+      }
+      if declaration.header.modifiers.size != 1 {
+        throw Error("inline export retained")
+      }
+      match output.arena.get(declaration.members.at(0)).value {
+        Member::Storage(field) => {
+          if not field.mutable or not (field.kind === StorageKind::RawField) {
+            throw Error("mutable raw field")
+          }
+        }
+        _ => {
+          throw Error("storage member")
+        }
+      }
+      match output.arena.get(declaration.members.at(1)).value {
+        Member::Behavior(initializer) => {
+          if not (initializer.kind === BehaviorKind::Initializer) {
+            throw Error("initializer kind")
+          }
+          match initializer.body {
+            BehaviorBody::BlockBody(_) => {}
+            _ => {
+              throw Error("initializer block")
+            }
+          }
+        }
+        _ => {
+          throw Error("initializer member")
+        }
+      }
+      match output.arena.get(declaration.members.at(3)).value {
+        Member::Behavior(setter) => {
+          if not (setter.kind === BehaviorKind::Setter) or setter.setterValue.isNone {
+            throw Error("setter value lane")
+          }
+        }
+        _ => {
+          throw Error("setter member")
+        }
+      }
+      match output.arena.get(declaration.members.at(4)).value {
+        Member::Behavior(factory) => {
+          if not (factory.side === MemberSide::ClassSide) {
+            throw Error("class-side method")
+          }
+        }
+        _ => {
+          throw Error("class-side member")
+        }
+      }
+    }
+    _ => {
+      throw Error("expected nominal declaration")
+    }
+  }
+}
+
+suite.case("generic trait conformance and associated type witnesses") || {
+  let source = "trait Convert<T: Type> {\ntype Output\nconvert(_ input: T) -> Self::Output\n}\nimpl<T: Type> Convert<T> for Box<T> where T |= Eq + Hash {\ntype Output = T\nconvert(_ input: T) -> T = input\n}"
+  let output = parseModule(SourceDocument(source))
+  if output.diagnostics.size != 0 or output.root.size != 2 {
+    throw Error("trait and impl parse")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Nominal(declaration) => {
+      if not (declaration.kind === NominalKind::Trait) or declaration.header.generics.size != 1 or
+        declaration.members.size != 2 {
+        throw Error("trait shape")
+      }
+    }
+    _ => {
+      throw Error("trait declaration")
+    }
+  }
+  match output.arena.get(output.root.at(1)).value {
+    Item::Implementation(declaration) => {
+      if declaration.requirements.size != 1 or declaration.header.constraints.size != 1 or
+        declaration.members.size != 2 {
+        throw Error("implementation header")
+      }
+      let constraint = declaration.header.constraints.at(0)
+      if not (constraint.relation === ConstraintRelation::Conformance) or constraint.terms.size != 2 {
+        throw Error("conformance conjunction")
+      }
+      match output.arena.get(declaration.members.at(0)).value {
+        Member::TypeMember(witness) => {
+          match witness.body {
+            StaticDefinitionBody::TypeForm(_) => {}
+            _ => {
+              throw Error("associated type witness body")
+            }
+          }
+        }
+        _ => {
+          throw Error("associated type binding")
+        }
+      }
+    }
+    _ => {
+      throw Error("implementation declaration")
+    }
+  }
+}
+
+suite.case("variant-local behavior and root requirements retain distinct owners") || {
+  let source = "data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source) {\ndescribe -> String = \"created\"\n}\nRemoved(source: Source)\ndescribe -> String\n}"
+  let output = parseModule(SourceDocument(source))
+  if output.diagnostics.size != 0 {
+    throw Error("sum grammar")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Data(declaration) => {
+      match declaration.shape {
+        DataShape::Braced(body) => {
+          if body.size != 4 {
+            throw Error("sum body order")
+          }
+          match body.at(1) {
+            DataBodyItem::Variant(variant) => {
+              if variant.parameters.size != 2 or variant.members.size != 1 {
+                throw Error("case-local fields and behavior")
+              }
+            }
+            _ => {
+              throw Error("variant declaration")
+            }
+          }
+          match body.at(3) {
+            DataBodyItem::Behavior(id) => {
+              match output.arena.get(id).value {
+                Member::Behavior(requirement) => {
+                  match requirement.body {
+                    BehaviorBody::DeclarationOnly => {}
+                    _ => {
+                      throw Error("root requirement")
+                    }
+                  }
+                }
+                _ => {
+                  throw Error("root behavior")
+                }
+              }
+            }
+            _ => {
+              throw Error("root behavioral region")
+            }
+          }
+        }
+        _ => {
+          throw Error("sum body syntax")
+        }
+      }
+    }
+    _ => {
+      throw Error("data declaration")
+    }
+  }
+}
+
+suite.case("static definitions and generic classifiers remain explicit") || {
+  let output = parseModule(SourceDocument("export type MapView<T: Type, N: Int> = List<T>\ntype Bytes = Pack<*: Int>\ntype Payload = <S as Iterate>::Item"))
+  if output.diagnostics.size != 0 or output.root.size != 3 {
+    throw Error("static declarations")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::TypeDefinition(declaration) => {
+      if declaration.header.generics.size != 2 {
+        throw Error("classified parameters")
+      }
+      match declaration.body {
+        StaticDefinitionBody::TypeForm(_) => {}
+        _ => {
+          throw Error("type-shaped static body")
+        }
+      }
+    }
+    _ => {
+      throw Error("static definition")
+    }
+  }
+}
+
+suite.case("module directives preserve relative paths and selector selection") || {
+  let output = parseModule(SourceDocument("@!documentation(\"parser\")\nfrom ..core.source import (Span, parse(_) as read)\nimport universe.collection.list as Lists\nexport parse(_) from .parser\nexpose .core"))
+  if output.diagnostics.size != 0 or output.root.size != 5 {
+    throw Error("module directives")
+  }
+  match output.arena.get(output.root.at(1)).value {
+    Item::ModuleDirective(ModuleDirective::SelectiveImport(path, selections)) => {
+      if path.relativeDepth != 2 or path.segments.size != 2 or selections.size != 2 {
+        throw Error("selective import path")
+      }
+      if selections.at(1).selector.isNone or selections.at(1).alias.isNone {
+        throw Error("selector and alias")
+      }
+    }
+    _ => {
+      throw Error("selective import")
+    }
+  }
+  match output.arena.get(output.root.at(3)).value {
+    Item::ModuleDirective(ModuleDirective::Reexport(selections, path)) => {
+      if selections.size != 1 or path.relativeDepth != 1 {
+        throw Error("reexport")
+      }
+    }
+    _ => {
+      throw Error("reexport directive")
+    }
+  }
+}
+
+suite.case("member recovery preserves the following declaration") || {
+  let output = parseModule(SourceDocument("class Bad {\n$\nvalid -> Int = 1\n}\nfn after() -> Int = 2"))
+  if output.diagnostics.size == 0 or output.root.size != 2 {
+    throw Error("declaration recovery")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Nominal(declaration) => {
+      if declaration.members.size < 2 {
+        throw Error("recover inside body")
+      }
+    }
+    _ => {
+      throw Error("recovered class")
+    }
+  }
+}
+
+suite.case("generic expression application and control-header brace ownership") || {
+  let value = parseExpression(SourceDocument("List<Int>()"))
+  if value.diagnostics.size != 0 {
+    throw Error("generic call")
+  }
+  match value.arena.get(value.root).value {
+    Expr::Call(callee, _) => {
+      match value.arena.get(callee).value {
+        Expr::TypeApplication(_, args) => {
+          if args.size != 1 {
+            throw Error("one type argument")
+          }
+        }
+        _ => {
+          throw Error("generic callee")
+        }
+      }
+    }
+    _ => {
+      throw Error("generic invocation")
+    }
+  }
+  let conditional = parseExpression(SourceDocument("if source.ready { source.value } else { 0 }"))
+  if conditional.diagnostics.size != 0 {
+    throw Error("control header")
+  }
+  match conditional.arena.get(conditional.root).value {
+    Expr::If(_, consequent, _) => {
+      match conditional.arena.get(consequent).value {
+        Expr::Block(_) => {}
+        _ => {
+          throw Error("control block")
+        }
+      }
+    }
+    _ => {
+      throw Error("if expression")
+    }
+  }
+}
+
+suite.case("trailing closure chain remains on outer receiver") || {
+  let output = parseExpression(SourceDocument("items.iter\n.filter |item| item.active\n.map |item| item.name"))
+  if output.diagnostics.size != 0 {
+    throw Error("trailing closure chain")
+  }
+  match output.arena.get(output.root).value {
+    Expr::TrailingCall(callee, arguments) => {
+      if arguments.size != 1 {
+        throw Error("one trailing argument")
+      }
+      match output.arena.get(callee).value {
+        Expr::Member(receiver, _, _) => {
+          match output.arena.get(receiver).value {
+            Expr::TrailingCall(_, _) => {}
+            _ => {
+              throw Error("first closure must attach to outer chain")
+            }
+          }
+        }
+        _ => {
+          throw Error("outer map send")
+        }
+      }
+    }
+    _ => {
+      throw Error("trailing call root")
+    }
+  }
+}
+
+suite.case("primary class headers and superclass forwarding use shape entries") || {
+  let source = "base class Entity(_ id: Int)\nclass User(***super, mut name: String, internal endpoint via _: Endpoint) is Entity"
+  let output = parseModule(SourceDocument(source))
+  if output.diagnostics.size != 0 or output.root.size != 2 {
+    throw Error("class primary headers")
+  }
+  match output.arena.get(output.root.at(1)).value {
+    Item::Nominal(declaration) => {
+      if declaration.superclass.isNone or declaration.members.size != 0 {
+        throw Error("bodyless subclass header")
+      }
+      match declaration.primaryHeader {
+        Some(entries) => {
+          if entries.size != 3 {
+            throw Error("three header entries")
+          }
+          match entries.at(0) {
+            HeaderComponent::SuperForwarding(mode, _) => {
+              if not (mode === TokenKind::TripleAsterisk) {
+                throw Error("complete superclass forwarding")
+              }
+            }
+            _ => {
+              throw Error("super forwarding is not callable rest")
+            }
+          }
+          match entries.at(2) {
+            HeaderComponent::Declared(component) => {
+              if component.backing.isNone {
+                throw Error("conventional backing marker")
+              }
+            }
+            _ => {
+              throw Error("declared component")
+            }
+          }
+        }
+        None => {
+          throw Error("primary class header")
+        }
+      }
+    }
+    _ => {
+      throw Error("class declaration")
+    }
+  }
+}
+
+suite.case("constructor default marker is not an identifier") || {
+  let output = parseExpression(SourceDocument("Request(_, attempts: _)"))
+  if output.diagnostics.size != 0 {
+    throw Error("default marker in call")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Call(_, args) => {
+      if args.size != 2 {
+        throw Error("argument lanes")
+      }
+    }
+    _ => {
+      throw Error("call with defaults")
+    }
+  }
+}
+
+suite.case("failed static-body speculation restores syntax and diagnostics") || {
+  let output = parseModule(SourceDocument("type Double<N: Int>: Int = N * 2"))
+  if output.diagnostics.size != 0 {
+    throw Error("static expression fallback")
+  }
+  if output.arena.typeCount != 2 {
+    throw Error("provisional type node leaked after rollback")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::TypeDefinition(declaration) => {
+      match declaration.body {
+        StaticDefinitionBody::ExpressionBody(id) => {
+          match output.arena.get(id).value {
+            Expr::Binary(_, _, _) => {}
+            _ => {
+              throw Error("static arithmetic")
+            }
+          }
+        }
+        _ => {
+          throw Error("static expression body")
+        }
+      }
+    }
+    _ => {
+      throw Error("static definition")
+    }
+  }
+}
+
+suite.case("type lambda and qualified projection are distinct heads") || {
+  let lambda = parseType(SourceDocument("<T: Type> =>> List<T>"))
+  if lambda.diagnostics.size != 0 {
+    throw Error("type lambda")
+  }
+  match lambda.arena.get(lambda.root).value {
+    TypeSyntax::Lambda(parameters, _) => {
+      if parameters.size != 1 {
+        throw Error("one lambda parameter")
+      }
+    }
+    _ => {
+      throw Error("lambda root")
+    }
+  }
+  let projection = parseType(SourceDocument("<T as Iterable>::Item"))
+  if projection.diagnostics.size != 0 {
+    throw Error("qualified projection")
+  }
+  match projection.arena.get(projection.root).value {
+    TypeSyntax::QualifiedProjection(_, _, _) => {}
+    _ => {
+      throw Error("projection root")
+    }
+  }
+}
+
+suite.case("pattern selector gaps, labeled lanes, record rest") || {
+  let variant = parsePattern(SourceDocument("Outcome::Value(_, ..., debug: flag)"))
+  if variant.diagnostics.size != 0 {
+    throw Error("variant selector pattern")
+  }
+  match variant.arena.get(variant.root).value {
+    Pattern::Variant(_, _, arguments) => {
+      if arguments.size != 3 {
+        throw Error("variant pattern slots")
+      }
+      match arguments.at(1) {
+        PatternEntry::Gap(_) => {}
+        _ => {
+          throw Error("selector gap")
+        }
+      }
+    }
+    _ => {
+      throw Error("variant pattern")
+    }
+  }
+  let record = parsePattern(SourceDocument("{name, id: value, **rest}"))
+  if record.diagnostics.size != 0 {
+    throw Error("record rest pattern")
+  }
+  match record.arena.get(record.root).value {
+    Pattern::RecordPattern(fields) => {
+      if fields.size != 3 {
+        throw Error("record pattern entries")
+      }
+      match fields.at(2) {
+        PatternEntry::Rest(_, _) => {}
+        _ => {
+          throw Error("record rest")
+        }
+      }
+    }
+    _ => {
+      throw Error("record pattern")
+    }
+  }
+}
+
+suite.case("try clauses remain ordered and are not desugared") || {
+  let output = parseExpression(SourceDocument("try { load() } on ReadError error { recover(error) } catch other { fallback(other) } ensure { close() }"))
+  if output.diagnostics.size != 0 {
+    throw Error("try syntax")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Try(_, clauses) => {
+      if clauses.size != 3 {
+        throw Error("three clauses")
+      }
+      match clauses.at(2) {
+        HandlerClause::Ensure(_) => {}
+        _ => {
+          throw Error("ensure clause")
+        }
+      }
+    }
+    _ => {
+      throw Error("try root")
+    }
+  }
+}
+
+suite.case("result-indexed nullary signatures retain the constructor head") || {
+  let output = parseModule(SourceDocument("data Request<R: Type> {\nCount -> Request<Int>\nText -> Request<String>\n}"))
+  if output.diagnostics.size != 0 {
+    throw Error("result-indexed declaration syntax")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Data(declaration) => {
+      match declaration.shape {
+        DataShape::Braced(body) => {
+          if body.size != 2 {
+            throw Error("two indexed heads")
+          }
+          match body.at(0) {
+            DataBodyItem::SignatureCandidate(candidate) => {
+              if candidate.result.isNone or not (candidate.payloadKind === VariantPayloadKind::Nullary) {
+                throw Error("nullary result-indexed head")
+              }
+            }
+            _ => {
+              throw Error("do not erase unresolved variant/behavior head")
+            }
+          }
+        }
+        _ => {
+          throw Error("braced shape")
+        }
+      }
+    }
+    _ => {
+      throw Error("data declaration")
+    }
+  }
+}
+
+export suite

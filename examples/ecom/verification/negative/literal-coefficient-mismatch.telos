@@ -1,0 +1,5 @@
+from measure.standard.si.base import g
+
+fn reject() -> Any {
+  1.5g // ERROR: the LinearUnit call requires Int, not Float
+}

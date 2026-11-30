@@ -1,0 +1,8 @@
+data Event {
+  source: Source
+  Created(_ entity: Entity, source: Source) {
+    describe -> String = "created"
+  }
+  Removed(source: Source)
+  describe -> String
+}

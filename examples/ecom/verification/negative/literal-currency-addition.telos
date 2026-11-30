@@ -1,0 +1,6 @@
+from ecom.commercial_units import usdPerKg(_), eurPerKg(_)
+from measure.standard.si.base import g
+
+fn reject() -> Any {
+  (50g * 10usdPerKg) + (50g * 10eurPerKg) // ERROR: exact charges carry different currency classifiers
+}

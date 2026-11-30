@@ -1,0 +1,503 @@
+//! Nominal declarations, behavioral/storage members and protocol rows.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import TokenKind
+from ..diagnostic import DiagnosticCode
+from ..syntax.declarations import (
+  FunctionDeclaration,
+  NominalKind,
+  NominalDeclaration,
+  ImplementationDeclaration,
+  HeaderComponent,
+)
+from ..syntax.headers import (
+  Parameter,
+  AttributeSyntax,
+  ConstraintSyntax,
+  DeclarationHeader,
+  ProtocolTail,
+  ProtocolBody,
+)
+from ..syntax.identity import ExprId, TypeId, ItemId, TokenRange, MemberId
+from ..syntax.items import Item
+from ..syntax.members import (
+  MemberSide,
+  StorageKind,
+  BehaviorKind,
+  BehaviorBody,
+  StorageDeclaration,
+  BehaviorDeclaration,
+  StaticDefinitionBody,
+  TypeDeclaration,
+  Member,
+)
+from .context import GrammarContext
+
+/// Distinguishes declaration-only, expression and block behavior.
+export fn parseBehaviorBody<C>(_ session: C) -> BehaviorBody
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.skipNewlinesBefore(TokenKind::Equal)
+  if grammarState.consume(TokenKind::Equal) {
+    grammarState.skipNewlines()
+    return BehaviorBody::ExpressionBody(session.parseExpressionAt(0))
+  }
+  grammarState.skipNewlinesBefore(TokenKind::LBrace)
+  if grammarState.at(TokenKind::LBrace) {
+    return BehaviorBody::BlockBody(session.parseBlock())
+  }
+  BehaviorBody::DeclarationOnly
+}
+
+fn staticExpressionStart<C>(_ session: C, _ position: Int) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  match grammarState.tokens.at(TokenIndex(position)).kind {
+    TokenKind::True | TokenKind::False | TokenKind::Integer | TokenKind::Float | TokenKind::NumericSuffix | TokenKind::StringLiteral | TokenKind::InterpolatedString | TokenKind::Character | TokenKind::Hash | TokenKind::If | TokenKind::While | TokenKind::For | TokenKind::Not | TokenKind::Minus => true
+    _ => false
+  }
+}
+
+/// Parses a static or associated type definition transactionally.
+export fn parseTypeDeclaration<C>(
+  _ session: C,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+  _ associated: Bool,
+) -> TypeDeclaration
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.expect(TokenKind::TypeKw)
+  let name = grammarState.expectName()
+  let generics = session.parseGenerics()
+  let domain: Option<TypeId> = if grammarState.consume(TokenKind::Colon) then Some(session.parseTypeForm(0)) else None
+  let constraints = session.parseConstraints()
+  let header = DeclarationHeader(attrs, mods, generics, constraints, List<TypeId>(), TokenRange(begin, grammarState.index))
+  grammarState.skipNewlinesBefore(TokenKind::Equal)
+  let mut body: StaticDefinitionBody = StaticDefinitionBody::DeclarationOnly
+  if grammarState.consume(TokenKind::Equal) {
+    grammarState.skipNewlines()
+    if associated {
+      body = StaticDefinitionBody::TypeForm(session.parseTypeForm(0))
+    } else {
+      let saved = grammarState.checkpoint
+      let form = session.parseTypeForm(0)
+      if grammarState.diagnostics.size == saved.diagnosticCount and grammarState.boundary {
+        body = StaticDefinitionBody::TypeForm(form)
+      } else if domain.isSome or staticExpressionStart(session, saved.position) {
+        grammarState.restore(saved)
+        body = StaticDefinitionBody::ExpressionBody(session.parseExpressionAt(0))
+      } else {
+        // Without an explicit result domain, a type-form body is the
+        // default interpretation. Keep its diagnostics.
+        body = StaticDefinitionBody::TypeForm(form)
+      }
+    }
+  } else if grammarState.at(TokenKind::LBrace) and not associated {
+    body = StaticDefinitionBody::BlockBody(session.parseBlock())
+  } else if not associated and not session.hasModifier(mods, TokenKind::Intrinsic) {
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected static definition body")
+  }
+  TypeDeclaration(header, name, domain, body)
+}
+
+/// Lookahead distinguishes a setter parameter head from a parenthesized
+/// stored-property initializer without consuming either.
+fn setterAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if not grammarState.at(TokenKind::Equal) or not (grammarState.lookKind(1) === TokenKind::LParen) {
+    return false
+  }
+  let mut i = grammarState.lookIndex(1).value + 1
+  let mut depth = 1
+  while i < grammarState.tokens.size {
+    let kind = grammarState.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof {
+      return false
+    }
+    if kind === TokenKind::LParen {
+      depth = depth + 1
+    }
+    if kind === TokenKind::RParen {
+      depth = depth - 1
+      if depth == 0 {
+        return false
+      }
+    }
+    if depth == 1 and kind === TokenKind::Colon {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+/// Parses one member with its own attributes and modifiers.
+export fn parseMember<C>(_ session: C, _ allowStorage: Bool) -> MemberId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let begin = grammarState.index
+  let attrs = session.parseAttributes()
+  let mods = session.parseModifiers()
+  parseMemberFrom(session, start, begin, attrs, mods, allowStorage)
+}
+
+/// Continues member parsing after prefix metadata has been consumed.
+export fn parseMemberFrom<C>(
+  _ session: C,
+  _ start: ByteOffset,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+  _ allowStorage: Bool,
+) -> MemberId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.at(TokenKind::TypeKw) {
+    let value = parseTypeDeclaration(session, begin, attrs, mods, true)
+    return grammarState.arena.add(Member::TypeMember(value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Data) {
+    let value = session.parseDataDeclaration(start, begin, attrs, mods)
+    return grammarState.arena.add(Member::NestedData(value), span: grammarState.spanFrom(start))
+  }
+  let mutable = grammarState.takeWord("mut")
+  let mut side: MemberSide = MemberSide::Instance
+  let mut initializer = false
+  let mut objectInitializer = false
+  if grammarState.contextual("init") and (grammarState.wordAt(1, "Self") or
+    grammarState.lookKind(1) === TokenKind::LBrace) {
+    grammarState.advance()
+    initializer = true
+    if grammarState.contextual("Self") {
+      grammarState.advance()
+      side = MemberSide::ClassSide
+    } else {
+      objectInitializer = true
+    }
+  } else if grammarState.contextual("Self") and (grammarState.lookKind(1) === TokenKind::Dot or
+    grammarState.lookKind(1) === TokenKind::LBracket or grammarState.lookKind(1) === TokenKind::LParen) {
+    side = MemberSide::ClassSide
+    if not (grammarState.lookKind(1) === TokenKind::LParen) {
+      grammarState.advance()
+      grammarState.consume(TokenKind::Dot)
+    }
+  }
+  let subscript = grammarState.at(TokenKind::LBracket)
+  let mut name: Option<TokenIndex> = None
+  if initializer {
+    if grammarState.consume(TokenKind::Dot) {
+      name = Some(session.parseSelectorName())
+    }
+  } else if not subscript {
+    let token = grammarState.index
+    if grammarState.at(TokenKind::SelfKw) {
+      grammarState.advance()
+    } else {
+      session.parseSelectorName()
+    }
+    if grammarState.index.value == token.value {
+      if not grammarState.boundary {
+        grammarState.advance()
+      }
+      return grammarState.arena.add(Member::Error, span: grammarState.spanFrom(start))
+    }
+    name = Some(token)
+  }
+  let generics = session.parseGenerics()
+  let fieldHead = match name {
+    Some(token) => grammarState.tokens.at(token).kind === TokenKind::FieldIdentifier
+    None => false
+  }
+  if not initializer and not subscript and (fieldHead or grammarState.at(TokenKind::Colon) or
+    grammarState.contextual("via") or (grammarState.at(TokenKind::Equal) and not setterAhead(session))) {
+    let backing: Option<TokenIndex> = if grammarState.takeWord("via") then Some(session.parseBackingName()) else None
+    let annotation: Option<TypeId> = if grammarState.consume(TokenKind::Colon) then Some(session.parseTypeForm(0)) else None
+    let header = DeclarationHeader(attrs, mods, generics, List<ConstraintSyntax>(), List<TypeId>(), TokenRange(begin, grammarState.index))
+    let value: Option<ExprId> = if grammarState.consume(TokenKind::Equal) then Some(session.parseExpressionAt(0)) else None
+    let storageKind = if backing.isSome then StorageKind::Delegated else if fieldHead then StorageKind::RawField else StorageKind::Property
+    if not allowStorage and (fieldHead or value.isSome) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "member context cannot introduce storage")
+    }
+    let storageName = match name {
+      Some(token) => token
+      None => begin
+    }
+    return grammarState.arena.add(Member::Storage(StorageDeclaration(header, side, storageKind, mutable, storageName, annotation, value, backing)), span: grammarState.spanFrom(start))
+  }
+  let mut kind: BehaviorKind = BehaviorKind::Getter
+  let mut params = List<Parameter>()
+  let mut setterValue: Option<Parameter> = None
+  if objectInitializer {
+    kind = BehaviorKind::ObjectInitializer
+  } else if initializer {
+    kind = BehaviorKind::Initializer
+    grammarState.expect(TokenKind::LParen)
+    params = session.parseParameters(TokenKind::RParen)
+  } else if grammarState.consume(TokenKind::LBracket) {
+    kind = BehaviorKind::SubscriptGet
+    params = session.parseParameters(TokenKind::RBracket)
+    if setterAhead(session) {
+      kind = BehaviorKind::SubscriptSet
+      grammarState.advance()
+      grammarState.expect(TokenKind::LParen)
+      setterValue = Some(session.parseParameter())
+      grammarState.expect(TokenKind::RParen)
+    }
+  } else if setterAhead(session) {
+    kind = BehaviorKind::Setter
+    grammarState.advance()
+    grammarState.expect(TokenKind::LParen)
+    setterValue = Some(session.parseParameter())
+    grammarState.expect(TokenKind::RParen)
+  } else if grammarState.consume(TokenKind::LParen) {
+    kind = BehaviorKind::Method
+    params = session.parseParameters(TokenKind::RParen)
+  }
+  let result: Option<TypeId> = if grammarState.consume(TokenKind::Arrow) then Some(session.parseTypeForm(0)) else None
+  let constraints = session.parseConstraints()
+  let header = DeclarationHeader(attrs, mods, generics, constraints, List<TypeId>(), TokenRange(begin, grammarState.index))
+  let body = parseBehaviorBody(session)
+  if (kind === BehaviorKind::Method or kind === BehaviorKind::Getter or
+    kind === BehaviorKind::SubscriptGet) and result.isNone {
+    grammarState.report(DiagnosticCode::ExpectedToken, "behavior requires a result type")
+  }
+  grammarState.arena.add(Member::Behavior(BehaviorDeclaration(header, side, kind, name, params, setterValue, result, body)), span: grammarState.spanFrom(start))
+}
+
+/// Parses an ordered member body with delimiter-aware recovery.
+export fn parseMembers<C>(_ session: C, _ allowStorage: Bool) -> List<MemberId>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<MemberId>()
+  if not grammarState.expect(TokenKind::LBrace) {
+    return result
+  }
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "member nesting limit")
+    grammarState.skipOpenedBody()
+    return result
+  }
+  grammarState.depth = grammarState.depth + 1
+  grammarState.skipSeparators()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    result.append(parseMember(session, allowStorage))
+    if grammarState.position == before {
+      grammarState.report(DiagnosticCode::StalledProduction, "member made no progress")
+      if not grammarState.at(TokenKind::RBrace) {
+        grammarState.advance()
+      }
+    } else if not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) and
+      not grammarState.at(TokenKind::Newline) and not grammarState.at(TokenKind::Semicolon) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "expected member separator")
+      grammarState.recoverMember()
+    }
+    grammarState.skipSeparators()
+  }
+  grammarState.expect(TokenKind::RBrace)
+  grammarState.depth = grammarState.depth - 1
+  result
+}
+
+/// Parses a protocol row and its terminal remainder.
+export fn parseProtocolBody<C>(_ session: C) -> ProtocolBody
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<MemberId>()
+  let mut tail: ProtocolTail = ProtocolTail::Closed
+  if not grammarState.expect(TokenKind::LBrace) {
+    return ProtocolBody(result, tail)
+  }
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "protocol nesting limit")
+    grammarState.skipOpenedBody()
+    return ProtocolBody(result, tail)
+  }
+  grammarState.depth = grammarState.depth + 1
+  grammarState.skipSeparators()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    if grammarState.consume(TokenKind::Ellipsis) {
+      tail = ProtocolTail::Open
+      grammarState.skipSeparators()
+      break
+    }
+    if grammarState.at(TokenKind::DoubleAsterisk) or grammarState.at(TokenKind::TripleAsterisk) {
+      let mode = grammarState.kind
+      grammarState.advance()
+      tail = ProtocolTail::Variable(mode, session.parseTypeForm(0))
+      grammarState.skipSeparators()
+      break
+    }
+    let start = grammarState.start
+    let optional = grammarState.contextual("optional") and not (grammarState.peekKind() === TokenKind::Colon or grammarState.peekKind() === TokenKind::Arrow or grammarState.peekKind() === TokenKind::LParen)
+    if optional {
+      grammarState.advance()
+    }
+    let member = parseMember(session, false)
+    match grammarState.arena.get(member).value {
+      Member::Behavior(behavior) => {
+        match behavior.body {
+          BehaviorBody::DeclarationOnly => {}
+          _ => {
+            grammarState.report(DiagnosticCode::UnexpectedToken, "protocol behavior cannot have an executable body")
+          }
+        }
+      }
+      _ => {}
+    }
+    result.append(if optional then grammarState.arena.add(Member::OptionalRequirement(member), span: grammarState.spanFrom(start)) else member)
+    if grammarState.position == before {
+      grammarState.advance()
+    }
+    grammarState.skipSeparators()
+  }
+  if not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    grammarState.report(DiagnosticCode::UnexpectedToken, "protocol row tail must be terminal")
+    grammarState.skipOpenedBody()
+  } else {
+    grammarState.expect(TokenKind::RBrace)
+  }
+  grammarState.depth = grammarState.depth - 1
+  ProtocolBody(result, tail)
+}
+
+/// Parses a nominal head and the appropriate body grammar.
+export fn parseNominalDeclaration<C>(
+  _ session: C,
+  _ start: ByteOffset,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+  _ kind: NominalKind,
+) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.advance()
+  let name = grammarState.expectName()
+  let attached: Option<TokenIndex> = if kind === NominalKind::Object and grammarState.consume(TokenKind::For) then Some(grammarState.expectName()) else None
+  let generics = session.parseGenerics()
+  grammarState.skipNewlinesBefore(TokenKind::LParen)
+  let primaryHeader: Option<List<HeaderComponent>> = if kind === NominalKind::Class and grammarState.consume(TokenKind::LParen) then Some(session.parseHeaderComponents()) else None
+  grammarState.skipNewlinesBefore(TokenKind::Is)
+  grammarState.skipNewlinesBefore(TokenKind::Conforms)
+  let mut superclass: Option<TypeId> = None
+  let requirements = List<TypeId>()
+  if grammarState.consume(TokenKind::Is) {
+    grammarState.skipNewlines()
+    let first = session.parseTypeForm(0)
+    if kind === NominalKind::Protocol {
+      requirements.append(first)
+      while grammarState.consume(TokenKind::Plus) {
+        requirements.append(session.parseTypeForm(0))
+      }
+    } else {
+      superclass = Some(first)
+    }
+  }
+  if grammarState.consume(TokenKind::Conforms) {
+    requirements.append(session.parseTypeForm(0))
+    while grammarState.consume(TokenKind::Plus) {
+      requirements.append(session.parseTypeForm(0))
+    }
+  }
+  let derives = session.parseDerivations()
+  let constraints = session.parseConstraints()
+  grammarState.skipNewlinesBefore(TokenKind::LBrace)
+  let headerEnd = grammarState.index
+  let mut tail: ProtocolTail = ProtocolTail::Closed
+  let mut members = List<MemberId>()
+  if kind === NominalKind::Protocol {
+    let body = parseProtocolBody(session)
+    members = body.members
+    tail = body.tail
+  } else if not primaryHeader.isSome or grammarState.at(TokenKind::LBrace) {
+    members = parseMembers(session, kind === NominalKind::Class or kind === NominalKind::Object)
+  }
+  // The reference parser also accepts a post-body deriving clause.
+  if derives.size == 0 and grammarState.contextual("deriving") {
+    let later = session.parseDerivations()
+    let mut i = 0
+    while i < later.size {
+      derives.append(later.at(i))
+      i = i + 1
+    }
+  }
+  let header = DeclarationHeader(attrs, mods, generics, constraints, derives, TokenRange(begin, headerEnd))
+  grammarState.arena.add(Item::Nominal(NominalDeclaration(kind, name, attached, superclass, requirements, header, primaryHeader, members, tail)), span: grammarState.spanFrom(start))
+}
+
+/// Parses inherent or conformance implementation syntax.
+export fn parseImplementationDeclaration<C>(
+  _ session: C,
+  _ start: ByteOffset,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.expect(TokenKind::Impl)
+  let generics = session.parseGenerics()
+  grammarState.skipNewlines()
+  let first = session.parseTypeForm(0)
+  let requirements = List<TypeId>()
+  let mut target = first
+  if grammarState.at(TokenKind::Plus) or grammarState.at(TokenKind::For) {
+    requirements.append(first)
+    while grammarState.consume(TokenKind::Plus) {
+      requirements.append(session.parseTypeForm(0))
+    }
+    grammarState.expect(TokenKind::For)
+    grammarState.skipNewlines()
+    target = session.parseTypeForm(0)
+  }
+  let constraints = session.parseConstraints()
+  grammarState.skipNewlinesBefore(TokenKind::LBrace)
+  let header = DeclarationHeader(attrs, mods, generics, constraints, List<TypeId>(), TokenRange(begin, grammarState.index))
+  let members = parseMembers(session, false)
+  grammarState.arena.add(Item::Implementation(ImplementationDeclaration(header, requirements, target, members)), span: grammarState.spanFrom(start))
+}
+
+/// Parses a module-function signature and body.
+export fn parseFunctionDeclaration<C>(
+  _ session: C,
+  _ start: ByteOffset,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.expect(TokenKind::Fn)
+  let name = session.parseSelectorName()
+  let generics = session.parseGenerics()
+  let parameters = if grammarState.consume(TokenKind::LParen) then session.parseParameters(TokenKind::RParen) else List<Parameter>()
+  let result: Option<TypeId> = if grammarState.consume(TokenKind::Arrow) then Some(session.parseTypeForm(0)) else None
+  let constraints = session.parseConstraints()
+  let header = DeclarationHeader(attrs, mods, generics, constraints, List<TypeId>(), TokenRange(begin, grammarState.index))
+  let body: Option<ExprId> = match parseBehaviorBody(session) {
+    BehaviorBody::ExpressionBody(value) => Some(value)
+    BehaviorBody::BlockBody(value) => Some(value)
+    BehaviorBody::DeclarationOnly => None
+  }
+  grammarState.arena.add(Item::Function(FunctionDeclaration(name, parameters, result, body, header, session.hasModifier(mods, TokenKind::Const))), span: grammarState.spanFrom(start))
+}

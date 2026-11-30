@@ -1,0 +1,94 @@
+//! Storage, behavioral and associated-type member syntax.
+
+from ..source import TokenIndex
+from .headers import (
+  DeclarationHeader,
+  Parameter,
+)
+from .identity import (
+  ExprId,
+  ItemId,
+  MemberId,
+  TypeId,
+)
+
+/// Instance-side or class-side declaration placement.
+export data MemberSide {
+  Instance
+  ClassSide
+}
+
+/// Syntactic storage declaration category.
+export data StorageKind {
+  RawField
+  Property
+  Delegated
+}
+
+/// Behavioral selector category, including initialization and subscripts.
+export data BehaviorKind {
+  Method
+  Getter
+  Setter
+  SubscriptGet
+  SubscriptSet
+  Initializer
+  ObjectInitializer
+}
+
+/// Distinguishes declaration-only behavior from executable source bodies.
+export data BehaviorBody {
+  DeclarationOnly
+  ExpressionBody(_ expression: ExprId)
+  BlockBody(_ block: ExprId)
+}
+
+/// Storage/property head with annotation, initializer and backing selection.
+export data StorageDeclaration(
+  _ header: DeclarationHeader,
+  _ side: MemberSide,
+  _ kind: StorageKind,
+  _ mutable: Bool,
+  _ name: TokenIndex,
+  _ annotation: Option<TypeId>,
+  _ initializer: Option<ExprId>,
+  _ backing: Option<TokenIndex>,
+)
+
+/// Behavioral signature and body with explicit side and selector category.
+export data BehaviorDeclaration(
+  _ header: DeclarationHeader,
+  _ side: MemberSide,
+  _ kind: BehaviorKind,
+  _ name: Option<TokenIndex>,
+  _ parameters: List<Parameter>,
+  _ setterValue: Option<Parameter>,
+  _ result: Option<TypeId>,
+  _ body: BehaviorBody,
+)
+
+/// A static definition's unelaborated type, expression or block body.
+export data StaticDefinitionBody {
+  TypeForm(_ value: TypeId)
+  ExpressionBody(_ value: ExprId)
+  BlockBody(_ value: ExprId)
+  DeclarationOnly
+}
+
+/// A static definition or associated type requirement/binding.
+export data TypeDeclaration(
+  _ header: DeclarationHeader,
+  _ name: TokenIndex,
+  _ domain: Option<TypeId>,
+  _ body: StaticDefinitionBody,
+)
+
+/// One member declaration or explicit recovery node.
+export data Member {
+  OptionalRequirement(_ member: MemberId)
+  Storage(_ declaration: StorageDeclaration)
+  Behavior(_ declaration: BehaviorDeclaration)
+  TypeMember(_ declaration: TypeDeclaration)
+  NestedData(_ declaration: ItemId)
+  Error
+}

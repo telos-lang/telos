@@ -1,0 +1,545 @@
+//! Pratt expression engine, primary expressions and postfix sends.
+
+from ..source import TokenIndex
+from ..token import (
+  TokenKind,
+  isTrivia(_),
+)
+from ..diagnostic import DiagnosticCode
+from ..syntax.arguments import CallArgument, CollectionKind
+from ..syntax.expressions import Expr
+from ..syntax.identity import ExprId, TypeId
+from ..syntax.members import Member
+from ..operators import (
+  Associativity,
+  BindingPower,
+  InfixRule,
+  infixRule(_),
+  isChainRelation(_),
+  startsExpression(_),
+)
+from .context import GrammarContext
+
+fn errorExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.report(DiagnosticCode::ExpectedExpression, "expected expression")
+  if not grammarState.boundary {
+    grammarState.advance()
+  }
+  grammarState.arena.add(Expr::Error, span: grammarState.spanFrom(start))
+}
+
+/// A prefix angle head followed by a bracket introduces an explicitly
+/// parameterized bracket literal. This lookahead does not consume or allocate.
+fn bracketHeadAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let state = session.state
+  let mut i = state.position
+  let mut angle = 0
+  let mut parens = 0
+  let mut brackets = 0
+  let mut braces = 0
+
+  while i < state.tokens.size {
+    let kind = state.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof or kind === TokenKind::Semicolon {
+      return false
+    }
+    if kind === TokenKind::LParen { parens = parens + 1 }
+    if kind === TokenKind::RParen { parens = parens - 1 }
+    if kind === TokenKind::LBracket { brackets = brackets + 1 }
+    if kind === TokenKind::RBracket { brackets = brackets - 1 }
+    if kind === TokenKind::LBrace or kind === TokenKind::SetLBrace { braces = braces + 1 }
+    if kind === TokenKind::RBrace { braces = braces - 1 }
+    if parens < 0 or brackets < 0 or braces < 0 {
+      return false
+    }
+    if parens == 0 and brackets == 0 and braces == 0 {
+      if kind === TokenKind::Less { angle = angle + 1 }
+      if kind === TokenKind::ShiftLeft { angle = angle + 2 }
+      if kind === TokenKind::Greater { angle = angle - 1 }
+      if kind === TokenKind::ShiftRight { angle = angle - 2 }
+      if angle < 0 { return false }
+      if angle == 0 {
+        i = i + 1
+        while i < state.tokens.size - 1 and
+          (state.tokens.isLogicalTrivia(TokenIndex(i)) or state.tokens.at(TokenIndex(i)).kind === TokenKind::Newline) {
+          i = i + 1
+        }
+        return state.tokens.at(TokenIndex(i)).kind === TokenKind::LBracket
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+fn parseAnglePrefix<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let state = session.state
+  let start = state.start
+  if not bracketHeadAhead(session) {
+    let form = session.parseTypeForm(0)
+    return state.arena.add(Expr::TypeForm(form), span: state.spanFrom(start))
+  }
+
+  state.openAngle()
+  state.skipNewlines()
+  let arguments = List<TypeId>()
+  while not state.at(TokenKind::Greater) and not state.at(TokenKind::ShiftRight) and not state.at(TokenKind::Eof) {
+    let before = state.position
+    arguments.append(session.parseGenericArgument())
+    state.skipNewlines()
+    if not state.consume(TokenKind::Comma) or before == state.position {
+      break
+    }
+    state.skipNewlines()
+  }
+  state.closeAngle()
+  state.skipNewlines()
+
+  if arguments.size == 0 {
+    state.report(DiagnosticCode::ExpectedToken, "explicit bracket head requires a generic or static argument")
+  }
+  let literal = session.parseListLiteral()
+  state.arena.add(Expr::TypedListLiteral(arguments, literal), span: state.spanFrom(start))
+}
+
+/// Parses the initial expression or prefix operator, before postfix sends.
+export fn parsePrefix<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  match grammarState.kind {
+    TokenKind::Identifier | TokenKind::FieldIdentifier | TokenKind::SelfKw | TokenKind::Super | TokenKind::Module => {
+      let token = grammarState.advance()
+      if grammarState.trailingClosures and grammarState.text(token) == "Map" and grammarState.at(TokenKind::LBrace) {
+        session.parseCollectionFrom(CollectionKind::Map, TokenKind::RBrace, start)
+      } else {
+        grammarState.arena.add(Expr::Name(token), span: grammarState.spanFrom(start))
+      }
+    }
+    TokenKind::Integer | TokenKind::Float | TokenKind::NumericSuffix | TokenKind::Imaginary | TokenKind::StringLiteral | TokenKind::InterpolatedString | TokenKind::Character | TokenKind::QuotedSymbol | TokenKind::True | TokenKind::False => {
+      let token = grammarState.advance()
+      grammarState.arena.add(Expr::Literal(token), span: grammarState.spanFrom(start))
+    }
+    TokenKind::Plus | TokenKind::Minus | TokenKind::Not | TokenKind::Tilde => {
+      let op = grammarState.advance()
+      grammarState.skipNewlines()
+      let operand = parseExpressionAt(session, 10)
+      grammarState.arena.add(Expr::Unary(op, operand), span: grammarState.spanFrom(start))
+    }
+    TokenKind::Ellipsis => {
+      let token = grammarState.advance()
+      grammarState.arena.add(Expr::Ellipsis(token), span: grammarState.spanFrom(start))
+    }
+    TokenKind::Hash => {
+      grammarState.advance()
+      let selector = session.parseSelector(true)
+      grammarState.arena.add(Expr::Symbol(selector), span: grammarState.spanFrom(start))
+    }
+    TokenKind::Ampersand => session.parseReference()
+    TokenKind::LParen => session.parseParenthesized()
+    TokenKind::LBracket => session.parseListLiteral()
+    TokenKind::Less | TokenKind::ShiftLeft => parseAnglePrefix(session)
+    TokenKind::LBrace => {
+      if session.recordAhead() then session.parseCollection(CollectionKind::Record, TokenKind::RBrace) else session.parseBlock()
+    }
+    TokenKind::SetLBrace => session.parseCollection(CollectionKind::Set, TokenKind::RBrace)
+    TokenKind::Pipe => session.parseClosure()
+    TokenKind::Throw => {
+      grammarState.advance()
+      let value = parseExpressionAt(session, 0)
+      grammarState.arena.add(Expr::Throw(value), span: grammarState.spanFrom(start))
+    }
+    TokenKind::Let => session.parseThenBinding()
+    TokenKind::Try => session.parseTryExpression()
+    TokenKind::If => session.parseConditional()
+    TokenKind::Match => session.parseMatchExpression()
+    TokenKind::While => session.parseWhileExpression()
+    TokenKind::For => session.parseForExpression()
+    TokenKind::DotDot | TokenKind::DotDotEqual => parseRangeExpression(session, None)
+    _ => errorExpression(session)
+  }
+}
+
+/// Recognizes a possible adjacent type application without consuming input.
+export fn typeArgumentsAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if (not grammarState.at(TokenKind::Less) and not grammarState.at(TokenKind::ShiftLeft)) or
+    grammarState.start.value != grammarState.lastEnd.value {
+    return false
+  }
+  let mut i = grammarState.position
+  let compact = grammarState.at(TokenKind::ShiftLeft)
+  let mut lambda = false
+  let mut angles = 0
+  let mut parens = 0
+  let mut brackets = 0
+  let mut braces = 0
+  while i < grammarState.tokens.size {
+    let kind = grammarState.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof or kind === TokenKind::Semicolon {
+      return false
+    }
+    if kind === TokenKind::LParen {
+      parens = parens + 1
+    }
+    if kind === TokenKind::RParen {
+      if parens == 0 {
+        return false
+      }
+      parens = parens - 1
+    }
+    if kind === TokenKind::LBracket {
+      brackets = brackets + 1
+    }
+    if kind === TokenKind::RBracket {
+      if brackets == 0 {
+        return false
+      }
+      brackets = brackets - 1
+    }
+    if kind === TokenKind::LBrace {
+      braces = braces + 1
+    }
+    if kind === TokenKind::RBrace {
+      if braces == 0 {
+        return false
+      }
+      braces = braces - 1
+    }
+    if parens == 0 and brackets == 0 and braces == 0 {
+      if kind === TokenKind::Less {
+        angles = angles + 1
+      }
+      if kind === TokenKind::ShiftLeft {
+        angles = angles + 2
+      }
+      if kind === TokenKind::Greater {
+        angles = angles - 1
+        if compact and angles == 1 and not lambda {
+          let mut next = i + 1
+          while next < grammarState.tokens.size - 1 and
+            (isTrivia(grammarState.tokens.at(TokenIndex(next)).kind) or
+            grammarState.tokens.at(TokenIndex(next)).kind === TokenKind::Newline) {
+            next = next + 1
+          }
+          if not (grammarState.tokens.at(TokenIndex(next)).kind === TokenKind::TypeLambdaArrow) {
+            return false
+          }
+          lambda = true
+        }
+      }
+      if kind === TokenKind::ShiftRight {
+        angles = angles - 2
+      }
+      if angles == 0 {
+        return not compact or lambda
+      }
+      if angles < 0 {
+        return false
+      }
+    }
+    i = i + 1
+  }
+  false
+}
+
+fn isTypeLike<C>(_ session: C, _ id: ExprId) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  match grammarState.arena.get(id).value {
+    Expr::Name(_) | Expr::Member(_, _, _) | Expr::TypeApplication(_, _) => true
+    _ => false
+  }
+}
+
+fn isMemberSend<C>(_ session: C, _ id: ExprId) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut cursor = id
+  while true {
+    match grammarState.arena.get(cursor).value {
+      Expr::Member(_, operator, _) => {
+        return grammarState.tokens.at(operator).kind === TokenKind::Dot
+      }
+      Expr::Call(callee, _) => {
+        cursor = callee
+      }
+      Expr::TypeApplication(callee, _) => {
+        cursor = callee
+      }
+      Expr::TrailingCall(callee, _) => {
+        cursor = callee
+      }
+      _ => {
+        return false
+      }
+    }
+  }
+  false
+}
+
+fn parsePostfix<C>(_ session: C, _ base: ExprId) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.arena.get(base).span.start
+  let mut left = base
+  while true {
+    if not grammarState.newlineTerminatesExpression and grammarState.at(TokenKind::Newline) {
+      grammarState.skipNewlinesBefore(TokenKind::Dot)
+      grammarState.skipNewlinesBefore(TokenKind::OptionalDot)
+      grammarState.skipNewlinesBefore(TokenKind::ColonColon)
+    }
+    if isTypeLike(session, left) and typeArgumentsAhead(session) {
+      grammarState.openAngle()
+      let args = List<TypeId>()
+      grammarState.skipNewlines()
+      while not grammarState.at(TokenKind::Greater) and not grammarState.at(TokenKind::ShiftRight) and
+        not grammarState.at(TokenKind::Eof) {
+        args.append(session.parseGenericArgument())
+        grammarState.skipNewlines()
+        if not grammarState.consume(TokenKind::Comma) {
+          break
+        }
+        grammarState.skipNewlines()
+      }
+      grammarState.closeAngle()
+      left = grammarState.arena.add(Expr::TypeApplication(left, args), span: grammarState.spanFrom(start))
+    } else if grammarState.trailingClosures and isTypeLike(session, left) and session.recordAhead() {
+      let record = session.parseCollection(CollectionKind::Record, TokenKind::RBrace)
+      match grammarState.arena.get(record).value {
+        Expr::Collection(_, entries) => {
+          left = grammarState.arena.add(Expr::RecordConstruction(left, entries), span: grammarState.spanFrom(start))
+        }
+        _ => {
+          break
+        }
+      }
+    } else if grammarState.trailingClosures and isMemberSend(session, left) and
+      (grammarState.at(TokenKind::LBrace) or session.closureAhead() or session.labelledClosureAhead()) {
+      let args = List<CallArgument>()
+      args.append(session.parseTrailingArgument())
+      left = grammarState.arena.add(Expr::TrailingCall(left, args), span: grammarState.spanFrom(start))
+    } else if grammarState.consume(TokenKind::LParen) {
+      let args = session.parseArguments(TokenKind::RParen)
+      grammarState.expect(TokenKind::RParen)
+      left = grammarState.arena.add(Expr::Call(left, args), span: grammarState.spanFrom(start))
+    } else if grammarState.consume(TokenKind::LBracket) {
+      let args = session.parseArguments(TokenKind::RBracket)
+      grammarState.expect(TokenKind::RBracket)
+      left = grammarState.arena.add(Expr::Subscript(left, args), span: grammarState.spanFrom(start))
+    } else if grammarState.consume(TokenKind::OptionalDot) {
+      let name = session.parseSelectorName()
+      let mut args: Option<List<CallArgument>> = None
+      if grammarState.consume(TokenKind::LParen) {
+        args = Some(session.parseArguments(TokenKind::RParen))
+        grammarState.expect(TokenKind::RParen)
+      }
+      left = grammarState.arena.add(Expr::OptionalSend(left, name, args), span: grammarState.spanFrom(start))
+    } else if grammarState.at(TokenKind::Dot) or grammarState.at(TokenKind::ColonColon) {
+      let op = grammarState.advance()
+      let name = session.parseSelectorName()
+      left = grammarState.arena.add(Expr::Member(left, op, name), span: grammarState.spanFrom(start))
+    } else {
+      break
+    }
+  }
+  left
+}
+
+fn isChainRelationAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  isChainRelation(grammarState.kind) or grammarState.contextual("matches") or grammarState.contextual("understands")
+}
+
+fn membershipAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let state = session.state
+  state.at(TokenKind::Is) or state.at(TokenKind::In) or
+    (state.at(TokenKind::Not) and state.peekKind() === TokenKind::In)
+}
+
+fn currentInfixRule<C>(_ session: C) -> Option<InfixRule>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.contextual("matches") or grammarState.contextual("understands") {
+    return Some(InfixRule(BindingPower(6), Associativity::Left))
+  }
+  infixRule(grammarState.kind)
+}
+
+fn isSpaceship<C>(_ session: C, _ id: ExprId) -> Bool
+  where C |= GrammarContext
+{
+  let state = session.state
+  match state.arena.get(id).value {
+    Expr::Binary(_, operator, _) => state.tokens.at(operator).kind === TokenKind::Spaceship
+    _ => false
+  }
+}
+
+fn isAssignable<C>(_ session: C, _ id: ExprId) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  match grammarState.arena.get(id).value {
+    Expr::Name(_) | Expr::Member(_, _, _) | Expr::Subscript(_, _) => true
+    _ => false
+  }
+}
+
+/// Parses an expression at or above the supplied Pratt binding power.
+export fn parseExpressionAt<C>(_ session: C, _ minimum: Int) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "expression nesting limit")
+    if not grammarState.boundary {
+      grammarState.advance()
+    }
+    return grammarState.arena.add(Expr::Error, span: grammarState.spanFrom(start))
+  }
+  grammarState.depth = grammarState.depth + 1
+  if minimum > 7 and (grammarState.at(TokenKind::DotDot) or grammarState.at(TokenKind::DotDotEqual)) {
+    grammarState.report(DiagnosticCode::UnexpectedToken, "range requires parentheses in this operand")
+  }
+  let mut left = parsePostfix(session, parsePrefix(session))
+  while true {
+    if (grammarState.at(TokenKind::DotDot) or grammarState.at(TokenKind::DotDotEqual)) and minimum <= 7 {
+      left = parseRangeExpression(session, Some(left))
+      if grammarState.at(TokenKind::DotDot) or grammarState.at(TokenKind::DotDotEqual) {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "range operators are non-associative")
+        break
+      }
+    } else if minimum <= 5 and (grammarState.at(TokenKind::In) or (grammarState.at(TokenKind::Not) and
+      grammarState.peekKind() === TokenKind::In)) {
+      let operator = grammarState.advance()
+      let negated = grammarState.tokens.at(operator).kind === TokenKind::Not
+      if negated {
+        grammarState.expect(TokenKind::In)
+      }
+      grammarState.skipNewlines()
+      let collection = parseExpressionAt(session, 6)
+      left = grammarState.arena.add(Expr::Membership(left, operator, negated, collection), span: grammarState.spanFrom(start))
+      if membershipAhead(session) {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "type and membership tests cannot chain")
+        break
+      }
+    } else if grammarState.at(TokenKind::As) and minimum <= 5 {
+      let operator = grammarState.advance()
+      grammarState.skipNewlines()
+      let target = session.parseTypeForm(3)
+      left = grammarState.arena.add(Expr::Cast(left, operator, target), span: grammarState.spanFrom(start))
+    } else if grammarState.at(TokenKind::Is) and minimum <= 5 {
+      let op = grammarState.advance()
+      let strict = grammarState.start.value == grammarState.lastEnd.value and grammarState.consume(TokenKind::Bang)
+      let negated = grammarState.consume(TokenKind::Not)
+      grammarState.skipNewlines()
+      if grammarState.consume(TokenKind::In) {
+        grammarState.skipNewlines()
+        let candidates = parseExpressionAt(session, 6)
+        left = grammarState.arena.add(Expr::CandidateMembership(left, op, strict, negated, candidates), span: grammarState.spanFrom(start))
+      } else {
+        if strict {
+          grammarState.report(DiagnosticCode::UnexpectedToken, "strict is! type test is retired")
+        }
+        let target = session.parseTypeForm(0)
+        left = grammarState.arena.add(Expr::TypeTest(left, op, negated, target), span: grammarState.spanFrom(start))
+      }
+      if membershipAhead(session) {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "type and membership tests cannot chain")
+        break
+      }
+    } else {
+      match currentInfixRule(session) {
+        None => {
+          break
+        }
+        Some(rule) => {
+          let power = rule.power.value
+          if power < minimum {
+            break
+          }
+          let chain = isChainRelationAhead(session)
+          if chain and isSpaceship(session, left) {
+            grammarState.report(DiagnosticCode::UnexpectedToken, "parenthesize <=> before chaining another relation")
+          }
+          let op = grammarState.advance()
+          grammarState.skipNewlines()
+          let rightMinimum = if rule.associativity === Associativity::Right then power else power + 1
+          let right = parseExpressionAt(session, rightMinimum)
+          if grammarState.tokens.at(op).kind === TokenKind::Spaceship {
+            match grammarState.arena.get(left).value {
+              Expr::RelationChain(_, _) => {
+                grammarState.reportAt(DiagnosticCode::UnexpectedToken, op, "parenthesize the relation chain before <=>")
+              }
+              _ => {}
+            }
+          }
+          let contextualRelation = grammarState.text(op) == "matches" or grammarState.text(op) == "understands"
+          if chain and (contextualRelation or isChainRelationAhead(session)) {
+            let operands = List<ExprId>()
+            let operators = List<TokenIndex>()
+            operands.append(left)
+            operands.append(right)
+            operators.append(op)
+            while isChainRelationAhead(session) {
+              operators.append(grammarState.advance())
+              grammarState.skipNewlines()
+              operands.append(parseExpressionAt(session, power + 1))
+            }
+            left = grammarState.arena.add(Expr::RelationChain(operands, operators), span: grammarState.spanFrom(start))
+          } else if power == 1 {
+            if not isAssignable(session, left) {
+              grammarState.report(DiagnosticCode::UnexpectedToken, "invalid assignment target")
+            }
+            left = grammarState.arena.add(Expr::Assignment(left, op, right), span: grammarState.spanFrom(start))
+          } else {
+            left = grammarState.arena.add(Expr::Binary(left, op, right), span: grammarState.spanFrom(start))
+          }
+        }
+      }
+    }
+  }
+  grammarState.depth = grammarState.depth - 1
+  left
+}
+
+fn parseRangeExpression<C>(_ session: C, _ lower: Option<ExprId>) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = match lower {
+    Some(id) => grammarState.arena.get(id).span.start
+    None => grammarState.start
+  }
+  let inclusive = grammarState.at(TokenKind::DotDotEqual)
+  let operator = grammarState.advance()
+  let upper: Option<ExprId> = if startsExpression(grammarState.kind) and
+    (grammarState.trailingClosures or not grammarState.at(TokenKind::LBrace))
+    then Some(parseExpressionAt(session, 8))
+    else None
+  if inclusive and upper.isNone {
+    grammarState.report(DiagnosticCode::ExpectedExpression, "inclusive range requires an upper bound")
+  }
+  grammarState.arena.add(Expr::Range(lower, operator, upper), span: grammarState.spanFrom(start))
+}

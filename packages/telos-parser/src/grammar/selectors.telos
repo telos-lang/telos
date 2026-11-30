@@ -1,0 +1,292 @@
+//! Selector descriptors, callable acquisition and receiver/selector disambiguation.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import (
+  TokenKind,
+  isTrivia(_),
+)
+from ..diagnostic import DiagnosticCode
+from ..syntax.expressions import Expr
+from ..syntax.arguments import CallArgument
+from ..syntax.identity import ExprId, TypeId
+from ..syntax.members import Member
+from ..syntax.selectors import ReferenceTarget, SyntaxSelectorKind, SelectorSlotSyntax, SelectorSyntax
+from .context import GrammarContext
+
+/// Consumes a name or overloadable selector token.
+export fn parseSelectorName<C>(_ session: C) -> TokenIndex
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let token = grammarState.index
+  match grammarState.kind {
+    TokenKind::Identifier | TokenKind::FieldIdentifier | TokenKind::Plus | TokenKind::Minus | TokenKind::Asterisk | TokenKind::DoubleAsterisk | TokenKind::Slash | TokenKind::SlashTilde | TokenKind::Percent | TokenKind::Less | TokenKind::Greater | TokenKind::LessEqual | TokenKind::GreaterEqual | TokenKind::Spaceship | TokenKind::EqualEqual | TokenKind::TripleEqual | TokenKind::BangEqual | TokenKind::Ampersand | TokenKind::Pipe | TokenKind::Caret | TokenKind::Tilde | TokenKind::ShiftLeft | TokenKind::ShiftRight | TokenKind::In | TokenKind::As | TokenKind::Is | TokenKind::Not | TokenKind::Match | TokenKind::Try | TokenKind::Bang | TokenKind::Question | TokenKind::Coalesce | TokenKind::OptionalDot | TokenKind::Ellipsis => {
+      grammarState.advance()
+    }
+    _ => {
+      if grammarState.isWord(grammarState.index) {
+        grammarState.advance()
+      } else {
+        grammarState.report(DiagnosticCode::ExpectedToken, "expected selector name")
+      }
+    }
+  }
+  token
+}
+
+/// Parses selector positions and labels, validating duplicates and gaps.
+export fn parseSelectorSlots<C>(_ session: C, _ end: TokenKind) -> List<SelectorSlotSyntax>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let slots = List<SelectorSlotSyntax>()
+  let mut labeled = false
+  let mut gap = false
+  grammarState.skipNewlines()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    if grammarState.at(TokenKind::Underscore) {
+      if labeled {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "positional selector slot after label")
+      }
+      slots.append(SelectorSlotSyntax::Positional(grammarState.advance()))
+    } else if grammarState.at(TokenKind::Ellipsis) {
+      if gap {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "duplicate selector gap")
+      }
+      gap = true
+      slots.append(SelectorSlotSyntax::Gap(grammarState.advance()))
+    } else if grammarState.isWord(grammarState.index) {
+      labeled = true
+      let label = grammarState.advance()
+      let mut i = 0
+      while i < slots.size {
+        match slots.at(i) {
+          SelectorSlotSyntax::Labeled(previous) => {
+            if grammarState.text(previous) == grammarState.text(label) {
+              grammarState.report(DiagnosticCode::UnexpectedToken, "duplicate selector label")
+            }
+          }
+          _ => {}
+        }
+        i = i + 1
+      }
+      slots.append(SelectorSlotSyntax::Labeled(label))
+      if grammarState.consume(TokenKind::Colon) {
+        grammarState.expect(TokenKind::Underscore)
+      }
+    } else {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "expected selector slot, not operand expression")
+      if grammarState.boundary {
+        break
+      }
+      grammarState.advance()
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+  grammarState.expect(end)
+  slots
+}
+
+/// Parses the selector category and suffix after its source head.
+export fn parseSelectorSuffix<C>(
+  _ session: C,
+  _ name: Option<TokenIndex>,
+  _ start: ByteOffset,
+  _ subscript: Bool,
+  _ adjacent: Bool,
+) -> SelectorSyntax
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut kind: SyntaxSelectorKind = SyntaxSelectorKind::Getter
+  let mut slots = List<SelectorSlotSyntax>()
+  let joined = not adjacent or grammarState.start.value == grammarState.lastEnd.value
+  if subscript {
+    kind = SyntaxSelectorKind::SubscriptGet
+    grammarState.expect(TokenKind::LBracket)
+    slots = parseSelectorSlots(session, TokenKind::RBracket)
+  } else if joined and grammarState.consume(TokenKind::LParen) {
+    kind = SyntaxSelectorKind::Method
+    slots = parseSelectorSlots(session, TokenKind::RParen)
+  } else if joined and grammarState.consume(TokenKind::Ellipsis) {
+    kind = SyntaxSelectorKind::WholeFamily
+  }
+  if (not adjacent or grammarState.start.value == grammarState.lastEnd.value) and
+    grammarState.consume(TokenKind::Equal) {
+    if kind === SyntaxSelectorKind::Method or kind === SyntaxSelectorKind::WholeFamily {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "setter suffix requires an accessor head")
+    }
+    if grammarState.consume(TokenKind::LParen) {
+      kind = if subscript then SyntaxSelectorKind::SubscriptSet else SyntaxSelectorKind::Setter
+      grammarState.expect(TokenKind::Underscore)
+      grammarState.expect(TokenKind::RParen)
+    } else {
+      kind = if subscript then SyntaxSelectorKind::SubscriptAccessors else SyntaxSelectorKind::NamedAccessors
+    }
+  }
+  SelectorSyntax(name, kind, slots, grammarState.spanFrom(start))
+}
+
+/// Parses a selector descriptor without evaluating operand expressions.
+export fn parseSelector<C>(_ session: C, _ adjacent: Bool) -> SelectorSyntax
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.at(TokenKind::LBracket) {
+    return parseSelectorSuffix(session, None, start, true, adjacent)
+  }
+  let name = parseSelectorName(session)
+  parseSelectorSuffix(session, Some(name), start, false, adjacent)
+}
+
+/// A delimited suffix belongs to the receiver when another member separator
+/// follows it. Interior delimiters and trivia cannot decide the target.
+fn receiverSuffixAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let state = session.state
+  if not state.at(TokenKind::LParen) and not state.at(TokenKind::LBracket) {
+    return false
+  }
+  let mut i = state.position
+  let mut parens = 0
+  let mut brackets = 0
+  let mut braces = 0
+  while i < state.tokens.size {
+    let kind = state.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof {
+      return false
+    }
+    if kind === TokenKind::LParen { parens = parens + 1 }
+    if kind === TokenKind::RParen { parens = parens - 1 }
+    if kind === TokenKind::LBracket { brackets = brackets + 1 }
+    if kind === TokenKind::RBracket { brackets = brackets - 1 }
+    if kind === TokenKind::LBrace or kind === TokenKind::SetLBrace { braces = braces + 1 }
+    if kind === TokenKind::RBrace { braces = braces - 1 }
+    if parens < 0 or brackets < 0 or braces < 0 {
+      return false
+    }
+    if parens == 0 and brackets == 0 and braces == 0 {
+      i = i + 1
+      while i < state.tokens.size - 1 and
+        (isTrivia(state.tokens.at(TokenIndex(i)).kind) or state.tokens.at(TokenIndex(i)).kind === TokenKind::Newline) {
+        i = i + 1
+      }
+      let next = state.tokens.at(TokenIndex(i)).kind
+      return next === TokenKind::Dot or next === TokenKind::ColonColon or
+        next === TokenKind::Hash or next === TokenKind::OptionalDot or next === TokenKind::LBracket
+    }
+    i = i + 1
+  }
+  false
+}
+
+/// Advance across a newline only if a receiver continuation follows.
+fn skipReceiverContinuation<C>(_ session: C) -> Unit
+  where C |= GrammarContext
+{
+  let state = session.state
+  state.skipNewlinesBefore(TokenKind::Dot)
+  state.skipNewlinesBefore(TokenKind::OptionalDot)
+  state.skipNewlinesBefore(TokenKind::ColonColon)
+}
+
+/// Parses a callable acquisition, separating receiver and final selector.
+export fn parseReference<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let receiverStart = grammarState.start
+  let mut name: Option<TokenIndex> = None
+  let mut receiver = if grammarState.at(TokenKind::LParen) then session.parseParenthesized() else {
+    let first = parseSelectorName(session)
+    name = Some(first)
+    grammarState.arena.add(Expr::Name(first), span: grammarState.spanFrom(receiverStart))
+  }
+  let mut target: ReferenceTarget = ReferenceTarget::Lexical
+  let mut selectorStart = receiverStart
+  while true {
+    skipReceiverContinuation(session)
+    if receiverSuffixAhead(session) {
+      let bracket = grammarState.at(TokenKind::LBracket)
+      grammarState.advance()
+      let end = if bracket then TokenKind::RBracket else TokenKind::RParen
+      let args = session.parseArguments(end)
+      grammarState.expect(end)
+      let value = if bracket then Expr::Subscript(receiver, args) else Expr::Call(receiver, args)
+      receiver = grammarState.arena.add(value, span: grammarState.spanFrom(receiverStart))
+      continue
+    } else if session.typeArgumentsAhead() {
+      grammarState.openAngle()
+      let args = List<TypeId>()
+      grammarState.skipNewlines()
+      while not grammarState.at(TokenKind::Greater) and not grammarState.at(TokenKind::ShiftRight) and
+        not grammarState.at(TokenKind::Eof) {
+        args.append(session.parseGenericArgument())
+        grammarState.skipNewlines()
+        if not grammarState.consume(TokenKind::Comma) {
+          break
+        }
+        grammarState.skipNewlines()
+      }
+      grammarState.closeAngle()
+      receiver = grammarState.arena.add(Expr::TypeApplication(receiver, args), span: grammarState.spanFrom(receiverStart))
+      continue
+    }
+    if grammarState.at(TokenKind::LBracket) {
+      let spec = parseSelectorSuffix(session, None, grammarState.start, true, false)
+      return grammarState.arena.add(Expr::CallableReference(ReferenceTarget::Bound(receiver), spec), span: grammarState.spanFrom(start))
+    }
+    if grammarState.consume(TokenKind::Hash) {
+      let spec = parseSelector(session, false)
+      return grammarState.arena.add(Expr::CallableReference(ReferenceTarget::HashQualified(receiver), spec), span: grammarState.spanFrom(start))
+    }
+    if grammarState.consume(TokenKind::OptionalDot) {
+      let member = parseSelectorName(session)
+      let mut args: Option<List<CallArgument>> = None
+      if grammarState.consume(TokenKind::LParen) {
+        args = Some(session.parseArguments(TokenKind::RParen))
+        grammarState.expect(TokenKind::RParen)
+      }
+      receiver = grammarState.arena.add(Expr::OptionalSend(receiver, member, args), span: grammarState.spanFrom(receiverStart))
+      continue
+    }
+    if grammarState.at(TokenKind::Dot) or grammarState.at(TokenKind::ColonColon) {
+      let associated = grammarState.at(TokenKind::ColonColon)
+      let op = grammarState.advance()
+      target = if associated then ReferenceTarget::Associated(receiver) else ReferenceTarget::Bound(receiver)
+      selectorStart = grammarState.start
+      if associated and grammarState.at(TokenKind::LBracket) {
+        let spec = parseSelectorSuffix(session, None, selectorStart, true, false)
+        return grammarState.arena.add(Expr::CallableReference(target, spec), span: grammarState.spanFrom(start))
+      }
+      let member = parseSelectorName(session)
+      name = Some(member)
+      skipReceiverContinuation(session)
+      if grammarState.at(TokenKind::Dot) or grammarState.at(TokenKind::ColonColon) or
+        grammarState.at(TokenKind::Hash) or grammarState.at(TokenKind::OptionalDot) or
+        grammarState.at(TokenKind::LBracket) or receiverSuffixAhead(session) or session.typeArgumentsAhead() {
+        receiver = grammarState.arena.add(Expr::Member(receiver, op, member), span: grammarState.spanFrom(receiverStart))
+      } else {
+        break
+      }
+    } else {
+      break
+    }
+  }
+  if name.isNone {
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected callable selector after receiver")
+  }
+  let spec = parseSelectorSuffix(session, name, selectorStart, false, false)
+  grammarState.arena.add(Expr::CallableReference(target, spec), span: grammarState.spanFrom(start))
+}

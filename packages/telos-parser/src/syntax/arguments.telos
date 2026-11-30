@@ -1,0 +1,44 @@
+//! Callable argument lanes, structural entries and closure parameters.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from ..token import TokenKind
+from .identity import (
+  ExprId,
+  TypeId,
+)
+
+/// Ordered positional, labeled or expansion contribution to a call.
+export data CallArgument {
+  Positional(_ value: ExprId)
+  Labeled(_ name: TokenIndex, _ value: ExprId)
+  Expansion(_ mode: TokenKind, _ value: ExprId)
+}
+
+/// Syntactic collection family, independent of inferred element types.
+export data CollectionKind {
+  List
+  Set
+  Record
+  Map
+}
+
+/// A positional, labeled, computed, punned or expanded product entry.
+export data ProductEntry {
+  Positional(_ value: ExprId)
+  Labeled(_ name: TokenIndex, _ value: ExprId)
+  Computed(_ key: ExprId, _ value: ExprId)
+  Punned(_ name: TokenIndex)
+  Expansion(_ mode: TokenKind, _ value: ExprId)
+}
+
+/// One closure parameter with its external and internal binding lanes.
+export data ClosureParameterSyntax(
+  _ external: Option<TokenIndex>,
+  _ binding: Option<TokenIndex>,
+  _ annotation: Option<TypeId>,
+  _ rest: Bool,
+  _ span: Span,
+)

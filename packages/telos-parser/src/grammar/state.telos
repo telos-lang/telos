@@ -1,0 +1,380 @@
+//! Mutable session storage, physical token navigation, recovery and rollback.
+
+from ..source import (
+  SourceDocument,
+  Span,
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import (
+  TokenKind,
+  Token,
+  TokenStore,
+  isTrivia(_),
+  tokenDescription(_),
+)
+from ..diagnostic import (
+  Diagnostic,
+  DiagnosticCode,
+)
+from ..syntax.arena import SyntaxArena, ArenaCheckpoint
+from ..lexer import LexOutput
+
+/// Captures every mutable parsing effect used during speculative grammar
+/// selection. Only the physical token store and source are immutable inputs.
+export data ParserCheckpoint(
+  _ position: Int,
+  _ lastEnd: ByteOffset,
+  _ depth: Int,
+  _ pendingGreater: Bool,
+  _ pendingLess: Bool,
+  _ closureTypeBoundary: Bool,
+  _ trailingClosures: Bool,
+  _ newlineTerminatesExpression: Bool,
+  _ diagnosticCount: Int,
+  _ arena: ArenaCheckpoint
+)
+
+export class ParserState {
+  _source: SourceDocument
+  _tokens: TokenStore
+  _arena: SyntaxArena
+  _diagnostics: List<Diagnostic>
+  mut _position: Int
+  mut _lastEnd: ByteOffset
+  mut _depth: Int
+  mut _pendingGreater: Bool
+  mut _pendingLess: Bool
+  mut _closureTypeBoundary: Bool
+  mut _trailingClosures: Bool
+  mut _newlineTerminatesExpression: Bool
+
+  init Self(_ input: LexOutput) {
+    _source = input.source
+    _tokens = input.tokens
+    _diagnostics = input.diagnostics
+    _arena = SyntaxArena()
+    _position = 0
+    _lastEnd = ByteOffset(0)
+    _depth = 0
+    _pendingGreater = false
+    _pendingLess = false
+    _closureTypeBoundary = false
+    _trailingClosures = true
+    _newlineTerminatesExpression = false
+    self.skipTrivia()
+  }
+
+  checkpoint -> ParserCheckpoint =
+    ParserCheckpoint(_position, _lastEnd, _depth, _pendingGreater, _pendingLess, _closureTypeBoundary, _trailingClosures, _newlineTerminatesExpression, _diagnostics.size, _arena.checkpoint)
+
+  restore(_ checkpoint: ParserCheckpoint) -> Unit {
+    _position = checkpoint.position
+    _lastEnd = checkpoint.lastEnd
+    _depth = checkpoint.depth
+    _pendingGreater = checkpoint.pendingGreater
+    _pendingLess = checkpoint.pendingLess
+    _closureTypeBoundary = checkpoint.closureTypeBoundary
+    _trailingClosures = checkpoint.trailingClosures
+    _newlineTerminatesExpression = checkpoint.newlineTerminatesExpression
+    while _diagnostics.size > checkpoint.diagnosticCount {
+      _diagnostics.popLast
+    }
+    _arena.restore(checkpoint.arena)
+  }
+
+  skipTrivia() -> Unit {
+    while _position < _tokens.size - 1 and _tokens.isLogicalTrivia(TokenIndex(_position)) {
+      _position = _position + 1
+    }
+  }
+
+  current -> Token = _tokens.at(TokenIndex(_position))
+
+  kind -> TokenKind = if _pendingGreater then TokenKind::Greater else if _pendingLess then TokenKind::Less else self.current.kind
+
+  index -> TokenIndex = TokenIndex(_position)
+
+  start -> ByteOffset = if _pendingGreater or _pendingLess then ByteOffset(self.current.span.start.value + 1) else self.current.span.start
+
+  spanFrom(_ start: ByteOffset) -> Span {
+    if _lastEnd.value < start.value {
+      return Span(start, start)
+    }
+    Span(start, _lastEnd)
+  }
+
+  /// Current logical token span, including a virtual angle half-token.
+  logicalSpan -> Span {
+    if _pendingGreater or _pendingLess {
+      return Span(self.start, self.current.span.end)
+    }
+    self.current.span
+  }
+
+  report(_ code: DiagnosticCode, _ message: String) -> Unit {
+    _diagnostics.append(Diagnostic(code, self.logicalSpan, message))
+  }
+
+  /// Report against an already-consumed physical token, rather than its successor.
+  reportAt(_ code: DiagnosticCode, _ token: TokenIndex, _ message: String) -> Unit {
+    _diagnostics.append(Diagnostic(code, _tokens.at(token).span, message))
+  }
+
+  at(_ kind: TokenKind) -> Bool = self.kind === kind
+
+  advance() -> TokenIndex {
+    let result = self.index
+    if not self.at(TokenKind::Eof) {
+      _lastEnd = self.current.span.end
+      _pendingGreater = false
+      _pendingLess = false
+      _position = _position + 1
+      self.skipTrivia()
+    }
+    result
+  }
+
+  consume(_ kind: TokenKind) -> Bool {
+    if not self.at(kind) {
+      return false
+    }
+    self.advance()
+    true
+  }
+
+  expect(_ kind: TokenKind) -> Bool {
+    if self.consume(kind) {
+      return true
+    }
+    let actual = if self.at(TokenKind::Eof) then "end of input" else self.text(self.index)
+    self.report(DiagnosticCode::ExpectedToken, "expected " + tokenDescription(kind) + ", found " + actual)
+    false
+  }
+
+  skipNewlines() -> Unit {
+    while self.consume(TokenKind::Newline) {}
+  }
+
+  skipNewlinesBefore(_ kind: TokenKind) -> Unit {
+    let mut i = _position
+    while i < _tokens.size - 1 {
+      let candidate = _tokens.at(TokenIndex(i)).kind
+      if candidate === TokenKind::Newline or isTrivia(candidate) {
+        i = i + 1
+      } else {
+        break
+      }
+    }
+    if _tokens.at(TokenIndex(i)).kind === kind {
+      self.skipNewlines()
+    }
+  }
+
+  skipSeparators() -> Unit {
+    while self.consume(TokenKind::Newline) or self.consume(TokenKind::Semicolon) {}
+  }
+
+  boundary -> Bool {
+    match self.kind {
+      TokenKind::Eof | TokenKind::Newline | TokenKind::Semicolon | TokenKind::Comma | TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace | TokenKind::FatArrow | TokenKind::Else | TokenKind::Then => true
+      _ => false
+    }
+  }
+
+  text(_ index: TokenIndex) -> String {
+    let span = _tokens.at(index).span
+    _source.text.byteSlice(span.start.value, span.end.value)
+  }
+
+  peekKind() -> TokenKind {
+    let mut i = _position + 1
+    while i < _tokens.size - 1 and _tokens.isLogicalTrivia(TokenIndex(i)) {
+      i = i + 1
+    }
+    if i >= _tokens.size {
+      return TokenKind::Eof
+    }
+    _tokens.at(TokenIndex(i)).kind
+  }
+
+  contextual(_ word: String) -> Bool = self.at(TokenKind::Identifier) and self.text(self.index) == word
+
+  takeWord(_ word: String) -> Bool {
+    if not self.contextual(word) {
+      return false
+    }
+    self.advance()
+    true
+  }
+
+  lookIndex(_ distance: Int) -> TokenIndex {
+    let mut i = _position
+    let mut left = distance
+    while left > 0 and i < _tokens.size - 1 {
+      i = i + 1
+      while i < _tokens.size - 1 and _tokens.isLogicalTrivia(TokenIndex(i)) {
+        i = i + 1
+      }
+      left = left - 1
+    }
+    TokenIndex(i)
+  }
+
+  lookKind(_ distance: Int) -> TokenKind = _tokens.at(self.lookIndex(distance)).kind
+
+  wordAt(
+    _ distance: Int,
+    _ word: String,
+  ) -> Bool = self.lookKind(distance) === TokenKind::Identifier and self.text(self.lookIndex(distance)) == word
+
+  isWord(_ token: TokenIndex) -> Bool {
+    let spelling = self.text(token)
+    let first = match spelling.byte(at: 0) {
+      Some(value) => value
+      None => -1
+    }
+    (first >= 65 and first <= 90) or (first >= 97 and first <= 122) or first == 95
+  }
+
+  wordToken() -> TokenIndex {
+    let token = self.index
+    if self.isWord(token) {
+      self.advance()
+    } else {
+      self.report(DiagnosticCode::ExpectedToken, "expected word")
+    }
+    token
+  }
+
+  expectName() -> TokenIndex {
+    let result = self.index
+    if self.at(TokenKind::Identifier) or self.at(TokenKind::FieldIdentifier) {
+      self.advance()
+    } else {
+      self.report(DiagnosticCode::ExpectedToken, "expected identifier")
+    }
+    result
+  }
+
+  openAngle() -> Bool {
+    if self.consume(TokenKind::Less) {
+      return true
+    }
+    if self.at(TokenKind::ShiftLeft) {
+      _pendingLess = true
+      _lastEnd = ByteOffset(self.current.span.start.value + 1)
+      return true
+    }
+    false
+  }
+
+  closeAngle() -> Bool {
+    if self.consume(TokenKind::Greater) {
+      return true
+    }
+    if self.at(TokenKind::ShiftRight) {
+      _pendingGreater = true
+      _lastEnd = ByteOffset(self.current.span.start.value + 1)
+      return true
+    }
+    self.report(DiagnosticCode::ExpectedToken, "expected closing angle")
+    false
+  }
+
+  /// Recovery synchronizes at a top-level separator or the owning closing
+  /// delimiter, never blindly consumes the containing body.
+  recoverMember() -> Unit {
+    let mut parens = 0
+    let mut brackets = 0
+    let mut braces = 0
+    while not self.at(TokenKind::Eof) {
+      if parens == 0 and brackets == 0 and braces == 0 and (self.at(TokenKind::RBrace) or
+        self.at(TokenKind::Newline) or self.at(TokenKind::Semicolon)) {
+        break
+      }
+      if self.at(TokenKind::LParen) {
+        parens = parens + 1
+      }
+      if self.at(TokenKind::RParen) and parens > 0 {
+        parens = parens - 1
+      }
+      if self.at(TokenKind::LBracket) {
+        brackets = brackets + 1
+      }
+      if self.at(TokenKind::RBracket) and brackets > 0 {
+        brackets = brackets - 1
+      }
+      if self.at(TokenKind::LBrace) or self.at(TokenKind::SetLBrace) {
+        braces = braces + 1
+      }
+      if self.at(TokenKind::RBrace) {
+        if braces == 0 {
+          break
+        }
+        braces = braces - 1
+      }
+      self.advance()
+    }
+  }
+
+  skipOpenedBody() -> Unit {
+    let mut depth = 1
+    while depth > 0 and not self.at(TokenKind::Eof) {
+      if self.at(TokenKind::LBrace) or self.at(TokenKind::SetLBrace) {
+        depth = depth + 1
+      }
+      if self.at(TokenKind::RBrace) {
+        depth = depth - 1
+      }
+      self.advance()
+    }
+  }
+
+  finishFragment() -> Unit {
+    self.skipSeparators()
+    if not self.at(TokenKind::Eof) {
+      self.report(DiagnosticCode::UnexpectedToken, "trailing input after fragment")
+    }
+  }
+
+  source -> SourceDocument = _source
+
+  tokens -> TokenStore = _tokens
+
+  arena -> SyntaxArena = _arena
+
+  diagnostics -> List<Diagnostic> = _diagnostics
+
+  position -> Int = _position
+
+  lastEnd -> ByteOffset = _lastEnd
+
+  depth -> Int = _depth
+
+  depth=(_ value: Int) {
+    _depth = value
+  }
+
+  pendingGreater -> Bool = _pendingGreater
+
+  pendingLess -> Bool = _pendingLess
+
+  closureTypeBoundary -> Bool = _closureTypeBoundary
+
+  closureTypeBoundary=(_ value: Bool) {
+    _closureTypeBoundary = value
+  }
+
+  trailingClosures -> Bool = _trailingClosures
+
+  trailingClosures=(_ value: Bool) {
+    _trailingClosures = value
+  }
+
+  newlineTerminatesExpression -> Bool = _newlineTerminatesExpression
+
+  newlineTerminatesExpression=(_ value: Bool) {
+    _newlineTerminatesExpression = value
+  }
+}

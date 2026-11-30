@@ -1,0 +1,63 @@
+//! Cold-chain policy distinguishes affine temperature points and linear differences.
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+from measure.quantity.point import Point
+from measure.standard.kinds import Temperature, TemperatureDifference, ElapsedTime
+from measure.standard.si.temperature import degC, degF, deltaC
+from measure.standard.si.base import s, min
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export const data ColdChainPolicy(
+  _ minimum: Point<Temperature, Rational>,
+  _ maximum: Point<Temperature, Rational>,
+  _ maximumExcursion: Quantity<ElapsedTime, Rational>,
+)
+
+export data TemperatureReading(
+  _ temperature: Point<Temperature, Rational>,
+  _ exposure: Quantity<ElapsedTime, Rational>,
+)
+
+export data ColdChainDecision {
+  Accepted
+  Excursion(_ deviation: Quantity<TemperatureDifference, Rational>)
+  InvalidReading
+}
+
+impl ColdChainPolicy {
+  assess(_ reading: TemperatureReading) -> ColdChainDecision {
+    if reading.exposure.magnitude.sign < 0 { return InvalidReading }
+    if reading.exposure.compare(maximumExcursion) !== Ordering::Greater { return Accepted }
+    if reading.temperature < minimum {
+      return Excursion(minimum - reading.temperature)
+    }
+    if reading.temperature > maximum {
+      return Excursion(reading.temperature - maximum)
+    }
+    Accepted
+  }
+}
+
+const vaccinePolicy = ColdChainPolicy(2degC, 8degC, 20s)
+const referenceDifference = 20degC - 50degF
+const referenceAdjusted = 2degC.advanced(by: 3deltaC)
+
+@test
+fn affineTemperatureAndDifferenceSuffixesRemainDistinct() -> Unit {
+  expectEqual(referenceDifference.in(deltaC).numerator, 10)
+  expectEqual(referenceAdjusted.in(degC).numerator, 5)
+  let reading = TemperatureReading(50degF, 1min)
+  match vaccinePolicy.assess(reading) {
+    Excursion(deviation) => expectEqual(deviation.in(deltaC).numerator, 2)
+    _ => expect(false)
+  }
+  match vaccinePolicy.assess(TemperatureReading(50degF, 10s)) {
+    Accepted => expect(true)
+    _ => expect(false)
+  }
+  match vaccinePolicy.assess(TemperatureReading(4degC, 1min)) {
+    Accepted => expect(true)
+    _ => expect(false)
+  }
+}

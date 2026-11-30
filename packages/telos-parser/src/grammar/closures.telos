@@ -1,0 +1,155 @@
+//! Closure parameter lanes and trailing-closure attachment.
+
+from ..source import TokenIndex
+from ..token import TokenKind
+from ..diagnostic import DiagnosticCode
+from ..syntax.arguments import CallArgument, ClosureParameterSyntax
+from ..syntax.expressions import Expr
+from ..syntax.identity import ExprId, TypeId
+from .context import GrammarContext
+
+/// Parses a closure with contextual parameter lanes.
+export fn parseClosure<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  parseClosureWithMode(session, false)
+}
+
+fn parseClosureWithMode<C>(_ session: C, _ trailing: Bool) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let parameters = List<ClosureParameterSyntax>()
+  grammarState.skipNewlines()
+  let mut restSeen = false
+  let mut labeledSeen = false
+  while not grammarState.at(TokenKind::Pipe) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    let parameterStart = grammarState.start
+    let rest = grammarState.consume(TokenKind::Asterisk)
+    if rest and (restSeen or labeledSeen) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "invalid positional closure rest lane")
+    }
+    if rest {
+      restSeen = true
+    }
+    if grammarState.at(TokenKind::DoubleAsterisk) or grammarState.at(TokenKind::TripleAsterisk) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "closure supports only positional rest")
+      grammarState.advance()
+    }
+    let first = grammarState.index
+    let firstDiscard = grammarState.consume(TokenKind::Underscore)
+    if not firstDiscard {
+      grammarState.expectName()
+    }
+    let mut external: Option<TokenIndex> = None
+    let mut binding: Option<TokenIndex> = if firstDiscard then None else Some(first)
+    if grammarState.at(TokenKind::Identifier) or grammarState.at(TokenKind::Underscore) {
+      let second = grammarState.index
+      let secondDiscard = grammarState.consume(TokenKind::Underscore)
+      if not secondDiscard {
+        grammarState.expectName()
+      }
+      external = Some(if firstDiscard then second else first)
+      binding = if secondDiscard then None else Some(second)
+      labeledSeen = true
+    } else if labeledSeen or (restSeen and not rest) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "positional closure parameter after rest or label")
+    }
+    let previous = grammarState.closureTypeBoundary
+    grammarState.closureTypeBoundary = true
+    let annotation: Option<TypeId> = if grammarState.consume(TokenKind::Colon) then Some(session.parseTypeForm(0)) else None
+    grammarState.closureTypeBoundary = previous
+    parameters.append(ClosureParameterSyntax(external, binding, annotation, rest, grammarState.spanFrom(parameterStart)))
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  grammarState.expect(TokenKind::Pipe)
+  grammarState.skipNewlines()
+  let oldTrailing = grammarState.trailingClosures
+  let oldNewline = grammarState.newlineTerminatesExpression
+  if trailing and not grammarState.at(TokenKind::LBrace) {
+    grammarState.trailingClosures = false
+    grammarState.newlineTerminatesExpression = true
+  }
+  let body = if grammarState.at(TokenKind::LBrace) then session.parseBlock() else session.parseExpressionAt(0)
+  grammarState.trailingClosures = oldTrailing
+  grammarState.newlineTerminatesExpression = oldNewline
+  grammarState.arena.add(Expr::Closure(parameters, body), span: grammarState.spanFrom(start))
+}
+
+/// Checks whether a pipe introduces a trailing closure head.
+export fn closureAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if not grammarState.at(TokenKind::Pipe) {
+    return false
+  }
+  let mut i = grammarState.lookIndex(1).value
+  let mut parens = 0
+  let mut angles = 0
+  while i < grammarState.tokens.size {
+    let kind = grammarState.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof or kind === TokenKind::Semicolon or kind === TokenKind::LBrace or
+      kind === TokenKind::RBrace {
+      return false
+    }
+    if kind === TokenKind::Pipe and parens == 0 and angles == 0 {
+      return true
+    }
+    if kind === TokenKind::LParen {
+      parens = parens + 1
+    }
+    if kind === TokenKind::RParen {
+      if parens == 0 {
+        return false
+      }
+      parens = parens - 1
+    }
+    if kind === TokenKind::Less {
+      angles = angles + 1
+    }
+    if kind === TokenKind::Greater and angles > 0 {
+      angles = angles - 1
+    }
+    if kind === TokenKind::ShiftRight and angles >= 2 {
+      angles = angles - 2
+    }
+    i = i + 1
+  }
+  false
+}
+
+/// Checks for a labeled trailing closure argument.
+export fn labelledClosureAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.isWord(grammarState.index) and grammarState.lookKind(1) === TokenKind::Colon and (grammarState.lookKind(2) === TokenKind::Pipe or grammarState.lookKind(2) === TokenKind::LBrace)
+}
+
+/// Parses a trailing closure in its call argument lane.
+export fn parseTrailingArgument<C>(_ session: C) -> CallArgument
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut label: Option<TokenIndex> = None
+  if labelledClosureAhead(session) {
+    label = Some(grammarState.advance())
+    grammarState.advance()
+  }
+  let value = if grammarState.at(TokenKind::LBrace) then session.parseBlock() else parseClosureWithMode(session, true)
+  match label {
+    Some(name) => CallArgument::Labeled(name, value)
+    None => CallArgument::Positional(value)
+  }
+}

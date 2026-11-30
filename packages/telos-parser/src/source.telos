@@ -1,0 +1,42 @@
+//! Source documents, UTF-8 coordinates and span operations.
+
+/// Coordinates are half-open UTF-8 byte offsets in one source document.
+export data ByteOffset(_ value: Int)
+
+/// A physical token ordinal, including trivia and the final EOF sentinel.
+export data TokenIndex(_ value: Int)
+
+/// A half-open source range; both endpoints must be UTF-8 boundaries.
+export data Span(_ start: ByteOffset, _ end: ByteOffset)
+
+impl Span {
+  size -> Int = self.end.value - self.start.value
+  isEmpty -> Bool = self.start.value == self.end.value
+
+  isValidFor(_ source: String) -> Bool {
+    if self.start.value < 0 or self.end.value < self.start.value or self.end.value > source.byteCount {
+      return false
+    }
+    self.isBoundary(source, self.start.value) and self.isBoundary(source, self.end.value)
+  }
+
+  private isBoundary(_ source: String, _ offset: Int) -> Bool {
+    if offset == 0 or offset == source.byteCount {
+      return true
+    }
+    match source.byte(at: offset) {
+      Some(byte) => byte < 128 or byte > 191
+      None => false
+    }
+  }
+
+  text(_ source: String) -> Option<String> {
+    if not self.isValidFor(source) {
+      return None
+    }
+    Some(source.byteSlice(self.start.value, self.end.value))
+  }
+}
+
+/// Immutable source text shared by the scanner and parser.
+export data SourceDocument(_ text: String)

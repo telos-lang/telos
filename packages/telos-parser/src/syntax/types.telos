@@ -1,0 +1,61 @@
+//! Type forms, static argument syntax and structural type keys.
+
+from ..source import TokenIndex
+from ..token import TokenKind
+from .headers import (
+  GenericParameter,
+  ProtocolTail,
+)
+from .identity import (
+  ExprId,
+  MemberId,
+  TypeId,
+)
+from .selectors import SelectorSlotSyntax
+
+/// Type-form syntax, including unresolved static arguments and projections.
+export data TypeSyntax {
+  Name(_ token: TokenIndex)
+  Associated(_ subject: TypeId, _ name: TokenIndex)
+  SubscriptProjection(_ subject: TypeId, _ arguments: List<TypeId>)
+  MemberProjection(_ subject: TypeId, _ name: TokenIndex, _ arguments: List<TypeId>)
+  MemberNameArgument(_ name: TokenIndex)
+  Application(_ subject: TypeId, _ arguments: List<TypeId>)
+  Group(_ inner: TypeId)
+  Tuple(_ elements: List<TypeId>)
+  Union(_ left: TypeId, _ right: TypeId)
+  Intersection(_ left: TypeId, _ right: TypeId)
+  Callable(_ parameters: TypeId, _ result: TypeId)
+  Record(_ fields: List<RecordTypeField>, _ remainder: Option<RecordTypeRemainder>)
+  ExactCase(_ subject: TypeId, _ slots: List<SelectorSlotSyntax>)
+  NamedArgument(_ name: TokenIndex, _ value: TypeId)
+  LabeledArgument(_ name: TokenIndex, _ value: TypeId)
+  PackRemainder(_ mode: TokenKind, _ constraint: Option<TypeId>)
+  InferenceHole
+  StaticExpression(_ value: ExprId)
+  Expansion(_ mode: TokenKind, _ value: TypeId)
+  StaticLiteral(_ token: TokenIndex)
+  QualifiedProjection(_ subject: TypeId, _ authority: TypeId, _ name: TokenIndex)
+  Existential(_ requirement: TypeId)
+  Lambda(_ parameters: List<GenericParameter>, _ result: TypeId)
+  Protocol(_ members: List<MemberId>, _ tail: ProtocolTail)
+  Error
+}
+
+/// A source-level static symbol key or a computed key expression.
+export data RecordKey {
+  Name(_ token: TokenIndex)
+  Computed(_ value: ExprId)
+}
+
+/// A structural field annotation with optional presence.
+export data RecordTypeField(_ key: RecordKey, _ optional: Bool, _ annotation: TypeId)
+
+/// Open, captured or constrained remainder of a record type.
+export data RecordTypeRemainder {
+  Open
+  Captured(_ name: TokenIndex)
+  TypedValue(_ value: TypeId)
+  TypedKey(_ key: TypeId)
+  Typed(_ key: TypeId, _ value: TypeId)
+}

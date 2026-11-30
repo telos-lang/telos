@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:5e31ab613c8fa5021ba72f87ec9817441bb7b0828667804c75b34c3aa81b9652"
+resolution-digest = "blake3:6e919153d50267ebd6f53a17ae6671b3b0cd9e15863b518753c8229d3ce6ed61"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -130,6 +130,13 @@ namespace = "state"
 version = "0.1.0"
 path = "packages/state"
 resolution-digest = "blake3:423d9b626316a5da7404b4718afcfd72c8f8e529df803e4220828654cc443fe7"
+
+[[member]]
+name = "telos-parser"
+namespace = "telos_parser"
+version = "0.1.0"
+path = "packages/telos-parser"
+resolution-digest = "blake3:cdd2e97fe66964c3f9e81c806588d3279f24c584622131fc334108b530fcdf82"
 
 [[member]]
 name = "testkit"

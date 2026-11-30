@@ -1,0 +1,5 @@
+from measure.standard.si.base import s, g
+
+fn reject() -> Any {
+  20s + 10g // ERROR: elapsed time and mass have incompatible quantity kinds
+}

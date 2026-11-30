@@ -1,9 +1,0 @@
-[package]
-name = "telos-ide-golden-geo"
-namespace = "geo"
-version = "0.1.0"
-
-[lib]
-
-[dependencies]
-units = { path = "../units" }

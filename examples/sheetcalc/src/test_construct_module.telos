@@ -1,9 +1,0 @@
-class TestConstructModule {
-  mut _x: Int
-  init Self() {
-    _x = 42
-    System.print("[TestConstructModule] construct ran, _x = " + _x.toString)
-  }
-
-  x -> Int = _x
-}

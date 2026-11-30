@@ -1,0 +1,221 @@
+//! Conditional bindings, lexical blocks, match, loops and exception clauses.
+
+from ..source import Span, TokenIndex
+from ..token import TokenKind
+from ..diagnostic import DiagnosticCode
+from ..syntax.control import MatchArm, HandlerClause, ForLane
+from ..syntax.expressions import Expr
+from ..syntax.identity import ExprId, ItemId
+from .context import GrammarContext
+
+/// Parses an expression-scoped binding followed by its body.
+export fn parseThenBinding<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let binding = session.parseBinding(false)
+  grammarState.expect(TokenKind::Then)
+  grammarState.skipNewlines()
+  let body = session.parseExpressionAt(0)
+  grammarState.arena.add(Expr::ThenBinding(binding, body), span: grammarState.spanFrom(start))
+}
+
+fn parseControlExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let previous = grammarState.trailingClosures
+  grammarState.trailingClosures = false
+  let result = session.parseExpressionAt(0)
+  grammarState.trailingClosures = previous
+  result
+}
+
+/// Parses an ordinary or binding conditional with an optional alternative.
+export fn parseConditional<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let isBinding = grammarState.at(TokenKind::Let)
+  let mut binding: Option<ItemId> = None
+  let mut condition: Option<ExprId> = None
+  if isBinding {
+    let old = grammarState.trailingClosures
+    grammarState.trailingClosures = false
+    binding = Some(session.parseBinding(false))
+    grammarState.trailingClosures = old
+  } else {
+    condition = Some(parseControlExpression(session))
+  }
+  grammarState.skipNewlines()
+  let consequent = if grammarState.consume(TokenKind::Then) then parseConditionalBranch(session) else parseBlock(session)
+  grammarState.skipNewlinesBefore(TokenKind::Else)
+  let alternative: Option<ExprId> = if grammarState.consume(TokenKind::Else) then Some(parseConditionalBranch(session)) else None
+  match binding {
+    Some(value) => grammarState.arena.add(Expr::IfLet(value, consequent, alternative), span: grammarState.spanFrom(start))
+    None => grammarState.arena.add(Expr::If(condition.unwrap, consequent, alternative), span: grammarState.spanFrom(start))
+  }
+}
+
+fn parseConditionalBranch<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.skipNewlines()
+  if grammarState.at(TokenKind::Return) or grammarState.at(TokenKind::Break) or grammarState.at(TokenKind::Continue) {
+    return parseMatchArmBody(session)
+  }
+  session.parseExpressionAt(0)
+}
+
+/// Retains exception clauses without prematurely desugaring them.
+export fn parseTryExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let protectedBody = parseBlock(session)
+  let clauses = List<HandlerClause>()
+  while grammarState.contextual("on") or grammarState.contextual("catch") {
+    if grammarState.takeWord("on") {
+      let errorType = session.parseTypeForm(3)
+      let binding = grammarState.expectName()
+      let body = parseBlock(session)
+      clauses.append(HandlerClause::Typed(errorType, binding, body))
+    } else {
+      grammarState.advance()
+      let binding = grammarState.expectName()
+      let body = parseBlock(session)
+      clauses.append(HandlerClause::Catch(binding, body))
+    }
+  }
+  if grammarState.takeWord("ensure") {
+    clauses.append(HandlerClause::Ensure(parseBlock(session)))
+  }
+  if clauses.size == 0 {
+    grammarState.report(DiagnosticCode::ExpectedToken, "try requires a handler or ensure clause")
+  }
+  grammarState.arena.add(Expr::Try(protectedBody, clauses), span: grammarState.spanFrom(start))
+}
+
+fn parseMatchArmBody<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.at(TokenKind::Return) or grammarState.at(TokenKind::Break) or grammarState.at(TokenKind::Continue) {
+    let items = List<ItemId>()
+    items.append(session.parseItem())
+    return grammarState.arena.add(Expr::Block(items), span: grammarState.spanFrom(start))
+  }
+  session.parseExpressionAt(0)
+}
+
+/// Parses ordered pattern-elimination arms.
+export fn parseMatchExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let subject = parseControlExpression(session)
+  grammarState.expect(TokenKind::LBrace)
+  grammarState.skipSeparators()
+  let arms = List<MatchArm>()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    let armStart = grammarState.start
+    let pattern = session.parsePattern()
+    grammarState.expect(TokenKind::FatArrow)
+    grammarState.skipNewlines()
+    let body = parseMatchArmBody(session)
+    arms.append(MatchArm(pattern, body, grammarState.spanFrom(armStart)))
+    if grammarState.position == before {
+      grammarState.advance()
+    }
+    grammarState.skipSeparators()
+  }
+  grammarState.expect(TokenKind::RBrace)
+  grammarState.arena.add(Expr::Match(subject, arms), span: grammarState.spanFrom(start))
+}
+
+/// Parses an ordinary or binding while loop.
+export fn parseWhileExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  if grammarState.at(TokenKind::Let) {
+    let old = grammarState.trailingClosures
+    grammarState.trailingClosures = false
+    let binding = session.parseBinding(false)
+    grammarState.trailingClosures = old
+    grammarState.skipNewlines()
+    let body = if grammarState.consume(TokenKind::Then) then parseConditionalBranch(session) else parseBlock(session)
+    return grammarState.arena.add(Expr::WhileLet(binding, body), span: grammarState.spanFrom(start))
+  }
+  let condition = parseControlExpression(session)
+  grammarState.skipNewlines()
+  let body = if grammarState.consume(TokenKind::Then) then parseConditionalBranch(session) else parseBlock(session)
+  grammarState.arena.add(Expr::While(condition, body), span: grammarState.spanFrom(start))
+}
+
+/// Parses a for loop and its pattern, domain and body.
+export fn parseForExpression<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let lanes = List<ForLane>()
+  while true {
+    let before = grammarState.position
+    let laneStart = grammarState.start
+    let pattern = session.parsePattern()
+    let index: Option<TokenIndex> = if grammarState.takeWord("at") then Some(grammarState.expectName()) else None
+    grammarState.expect(TokenKind::In)
+    let iterable = parseControlExpression(session)
+    lanes.append(ForLane(pattern, index, iterable, grammarState.spanFrom(laneStart)))
+
+    if not grammarState.consume(TokenKind::Comma) or grammarState.position == before {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+
+  grammarState.skipNewlines()
+  let body = if grammarState.consume(TokenKind::Then) then parseConditionalBranch(session) else parseBlock(session)
+  grammarState.arena.add(Expr::For(lanes, body), span: grammarState.spanFrom(start))
+}
+
+/// Parses a lexical block with shared item grammar and bounded recovery.
+export fn parseBlock<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if not grammarState.expect(TokenKind::LBrace) {
+    return grammarState.arena.add(Expr::Error, span: Span(start, start))
+  }
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "block nesting limit")
+    grammarState.skipOpenedBody()
+    return grammarState.arena.add(Expr::Error, span: grammarState.spanFrom(start))
+  }
+  grammarState.depth = grammarState.depth + 1
+  let oldTrailing = grammarState.trailingClosures
+  let oldNewline = grammarState.newlineTerminatesExpression
+  grammarState.trailingClosures = true
+  grammarState.newlineTerminatesExpression = false
+  let items = session.parseItems(TokenKind::RBrace)
+  grammarState.expect(TokenKind::RBrace)
+  grammarState.trailingClosures = oldTrailing
+  grammarState.newlineTerminatesExpression = oldNewline
+  grammarState.depth = grammarState.depth - 1
+  grammarState.arena.add(Expr::Block(items), span: grammarState.spanFrom(start))
+}

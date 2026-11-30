@@ -1,0 +1,27 @@
+//! Static module paths and import, export and exposure directives.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from .selectors import SelectorSyntax
+
+/// Relative navigation depth and ordered module name segments.
+export data ModulePath(_ relativeDepth: Int, _ segments: List<TokenIndex>, _ span: Span)
+
+/// Imported or exported name, optional selector and alias.
+export data ModuleSelection(
+  _ name: TokenIndex,
+  _ selector: Option<SelectorSyntax>,
+  _ alias: Option<TokenIndex>,
+  _ span: Span,
+)
+
+/// Static module dependency and exposure syntax.
+export data ModuleDirective {
+  WholeImport(_ path: ModulePath, _ alias: Option<TokenIndex>)
+  SelectiveImport(_ path: ModulePath, _ selections: List<ModuleSelection>)
+  Export(_ selections: List<ModuleSelection>)
+  Reexport(_ selections: List<ModuleSelection>, _ path: ModulePath)
+  Expose(_ path: ModulePath)
+}

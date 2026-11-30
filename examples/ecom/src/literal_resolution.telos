@@ -1,0 +1,49 @@
+//! Suffixes exercise ordinary lookup, aliases, closures, and numeric call typing.
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+from measure.standard.kinds import ElapsedTime, Mass
+from measure.standard.si.base import s as seconds, kg, g
+from .commercial_units import usdCents(_), usdPerKg(_)
+from .fiscal import FiscalAmount, Currency
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+
+export data ApproximateLoad(_ kilograms: Float)
+
+export fn approxKg(_ magnitude: Float) -> ApproximateLoad {
+  ApproximateLoad(magnitude)
+}
+
+const importedAlias = 20seconds
+const literalMass = 1_000g + 2kg
+const negativeMass = -2kg
+
+@test
+fn bindingBackedSuffixIsExactlyAnOrdinaryCall() -> Unit {
+  let alias: Quantity<ElapsedTime, Rational> = 20seconds
+  expectEqual(alias.in(seconds).numerator, seconds(20).in(seconds).numerator)
+  expectEqual(importedAlias.in(seconds).numerator, 20)
+  expectEqual(literalMass.in(kg).numerator, 3)
+  expectEqual(negativeMass.in(kg).numerator, -2)
+  let amount: FiscalAmount<Currency::USD> = 125usdCents
+  expectEqual(amount.minorUnits, usdCents(125).minorUnits)
+}
+
+@test
+fn lexicalShadowingSelectsLocalCallableInsteadOfImportedBinding() -> Unit {
+  let factor = 3
+  let usdCents = |value: Int| { value * factor }
+  let local: Int = 10usdCents
+  expectEqual(local, 30)
+  expectEqual(local, usdCents(10))
+  let seconds = |value: Int| { value + 1 }
+  expectEqual(20seconds, 21)
+}
+
+@test
+fn fractionalLiteralUsesFloatCallableWithoutCoercingMeasure() -> Unit {
+  let sample: ApproximateLoad = 1.5approxKg
+  let scientific: ApproximateLoad = 1.5e2approxKg
+  expectEqual(sample.kilograms, approxKg(1.5).kilograms)
+  expectEqual(scientific.kilograms, 150.0)
+}

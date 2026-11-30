@@ -1,0 +1,423 @@
+from testkit import Suite
+from telos_parser import CollectionKind, ProductEntry
+from telos_parser import (
+  SourceDocument,
+  TokenKind,
+  TokenIndex,
+  StringPart,
+  Expr,
+  TypeSyntax,
+  Item,
+  Member,
+  ProtocolTail,
+  parseModule(_),
+  parseExpression(_),
+  parseType(_),
+  lex(_),
+)
+
+let suite = Suite("telos-parser.conformance")
+
+suite.case("optional sends retain one activation") || {
+  let output = parseExpression(SourceDocument("value?.render(1)"))
+  if output.diagnostics.size != 0 {
+    throw Error("optional send")
+  }
+  match output.arena.get(output.root).value {
+    Expr::OptionalSend(_, _, Some(args)) => {
+      if args.size != 1 {
+        throw Error("optional argument lane")
+      }
+    }
+    _ => {
+      throw Error("optional call must not be a call on a projected value")
+    }
+  }
+}
+
+suite.case("assignment is not ordinary binary dispatch") || {
+  let output = parseExpression(SourceDocument("items[0] += 2"))
+  if output.diagnostics.size != 0 {
+    throw Error("valid assignment")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Assignment(target, _, _) => {
+      match output.arena.get(target).value {
+        Expr::Subscript(_, _) => {}
+        _ => {
+          throw Error("assignment target")
+        }
+      }
+    }
+    _ => {
+      throw Error("assignment root")
+    }
+  }
+  let invalid = parseExpression(SourceDocument("1 = 2"))
+  if invalid.diagnostics.size == 0 {
+    throw Error("invalid lvalue")
+  }
+}
+
+suite.case("candidate membership is distinct from type test") || {
+  let output = parseExpression(SourceDocument("item is! not in candidates"))
+  if output.diagnostics.size != 0 {
+    throw Error("candidate membership")
+  }
+  match output.arena.get(output.root).value {
+    Expr::CandidateMembership(_, _, strict, negated, _) => {
+      if not strict or not negated {
+        throw Error("membership particles")
+      }
+    }
+    _ => {
+      throw Error("candidate membership root")
+    }
+  }
+  let legacy = parseExpression(SourceDocument("item is! String"))
+  if legacy.diagnostics.size == 0 {
+    throw Error("retired strict type test")
+  }
+}
+
+suite.case("conditional bindings own the consequent") || {
+  let output = parseExpression(SourceDocument("if let Some(value) = input then value else 0"))
+  if output.diagnostics.size != 0 {
+    throw Error("if let grammar")
+  }
+  match output.arena.get(output.root).value {
+    Expr::IfLet(binding, _, Some(_)) => {
+      match output.arena.get(binding).value {
+        Item::Binding(_, _, _, _, Some(_)) => {}
+        _ => {
+          throw Error("conditional binding")
+        }
+      }
+    }
+    _ => {
+      throw Error("conditional binding root")
+    }
+  }
+  let loop = parseExpression(SourceDocument("while let Some(value) = queue.next then use(value)"))
+  if loop.diagnostics.size != 0 {
+    throw Error("while let grammar")
+  }
+  match loop.arena.get(loop.root).value {
+    Expr::WhileLet(_, _) => {}
+    _ => {
+      throw Error("while binding root")
+    }
+  }
+}
+
+suite.case("compact type lambda application and shift remain distinct") || {
+  let typeForm = parseType(SourceDocument("Functor<<T: Type> =>> List<T>>"))
+  if typeForm.diagnostics.size != 0 {
+    throw Error("compact nested opener")
+  }
+  match typeForm.arena.get(typeForm.root).value {
+    TypeSyntax::Application(_, arguments) => {
+      match typeForm.arena.get(arguments.at(0)).value {
+        TypeSyntax::Lambda(_, _) => {}
+        _ => {
+          throw Error("type lambda argument")
+        }
+      }
+    }
+    _ => {
+      throw Error("type application")
+    }
+  }
+  let shift = parseExpression(SourceDocument("a<<b>>c"))
+  if shift.diagnostics.size != 0 {
+    throw Error("shift operators")
+  }
+  match shift.arena.get(shift.root).value {
+    Expr::Binary(_, _, _) => {}
+    _ => {
+      throw Error("ordinary shift must remain expression")
+    }
+  }
+}
+
+suite.case("structural protocol has optional member and open tail") || {
+  let output = parseType(SourceDocument("protocol {\nname -> String\noptional render(_ value: Int) -> String\n...\n}"))
+  if output.diagnostics.size != 0 {
+    throw Error("protocol grammar")
+  }
+  match output.arena.get(output.root).value {
+    TypeSyntax::Protocol(members, tail) => {
+      if members.size != 2 or not (tail === ProtocolTail::Open) {
+        throw Error("open protocol shape")
+      }
+      match output.arena.get(members.at(1)).value {
+        Member::OptionalRequirement(_) => {}
+        _ => {
+          throw Error("optional requirement")
+        }
+      }
+    }
+    _ => {
+      throw Error("protocol root")
+    }
+  }
+}
+
+suite.case("ordinary strings decode escape runs") || {
+  let output = lex(SourceDocument("\"a\\nb\\tİ\""))
+  if output.diagnostics.size != 0 {
+    throw Error("valid string")
+  }
+  match output.tokens.at(TokenIndex(0)).stringPayload {
+    Some(payload) => {
+      if payload.parts.size != 1 {
+        throw Error("one text part")
+      }
+      match payload.parts.at(0) {
+        StringPart::Text(_, decoded) => {
+          if decoded != "a\nb\tİ" {
+            throw Error("decoded escapes and UTF8")
+          }
+        }
+        _ => {
+          throw Error("text part")
+        }
+      }
+    }
+    None => {
+      throw Error("string payload")
+    }
+  }
+}
+
+suite.case("interpolation comments cannot close outer expression") || {
+  let source = SourceDocument("\"a\\(f(/* ) */ 1))b\"")
+  let output = lex(source)
+  if output.diagnostics.size != 0 {
+    throw Error("nested lexical modes")
+  }
+  match output.tokens.at(TokenIndex(0)).stringPayload {
+    Some(payload) => {
+      if payload.parts.size != 3 {
+        throw Error("three string parts")
+      }
+      match payload.parts.at(1) {
+        StringPart::Interpolation(span) => {
+          if span.text(source.text).unwrap != "f(/* ) */ 1)" {
+            throw Error("absolute interpolation span")
+          }
+        }
+        _ => {
+          throw Error("interpolation part")
+        }
+      }
+    }
+    None => {
+      throw Error("string payload")
+    }
+  }
+}
+
+suite.case("multiline string strips closing margin") || {
+  let output = lex(SourceDocument("\"\"\"\n  alpha\n  beta\n  \"\"\""))
+  if output.diagnostics.size != 0 {
+    throw Error("valid multiline text")
+  }
+  match output.tokens.at(TokenIndex(0)).stringPayload {
+    Some(payload) => {
+      if not payload.multiline {
+        throw Error("multiline flag")
+      }
+      match payload.parts.at(0) {
+        StringPart::Text(_, decoded) => {
+          if decoded != "alpha\nbeta" {
+            throw Error("closing margin decoding")
+          }
+        }
+        _ => {
+          throw Error("text payload")
+        }
+      }
+    }
+    None => {
+      throw Error("missing multiline payload")
+    }
+  }
+}
+
+suite.case("sum phase violation and parameter lane violations diagnosed") || {
+  let sum = parseModule(SourceDocument("data Event {\nCreated(_ id: Int)\nsource: String\n}"))
+  if sum.diagnostics.size == 0 {
+    throw Error("root component after case")
+  }
+  let member = parseModule(SourceDocument("class Bad { f(label: Int, _ value: Int) -> Int = value }"))
+  if member.diagnostics.size == 0 {
+    throw Error("positional after labeled")
+  }
+  let modifier = parseModule(SourceDocument("native internal class Bad {}"))
+  if modifier.diagnostics.size == 0 {
+    throw Error("noncanonical modifier order")
+  }
+}
+
+suite.case("deterministic malformed corpus preserves physical coverage") || {
+  let atoms = ["(", ")", "[", "]", "{", "}", ":", "=>", "<", ">>", "#", "&", "_", "let", "class", "\"", "/*", "λ", "\n"]
+  let mut i = 0
+  while i < atoms.size {
+    let mut j = 0
+    while j < atoms.size {
+      let source = SourceDocument(atoms.at(i) + " " + atoms.at(j))
+      let output = parseModule(source)
+      let mut k = 0
+      let mut end = 0
+      while k < output.tokens.size {
+        let token = output.tokens.at(TokenIndex(k))
+        if token.span.start.value != end or not token.span.isValidFor(source.text) {
+          throw Error("malformed input broke physical coverage")
+        }
+        end = token.span.end.value
+        k = k + 1
+      }
+      if end != source.text.byteCount {
+        throw Error("lost source bytes")
+      }
+      if not (output.tokens.at(TokenIndex(k - 1)).kind === TokenKind::Eof) {
+        throw Error("missing EOF")
+      }
+      j = j + 1
+    }
+    i = i + 1
+  }
+}
+
+suite.case("embedded interpolation expression has its own typed arena") || {
+  let source = SourceDocument("\"prefix \\(1 + 2) suffix\"")
+  let output = parseExpression(source)
+  if output.diagnostics.size != 0 or output.interpolations.size != 1 {
+    throw Error("embedded expression was not parsed")
+  }
+  let fragment = output.interpolations.at(0)
+  if fragment.sourceSpan.text(source.text).unwrap != "1 + 2" {
+    throw Error("absolute source range")
+  }
+  match fragment.arena.get(fragment.root).value {
+    Expr::Binary(_, _, _) => {}
+    _ => {
+      throw Error("embedded expression AST")
+    }
+  }
+  if output.tokens.size != 2 {
+    throw Error("primary token store must not duplicate embedded tokens")
+  }
+}
+
+suite.case("embedded syntax errors use outer source coordinates") || {
+  let source = SourceDocument("\"prefix \\(1 + ) suffix\"")
+  let output = parseExpression(source)
+  if output.diagnostics.size == 0 or output.interpolations.size != 1 {
+    throw Error("missing embedded diagnostics")
+  }
+  let span = output.diagnostics.at(0).span
+  if span.start.value < 10 or not span.isValidFor(source.text) {
+    throw Error("embedded diagnostic was not rebased")
+  }
+}
+
+suite.case("type member selectors retain their projection lane") || {
+  let output = parseType(SourceDocument("(Int, String)::At<-1>"))
+  if output.diagnostics.size != 0 {
+    throw Error("named type member")
+  }
+  match output.arena.get(output.root).value {
+    TypeSyntax::MemberProjection(_, _, arguments) => {
+      if arguments.size != 1 {
+        throw Error("type member arguments")
+      }
+    }
+    _ => { throw Error("named projection") }
+  }
+
+  let subscript = parseType(SourceDocument("(Int, String)[1]"))
+  if subscript.diagnostics.size != 0 {
+    throw Error("subscript type member")
+  }
+  match subscript.arena.get(subscript.root).value {
+    TypeSyntax::SubscriptProjection(_, _) => {}
+    _ => { throw Error("subscript projection") }
+  }
+}
+
+suite.case("list expansion preserves ordered argument lanes") || {
+  let output = parseExpression(SourceDocument("[1, *values, 2]"))
+  if output.diagnostics.size != 0 {
+    throw Error("list expansion")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Collection(kind, entries) => {
+      if not (kind === CollectionKind::List) or entries.size != 3 {
+        throw Error("list entry lanes")
+      }
+      match entries.at(1) {
+        ProductEntry::Expansion(_, _) => {}
+        _ => { throw Error("expansion entry") }
+      }
+    }
+    _ => { throw Error("expanded collection") }
+  }
+}
+
+suite.case("parallel iteration keeps lane-local indices") || {
+  let output = parseExpression(SourceDocument("for x at i in xs, y at j in ys then combine(x, y)"))
+  if output.diagnostics.size != 0 {
+    throw Error("parallel iteration grammar")
+  }
+  match output.arena.get(output.root).value {
+    Expr::For(lanes, _) => {
+      if lanes.size != 2 or lanes.at(0).index.isNone or lanes.at(1).index.isNone {
+        throw Error("parallel lane indices")
+      }
+    }
+    _ => { throw Error("for expression") }
+  }
+}
+
+suite.case("explicit bracket heads preserve static arguments and expansions") || {
+  let output = parseExpression(SourceDocument("<Int, 3>[1, *values]"))
+  if output.diagnostics.size != 0 {
+    throw Error("explicit bracket head")
+  }
+  match output.arena.get(output.root).value {
+    Expr::TypedListLiteral(arguments, literal) => {
+      if arguments.size != 2 {
+        throw Error("two head arguments")
+      }
+      match output.arena.get(literal).value {
+        Expr::Collection(_, entries) => {
+          if entries.size != 2 {
+            throw Error("collection elements")
+          }
+        }
+        _ => { throw Error("expanded bracket literal") }
+      }
+    }
+    _ => { throw Error("typed bracket root") }
+  }
+}
+
+suite.case("grouped static values retain expression grammar") || {
+  let output = parseType(SourceDocument("Sized<(1 + 2)>"))
+  if output.diagnostics.size != 0 {
+    throw Error("grouped static argument")
+  }
+  match output.arena.get(output.root).value {
+    TypeSyntax::Application(_, arguments) => {
+      match output.arena.get(arguments.at(0)).value {
+        TypeSyntax::StaticExpression(_) => {}
+        _ => { throw Error("static expression argument") }
+      }
+    }
+    _ => { throw Error("type application") }
+  }
+}
+
+export suite

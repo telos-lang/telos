@@ -1,0 +1,276 @@
+//! Pattern elimination syntax and structural capture lanes.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import TokenKind
+from ..diagnostic import DiagnosticCode
+from ..syntax.identity import PatternId
+from ..syntax.patterns import Pattern, PatternEntry
+from .context import GrammarContext
+
+fn parsePatternKey<C>(_ session: C) -> TokenIndex
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.consume(TokenKind::Hash)
+  if grammarState.at(TokenKind::QuotedSymbol) or grammarState.at(TokenKind::StringLiteral) or
+    grammarState.at(TokenKind::Integer) {
+    return grammarState.advance()
+  }
+  grammarState.wordToken()
+}
+
+fn parsePatternEntry<C>(_ session: C, _ allowGap: Bool, _ allowRest: Bool) -> PatternEntry
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.at(TokenKind::Ellipsis) {
+    let token = grammarState.advance()
+    if not allowGap {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "selector gap not allowed in this pattern")
+    }
+    return PatternEntry::Gap(token)
+  }
+  if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) {
+    let mode = grammarState.kind
+    grammarState.advance()
+    if not allowRest {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "rest not allowed in this pattern")
+    }
+    return PatternEntry::Rest(mode, parsePattern(session))
+  }
+  if grammarState.at(TokenKind::Underscore) and grammarState.peekKind() === TokenKind::Colon {
+    grammarState.advance()
+    grammarState.advance()
+    return PatternEntry::Punned(grammarState.expectName())
+  }
+  if (grammarState.isWord(grammarState.index) or grammarState.at(TokenKind::QuotedSymbol)) and
+    grammarState.peekKind() === TokenKind::Colon {
+    let name = parsePatternKey(session)
+    grammarState.expect(TokenKind::Colon)
+    grammarState.skipNewlines()
+    return PatternEntry::Labeled(name, parsePattern(session))
+  }
+  if grammarState.at(TokenKind::Hash) and grammarState.lookKind(2) === TokenKind::Colon {
+    let name = parsePatternKey(session)
+    grammarState.expect(TokenKind::Colon)
+    grammarState.skipNewlines()
+    return PatternEntry::Labeled(name, parsePattern(session))
+  }
+  PatternEntry::Positional(parsePattern(session))
+}
+
+fn parsePatternEntries<C>(
+  _ session: C,
+  _ end: TokenKind,
+  _ allowGap: Bool,
+  _ allowRest: Bool,
+) -> List<PatternEntry>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let elements = List<PatternEntry>()
+  let mut gap = false
+  let mut rest = false
+  grammarState.skipNewlines()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    if rest {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "rest pattern must be terminal")
+    }
+    let entry = parsePatternEntry(session, allowGap, allowRest)
+    match entry {
+      PatternEntry::Gap(_) => {
+        if gap {
+          grammarState.report(DiagnosticCode::UnexpectedToken, "duplicate selector gap")
+        }
+        gap = true
+      }
+      PatternEntry::Rest(_, _) => {
+        rest = true
+      }
+      _ => {}
+    }
+    elements.append(entry)
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if before == grammarState.position {
+      break
+    }
+  }
+  elements
+}
+
+fn parseRecordPattern<C>(_ session: C, _ map: Bool, _ start: ByteOffset) -> PatternId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.expect(TokenKind::LBrace)
+  let fields = List<PatternEntry>()
+  let mut rest = false
+  grammarState.skipNewlines()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    if rest {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "record rest must be terminal")
+    }
+    if grammarState.consume(TokenKind::DoubleAsterisk) {
+      if map {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "map rest is not supported")
+      }
+      rest = true
+      fields.append(PatternEntry::Rest(TokenKind::DoubleAsterisk, parsePattern(session)))
+    } else if grammarState.consume(TokenKind::LBracket) {
+      let key = session.parseExpressionAt(0)
+      grammarState.expect(TokenKind::RBracket)
+      grammarState.expect(TokenKind::Colon)
+      fields.append(PatternEntry::Computed(key, parsePattern(session)))
+    } else {
+      let name = parsePatternKey(session)
+      if grammarState.consume(TokenKind::Colon) {
+        grammarState.skipNewlines()
+        fields.append(PatternEntry::Labeled(name, parsePattern(session)))
+      } else if not map {
+        fields.append(PatternEntry::Punned(name))
+      } else {
+        grammarState.report(DiagnosticCode::ExpectedToken, "map pattern requires a value pattern")
+      }
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if before == grammarState.position {
+      break
+    }
+  }
+  grammarState.expect(TokenKind::RBrace)
+  let value = if map then Pattern::MapPattern(fields) else Pattern::RecordPattern(fields)
+  grammarState.arena.add(value, span: grammarState.spanFrom(start))
+}
+
+fn parseTuplePattern<C>(_ session: C) -> PatternId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  grammarState.skipNewlines()
+  let elements = List<PatternEntry>()
+  if grammarState.consume(TokenKind::RParen) {
+    return grammarState.arena.add(Pattern::Tuple(elements), span: grammarState.spanFrom(start))
+  }
+  let first = parsePatternEntry(session, false, false)
+  elements.append(first)
+  grammarState.skipNewlines()
+  let comma = grammarState.consume(TokenKind::Comma)
+  if comma {
+    let remaining = parsePatternEntries(session, TokenKind::RParen, false, false)
+    let mut i = 0
+    while i < remaining.size {
+      elements.append(remaining.at(i))
+      i = i + 1
+    }
+  }
+  grammarState.expect(TokenKind::RParen)
+  if not comma {
+    match first {
+      PatternEntry::Positional(inner) => {
+        return grammarState.arena.add(Pattern::Group(inner), span: grammarState.spanFrom(start))
+      }
+      _ => {}
+    }
+  }
+  grammarState.arena.add(Pattern::Tuple(elements), span: grammarState.spanFrom(start))
+}
+
+fn parsePatternAtom<C>(_ session: C) -> PatternId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.consume(TokenKind::Underscore) {
+    return grammarState.arena.add(Pattern::Wildcard, span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Identifier) {
+    let mut name = grammarState.advance()
+    if grammarState.text(name) == "Map" and grammarState.at(TokenKind::LBrace) {
+      return parseRecordPattern(session, true, start)
+    }
+    let owner = List<TokenIndex>()
+    while grammarState.consume(TokenKind::Dot) {
+      owner.append(name)
+      name = grammarState.expectName()
+    }
+    if grammarState.consume(TokenKind::ColonColon) {
+      owner.append(name)
+      name = grammarState.expectName()
+    }
+    if grammarState.consume(TokenKind::Asterisk) {
+      return grammarState.arena.add(Pattern::VariantFamily(owner, name), span: grammarState.spanFrom(start))
+    }
+    if grammarState.consume(TokenKind::LParen) {
+      let args = parsePatternEntries(session, TokenKind::RParen, true, false)
+      grammarState.expect(TokenKind::RParen)
+      return grammarState.arena.add(Pattern::Variant(owner, name, args), span: grammarState.spanFrom(start))
+    }
+    if owner.size > 0 {
+      return grammarState.arena.add(Pattern::Variant(owner, name, List<PatternEntry>()), span: grammarState.spanFrom(start))
+    }
+    return grammarState.arena.add(Pattern::Name(name), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::LParen) {
+    return parseTuplePattern(session)
+  }
+  if grammarState.consume(TokenKind::LBracket) {
+    let elements = parsePatternEntries(session, TokenKind::RBracket, false, true)
+    grammarState.expect(TokenKind::RBracket)
+    return grammarState.arena.add(Pattern::ListPattern(elements), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::LBrace) {
+    return parseRecordPattern(session, false, start)
+  }
+  match grammarState.kind {
+    TokenKind::Character => {
+      let token = grammarState.advance()
+      grammarState.arena.add(Pattern::Literal(token), span: grammarState.spanFrom(start))
+    }
+    _ => {
+      grammarState.report(DiagnosticCode::ExpectedToken, "expected pattern")
+      if not grammarState.boundary {
+        grammarState.advance()
+      }
+      grammarState.arena.add(Pattern::Error, span: grammarState.spanFrom(start))
+    }
+  }
+}
+
+/// Parses a pattern and its alternatives.
+export fn parsePattern<C>(_ session: C) -> PatternId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "pattern nesting limit")
+    if not grammarState.boundary {
+      grammarState.advance()
+    }
+    return grammarState.arena.add(Pattern::Error, span: grammarState.spanFrom(start))
+  }
+  grammarState.depth = grammarState.depth + 1
+  let mut left = parsePatternAtom(session)
+  while grammarState.consume(TokenKind::Pipe) {
+    grammarState.skipNewlines()
+    let right = parsePatternAtom(session)
+    left = grammarState.arena.add(Pattern::Alternative(left, right), span: grammarState.spanFrom(start))
+  }
+  grammarState.depth = grammarState.depth - 1
+  left
+}

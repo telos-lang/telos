@@ -1,0 +1,19 @@
+// Expected: direct typed route selection on exact case, including root-typed input.
+data Lexeme {
+  Word(_ text: String)
+  End
+}
+
+class RouteProbe {
+  init Self() {}
+  classify(_ value: Lexeme::Word(_)) -> Int = 1
+  classify(_ value: Lexeme::End) -> Int = 0
+  classify(_ value: Lexeme) -> Int = -1
+}
+
+let router = RouteProbe()
+let word: Lexeme = Lexeme::Word("token")
+let end: Lexeme = Lexeme::End
+if router.classify(word) != 1 or router.classify(end) != 0 {
+  throw Error("exact-case dispatch must select the least applicable route")
+}

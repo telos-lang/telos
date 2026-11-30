@@ -1,0 +1,58 @@
+[
+  {
+    "label": "keywords and contextual words",
+    "source": "let const fn class data trait impl return true false if else while for break continue import from export expose self super in then as is and or not static construct throw try where type match native internal private protected module package foreign intrinsic primitive final abstract sealed enum var mut"
+  },
+  {
+    "label": "operators and longest match",
+    "source": "# ( ) { #{ } [ ] = == === != < <= <=> > >= += -= *= /= %= ; : :: , . .. ..= ... -> <: |= =>> => ? ?? ?. ! @ @! + - * ** *** / ~/ % << >> & | ^ ~"
+  },
+  {
+    "label": "radix, exponents and suffixes",
+    "source": "0 0_0 0x_FF 0b101 0o17 .5 2.5 1e-3 20ms 2i 3j 4k 1..2 5.foo"
+  },
+  {
+    "label": "identifier namespaces",
+    "source": "plain _ _name __name __name__ mixed_123"
+  },
+  {
+    "label": "CRLF and bare CR trivia",
+    "source": "a\r\nb\rc\r\n"
+  },
+  {
+    "label": "operator continuation with comments",
+    "source": "a +\n // comment\n b\nc =\n d\n"
+  },
+  {
+    "label": "type closers and statement newlines",
+    "source": "List<Int>\nList<List<Int>>\na >\n b\n"
+  },
+  {
+    "label": "openers and separators",
+    "source": "f(\n 1,\n 2\n)\n{\n x:\n 3\n}\n"
+  },
+  {
+    "label": "strings and Unicode characters",
+    "source": "\"İstanbul\" '\\u{03BB}' 'λ' \"a\\nb\\t\""
+  },
+  {
+    "label": "quoted and selector symbols",
+    "source": "#\"a b\" #render(_,debug: _) #[_]=(_)"
+  },
+  {
+    "label": "interpolated and multiline literals",
+    "source": "\"x\\(f(1))y\"\n\"\"\"\n  alpha\n  beta\n  \"\"\""
+  },
+  {
+    "label": "shebang and documentation",
+    "source": "#!/usr/bin/env telos\n//! module\n/// item\nfn x() -> Int = 1\n/* block */\n"
+  },
+  {
+    "label": "physical EOF after whitespace",
+    "source": "a   \t"
+  },
+  {
+    "label": "empty input",
+    "source": ""
+  }
+]

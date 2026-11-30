@@ -1,0 +1,481 @@
+//! Physical token alphabet and decoded literal payloads.
+
+from .source import Span, TokenIndex
+
+/// Physical token alphabet. Contextual words remain identifiers.
+export data TokenKind {
+  Let
+  Const
+  Fn
+  Class
+  Data
+  Trait
+  Impl
+  Return
+  True
+  False
+  If
+  Else
+  While
+  For
+  Break
+  Continue
+  Import
+  From
+  Export
+  Expose
+  SelfKw
+  Super
+  In
+  Then
+  As
+  Is
+  And
+  Or
+  Not
+  Static
+  Construct
+  Throw
+  Try
+  Where
+  TypeKw
+  Match
+  Native
+  Internal
+  Private
+  Protected
+  Module
+  Package
+  Foreign
+  Intrinsic
+  Primitive
+  Final
+  Abstract
+  Sealed
+  Hash
+  LParen
+  RParen
+  LBrace
+  SetLBrace
+  RBrace
+  LBracket
+  RBracket
+  Equal
+  EqualEqual
+  TripleEqual
+  BangEqual
+  Less
+  LessEqual
+  Spaceship
+  Greater
+  GreaterEqual
+  PlusEqual
+  MinusEqual
+  AsteriskEqual
+  SlashEqual
+  PercentEqual
+  Semicolon
+  Colon
+  ColonColon
+  Comma
+  Dot
+  DotDot
+  DotDotEqual
+  Ellipsis
+  Arrow
+  Subtype
+  Conforms
+  TypeLambdaArrow
+  FatArrow
+  Question
+  Coalesce
+  OptionalDot
+  Bang
+  At
+  AtBang
+  Plus
+  Minus
+  Asterisk
+  DoubleAsterisk
+  TripleAsterisk
+  Slash
+  SlashTilde
+  Percent
+  ShiftLeft
+  ShiftRight
+  Ampersand
+  Pipe
+  Caret
+  Tilde
+  Identifier
+  FieldIdentifier
+  Underscore
+  Integer
+  Float
+  NumericSuffix
+  Imaginary
+  StringLiteral
+  InterpolatedString
+  Character
+  QuotedSymbol
+  Newline
+  Whitespace
+  LineComment
+  BlockComment
+  Shebang
+  Invalid
+  Eof
+}
+
+/// Interpolation expressions retain absolute source coordinates. They are
+/// parsed by a later expression production, not executed by the lexer.
+export data StringPart {
+  Text(_ raw: Span, _ decoded: String)
+  Interpolation(_ source: Span)
+}
+
+/// Ordered decoded string parts and the original multiline distinction.
+export data StringPayload(_ parts: List<StringPart>, _ multiline: Bool)
+
+/// A physical source token and its optional decoded string payload.
+export data Token(_ kind: TokenKind, _ span: Span, _ stringPayload: Option<StringPayload>)
+
+/// Physical tokens retain trivia; grammar navigation may skip selected trivia.
+export class TokenStore {
+  _items: List<Token>
+  _logicalTrivia: List<Bool>
+
+  init Self(_ items: List<Token>) {
+    _items = items
+    _logicalTrivia = List<Bool>()
+    let mut previous: TokenKind = TokenKind::Eof
+    let mut i = 0
+
+    while i < items.size {
+      let kind = items.at(i).kind
+      let trivia = isTrivia(kind)
+      let suppressed = kind === TokenKind::Newline and suppressesFollowingNewline(previous)
+      _logicalTrivia.append(trivia or suppressed)
+
+      if not trivia and not (kind === TokenKind::Newline) {
+        previous = kind
+      }
+      i = i + 1
+    }
+  }
+
+  /// The physical token remains present even when grammar navigation skips
+  /// it. A suppressed newline never changes its source span or token index.
+  isLogicalTrivia(_ index: TokenIndex) -> Bool = _logicalTrivia.at(index.value)
+
+  size -> Int = _items.size
+
+  at(_ index: TokenIndex) -> Token = _items.at(index.value)
+}
+
+export fn isTrivia(_ kind: TokenKind) -> Bool {
+  match kind {
+    TokenKind::Whitespace | TokenKind::LineComment | TokenKind::BlockComment | TokenKind::Shebang => true
+    _ => false
+  }
+}
+
+export fn keywordKind(_ text: String) -> TokenKind {
+  if text == "let" {
+    return TokenKind::Let
+  }
+  if text == "const" {
+    return TokenKind::Const
+  }
+  if text == "fn" {
+    return TokenKind::Fn
+  }
+  if text == "class" {
+    return TokenKind::Class
+  }
+  if text == "data" {
+    return TokenKind::Data
+  }
+  if text == "trait" {
+    return TokenKind::Trait
+  }
+  if text == "impl" {
+    return TokenKind::Impl
+  }
+  if text == "return" {
+    return TokenKind::Return
+  }
+  if text == "true" {
+    return TokenKind::True
+  }
+  if text == "false" {
+    return TokenKind::False
+  }
+  if text == "if" {
+    return TokenKind::If
+  }
+  if text == "else" {
+    return TokenKind::Else
+  }
+  if text == "while" {
+    return TokenKind::While
+  }
+  if text == "for" {
+    return TokenKind::For
+  }
+  if text == "break" {
+    return TokenKind::Break
+  }
+  if text == "continue" {
+    return TokenKind::Continue
+  }
+  if text == "import" {
+    return TokenKind::Import
+  }
+  if text == "from" {
+    return TokenKind::From
+  }
+  if text == "export" {
+    return TokenKind::Export
+  }
+  if text == "expose" {
+    return TokenKind::Expose
+  }
+  if text == "self" {
+    return TokenKind::SelfKw
+  }
+  if text == "super" {
+    return TokenKind::Super
+  }
+  if text == "in" {
+    return TokenKind::In
+  }
+  if text == "then" {
+    return TokenKind::Then
+  }
+  if text == "as" {
+    return TokenKind::As
+  }
+  if text == "is" {
+    return TokenKind::Is
+  }
+  if text == "and" {
+    return TokenKind::And
+  }
+  if text == "or" {
+    return TokenKind::Or
+  }
+  if text == "not" {
+    return TokenKind::Not
+  }
+  if text == "static" {
+    return TokenKind::Static
+  }
+  if text == "construct" {
+    return TokenKind::Construct
+  }
+  if text == "throw" {
+    return TokenKind::Throw
+  }
+  if text == "try" {
+    return TokenKind::Try
+  }
+  if text == "where" {
+    return TokenKind::Where
+  }
+  if text == "type" {
+    return TokenKind::TypeKw
+  }
+  if text == "match" {
+    return TokenKind::Match
+  }
+  if text == "native" {
+    return TokenKind::Native
+  }
+  if text == "internal" {
+    return TokenKind::Internal
+  }
+  if text == "private" {
+    return TokenKind::Private
+  }
+  if text == "protected" {
+    return TokenKind::Protected
+  }
+  if text == "module" {
+    return TokenKind::Module
+  }
+  if text == "package" {
+    return TokenKind::Package
+  }
+  if text == "foreign" {
+    return TokenKind::Foreign
+  }
+  if text == "intrinsic" {
+    return TokenKind::Intrinsic
+  }
+  if text == "primitive" {
+    return TokenKind::Primitive
+  }
+  if text == "final" {
+    return TokenKind::Final
+  }
+  if text == "abstract" {
+    return TokenKind::Abstract
+  }
+  if text == "sealed" {
+    return TokenKind::Sealed
+  }
+  if text == "_" {
+    return TokenKind::Underscore
+  }
+  TokenKind::Identifier
+}
+
+/// Stable human-readable token names for diagnostics. No reflection is required.
+export fn tokenDescription(_ kind: TokenKind) -> String {
+  match kind {
+    TokenKind::Let => "'let'"
+    TokenKind::Const => "'const'"
+    TokenKind::Fn => "'fn'"
+    TokenKind::Class => "'class'"
+    TokenKind::Data => "'data'"
+    TokenKind::Trait => "'trait'"
+    TokenKind::Impl => "'impl'"
+    TokenKind::Return => "'return'"
+    TokenKind::True => "'true'"
+    TokenKind::False => "'false'"
+    TokenKind::If => "'if'"
+    TokenKind::Else => "'else'"
+    TokenKind::While => "'while'"
+    TokenKind::For => "'for'"
+    TokenKind::Break => "'break'"
+    TokenKind::Continue => "'continue'"
+    TokenKind::Import => "'import'"
+    TokenKind::From => "'from'"
+    TokenKind::Export => "'export'"
+    TokenKind::Expose => "'expose'"
+    TokenKind::SelfKw => "'self'"
+    TokenKind::Super => "'super'"
+    TokenKind::In => "'in'"
+    TokenKind::Then => "'then'"
+    TokenKind::As => "'as'"
+    TokenKind::Is => "'is'"
+    TokenKind::And => "'and'"
+    TokenKind::Or => "'or'"
+    TokenKind::Not => "'not'"
+    TokenKind::Static => "'static'"
+    TokenKind::Construct => "'construct'"
+    TokenKind::Throw => "'throw'"
+    TokenKind::Try => "'try'"
+    TokenKind::Where => "'where'"
+    TokenKind::TypeKw => "'type'"
+    TokenKind::Match => "'match'"
+    TokenKind::Native => "'native'"
+    TokenKind::Internal => "'internal'"
+    TokenKind::Private => "'private'"
+    TokenKind::Protected => "'protected'"
+    TokenKind::Module => "'module'"
+    TokenKind::Package => "'package'"
+    TokenKind::Foreign => "'foreign'"
+    TokenKind::Intrinsic => "'intrinsic'"
+    TokenKind::Primitive => "'primitive'"
+    TokenKind::Final => "'final'"
+    TokenKind::Abstract => "'abstract'"
+    TokenKind::Sealed => "'sealed'"
+    TokenKind::Hash => "'#'"
+    TokenKind::LParen => "'('"
+    TokenKind::RParen => "')'"
+    TokenKind::LBrace => "'{'"
+    TokenKind::SetLBrace => "'#{'"
+    TokenKind::RBrace => "'}'"
+    TokenKind::LBracket => "'['"
+    TokenKind::RBracket => "']'"
+    TokenKind::Equal => "'='"
+    TokenKind::EqualEqual => "'=='"
+    TokenKind::TripleEqual => "'==='"
+    TokenKind::BangEqual => "'!='"
+    TokenKind::Less => "'<'"
+    TokenKind::LessEqual => "'<='"
+    TokenKind::Spaceship => "'<=>'"
+    TokenKind::Greater => "'>'"
+    TokenKind::GreaterEqual => "'>='"
+    TokenKind::PlusEqual => "'+='"
+    TokenKind::MinusEqual => "'-='"
+    TokenKind::AsteriskEqual => "'*='"
+    TokenKind::SlashEqual => "'/='"
+    TokenKind::PercentEqual => "'%='"
+    TokenKind::Semicolon => "';'"
+    TokenKind::Colon => "':'"
+    TokenKind::ColonColon => "'::'"
+    TokenKind::Comma => "','"
+    TokenKind::Dot => "'.'"
+    TokenKind::DotDot => "'..'"
+    TokenKind::DotDotEqual => "'..='"
+    TokenKind::Ellipsis => "'...'"
+    TokenKind::Arrow => "'->'"
+    TokenKind::Subtype => "'<:'"
+    TokenKind::Conforms => "'|='"
+    TokenKind::TypeLambdaArrow => "'=>>'"
+    TokenKind::FatArrow => "'=>'"
+    TokenKind::Question => "'?'"
+    TokenKind::Coalesce => "'??'"
+    TokenKind::OptionalDot => "'?.'"
+    TokenKind::Bang => "'!'"
+    TokenKind::At => "'@'"
+    TokenKind::AtBang => "'@!'"
+    TokenKind::Plus => "'+'"
+    TokenKind::Minus => "'-'"
+    TokenKind::Asterisk => "'*'"
+    TokenKind::DoubleAsterisk => "'**'"
+    TokenKind::TripleAsterisk => "'***'"
+    TokenKind::Slash => "'/'"
+    TokenKind::SlashTilde => "'~/'"
+    TokenKind::Percent => "'%'"
+    TokenKind::ShiftLeft => "'<<'"
+    TokenKind::ShiftRight => "'>>'"
+    TokenKind::Ampersand => "'&'"
+    TokenKind::Pipe => "'|'"
+    TokenKind::Caret => "'^'"
+    TokenKind::Tilde => "'~'"
+    TokenKind::Identifier => "identifier"
+    TokenKind::FieldIdentifier => "field identifier"
+    TokenKind::Underscore => "'_'"
+    TokenKind::Integer => "integer literal"
+    TokenKind::Float => "floating-point literal"
+    TokenKind::NumericSuffix => "suffixed numeric literal"
+    TokenKind::Imaginary => "imaginary literal"
+    TokenKind::StringLiteral => "string literal"
+    TokenKind::InterpolatedString => "interpolated string"
+    TokenKind::Character => "character literal"
+    TokenKind::QuotedSymbol => "quoted symbol"
+    TokenKind::Newline => "newline"
+    TokenKind::Whitespace => "whitespace"
+    TokenKind::LineComment => "line comment"
+    TokenKind::BlockComment => "block comment"
+    TokenKind::Shebang => "shebang"
+    TokenKind::Invalid => "invalid token"
+    TokenKind::Eof => "end of input"
+  }
+}
+
+/// Reference lexical newline suppression. Greater and shift-right tokens are
+/// intentionally excluded: they can terminate type forms. The expression
+/// parser handles mandatory operands after those operators contextually.
+export fn suppressesFollowingNewline(_ kind: TokenKind) -> Bool {
+  match kind {
+    TokenKind::Plus | TokenKind::Minus | TokenKind::Asterisk |
+    TokenKind::DoubleAsterisk | TokenKind::TripleAsterisk | TokenKind::Slash |
+    TokenKind::SlashTilde | TokenKind::Percent | TokenKind::EqualEqual |
+    TokenKind::TripleEqual | TokenKind::BangEqual | TokenKind::Less |
+    TokenKind::LessEqual | TokenKind::Spaceship | TokenKind::GreaterEqual |
+    TokenKind::And | TokenKind::Or | TokenKind::Not | TokenKind::Equal |
+    TokenKind::PlusEqual | TokenKind::MinusEqual | TokenKind::AsteriskEqual |
+    TokenKind::SlashEqual | TokenKind::PercentEqual | TokenKind::Coalesce |
+    TokenKind::OptionalDot | TokenKind::Comma | TokenKind::LParen |
+    TokenKind::LBrace | TokenKind::SetLBrace | TokenKind::LBracket |
+    TokenKind::Dot | TokenKind::ColonColon | TokenKind::Colon | TokenKind::Pipe |
+    TokenKind::Conforms | TokenKind::Subtype | TokenKind::TypeLambdaArrow |
+    TokenKind::Where | TokenKind::TypeKw | TokenKind::Arrow | TokenKind::FatArrow => true
+    _ => false
+  }
+}

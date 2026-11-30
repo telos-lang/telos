@@ -1,0 +1,10 @@
+// Expected: an exact bound Family preserves the acquired selector.
+class RouteProbe {
+  init Self() {}
+  route(_ value: Int) -> Int = value + 1
+}
+
+let router = RouteProbe()
+let bound = &router.route(_)
+let result: Int = bound.call(7)
+if result != 8 { throw Error("bound family route") }

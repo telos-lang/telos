@@ -1,3 +1,5 @@
+from .production_measure import standardOutput, standardCost
+from .packaging_units import inventoryPieces(_)
 from .foundation import EntityId, ProductKey, Quantity, Piece
 from testkit import test
 from testkit.assertions import expect(_), expectEqual(_, _)
@@ -83,4 +85,20 @@ fn recursiveBillOfMaterialsConsolidatesComponents() -> Unit {
       expectEqual(items.at(0).quantity.units, 32)
     }
   }
+}
+
+@test
+fn precomputedPackagingFeedsOperationalBom() -> Unit {
+  let bolt = EntityId<ProductKey>(1)
+  let bom: BomNode = Component(bolt, Quantity<Piece>(2))
+  match inventoryPieces(standardOutput) {
+    None => expect(false)
+    Some(quantity) => {
+      match requirements(bom, quantity: quantity) {
+        None => expect(false)
+        Some(result) => expectEqual(result.at(0).quantity.units, 576)
+      }
+    }
+  }
+  expectEqual(standardCost.minorUnits, 59500)
 }

@@ -1,0 +1,121 @@
+//! Test-only normalized expression tree. Deliberately rejects unsupported
+//! or desugared forms rather than pretending every AST is comparable.
+
+from telos_parser import (
+  ParseOutput,
+  ExprId,
+  Expr,
+  CallArgument,
+  TokenIndex,
+)
+
+fn node(_ kind: String, _ children: List<String>) -> String {
+  if children.size == 0 {
+    return "(" + kind + ")"
+  }
+  "(" + kind + " " + children.join(" ") + ")"
+}
+
+fn atom(_ kind: String, _ text: String) -> String {
+  node(kind, [text.byteCount.toString + ":" + text])
+}
+
+fn spelling(_ output: ParseOutput<ExprId>, _ token: TokenIndex) -> String {
+  output.tokens.at(token).span.text(output.source.text).unwrap
+}
+
+fn optional(_ output: ParseOutput<ExprId>, _ value: Option<ExprId>) -> String {
+  match value {
+    Some(id) => normalize(output, id)
+    None => "(absent)"
+  }
+}
+
+fn arguments(_ output: ParseOutput<ExprId>, _ args: List<CallArgument>) -> String {
+  let children = List<String>()
+  let mut i = 0
+  while i < args.size {
+    let child = match args.at(i) {
+      CallArgument::Positional(value) => node("pos", [normalize(output, value)])
+      CallArgument::Labeled(label, value) => node("label", [
+        atom("name", spelling(output, label)),
+        normalize(output, value),
+      ])
+      _ => { throw Error("unsupported normalized argument") }
+    }
+    children.append(child)
+    i = i + 1
+  }
+  node("args", children)
+}
+
+fn normalize(_ output: ParseOutput<ExprId>, _ id: ExprId) -> String {
+  match output.arena.get(id).value {
+    Expr::Name(token) => atom("name", spelling(output, token))
+    Expr::Literal(token) => atom("literal", spelling(output, token))
+    Expr::Group(inner) => normalize(output, inner)
+    Expr::Unary(operator, operand) => node("unary", [
+      atom("op", spelling(output, operator)),
+      normalize(output, operand),
+    ])
+    Expr::Binary(left, operator, right) => node("binary", [
+      atom("op", spelling(output, operator)),
+      normalize(output, left),
+      normalize(output, right),
+    ])
+    Expr::RelationChain(operands, operators) => {
+      let ops = List<String>()
+      let values = List<String>()
+      let mut i = 0
+      while i < operators.size {
+        ops.append(atom("op", spelling(output, operators.at(i))))
+        i = i + 1
+      }
+      i = 0
+      while i < operands.size {
+        values.append(normalize(output, operands.at(i)))
+        i = i + 1
+      }
+      node("chain", [node("ops", ops), node("operands", values)])
+    }
+    Expr::Range(lower, operator, upper) => node("range", [
+      atom("op", spelling(output, operator)),
+      optional(output, lower),
+      optional(output, upper),
+    ])
+    Expr::Membership(subject, _, negated, collection) => node("membership", [
+      atom("op", if negated then "not in" else "in"),
+      normalize(output, subject),
+      normalize(output, collection),
+    ])
+    Expr::CandidateMembership(subject, _, strict, negated, candidates) => {
+      let op = (if strict then "is!" else "is") + (if negated then " not in" else " in")
+      node("candidate", [
+        atom("op", op),
+        normalize(output, subject),
+        normalize(output, candidates),
+      ])
+    }
+    Expr::Member(receiver, operator, name) => {
+      if spelling(output, operator) != "." {
+        throw Error("unsupported normalized member separator")
+      }
+      node("member", [normalize(output, receiver), atom("name", spelling(output, name))])
+    }
+    Expr::Call(callee, args) => node("call", [
+      normalize(output, callee),
+      arguments(output, args),
+    ])
+    Expr::Subscript(receiver, args) => node("subscript", [
+      normalize(output, receiver),
+      arguments(output, args),
+    ])
+    _ => { throw Error("unsupported normalized expression") }
+  }
+}
+
+/// Canonical expression structure, independent of arena allocation indices.
+/// This is a test oracle subset, not a public syntax serialization format.
+export fn normalizeExpression(_ output: ParseOutput<ExprId>) -> String {
+  normalize(output, output.root)
+}

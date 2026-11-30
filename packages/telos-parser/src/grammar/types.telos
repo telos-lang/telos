@@ -1,0 +1,436 @@
+//! Type-form, static argument, protocol and contextual angle grammar.
+
+from ..source import TokenIndex
+from ..token import (
+  TokenKind,
+  isTrivia(_),
+)
+from ..diagnostic import DiagnosticCode
+from ..syntax.identity import TypeId
+from ..syntax.selectors import SelectorSlotSyntax
+from ..syntax.types import TypeSyntax, RecordTypeField, RecordTypeRemainder, RecordKey
+from .context import GrammarContext
+
+fn literalHead(_ kind: TokenKind) -> Bool {
+  match kind {
+    TokenKind::Integer | TokenKind::Float | TokenKind::NumericSuffix |
+    TokenKind::Imaginary | TokenKind::StringLiteral | TokenKind::Character |
+    TokenKind::True | TokenKind::False | TokenKind::Hash | TokenKind::QuotedSymbol => true
+    _ => false
+  }
+}
+
+fn groupedValueAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let state = session.state
+  if not state.at(TokenKind::LParen) {
+    return false
+  }
+  let next = state.lookKind(1)
+  literalHead(next) or (next === TokenKind::Minus and literalHead(state.lookKind(2)))
+}
+
+/// A qualified constructor with a literal first operand is a static value
+/// argument, rather than an exact-case selector with placeholder slots.
+fn qualifiedValueAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if not grammarState.at(TokenKind::Identifier) {
+    return false
+  }
+  let mut i = 1
+  while grammarState.lookKind(i) === TokenKind::ColonColon and
+    grammarState.lookKind(i + 1) === TokenKind::Identifier {
+    i = i + 2
+  }
+  if i == 1 or not (grammarState.lookKind(i) === TokenKind::LParen) {
+    return false
+  }
+  let first = grammarState.lookKind(i + 1)
+  match first {
+    TokenKind::Integer | TokenKind::Float | TokenKind::NumericSuffix |
+    TokenKind::StringLiteral | TokenKind::Character | TokenKind::True |
+    TokenKind::False | TokenKind::Hash | TokenKind::QuotedSymbol |
+    TokenKind::Minus => true
+    _ => false
+  }
+}
+
+/// Parses a type, static operand, named argument, hole or pack contribution.
+export fn parseGenericArgument<C>(_ session: C) -> TypeId
+  where C |= GrammarContext
+{
+  let state = session.state
+  let start = state.start
+  if state.depth >= 128 {
+    state.report(DiagnosticCode::DepthLimit, "generic argument nesting limit")
+    if not state.boundary and not state.at(TokenKind::Greater) and not state.at(TokenKind::ShiftRight) {
+      state.advance()
+    }
+    return state.arena.add(TypeSyntax::Error, span: state.spanFrom(start))
+  }
+  state.depth = state.depth + 1
+  let result = parseGenericArgumentInner(session)
+  state.depth = state.depth - 1
+  result
+}
+
+fn parseGenericArgumentInner<C>(_ session: C) -> TypeId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.consume(TokenKind::Colon) {
+    let name = grammarState.expectName()
+    return grammarState.arena.add(TypeSyntax::MemberNameArgument(name), span: grammarState.spanFrom(start))
+  }
+  if grammarState.consume(TokenKind::Underscore) {
+    return grammarState.arena.add(TypeSyntax::InferenceHole, span: grammarState.spanFrom(start))
+  }
+  if qualifiedValueAhead(session) or groupedValueAhead(session) {
+    let value = if groupedValueAhead(session) then session.parseParenthesized() else session.parseExpressionAt(10)
+    return grammarState.arena.add(TypeSyntax::StaticExpression(value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Hash) or grammarState.at(TokenKind::QuotedSymbol) or
+    (grammarState.at(TokenKind::Minus) and (grammarState.peekKind() === TokenKind::Integer or
+    grammarState.peekKind() === TokenKind::Float)) {
+    let value = if grammarState.at(TokenKind::Minus) then session.parseExpressionAt(10) else session.parsePrefix()
+    return grammarState.arena.add(TypeSyntax::StaticExpression(value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Identifier) and grammarState.peekKind() === TokenKind::Colon {
+    let name = grammarState.advance()
+    grammarState.advance()
+    grammarState.skipNewlines()
+    let value = parseGenericArgument(session)
+    return grammarState.arena.add(TypeSyntax::LabeledArgument(name, value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Identifier) and grammarState.peekKind() === TokenKind::Equal {
+    let name = grammarState.advance()
+    grammarState.advance()
+    grammarState.skipNewlines()
+    let value = parseGenericArgument(session)
+    return grammarState.arena.add(TypeSyntax::NamedArgument(name, value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+    grammarState.at(TokenKind::TripleAsterisk) {
+    let mode = grammarState.kind
+    grammarState.advance()
+    if grammarState.consume(TokenKind::Colon) {
+      grammarState.skipNewlines()
+      let constraint: Option<TypeId> = if grammarState.consume(TokenKind::Ellipsis) then None else Some(parseTypeForm(session, 0))
+      return grammarState.arena.add(TypeSyntax::PackRemainder(mode, constraint), span: grammarState.spanFrom(start))
+    }
+    let value = parseTypeForm(session, 0)
+    return grammarState.arena.add(TypeSyntax::Expansion(mode, value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Integer) or grammarState.at(TokenKind::Float) or
+    grammarState.at(TokenKind::NumericSuffix) or grammarState.at(TokenKind::StringLiteral) or
+    grammarState.at(TokenKind::Character) or grammarState.at(TokenKind::True) or grammarState.at(TokenKind::False) {
+    let token = grammarState.advance()
+    return grammarState.arena.add(TypeSyntax::StaticLiteral(token), span: grammarState.spanFrom(start))
+  }
+  parseTypeForm(session, 0)
+}
+
+fn typeLambdaAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if not grammarState.at(TokenKind::Less) {
+    return false
+  }
+  let mut i = grammarState.position
+  let mut depth = 0
+  while i < grammarState.tokens.size {
+    let kind = grammarState.tokens.at(TokenIndex(i)).kind
+    if kind === TokenKind::Eof or kind === TokenKind::Semicolon or kind === TokenKind::LBrace {
+      return false
+    }
+    if kind === TokenKind::Less {
+      depth = depth + 1
+    }
+    if kind === TokenKind::ShiftLeft {
+      depth = depth + (if i == grammarState.position and grammarState.pendingLess then 1 else 2)
+    }
+    if kind === TokenKind::Greater {
+      depth = depth - 1
+    }
+    if kind === TokenKind::ShiftRight {
+      depth = depth - 2
+    }
+    if depth == 0 {
+      i = i + 1
+      while i < grammarState.tokens.size - 1 and (isTrivia(grammarState.tokens.at(TokenIndex(i)).kind) or
+        grammarState.tokens.at(TokenIndex(i)).kind === TokenKind::Newline) {
+        i = i + 1
+      }
+      return grammarState.tokens.at(TokenIndex(i)).kind === TokenKind::TypeLambdaArrow
+    }
+    if depth < 0 {
+      return false
+    }
+    i = i + 1
+  }
+  false
+}
+
+fn parseTypeAtom<C>(_ session: C) -> TypeId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.at(TokenKind::LBrace) {
+    return parseRecordType(session)
+  }
+  if typeLambdaAhead(session) {
+    let parameters = session.parseGenerics()
+    grammarState.skipNewlines()
+    grammarState.expect(TokenKind::TypeLambdaArrow)
+    grammarState.skipNewlines()
+    let result = parseTypeForm(session, 0)
+    return grammarState.arena.add(TypeSyntax::Lambda(parameters, result), span: grammarState.spanFrom(start))
+  }
+  if grammarState.consume(TokenKind::Less) {
+    let subject = parseTypeForm(session, 0)
+    grammarState.expect(TokenKind::As)
+    let authority = parseTypeForm(session, 0)
+    grammarState.closeAngle()
+    grammarState.expect(TokenKind::ColonColon)
+    let name = grammarState.expectName()
+    return grammarState.arena.add(TypeSyntax::QualifiedProjection(subject, authority, name), span: grammarState.spanFrom(start))
+  }
+  if grammarState.contextual("any") {
+    grammarState.advance()
+    let requirement = parseTypeForm(session, 3)
+    return grammarState.arena.add(TypeSyntax::Existential(requirement), span: grammarState.spanFrom(start))
+  }
+  if grammarState.consume(TokenKind::LParen) {
+    let previousBoundary = grammarState.closureTypeBoundary
+    grammarState.closureTypeBoundary = false
+    let elements = List<TypeId>()
+    grammarState.skipNewlines()
+    let mut comma = false
+    while not grammarState.at(TokenKind::RParen) and not grammarState.at(TokenKind::Eof) {
+      elements.append(parseGenericArgument(session))
+      grammarState.skipNewlines()
+      if not grammarState.consume(TokenKind::Comma) {
+        break
+      }
+      comma = true
+      grammarState.skipNewlines()
+    }
+    grammarState.expect(TokenKind::RParen)
+    grammarState.closureTypeBoundary = previousBoundary
+    if elements.size == 1 and not comma {
+      return grammarState.arena.add(TypeSyntax::Group(elements.at(0)), span: grammarState.spanFrom(start))
+    }
+    return grammarState.arena.add(TypeSyntax::Tuple(elements), span: grammarState.spanFrom(start))
+  }
+  if grammarState.contextual("protocol") and grammarState.peekKind() === TokenKind::LBrace {
+    grammarState.advance()
+    let body = session.parseProtocolBody()
+    return grammarState.arena.add(TypeSyntax::Protocol(body.members, body.tail), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Identifier) {
+    let token = grammarState.advance()
+    return grammarState.arena.add(TypeSyntax::Name(token), span: grammarState.spanFrom(start))
+  }
+  grammarState.report(DiagnosticCode::ExpectedToken, "expected type")
+  if not grammarState.boundary and not grammarState.at(TokenKind::Greater) and
+    not grammarState.at(TokenKind::ShiftRight) {
+    grammarState.advance()
+  }
+  grammarState.arena.add(TypeSyntax::Error, span: grammarState.spanFrom(start))
+}
+
+fn parseRecordTypeKey<C>(_ session: C) -> RecordKey
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.consume(TokenKind::LBracket) {
+    grammarState.skipNewlines()
+    let value = session.parseExpressionAt(0)
+    grammarState.expect(TokenKind::RBracket)
+    return RecordKey::Computed(value)
+  }
+  grammarState.consume(TokenKind::Hash)
+  if grammarState.at(TokenKind::StringLiteral) or grammarState.at(TokenKind::QuotedSymbol) {
+    return RecordKey::Name(grammarState.advance())
+  }
+  RecordKey::Name(grammarState.expectName())
+}
+
+fn parseRecordType<C>(_ session: C) -> TypeId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let fields = List<RecordTypeField>()
+  let mut remainder: Option<RecordTypeRemainder> = None
+  grammarState.skipNewlines()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    if grammarState.consume(TokenKind::Ellipsis) {
+      remainder = Some(RecordTypeRemainder::Open)
+      grammarState.skipNewlines()
+      grammarState.consume(TokenKind::Comma)
+      break
+    }
+    if grammarState.consume(TokenKind::DoubleAsterisk) {
+      if grammarState.consume(TokenKind::Colon) {
+        if grammarState.consume(TokenKind::Ellipsis) {
+          remainder = Some(RecordTypeRemainder::Open)
+        } else {
+          remainder = Some(RecordTypeRemainder::TypedValue(parseTypeForm(session, 0)))
+        }
+      } else if grammarState.consume(TokenKind::LBracket) {
+        let key = parseTypeForm(session, 0)
+        grammarState.expect(TokenKind::RBracket)
+        grammarState.expect(TokenKind::Colon)
+        if grammarState.consume(TokenKind::Ellipsis) {
+          remainder = Some(RecordTypeRemainder::TypedKey(key))
+        } else {
+          remainder = Some(RecordTypeRemainder::Typed(key, parseTypeForm(session, 0)))
+        }
+      } else {
+        remainder = Some(RecordTypeRemainder::Captured(grammarState.expectName()))
+      }
+      grammarState.skipNewlines()
+      grammarState.consume(TokenKind::Comma)
+      break
+    }
+    let key = parseRecordTypeKey(session)
+    let optional = grammarState.consume(TokenKind::Question)
+    grammarState.expect(TokenKind::Colon)
+    grammarState.skipNewlines()
+    let annotation = parseTypeForm(session, 0)
+    fields.append(RecordTypeField(key, optional, annotation))
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+  grammarState.skipNewlines()
+  grammarState.expect(TokenKind::RBrace)
+  grammarState.arena.add(TypeSyntax::Record(fields, remainder), span: grammarState.spanFrom(start))
+}
+
+fn parseMemberArguments<C>(_ session: C, _ end: TokenKind) -> List<TypeId>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let arguments = List<TypeId>()
+  grammarState.skipNewlines()
+
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    if end === TokenKind::Greater and grammarState.at(TokenKind::ShiftRight) {
+      break
+    }
+    let before = grammarState.position
+    arguments.append(parseGenericArgument(session))
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) or grammarState.position == before {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+
+  if end === TokenKind::Greater {
+    grammarState.closeAngle()
+  } else {
+    grammarState.expect(end)
+  }
+  arguments
+}
+
+/// Parses type forms with precedence for union, intersection and callable forms.
+export fn parseTypeForm<C>(_ session: C, _ minimum: Int) -> TypeId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "type nesting limit")
+    if not grammarState.boundary {
+      grammarState.advance()
+    }
+    return grammarState.arena.add(TypeSyntax::Error, span: grammarState.spanFrom(start))
+  }
+  grammarState.depth = grammarState.depth + 1
+  let mut left = parseTypeAtom(session)
+  while true {
+    if grammarState.openAngle() {
+      let arguments = List<TypeId>()
+      grammarState.skipNewlines()
+      while not grammarState.at(TokenKind::Greater) and not grammarState.at(TokenKind::ShiftRight) and
+        not grammarState.at(TokenKind::Eof) {
+        arguments.append(parseGenericArgument(session))
+        grammarState.skipNewlines()
+        if not grammarState.consume(TokenKind::Comma) {
+          break
+        }
+        grammarState.skipNewlines()
+      }
+      grammarState.closeAngle()
+      left = grammarState.arena.add(TypeSyntax::Application(left, arguments), span: grammarState.spanFrom(start))
+    } else if grammarState.consume(TokenKind::LBracket) {
+      let arguments = parseMemberArguments(session, TokenKind::RBracket)
+      left = grammarState.arena.add(
+        TypeSyntax::SubscriptProjection(left, arguments),
+        span: grammarState.spanFrom(start),
+      )
+    } else if grammarState.consume(TokenKind::ColonColon) {
+      let subject = left
+      let name = grammarState.expectName()
+
+      if grammarState.openAngle() {
+        let arguments = parseMemberArguments(session, TokenKind::Greater)
+        left = grammarState.arena.add(
+          TypeSyntax::MemberProjection(subject, name, arguments),
+          span: grammarState.spanFrom(start),
+        )
+      } else {
+        left = grammarState.arena.add(
+          TypeSyntax::Associated(subject, name),
+          span: grammarState.spanFrom(start),
+        )
+      }
+
+      if grammarState.consume(TokenKind::LParen) {
+        let slots = session.parseSelectorSlots(TokenKind::RParen)
+        let mut i = 0
+        while i < slots.size {
+          match slots.at(i) {
+            SelectorSlotSyntax::Gap(_) => {
+              grammarState.report(DiagnosticCode::UnexpectedToken, "exact case cannot contain a selector gap")
+            }
+            _ => {}
+          }
+          i = i + 1
+        }
+        left = grammarState.arena.add(TypeSyntax::ExactCase(left, slots), span: grammarState.spanFrom(start))
+      }
+    } else if grammarState.consume(TokenKind::Dot) {
+      left = grammarState.arena.add(TypeSyntax::Associated(left, grammarState.expectName()), span: grammarState.spanFrom(start))
+    } else if not grammarState.closureTypeBoundary and minimum <= 1 and grammarState.consume(TokenKind::Pipe) {
+      grammarState.skipNewlines()
+      let right = parseTypeForm(session, 2)
+      left = grammarState.arena.add(TypeSyntax::Union(left, right), span: grammarState.spanFrom(start))
+    } else if minimum <= 2 and grammarState.consume(TokenKind::Ampersand) {
+      grammarState.skipNewlines()
+      let right = parseTypeForm(session, 3)
+      left = grammarState.arena.add(TypeSyntax::Intersection(left, right), span: grammarState.spanFrom(start))
+    } else if minimum == 0 and grammarState.consume(TokenKind::Arrow) {
+      grammarState.skipNewlines()
+      let right = parseTypeForm(session, 0)
+      left = grammarState.arena.add(TypeSyntax::Callable(left, right), span: grammarState.spanFrom(start))
+    } else {
+      break
+    }
+  }
+  grammarState.depth = grammarState.depth - 1
+  left
+}

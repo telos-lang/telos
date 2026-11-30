@@ -1,0 +1,5 @@
+from measure.standard.si.temperature import degC
+
+fn reject() -> Any {
+  2degC + 3degC // ERROR: absolute affine points cannot be added
+}

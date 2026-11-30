@@ -1,0 +1,76 @@
+//! Expression syntax before dispatch, desugaring or type elaboration.
+
+from ..source import TokenIndex
+from .arguments import (
+  CallArgument,
+  ClosureParameterSyntax,
+  CollectionKind,
+  ProductEntry,
+)
+from .control import (
+  HandlerClause,
+  ForLane,
+  MatchArm,
+)
+from .identity import (
+  ExprId,
+  ItemId,
+  PatternId,
+  TypeId,
+)
+from .members import Member
+from .selectors import (
+  ReferenceTarget,
+  SelectorSyntax,
+)
+
+/// Source expression syntax; semantic dispatch and lowering are deferred.
+export data Expr {
+  Literal(_ token: TokenIndex)
+  Ellipsis(_ token: TokenIndex)
+  Name(_ token: TokenIndex)
+  Group(_ child: ExprId)
+  Tuple(_ elements: List<ExprId>)
+  ProductTuple(_ elements: List<ProductEntry>)
+  ListLiteral(_ elements: List<ExprId>)
+  TypedListLiteral(_ arguments: List<TypeId>, _ literal: ExprId)
+  TypeForm(_ form: TypeId)
+  Collection(_ kind: CollectionKind, _ entries: List<ProductEntry>)
+  Closure(_ parameters: List<ClosureParameterSyntax>, _ body: ExprId)
+  Throw(_ value: ExprId)
+  Try(_ protectedBody: ExprId, _ clauses: List<HandlerClause>)
+  Unary(_ operator: TokenIndex, _ operand: ExprId)
+  Binary(_ left: ExprId, _ operator: TokenIndex, _ right: ExprId)
+  Assignment(_ target: ExprId, _ operator: TokenIndex, _ value: ExprId)
+  CandidateMembership(
+    _ subject: ExprId,
+    _ operator: TokenIndex,
+    _ strict: Bool,
+    _ negated: Bool,
+    _ candidates: ExprId,
+  )
+  OptionalSend(_ receiver: ExprId, _ name: TokenIndex, _ arguments: Option<List<CallArgument>>)
+  ThenBinding(_ binding: ItemId, _ body: ExprId)
+  RelationChain(_ operands: List<ExprId>, _ operators: List<TokenIndex>)
+  TypeTest(_ subject: ExprId, _ operator: TokenIndex, _ negated: Bool, _ target: TypeId)
+  Call(_ callee: ExprId, _ arguments: List<CallArgument>)
+  TrailingCall(_ callee: ExprId, _ arguments: List<CallArgument>)
+  RecordConstruction(_ target: ExprId, _ entries: List<ProductEntry>)
+  DefaultArgument(_ token: TokenIndex)
+  Cast(_ subject: ExprId, _ operator: TokenIndex, _ target: TypeId)
+  Membership(_ subject: ExprId, _ operator: TokenIndex, _ negated: Bool, _ collection: ExprId)
+  Subscript(_ receiver: ExprId, _ arguments: List<CallArgument>)
+  Member(_ receiver: ExprId, _ operator: TokenIndex, _ name: TokenIndex)
+  TypeApplication(_ receiver: ExprId, _ arguments: List<TypeId>)
+  Symbol(_ selector: SelectorSyntax)
+  CallableReference(_ target: ReferenceTarget, _ selector: SelectorSyntax)
+  If(_ condition: ExprId, _ consequent: ExprId, _ alternative: Option<ExprId>)
+  IfLet(_ binding: ItemId, _ consequent: ExprId, _ alternative: Option<ExprId>)
+  Block(_ items: List<ItemId>)
+  Match(_ subject: ExprId, _ arms: List<MatchArm>)
+  While(_ condition: ExprId, _ body: ExprId)
+  WhileLet(_ binding: ItemId, _ body: ExprId)
+  For(_ lanes: List<ForLane>, _ body: ExprId)
+  Range(_ lower: Option<ExprId>, _ operator: TokenIndex, _ upper: Option<ExprId>)
+  Error
+}

@@ -1,0 +1,259 @@
+//! Bindings, module directives, statement dispatch and separator recovery.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import TokenKind
+from ..diagnostic import DiagnosticCode
+from ..syntax.declarations import NominalKind
+from ..syntax.expressions import Expr
+from ..syntax.identity import ExprId, TypeId, ItemId
+from ..syntax.items import Item
+from ..syntax.modules import ModulePath, ModuleSelection, ModuleDirective
+from ..syntax.selectors import SelectorSyntax
+from .context import GrammarContext
+
+/// Parses a runtime or static binding with a source pattern.
+export fn parseBinding<C>(_ session: C, _ constant: Bool) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  parseBindingAfterKeyword(session, start, constant)
+}
+
+fn parseBindingAfterKeyword<C>(_ session: C, _ start: ByteOffset, _ constant: Bool) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mutable = not constant and grammarState.at(TokenKind::Identifier) and grammarState.text(grammarState.index) == "mut" and not (grammarState.peekKind() === TokenKind::Equal) and not (grammarState.peekKind() === TokenKind::Colon)
+  if mutable {
+    grammarState.advance()
+  }
+  let target = session.parsePattern()
+  let annotation: Option<TypeId> = if grammarState.consume(TokenKind::Colon) then Some(session.parseTypeForm(0)) else None
+  let initializer: Option<ExprId> = if grammarState.consume(TokenKind::Equal) then Some(session.parseExpressionAt(0)) else None
+  if initializer.isNone and (not mutable or annotation.isNone) {
+    grammarState.report(DiagnosticCode::ExpectedToken, "binding requires initializer")
+  }
+  grammarState.arena.add(Item::Binding(mutable, constant, target, annotation, initializer), span: grammarState.spanFrom(start))
+}
+
+fn parseModulePath<C>(_ session: C) -> ModulePath
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let mut depth = 0
+  while grammarState.at(TokenKind::Dot) or grammarState.at(TokenKind::DotDot) or
+    grammarState.at(TokenKind::Ellipsis) {
+    if grammarState.at(TokenKind::Dot) {
+      depth = depth + 1
+    } else if grammarState.at(TokenKind::DotDot) {
+      depth = depth + 2
+    } else {
+      depth = depth + 3
+    }
+    grammarState.advance()
+  }
+  let segments = List<TokenIndex>()
+  if depth == 0 or (not grammarState.boundary and not grammarState.at(TokenKind::Import) and
+    not grammarState.at(TokenKind::As)) {
+    segments.append(grammarState.wordToken())
+  }
+  while grammarState.consume(TokenKind::Dot) {
+    let before = grammarState.position
+    segments.append(grammarState.wordToken())
+    if grammarState.position == before {
+      break
+    }
+  }
+  ModulePath(depth, segments, grammarState.spanFrom(start))
+}
+
+fn parseModuleSelections<C>(_ session: C) -> List<ModuleSelection>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let grouped = grammarState.consume(TokenKind::LParen)
+  let selections = List<ModuleSelection>()
+  if grouped {
+    grammarState.skipNewlines()
+  }
+  while not grammarState.at(TokenKind::Newline) and not grammarState.at(TokenKind::Semicolon) and
+    not grammarState.at(TokenKind::Eof) and not grammarState.at(TokenKind::RParen) and
+    not grammarState.at(TokenKind::From) {
+    let before = grammarState.position
+    let start = grammarState.start
+    let name = grammarState.wordToken()
+    let adjacent = grammarState.start.value == grammarState.lastEnd.value
+    let selector: Option<SelectorSyntax> = if adjacent and (grammarState.at(TokenKind::LParen) or grammarState.at(TokenKind::Ellipsis) or grammarState.at(TokenKind::Equal)) then Some(session.parseSelectorSuffix(Some(name), start, false, true)) else None
+    let alias: Option<TokenIndex> = if grammarState.consume(TokenKind::As) then Some(grammarState.expectName()) else None
+    selections.append(ModuleSelection(name, selector, alias, grammarState.spanFrom(start)))
+    if grouped {
+      grammarState.skipNewlines()
+    }
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  if grouped {
+    grammarState.skipNewlines()
+    grammarState.expect(TokenKind::RParen)
+  }
+  if selections.size == 0 {
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected module selection")
+  }
+  selections
+}
+
+fn parseModuleDirective<C>(_ session: C) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let keyword = grammarState.kind
+  grammarState.advance()
+  let mut directive: ModuleDirective = ModuleDirective::Export(List<ModuleSelection>())
+  if keyword === TokenKind::Import {
+    let path = parseModulePath(session)
+    let alias: Option<TokenIndex> = if grammarState.consume(TokenKind::As) then Some(grammarState.expectName()) else None
+    directive = ModuleDirective::WholeImport(path, alias)
+  } else if keyword === TokenKind::From {
+    let path = parseModulePath(session)
+    grammarState.expect(TokenKind::Import)
+    directive = ModuleDirective::SelectiveImport(path, parseModuleSelections(session))
+  } else if keyword === TokenKind::Export {
+    let selections = parseModuleSelections(session)
+    if grammarState.consume(TokenKind::From) {
+      directive = ModuleDirective::Reexport(selections, parseModulePath(session))
+    } else {
+      directive = ModuleDirective::Export(selections)
+    }
+  } else if keyword === TokenKind::Expose {
+    let path = parseModulePath(session)
+    if path.relativeDepth != 1 or path.segments.size != 1 {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "expose requires one immediate child")
+    }
+    directive = ModuleDirective::Expose(path)
+  }
+  grammarState.arena.add(Item::ModuleDirective(directive), span: grammarState.spanFrom(start))
+}
+
+/// Dispatches the current source head to its declaration or statement production.
+export fn parseItem<C>(_ session: C) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let begin = grammarState.index
+  if grammarState.at(TokenKind::AtBang) {
+    return grammarState.arena.add(Item::ModuleAttribute(session.parseAttribute()), span: grammarState.spanFrom(start))
+  }
+  let attrs = session.parseAttributes()
+  if session.declarationAhead() {
+    let mods = session.parseModifiers()
+    if grammarState.at(TokenKind::Data) {
+      return session.parseDataDeclaration(start, begin, attrs, mods)
+    }
+    if grammarState.at(TokenKind::Fn) {
+      return session.parseFunctionDeclaration(start, begin, attrs, mods)
+    }
+    if grammarState.at(TokenKind::Class) {
+      return session.parseNominalDeclaration(start, begin, attrs, mods, NominalKind::Class)
+    }
+    if grammarState.at(TokenKind::Trait) {
+      return session.parseNominalDeclaration(start, begin, attrs, mods, NominalKind::Trait)
+    }
+    if grammarState.contextual("protocol") {
+      return session.parseNominalDeclaration(start, begin, attrs, mods, NominalKind::Protocol)
+    }
+    if grammarState.contextual("object") {
+      return session.parseNominalDeclaration(start, begin, attrs, mods, NominalKind::Object)
+    }
+    if grammarState.at(TokenKind::Impl) {
+      return session.parseImplementationDeclaration(start, begin, attrs, mods)
+    }
+    if grammarState.at(TokenKind::TypeKw) {
+      return grammarState.arena.add(Item::TypeDefinition(session.parseTypeDeclaration(begin, attrs, mods, false)), span: grammarState.spanFrom(start))
+    }
+  }
+  if attrs.size > 0 {
+    if grammarState.depth >= 128 or grammarState.at(TokenKind::Eof) or grammarState.at(TokenKind::RBrace) {
+      grammarState.report(DiagnosticCode::ExpectedToken, "dangling attribute")
+      return grammarState.arena.add(Item::Error, span: grammarState.spanFrom(start))
+    }
+    grammarState.depth = grammarState.depth + 1
+    let value = parseItem(session)
+    grammarState.depth = grammarState.depth - 1
+    return grammarState.arena.add(Item::Attributed(attrs, value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Export) and (grammarState.peekKind() === TokenKind::Let or
+    grammarState.peekKind() === TokenKind::Const) {
+    grammarState.advance()
+    let value = parseBinding(session, grammarState.at(TokenKind::Const))
+    return grammarState.arena.add(Item::ExportedBinding(value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Let) {
+    let binding = parseBinding(session, false)
+    if grammarState.consume(TokenKind::Then) {
+      grammarState.skipNewlines()
+      let body = session.parseExpressionAt(0)
+      let value = grammarState.arena.add(Expr::ThenBinding(binding, body), span: grammarState.spanFrom(start))
+      return grammarState.arena.add(Item::Expression(value), span: grammarState.spanFrom(start))
+    }
+    return binding
+  }
+  if grammarState.at(TokenKind::Const) and not (grammarState.peekKind() === TokenKind::Data) and
+    not (grammarState.peekKind() === TokenKind::Fn) and not (grammarState.peekKind() === TokenKind::TypeKw) {
+    return parseBinding(session, true)
+  }
+  if grammarState.consume(TokenKind::Return) {
+    let value: Option<ExprId> = if grammarState.boundary then None else Some(session.parseExpressionAt(0))
+    return grammarState.arena.add(Item::Return(value), span: grammarState.spanFrom(start))
+  }
+  if grammarState.consume(TokenKind::Break) {
+    return grammarState.arena.add(Item::Break, span: grammarState.spanFrom(start))
+  }
+  if grammarState.consume(TokenKind::Continue) {
+    return grammarState.arena.add(Item::Continue, span: grammarState.spanFrom(start))
+  }
+  if grammarState.at(TokenKind::Import) or grammarState.at(TokenKind::From) or
+    grammarState.at(TokenKind::Export) or grammarState.at(TokenKind::Expose) {
+    return parseModuleDirective(session)
+  }
+  let expression = session.parseExpressionAt(0)
+  grammarState.arena.add(Item::Expression(expression), span: grammarState.spanFrom(start))
+}
+
+/// Parses a sequence until the owning delimiter or EOF.
+export fn parseItems<C>(_ session: C, _ end: TokenKind) -> List<ItemId>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<ItemId>()
+  grammarState.skipSeparators()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    result.append(parseItem(session))
+    if grammarState.position == before {
+      grammarState.report(DiagnosticCode::StalledProduction, "parser made no progress")
+      grammarState.advance()
+    } else if not grammarState.at(end) and not grammarState.at(TokenKind::Eof) and
+      not grammarState.at(TokenKind::Newline) and not grammarState.at(TokenKind::Semicolon) {
+      grammarState.report(DiagnosticCode::UnexpectedToken, "expected statement separator")
+      grammarState.recoverMember()
+      if not grammarState.at(end) and grammarState.at(TokenKind::RBrace) {
+        grammarState.advance()
+      }
+    }
+    grammarState.skipSeparators()
+  }
+  result
+}

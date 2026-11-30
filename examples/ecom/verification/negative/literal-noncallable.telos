@@ -1,0 +1,4 @@
+fn reject() -> Any {
+  let pallets = 3
+  10pallets // ERROR: resolved binding is not callable
+}

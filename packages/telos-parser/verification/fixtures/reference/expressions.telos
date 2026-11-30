@@ -1,0 +1,21 @@
+let values = List<Int>()
+let result = values.iter
+  .filter |value| value > 0
+  .map |value| value + 1
+
+let ref = &values.append(_)
+let selector = #render(_, debug)
+let projection = &Option<Int>::Some(_)
+let lookup = &Counter#count
+
+let membership = item not in values
+let record = { name: "x", count: 2 }
+let tuple = (1, label: 2)
+
+let matched = match value {
+  Outcome::Value(_, ..., debug: flag) => flag
+  _ => false
+}
+
+let {name, id: value, **rest} = record
+try { load() } on ReadError error { recover(error) } catch other { fallback(other) } ensure { close() }

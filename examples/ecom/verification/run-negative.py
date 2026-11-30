@@ -46,6 +46,7 @@ def fixture_package(directory, fixture):
         '[package]\nname = "ecom_negative"\nnamespace = "ecom_negative"\n'
         'version = "0.1.0"\n\n[lib]\n\n[dependencies]\n'
         f'ecom = {{ path = {json.dumps(str(ECOM))} }}\n'
+        f'measure = {{ path = {json.dumps(str(ECOM.parent.parent / "packages" / "measure"))} }}\n'
     )
     return manifest
 

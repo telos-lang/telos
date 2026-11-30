@@ -1,0 +1,10 @@
+let value = item?.render(1)
+let chosen = if let Some(x) = item then x else 0
+let selected = item is! not in choices
+let bound = let x = 1 then x + 1
+type Renderable = protocol {
+  name -> String
+  optional render(_ input: Int) -> String
+  ...
+}
+type Applied = Functor<<T: Type> =>> List<T>>

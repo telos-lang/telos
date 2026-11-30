@@ -1,0 +1,98 @@
+//! Precomputed warehouse and manufacturing profiles, consumed at runtime.
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+from measure.standard.kinds import Mass, ElapsedTime, Length, Volume, Energy, Power
+from measure.standard.si.base import kg, g, s, min, h, m, cm
+from measure.standard.si.geometry import L
+from measure.standard.si.mechanics import kW, kJ
+from .commercial_units import ExactCharge, MassTariff, LaborTariff, usdPerKg(_), usdPerHour(_), operationalMoney(_)
+from .packaging_units import CaseCount, ItemCount, ItemsPerCase, cases, items, itemsPerCase, inventoryPieces(_)
+from .fiscal import Currency, FiscalAmount, Rounding
+from universe.diagnostic import ArgumentError
+from testkit import test
+from testkit.assertions import expect(_), expectEqual(_, _)
+
+export const data ProductionProfile(
+  _ batch: Quantity<CaseCount, Rational>,
+  _ packing: Quantity<ItemsPerCase, Rational>,
+  _ material: Quantity<Mass, Rational>,
+  _ machineTime: Quantity<ElapsedTime, Rational>,
+  _ machinePower: Quantity<Power, Rational>,
+  _ materialRate: MassTariff<Currency::USD>,
+  _ laborRate: LaborTariff<Currency::USD>,
+)
+
+impl ProductionProfile {
+  const output -> Quantity<ItemCount, Rational> = batch * packing
+
+  const energy -> Quantity<Energy, Rational> = machinePower * machineTime
+
+  const cost -> ExactCharge<Currency::USD> =
+    material * materialRate + machineTime * laborRate
+
+  const settledCost -> FiscalAmount<Currency::USD> =
+    cost.settled(rounding: Rounding::HalfEven)
+}
+
+const standardProduction = ProductionProfile(
+  12cases, 24itemsPerCase, 50kg + 500g, 2h, 5kW, 10usdPerKg, 45usdPerHour
+)
+
+// These values must be evaluated during compilation, not at test execution.
+const standardOutput: Quantity<ItemCount, Rational> = standardProduction.output
+const standardEnergy: Quantity<Energy, Rational> = standardProduction.energy
+const standardCost: FiscalAmount<Currency::USD> = standardProduction.settledCost
+const cartonVolume: Quantity<Volume, Rational> = 40cm * 30cm * 20cm
+const dispatchWindow: Quantity<ElapsedTime, Rational> = 2min + 20s
+
+const fn verifyStandardProfile() -> Bool {
+  if not standardOutput.in(items).isEqualTo(Rational.whole(288)) {
+    throw ArgumentError("static production output mismatch")
+  }
+  if not standardEnergy.in(kJ).isEqualTo(Rational.whole(36000)) {
+    throw ArgumentError("static production energy mismatch")
+  }
+  if standardCost.minorUnits != 59500 {
+    throw ArgumentError("static production cost mismatch")
+  }
+  if not cartonVolume.in(L).isEqualTo(Rational.whole(24)) {
+    throw ArgumentError("static carton volume mismatch")
+  }
+  if not dispatchWindow.in(s).isEqualTo(Rational.whole(140)) {
+    throw ArgumentError("static dispatch window mismatch")
+  }
+  true
+}
+
+const standardProfileVerified = verifyStandardProfile()
+
+export standardProduction, standardOutput, standardEnergy, standardCost, cartonVolume, dispatchWindow, standardProfileVerified
+
+// Same algebra on runtime inputs, without replacing it with a lookup table.
+export fn productionCost(_ profile: ProductionProfile) -> FiscalAmount<Currency::USD> {
+  profile.settledCost
+}
+
+@test
+fn precomputedProductionProfileMatchesRuntimeEvaluation() -> Unit {
+  let profile = ProductionProfile(
+    12cases, 24itemsPerCase, 50kg + 500g, 2h, 5kW, 10usdPerKg, 45usdPerHour
+  )
+  expect(standardProfileVerified)
+  expectEqual(profile.output.in(items).numerator, standardOutput.in(items).numerator)
+  expectEqual(profile.energy.in(kJ).numerator, standardEnergy.in(kJ).numerator)
+  expectEqual(productionCost(profile).minorUnits, standardCost.minorUnits)
+  expectEqual(operationalMoney(standardCost).minorUnits, 59500)
+  expectEqual((40cm * 30cm * 20cm).in(L).numerator, cartonVolume.in(L).numerator)
+  expectEqual((2min + 20s).in(s).numerator, dispatchWindow.in(s).numerator)
+}
+
+@test
+fn productionProfileRespondsToRuntimeInputs() -> Unit {
+  let profile = ProductionProfile(
+    6cases, 24itemsPerCase, 25kg, 1h, 5kW, 10usdPerKg, 45usdPerHour
+  )
+  expectEqual(profile.output.in(items).numerator, 144)
+  expectEqual(productionCost(profile).minorUnits, 29500)
+  expectEqual(profile.energy.in(kJ).numerator, 18000)
+}

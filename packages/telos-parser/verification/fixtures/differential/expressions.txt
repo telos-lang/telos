@@ -1,0 +1,34 @@
+// One independent expression per line. Shared pre-lowering subset.
+a + b * c
+(a + b) * c
+a - b - c
+a ** b ** c
+-a ** b
+a ** -b
+not a and b or c
+a | b ^ c & d
+a << b + c
+a + b << c
+a == b < c
+a < b <= c
+a matches b
+a understands b < c
+a + b .. c * d
+a ..= b + c
+.. b
+a ..
+a .. == b
+a in b
+a not in b
+a is in b
+a is! in b
+a is not in b
+a is! not in b
+a in b + c
+a.b.c
+a.b(1, label: c)
+f(x, y)
+a[1, default: b]
+factory().items[0].value
+f(a + b, label: c * d)
+true and false

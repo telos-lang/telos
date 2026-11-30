@@ -1,6 +1,0 @@
-[package]
-name = "telos-ide-golden-units"
-namespace = "units"
-version = "0.1.0"
-
-[lib]

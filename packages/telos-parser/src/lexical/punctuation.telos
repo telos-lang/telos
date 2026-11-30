@@ -1,0 +1,272 @@
+//! Longest-match punctuation recognition, independent of scanner mutation.
+
+from ..token import TokenKind
+
+/// A successful punctuation recognition includes the physical byte width.
+export data Punctuation(_ kind: TokenKind, _ width: Int)
+
+fn matchesAt(_ source: String, _ offset: Int, _ spelling: String) -> Bool {
+  if offset < 0 or offset + spelling.byteCount > source.byteCount {
+    return false
+  }
+
+  let mut i = 0
+  while i < spelling.byteCount {
+    if source.byte(at: offset + i).unwrapOr(-1) != spelling.byte(at: i).unwrapOr(-2) {
+    return false
+    }
+    i = i + 1
+  }
+
+  true
+}
+
+/// Recognizes punctuation without consuming input or emitting diagnostics.
+/// Each first-byte branch tries longer spellings before shorter spellings.
+export fn punctuationAt(_ source: String, _ offset: Int) -> Option<Punctuation> {
+  let first = source.byte(at: offset).unwrapOr(-1)
+  if first == 33 {
+    if matchesAt(source, offset, "!=") {
+      return Some(Punctuation(TokenKind::BangEqual, 2))
+    }
+    if matchesAt(source, offset, "!") {
+      return Some(Punctuation(TokenKind::Bang, 1))
+    }
+    return None
+  }
+  if first == 35 {
+    if matchesAt(source, offset, "#{") {
+      return Some(Punctuation(TokenKind::SetLBrace, 2))
+    }
+    if matchesAt(source, offset, "#") {
+      return Some(Punctuation(TokenKind::Hash, 1))
+    }
+    return None
+  }
+  if first == 37 {
+    if matchesAt(source, offset, "%=") {
+      return Some(Punctuation(TokenKind::PercentEqual, 2))
+    }
+    if matchesAt(source, offset, "%") {
+      return Some(Punctuation(TokenKind::Percent, 1))
+    }
+    return None
+  }
+  if first == 38 {
+    if matchesAt(source, offset, "&") {
+      return Some(Punctuation(TokenKind::Ampersand, 1))
+    }
+    return None
+  }
+  if first == 40 {
+    if matchesAt(source, offset, "(") {
+      return Some(Punctuation(TokenKind::LParen, 1))
+    }
+    return None
+  }
+  if first == 41 {
+    if matchesAt(source, offset, ")") {
+      return Some(Punctuation(TokenKind::RParen, 1))
+    }
+    return None
+  }
+  if first == 42 {
+    if matchesAt(source, offset, "***") {
+      return Some(Punctuation(TokenKind::TripleAsterisk, 3))
+    }
+    if matchesAt(source, offset, "*=") {
+      return Some(Punctuation(TokenKind::AsteriskEqual, 2))
+    }
+    if matchesAt(source, offset, "**") {
+      return Some(Punctuation(TokenKind::DoubleAsterisk, 2))
+    }
+    if matchesAt(source, offset, "*") {
+      return Some(Punctuation(TokenKind::Asterisk, 1))
+    }
+    return None
+  }
+  if first == 43 {
+    if matchesAt(source, offset, "+=") {
+      return Some(Punctuation(TokenKind::PlusEqual, 2))
+    }
+    if matchesAt(source, offset, "+") {
+      return Some(Punctuation(TokenKind::Plus, 1))
+    }
+    return None
+  }
+  if first == 44 {
+    if matchesAt(source, offset, ",") {
+      return Some(Punctuation(TokenKind::Comma, 1))
+    }
+    return None
+  }
+  if first == 45 {
+    if matchesAt(source, offset, "-=") {
+      return Some(Punctuation(TokenKind::MinusEqual, 2))
+    }
+    if matchesAt(source, offset, "->") {
+      return Some(Punctuation(TokenKind::Arrow, 2))
+    }
+    if matchesAt(source, offset, "-") {
+      return Some(Punctuation(TokenKind::Minus, 1))
+    }
+    return None
+  }
+  if first == 46 {
+    if matchesAt(source, offset, "..=") {
+      return Some(Punctuation(TokenKind::DotDotEqual, 3))
+    }
+    if matchesAt(source, offset, "...") {
+      return Some(Punctuation(TokenKind::Ellipsis, 3))
+    }
+    if matchesAt(source, offset, "..") {
+      return Some(Punctuation(TokenKind::DotDot, 2))
+    }
+    if matchesAt(source, offset, ".") {
+      return Some(Punctuation(TokenKind::Dot, 1))
+    }
+    return None
+  }
+  if first == 47 {
+    if matchesAt(source, offset, "/=") {
+      return Some(Punctuation(TokenKind::SlashEqual, 2))
+    }
+    if matchesAt(source, offset, "/") {
+      return Some(Punctuation(TokenKind::Slash, 1))
+    }
+    return None
+  }
+  if first == 58 {
+    if matchesAt(source, offset, "::") {
+      return Some(Punctuation(TokenKind::ColonColon, 2))
+    }
+    if matchesAt(source, offset, ":") {
+      return Some(Punctuation(TokenKind::Colon, 1))
+    }
+    return None
+  }
+  if first == 59 {
+    if matchesAt(source, offset, ";") {
+      return Some(Punctuation(TokenKind::Semicolon, 1))
+    }
+    return None
+  }
+  if first == 60 {
+    if matchesAt(source, offset, "<=>") {
+      return Some(Punctuation(TokenKind::Spaceship, 3))
+    }
+    if matchesAt(source, offset, "<=") {
+      return Some(Punctuation(TokenKind::LessEqual, 2))
+    }
+    if matchesAt(source, offset, "<:") {
+      return Some(Punctuation(TokenKind::Subtype, 2))
+    }
+    if matchesAt(source, offset, "<<") {
+      return Some(Punctuation(TokenKind::ShiftLeft, 2))
+    }
+    if matchesAt(source, offset, "<") {
+      return Some(Punctuation(TokenKind::Less, 1))
+    }
+    return None
+  }
+  if first == 61 {
+    if matchesAt(source, offset, "===") {
+      return Some(Punctuation(TokenKind::TripleEqual, 3))
+    }
+    if matchesAt(source, offset, "=>>") {
+      return Some(Punctuation(TokenKind::TypeLambdaArrow, 3))
+    }
+    if matchesAt(source, offset, "==") {
+      return Some(Punctuation(TokenKind::EqualEqual, 2))
+    }
+    if matchesAt(source, offset, "=>") {
+      return Some(Punctuation(TokenKind::FatArrow, 2))
+    }
+    if matchesAt(source, offset, "=") {
+      return Some(Punctuation(TokenKind::Equal, 1))
+    }
+    return None
+  }
+  if first == 62 {
+    if matchesAt(source, offset, ">=") {
+      return Some(Punctuation(TokenKind::GreaterEqual, 2))
+    }
+    if matchesAt(source, offset, ">>") {
+      return Some(Punctuation(TokenKind::ShiftRight, 2))
+    }
+    if matchesAt(source, offset, ">") {
+      return Some(Punctuation(TokenKind::Greater, 1))
+    }
+    return None
+  }
+  if first == 63 {
+    if matchesAt(source, offset, "??") {
+      return Some(Punctuation(TokenKind::Coalesce, 2))
+    }
+    if matchesAt(source, offset, "?.") {
+      return Some(Punctuation(TokenKind::OptionalDot, 2))
+    }
+    if matchesAt(source, offset, "?") {
+      return Some(Punctuation(TokenKind::Question, 1))
+    }
+    return None
+  }
+  if first == 64 {
+    if matchesAt(source, offset, "@!") {
+      return Some(Punctuation(TokenKind::AtBang, 2))
+    }
+    if matchesAt(source, offset, "@") {
+      return Some(Punctuation(TokenKind::At, 1))
+    }
+    return None
+  }
+  if first == 91 {
+    if matchesAt(source, offset, "[") {
+      return Some(Punctuation(TokenKind::LBracket, 1))
+    }
+    return None
+  }
+  if first == 93 {
+    if matchesAt(source, offset, "]") {
+      return Some(Punctuation(TokenKind::RBracket, 1))
+    }
+    return None
+  }
+  if first == 94 {
+    if matchesAt(source, offset, "^") {
+      return Some(Punctuation(TokenKind::Caret, 1))
+    }
+    return None
+  }
+  if first == 123 {
+    if matchesAt(source, offset, "{") {
+      return Some(Punctuation(TokenKind::LBrace, 1))
+    }
+    return None
+  }
+  if first == 124 {
+    if matchesAt(source, offset, "|=") {
+      return Some(Punctuation(TokenKind::Conforms, 2))
+    }
+    if matchesAt(source, offset, "|") {
+      return Some(Punctuation(TokenKind::Pipe, 1))
+    }
+    return None
+  }
+  if first == 125 {
+    if matchesAt(source, offset, "}") {
+      return Some(Punctuation(TokenKind::RBrace, 1))
+    }
+    return None
+  }
+  if first == 126 {
+    if matchesAt(source, offset, "~/") {
+      return Some(Punctuation(TokenKind::SlashTilde, 2))
+    }
+    if matchesAt(source, offset, "~") {
+      return Some(Punctuation(TokenKind::Tilde, 1))
+    }
+    return None
+  }
+  None
+}

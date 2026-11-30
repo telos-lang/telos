@@ -1,0 +1,2 @@
+base class Entity(_ id: Int)
+class User(***super, mut name: String, internal endpoint via _: Endpoint) is Entity

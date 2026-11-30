@@ -1,0 +1,3 @@
+//! Runtime and conformance tests for the native Telos frontend.
+
+expose .main

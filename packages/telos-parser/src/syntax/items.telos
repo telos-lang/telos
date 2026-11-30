@@ -1,0 +1,42 @@
+//! Module and lexical-block item syntax.
+
+from .declarations import (
+  DataDeclaration,
+  FunctionDeclaration,
+  ImplementationDeclaration,
+  NominalDeclaration,
+)
+from .headers import AttributeSyntax
+from .identity import (
+  ExprId,
+  ItemId,
+  PatternId,
+  TypeId,
+)
+from .members import TypeDeclaration
+from .modules import ModuleDirective
+
+/// Source-level declaration, binding, statement or expression item.
+export data Item {
+  Binding(
+    _ mutable: Bool,
+    _ constant: Bool,
+    _ pattern: PatternId,
+    _ annotation: Option<TypeId>,
+    _ initializer: Option<ExprId>,
+  )
+  Expression(_ expression: ExprId)
+  Return(_ value: Option<ExprId>)
+  Break
+  Continue
+  Data(_ declaration: DataDeclaration)
+  Function(_ declaration: FunctionDeclaration)
+  Nominal(_ declaration: NominalDeclaration)
+  Implementation(_ declaration: ImplementationDeclaration)
+  TypeDefinition(_ declaration: TypeDeclaration)
+  Attributed(_ attributes: List<AttributeSyntax>, _ item: ItemId)
+  ModuleAttribute(_ attribute: AttributeSyntax)
+  ModuleDirective(_ directive: ModuleDirective)
+  ExportedBinding(_ binding: ItemId)
+  Error
+}

@@ -1,0 +1,183 @@
+//! Public syntax facade. Internal allocation checkpoints are not re-exported at the package root.
+
+from .identity import (
+  ExprId,
+  ItemId,
+  MemberId,
+  PatternId,
+  SyntaxNode,
+  TokenRange,
+  TypeId,
+)
+from .arguments import (
+  CallArgument,
+  ClosureParameterSyntax,
+  CollectionKind,
+  ProductEntry,
+)
+from .expressions import Expr
+from .selectors import (
+  ReferenceTarget,
+  SelectorSlotSyntax,
+  SelectorSyntax,
+  SyntaxSelectorKind,
+)
+from .control import (
+  HandlerClause,
+  ForLane,
+  MatchArm,
+)
+from .types import (
+  RecordKey,
+  RecordTypeField,
+  RecordTypeRemainder,
+  TypeSyntax,
+)
+from .patterns import (
+  Pattern,
+  PatternEntry,
+)
+from .headers import (
+  AttributeSyntax,
+  ConstraintRelation,
+  ConstraintSyntax,
+  DeclarationHeader,
+  GenericBound,
+  GenericParameter,
+  Parameter,
+  ProtocolBody,
+  ProtocolTail,
+  VarianceSyntax,
+)
+from .members import (
+  BehaviorBody,
+  BehaviorDeclaration,
+  BehaviorKind,
+  Member,
+  MemberSide,
+  StaticDefinitionBody,
+  StorageDeclaration,
+  StorageKind,
+  TypeDeclaration,
+)
+from .declarations import (
+  DataBodyItem,
+  DataDeclaration,
+  DataShape,
+  FunctionDeclaration,
+  HeaderComponent,
+  ImplementationDeclaration,
+  NominalDeclaration,
+  NominalKind,
+  VariantDeclaration,
+  VariantPayloadKind,
+)
+from .modules import (
+  ModuleDirective,
+  ModulePath,
+  ModuleSelection,
+)
+from .items import Item
+from .arena import (
+  ArenaCheckpoint,
+  SyntaxArena,
+)
+
+export (
+  ExprId,
+  TypeId,
+  PatternId,
+  ItemId,
+  TokenRange,
+  SyntaxNode,
+  MemberId,
+)
+
+export (
+  CallArgument,
+  CollectionKind,
+  ProductEntry,
+  ClosureParameterSyntax,
+)
+
+export (
+  Expr,
+)
+
+export (
+  ReferenceTarget,
+  SyntaxSelectorKind,
+  SelectorSlotSyntax,
+  SelectorSyntax,
+)
+
+export (
+  HandlerClause,
+  ForLane,
+  MatchArm,
+)
+
+export (
+  TypeSyntax,
+  RecordKey,
+  RecordTypeField,
+  RecordTypeRemainder,
+)
+
+export (
+  Pattern,
+  PatternEntry,
+)
+
+export (
+  Parameter,
+  AttributeSyntax,
+  VarianceSyntax,
+  ConstraintRelation,
+  GenericBound,
+  GenericParameter,
+  ConstraintSyntax,
+  DeclarationHeader,
+  ProtocolTail,
+  ProtocolBody,
+)
+
+export (
+  MemberSide,
+  StorageKind,
+  BehaviorKind,
+  BehaviorBody,
+  StorageDeclaration,
+  BehaviorDeclaration,
+  StaticDefinitionBody,
+  TypeDeclaration,
+  Member,
+)
+
+export (
+  NominalKind,
+  HeaderComponent,
+  NominalDeclaration,
+  ImplementationDeclaration,
+  DataBodyItem,
+  VariantPayloadKind,
+  VariantDeclaration,
+  DataShape,
+  DataDeclaration,
+  FunctionDeclaration,
+)
+
+export (
+  ModulePath,
+  ModuleSelection,
+  ModuleDirective,
+)
+
+export (
+  Item,
+)
+
+export (
+  ArenaCheckpoint,
+  SyntaxArena,
+)

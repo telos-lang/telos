@@ -1,0 +1,138 @@
+from testkit import Suite
+from telos_parser import SourceDocument, TokenKind, TokenIndex, lex(_)
+from telos_parser.token import isTrivia(_)
+
+let suite = Suite("telos-parser.lexer")
+
+suite.case("lossless UTF-8 spans, comments and EOF") || {
+  let source = SourceDocument("let x = \"İstanbul\" // note\r\n")
+  let output = lex(source)
+  if output.diagnostics.size != 0 {
+    throw Error("unexpected lexer diagnostics")
+  }
+  let mut index = 0
+  let mut end = 0
+  while index < output.tokens.size {
+    let token = output.tokens.at(TokenIndex(index))
+    if token.span.start.value != end {
+      throw Error("gap or overlap in token store")
+    }
+    if not token.span.isValidFor(source.text) {
+      throw Error("invalid UTF-8 span")
+    }
+    end = token.span.end.value
+    index = index + 1
+  }
+  if end != source.text.byteCount {
+    throw Error("source coverage")
+  }
+  if not (output.tokens.at(TokenIndex(index - 1)).kind === TokenKind::Eof) {
+    throw Error("missing EOF")
+  }
+}
+
+suite.case("numeric suffixes, shifts and selector adjacency") || {
+  let output = lex(SourceDocument("20ms 2i 0xff 1..2 >> #run(_)"))
+  let kinds = List<TokenKind>()
+  let mut index = 0
+  while index < output.tokens.size {
+    let token = output.tokens.at(TokenIndex(index))
+    if not isTrivia(token.kind) {
+      kinds.append(token.kind)
+    }
+    index = index + 1
+  }
+  if output.diagnostics.size != 0 {
+    throw Error("valid token sequence")
+  }
+  if not (kinds.at(0) === TokenKind::NumericSuffix) {
+    throw Error("suffix token")
+  }
+  if not (kinds.at(1) === TokenKind::Imaginary) {
+    throw Error("imaginary token")
+  }
+  if not (kinds.at(2) === TokenKind::Integer) {
+    throw Error("radix token")
+  }
+  if not (kinds.at(4) === TokenKind::DotDot) {
+    throw Error("range token")
+  }
+  if not (kinds.at(6) === TokenKind::ShiftRight) {
+    throw Error("shift token")
+  }
+  if not (kinds.at(7) === TokenKind::Hash) {
+    throw Error("selector prefix")
+  }
+}
+
+suite.case("current keywords and contextual words") || {
+  let output = lex(SourceDocument("enum var mut fn const data"))
+  if not (output.tokens.at(TokenIndex(0)).kind === TokenKind::Identifier) {
+    throw Error("enum is an identifier")
+  }
+  if not (output.tokens.at(TokenIndex(2)).kind === TokenKind::Identifier) {
+    throw Error("var is an identifier")
+  }
+  if not (output.tokens.at(TokenIndex(4)).kind === TokenKind::Identifier) {
+    throw Error("mut is contextual")
+  }
+  if not (output.tokens.at(TokenIndex(6)).kind === TokenKind::Fn) {
+    throw Error("fn keyword")
+  }
+}
+
+suite.case("malformed text retains lexical diagnostics") || {
+  let output = lex(SourceDocument("0b2 \"unterminated"))
+  if output.diagnostics.size < 2 {
+    throw Error("expected numeric and string diagnostics")
+  }
+}
+
+suite.case("leading dot, radix separator and malformed character") || {
+  let output = lex(SourceDocument(".5 0x_FF 'λ' 'ab'"))
+  if not (output.tokens.at(TokenIndex(0)).kind === TokenKind::Float) {
+    throw Error("leading dot float")
+  }
+  if not (output.tokens.at(TokenIndex(2)).kind === TokenKind::Integer) {
+    throw Error("radix separator")
+  }
+  if not (output.tokens.at(TokenIndex(4)).kind === TokenKind::Character) {
+    throw Error("Unicode character")
+  }
+  if output.diagnostics.size != 1 {
+    throw Error("only multi-scalar character is invalid")
+  }
+}
+
+suite.case("logical newline suppression preserves physical source tokens") || {
+  let output = lex(SourceDocument("a +\n // comment\n b\nList<Int>\n"))
+  let mut physicalNewlines = 0
+  let mut logicalNewlines = 0
+  let mut i = 0
+  while i < output.tokens.size {
+    let index = TokenIndex(i)
+    if output.tokens.at(index).kind === TokenKind::Newline {
+      physicalNewlines = physicalNewlines + 1
+      if not output.tokens.isLogicalTrivia(index) {
+        logicalNewlines = logicalNewlines + 1
+      }
+    }
+    i = i + 1
+  }
+  if physicalNewlines != 4 or logicalNewlines != 2 {
+    throw Error("physical and logical token views differ")
+  }
+}
+
+suite.case("trailing decimal dot is a single malformed numeric candidate") || {
+  let output = lex(SourceDocument("5. 5.foo 5..6"))
+  if output.diagnostics.size != 1 {
+    throw Error("trailing decimal point diagnostic")
+  }
+  let first = output.tokens.at(TokenIndex(0))
+  if not (first.kind === TokenKind::Invalid) or first.span.size != 2 {
+    throw Error("invalid numeric candidate span")
+  }
+}
+
+export suite

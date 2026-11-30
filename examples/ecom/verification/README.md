@@ -4,6 +4,10 @@ This directory is deliberately outside the production source tree. The
 negative fixtures are intended to fail semantic analysis independently.
 They are not normal runtime tests, and they must not be imported into src.
 
+## Blocker register
+
+See [blockers/README.md](blockers/README.md) for the individually tracked compiler, Universe, library and verification issues, with evidence, reproduction targets, and closure criteria. The register distinguishes source-confirmed gaps from historical failures and unverified candidates.
+
 ## Run only once the compiler worktree is ready
 
 Use a mutually compatible Archon binary and Universe artifact:
@@ -67,3 +71,7 @@ Cases can be selected with repeatable --case arguments.
 8. Extend scale profiles to complete order-to-cash workflows and independently
    vary generic and dispatch graph complexity. The current benchmarks are
    microbenchmarks, not a full enterprise performance claim.
+
+## Numeric suffix and static algebra extension
+
+See [numeric-literals.md](numeric-literals.md) for custom measure kinds, currency tariffs, affine points, compile-time production assertions, and the known lexer conflicts. Seven additional negative cases cover incompatible dimensions, coefficients, currencies, affine arithmetic, noncallable bindings and static eligibility. The harness supplies a direct measure dependency for these consumer fixtures.

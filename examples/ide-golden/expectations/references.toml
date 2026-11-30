@@ -1,5 +1,0 @@
-[[case]]
-id = "references.parcel"
-file = "src/domain/parcel.telos"
-anchor = "definition.parcel"
-minimum = 3

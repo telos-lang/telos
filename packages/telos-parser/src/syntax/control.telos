@@ -1,0 +1,30 @@
+//! Source-preserving match arms and exception-handler clauses.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from .identity import (
+  ExprId,
+  PatternId,
+  TypeId,
+)
+
+/// One ordered source-level exception handler or cleanup clause.
+export data HandlerClause {
+  Typed(_ errorType: TypeId, _ binding: TokenIndex, _ body: ExprId)
+  Catch(_ binding: TokenIndex, _ body: ExprId)
+  Ensure(_ body: ExprId)
+}
+
+/// A match pattern, its branch expression and source range.
+export data MatchArm(_ pattern: PatternId, _ body: ExprId, _ span: Span)
+
+/// One parallel iteration lane. The optional index binding belongs to this
+/// lane and is retained separately from the ordinary iteration pattern.
+export data ForLane(
+  _ pattern: PatternId,
+  _ index: Option<TokenIndex>,
+  _ iterable: ExprId,
+  _ span: Span,
+)

@@ -1,0 +1,49 @@
+//! Public parse results and coordinate ownership for nested interpolation.
+
+from .source import SourceDocument, Span, TokenIndex
+from .token import TokenStore
+from .diagnostic import Diagnostic
+from .syntax import SyntaxArena, ExprId
+
+/// A nominal index into a parse result's interpolation fragment table.
+export data InterpolationId(_ index: Int)
+
+/// One parsed interpolation expression. Its tokens, syntax IDs and diagnostic
+/// spans are local to its own source; sourceSpan is absolute in the outermost
+/// source document. Parent and owner identify the containing string part.
+export data InterpolationFragment(
+  _ sourceSpan: Span,
+  _ parent: Option<InterpolationId>,
+  _ owner: TokenIndex,
+  _ part: Int,
+  _ source: SourceDocument,
+  _ tokens: TokenStore,
+  _ arena: SyntaxArena,
+  _ root: ExprId,
+  _ diagnostics: List<Diagnostic>,
+)
+
+/// Result of a source or fragment parse.
+///
+/// The primary token store is lossless and never contains duplicated tokens
+/// from interpolations. All primary syntax IDs refer to arena. Interpolation
+/// expressions have independent fragment arenas and explicitly rebased source
+/// spans; diagnostics includes their absolute-coordinate errors.
+export data ParseOutput<T>(
+  _ source: SourceDocument,
+  _ tokens: TokenStore,
+  _ arena: SyntaxArena,
+  _ root: T,
+  _ diagnostics: List<Diagnostic>,
+  _ interpolations: List<InterpolationFragment>,
+)
+
+/// Internal result of one grammar session, before interpolation completion.
+export data RawParse<T>(
+  _ source: SourceDocument,
+  _ tokens: TokenStore,
+  _ arena: SyntaxArena,
+  _ root: T,
+  _ diagnostics: List<Diagnostic>,
+)
+

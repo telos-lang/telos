@@ -1,0 +1,492 @@
+//! Declaration modifiers, attributes, generic binders, constraints and parameter lanes.
+
+from ..source import TokenIndex
+from ..token import TokenKind
+from ..diagnostic import (
+  Diagnostic,
+  DiagnosticCode,
+)
+from ..syntax.arguments import CallArgument
+from ..syntax.declarations import HeaderComponent
+from ..syntax.headers import (
+  Parameter,
+  AttributeSyntax,
+  VarianceSyntax,
+  ConstraintRelation,
+  GenericBound,
+  GenericParameter,
+  ConstraintSyntax,
+)
+from ..syntax.identity import ExprId, TypeId
+from .context import GrammarContext
+
+/// Parses a single attribute and its ordered arguments.
+export fn parseAttribute<C>(_ session: C) -> AttributeSyntax
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  let name = grammarState.index
+  if grammarState.boundary {
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected attribute name")
+  } else {
+    grammarState.advance()
+  }
+  let mut args = List<CallArgument>()
+  if grammarState.consume(TokenKind::LParen) {
+    args = session.parseArguments(TokenKind::RParen)
+    grammarState.expect(TokenKind::RParen)
+  }
+  AttributeSyntax(name, args, grammarState.spanFrom(start))
+}
+
+/// Consumes consecutive attributes attached to a declaration.
+export fn parseAttributes<C>(_ session: C) -> List<AttributeSyntax>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<AttributeSyntax>()
+  while grammarState.at(TokenKind::At) {
+    result.append(parseAttribute(session))
+    grammarState.skipNewlines()
+  }
+  result
+}
+
+fn isModifier<C>(_ session: C, _ kind: TokenKind) -> Bool
+  where C |= GrammarContext
+{
+  match kind {
+    TokenKind::Private | TokenKind::Protected | TokenKind::Module | TokenKind::Package | TokenKind::Internal | TokenKind::Native | TokenKind::Foreign | TokenKind::Intrinsic | TokenKind::Primitive | TokenKind::Final | TokenKind::Abstract | TokenKind::Sealed | TokenKind::Const | TokenKind::Export => true
+    _ => false
+  }
+}
+
+fn declarationHeadAt<C>(_ session: C, _ offset: Int) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let kind = grammarState.lookKind(offset)
+  match kind {
+    TokenKind::Class | TokenKind::Data | TokenKind::Trait | TokenKind::Impl | TokenKind::Fn | TokenKind::TypeKw => true
+    TokenKind::Identifier => grammarState.wordAt(offset, "object") or grammarState.wordAt(offset, "protocol")
+    _ => false
+  }
+}
+
+/// Checks whether modifiers lead to a declaration head.
+export fn declarationAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut offset = 0
+  while isModifier(session, grammarState.lookKind(offset)) or grammarState.wordAt(offset, "base") {
+    offset = offset + 1
+  }
+  if grammarState.wordAt(offset, "object") or grammarState.wordAt(offset, "protocol") {
+    return grammarState.lookKind(offset + 1) === TokenKind::Identifier
+  }
+  declarationHeadAt(session, offset)
+}
+
+/// Consumes and validates declaration modifier spelling.
+export fn parseModifiers<C>(_ session: C) -> List<TokenIndex>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<TokenIndex>()
+  while isModifier(session, grammarState.kind) or grammarState.contextual("base") {
+    if grammarState.peekKind() === TokenKind::LParen or grammarState.peekKind() === TokenKind::Arrow or
+      grammarState.peekKind() === TokenKind::Colon or grammarState.peekKind() === TokenKind::Equal {
+      break
+    }
+    result.append(grammarState.advance())
+  }
+  validateModifiers(session, result)
+  result
+}
+
+fn modifierRank<C>(_ session: C, _ token: TokenIndex) -> Int
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  match grammarState.tokens.at(token).kind {
+    TokenKind::Export => 0
+    TokenKind::Private | TokenKind::Protected | TokenKind::Module | TokenKind::Package | TokenKind::Internal => 1
+    TokenKind::Final => 2
+    TokenKind::Const => 3
+    TokenKind::Intrinsic => 4
+    TokenKind::Native | TokenKind::Foreign | TokenKind::Primitive => 5
+    _ => 6
+  }
+}
+
+fn validateModifiers<C>(_ session: C, _ modifiers: List<TokenIndex>) -> Unit
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut i = 0
+  let mut previous = -1
+  while i < modifiers.size {
+    let token = modifiers.at(i)
+    let rank = modifierRank(session, token)
+    if rank < previous {
+      grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, grammarState.tokens.at(token).span, "noncanonical modifier order"))
+    }
+    let mut j = 0
+    while j < i {
+      let earlier = modifiers.at(j)
+      let sameSlot = rank == modifierRank(session, earlier) and rank < 6
+      let redundantNative = grammarState.tokens.at(earlier).kind === TokenKind::Native and grammarState.tokens.at(token).kind === TokenKind::Primitive
+      if grammarState.text(earlier) == grammarState.text(token) or (sameSlot and not redundantNative) {
+        grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, grammarState.tokens.at(token).span, "duplicate or conflicting modifier"))
+        break
+      }
+      j = j + 1
+    }
+    previous = rank
+    i = i + 1
+  }
+}
+
+/// Tests a retained declaration modifier without source re-parsing.
+export fn hasModifier<C>(_ session: C, _ modifiers: List<TokenIndex>, _ kind: TokenKind) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut i = 0
+  while i < modifiers.size {
+    if grammarState.tokens.at(modifiers.at(i)).kind === kind {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+fn parseConstraintRelation<C>(_ session: C) -> Option<ConstraintRelation>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.consume(TokenKind::Colon) {
+    return Some(ConstraintRelation::Classification)
+  }
+  if grammarState.consume(TokenKind::Subtype) {
+    return Some(ConstraintRelation::Subtype)
+  }
+  if grammarState.consume(TokenKind::EqualEqual) {
+    return Some(ConstraintRelation::Equivalent)
+  }
+  if grammarState.consume(TokenKind::Conforms) {
+    return Some(ConstraintRelation::Conformance)
+  }
+  None
+}
+
+fn parseConstraintTerms<C>(_ session: C, _ relation: ConstraintRelation) -> List<TypeId>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let terms = List<TypeId>()
+  grammarState.skipNewlines()
+  terms.append(session.parseTypeForm(0))
+  if relation === ConstraintRelation::Conformance {
+    while grammarState.consume(TokenKind::Plus) {
+      grammarState.skipNewlines()
+      terms.append(session.parseTypeForm(0))
+    }
+  } else if relation === ConstraintRelation::Subtype {
+    while grammarState.consume(TokenKind::Subtype) {
+      grammarState.skipNewlines()
+      terms.append(session.parseTypeForm(0))
+    }
+  }
+  terms
+}
+
+/// Parses generic binder declarations and their relations.
+export fn parseGenerics<C>(_ session: C) -> List<GenericParameter>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<GenericParameter>()
+  grammarState.skipNewlinesBefore(TokenKind::Less)
+  if not grammarState.consume(TokenKind::Less) {
+    return result
+  }
+  grammarState.skipNewlines()
+  while not grammarState.at(TokenKind::Greater) and not grammarState.at(TokenKind::ShiftRight) and
+    not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    let start = grammarState.start
+    let variance = if grammarState.consume(TokenKind::Plus) then VarianceSyntax::Covariant else if grammarState.consume(TokenKind::Minus) then VarianceSyntax::Contravariant else VarianceSyntax::Invariant
+    let mut expansion: Option<TokenKind> = None
+    if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+      grammarState.at(TokenKind::TripleAsterisk) {
+      expansion = Some(grammarState.kind)
+      grammarState.advance()
+    }
+    let name = grammarState.expectName()
+    let bound: Option<GenericBound> = match parseConstraintRelation(session) {
+      Some(relation) => {
+        let terms = parseConstraintTerms(session, relation)
+        Some(GenericBound(relation, terms, grammarState.spanFrom(start)))
+      }
+      None => None
+    }
+    result.append(GenericParameter(name, variance, expansion, bound, grammarState.spanFrom(start)))
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  grammarState.closeAngle()
+  result
+}
+
+/// Parses a where-clause relation list.
+export fn parseConstraints<C>(_ session: C) -> List<ConstraintSyntax>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<ConstraintSyntax>()
+  grammarState.skipNewlinesBefore(TokenKind::Where)
+  if not grammarState.consume(TokenKind::Where) {
+    return result
+  }
+  grammarState.skipNewlines()
+  while not grammarState.at(TokenKind::LBrace) and not grammarState.at(TokenKind::Equal) and
+    not grammarState.at(TokenKind::Eof) and not grammarState.at(TokenKind::Newline) {
+    let start = grammarState.start
+    let subject = session.parseTypeForm(0)
+    match parseConstraintRelation(session) {
+      Some(relation) => {
+        let terms = parseConstraintTerms(session, relation)
+        result.append(ConstraintSyntax(subject, relation, terms, grammarState.spanFrom(start)))
+      }
+      None => {
+        grammarState.report(DiagnosticCode::ExpectedToken, "expected generic constraint relation")
+        break
+      }
+    }
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+  result
+}
+
+/// Parses the contextual deriving clause.
+export fn parseDerivations<C>(_ session: C) -> List<TypeId>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<TypeId>()
+  if not grammarState.takeWord("deriving") {
+    return result
+  }
+  grammarState.skipNewlines()
+  let grouped = grammarState.consume(TokenKind::LParen)
+  result.append(session.parseTypeForm(3))
+  if grouped {
+    while grammarState.consume(TokenKind::Comma) {
+      grammarState.skipNewlines()
+      if grammarState.at(TokenKind::RParen) {
+        break
+      }
+      result.append(session.parseTypeForm(3))
+    }
+    grammarState.expect(TokenKind::RParen)
+  }
+  result
+}
+
+/// Parses an explicit or conventional backing-field name.
+export fn parseBackingName<C>(_ session: C) -> TokenIndex
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.at(TokenKind::Underscore) {
+    return grammarState.advance()
+  }
+  grammarState.expectName()
+}
+
+/// Parses a declaration parameter with its original source lanes.
+export fn parseParameter<C>(_ session: C) -> Parameter
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  let attrs = parseAttributes(session)
+  let mods = List<TokenIndex>()
+  while grammarState.at(TokenKind::Private) or grammarState.at(TokenKind::Protected) or
+    grammarState.at(TokenKind::Module) or grammarState.at(TokenKind::Package) or
+    grammarState.at(TokenKind::Internal) or (grammarState.contextual("mut") and
+    not (grammarState.lookKind(1) === TokenKind::Colon)) {
+    mods.append(grammarState.advance())
+  }
+  let mut rest: Option<TokenKind> = None
+  if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+    grammarState.at(TokenKind::TripleAsterisk) {
+    rest = Some(grammarState.kind)
+    grammarState.advance()
+  }
+  let first = grammarState.index
+  let mut external: Option<TokenIndex> = Some(first)
+  let mut local = first
+  if rest.isSome {
+    external = None
+    if not grammarState.consume(TokenKind::Underscore) {
+      local = grammarState.expectName()
+    }
+  } else if grammarState.consume(TokenKind::Underscore) {
+    external = None
+    local = grammarState.index
+    if grammarState.at(TokenKind::Identifier) or grammarState.at(TokenKind::FieldIdentifier) or
+      grammarState.at(TokenKind::Underscore) {
+      grammarState.advance()
+    } else if rest.isNone {
+      grammarState.report(DiagnosticCode::ExpectedToken, "expected parameter binding")
+    }
+  } else {
+    local = grammarState.wordToken()
+    if not grammarState.contextual("via") and (grammarState.at(TokenKind::Identifier) or
+      grammarState.at(TokenKind::FieldIdentifier) or grammarState.at(TokenKind::Underscore)) {
+      local = grammarState.advance()
+    }
+  }
+  let backing: Option<TokenIndex> = if grammarState.takeWord("via") then Some(parseBackingName(session)) else None
+  let mut annotation: Option<TypeId> = None
+  if grammarState.consume(TokenKind::Colon) {
+    grammarState.skipNewlines()
+    annotation = Some(session.parseTypeForm(0))
+  } else if rest.isNone {
+    grammarState.report(DiagnosticCode::ExpectedToken, "fixed parameter requires annotation")
+  }
+  let defaultValue: Option<ExprId> = if grammarState.consume(TokenKind::Equal) then Some(session.parseExpressionAt(0)) else None
+  Parameter(external, local, annotation, defaultValue, rest, backing, mods, attrs, grammarState.spanFrom(start))
+}
+
+/// Parses and validates a delimited parameter list.
+export fn parseParameters<C>(_ session: C, _ end: TokenKind) -> List<Parameter>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<Parameter>()
+  grammarState.skipNewlines()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    result.append(parseParameter(session))
+    let lineBreak = grammarState.at(TokenKind::Newline)
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) and not (end === TokenKind::RBrace and lineBreak) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  grammarState.expect(end)
+  validateParameters(session, result, end)
+  result
+}
+
+fn validateParameters<C>(_ session: C, _ parameters: List<Parameter>, _ end: TokenKind) -> Unit
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut labeled = false
+  let mut positionalRest = false
+  let mut terminal = false
+  let mut i = 0
+  while i < parameters.size {
+    let parameter = parameters.at(i)
+    let mut invalid = terminal
+    match parameter.rest {
+      Some(mode) => {
+        if end === TokenKind::RBracket or end === TokenKind::RBrace or parameter.defaultValue.isSome {
+          invalid = true
+        }
+        if mode === TokenKind::Asterisk {
+          if labeled or positionalRest {
+            invalid = true
+          }
+          positionalRest = true
+        } else {
+          if mode === TokenKind::TripleAsterisk and positionalRest {
+            invalid = true
+          }
+          terminal = true
+        }
+      }
+      None => {
+        if parameter.external.isSome {
+          labeled = true
+        } else if labeled or positionalRest {
+          invalid = true
+        }
+      }
+    }
+    match parameter.external {
+      Some(label) => {
+        let mut j = 0
+        while j < i {
+          match parameters.at(j).external {
+            Some(earlier) => { if grammarState.text(label) == grammarState.text(earlier) { invalid = true } }
+            None => {}
+          }
+          j = j + 1
+        }
+      }
+      None => {}
+    }
+    if invalid {
+      grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, parameter.span, "invalid parameter lane, rest capture or duplicate label"))
+    }
+    i = i + 1
+  }
+}
+
+/// Parses structural header contributions, not callable rest captures.
+export fn parseHeaderComponents<C>(_ session: C) -> List<HeaderComponent>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<HeaderComponent>()
+  grammarState.skipNewlines()
+  while not grammarState.at(TokenKind::RParen) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    let start = grammarState.start
+    if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+      grammarState.at(TokenKind::TripleAsterisk) {
+      let mode = grammarState.kind
+      grammarState.advance()
+      if grammarState.consume(TokenKind::Super) {
+        result.append(HeaderComponent::SuperForwarding(mode, grammarState.spanFrom(start)))
+      } else {
+        let source = session.parseTypeForm(0)
+        result.append(HeaderComponent::Expansion(mode, source, grammarState.spanFrom(start)))
+      }
+    } else {
+      result.append(HeaderComponent::Declared(parseParameter(session)))
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  grammarState.expect(TokenKind::RParen)
+  result
+}

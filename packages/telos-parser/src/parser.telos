@@ -1,0 +1,393 @@
+//! Public parse entry points and concrete grammar-session assembly.
+
+from .source import (
+  SourceDocument,
+  Span,
+  ByteOffset,
+  TokenIndex,
+)
+from .token import (
+  TokenKind,
+  TokenStore,
+  StringPart,
+)
+from .diagnostic import (
+  Diagnostic,
+  DiagnosticCode,
+)
+from .syntax import (
+  ExprId,
+  TypeId,
+  PatternId,
+  ItemId,
+  SyntaxArena,
+  CallArgument,
+  Parameter,
+  SelectorSlotSyntax,
+  SelectorSyntax,
+  CollectionKind,
+  AttributeSyntax,
+  GenericParameter,
+  ConstraintSyntax,
+  BehaviorBody,
+  TypeDeclaration,
+  MemberId,
+  NominalKind,
+  HeaderComponent,
+  ProtocolBody,
+)
+from .lexer import LexOutput, lex(_)
+from .result import RawParse, ParseOutput, InterpolationId, InterpolationFragment
+from .grammar.state import ParserState
+from .grammar.context import GrammarContext
+import .grammar.selectors as Selectors
+import .grammar.products as Products
+import .grammar.closures as Closures
+import .grammar.expressions as Expressions
+import .grammar.control as Control
+import .grammar.types as Types
+import .grammar.patterns as Patterns
+import .grammar.headers as Headers
+import .grammar.members as Members
+import .grammar.data as Data
+import .grammar.items as Items
+
+/// Concrete grammar session; the state is never exposed by the package facade.
+class Parser {
+  _state: ParserState
+
+  init Self(_ input: LexOutput) {
+    _state = ParserState(input)
+  }
+
+  sessionState -> ParserState = _state
+
+  parseModule() -> RawParse<List<ItemId>> {
+    let root = Items.parseItems(self, TokenKind::Eof)
+    RawParse<List<ItemId>>(_state.source, _state.tokens, _state.arena, root, _state.diagnostics)
+  }
+
+  parseExpression() -> RawParse<ExprId> {
+    _state.skipNewlines()
+    let root = Expressions.parseExpressionAt(self, 0)
+    _state.finishFragment()
+    RawParse<ExprId>(_state.source, _state.tokens, _state.arena, root, _state.diagnostics)
+  }
+
+  parseType() -> RawParse<TypeId> {
+    _state.skipNewlines()
+    let root = Types.parseTypeForm(self, 0)
+    _state.finishFragment()
+    RawParse<TypeId>(_state.source, _state.tokens, _state.arena, root, _state.diagnostics)
+  }
+
+  selectorFragment() -> RawParse<SelectorSyntax> {
+    _state.skipNewlines()
+    _state.consume(TokenKind::Hash)
+    let root = Selectors.parseSelector(self, false)
+    _state.finishFragment()
+    RawParse<SelectorSyntax>(_state.source, _state.tokens, _state.arena, root, _state.diagnostics)
+  }
+
+  patternFragment() -> RawParse<PatternId> {
+    _state.skipNewlines()
+    let root = Patterns.parsePattern(self)
+    _state.finishFragment()
+    RawParse<PatternId>(_state.source, _state.tokens, _state.arena, root, _state.diagnostics)
+  }
+}
+
+impl GrammarContext for Parser {
+  state -> ParserState = self.sessionState
+
+  parseArguments(_ end: TokenKind) -> List<CallArgument> = Products.parseArguments(self, end)
+
+  parseAttribute() -> AttributeSyntax = Headers.parseAttribute(self)
+
+  parseAttributes() -> List<AttributeSyntax> = Headers.parseAttributes(self)
+
+  parseBackingName() -> TokenIndex = Headers.parseBackingName(self)
+
+  parseBehaviorBody() -> BehaviorBody = Members.parseBehaviorBody(self)
+
+  parseBinding(_ constant: Bool) -> ItemId = Items.parseBinding(self, constant)
+
+  parseBlock() -> ExprId = Control.parseBlock(self)
+
+  parseClosure() -> ExprId = Closures.parseClosure(self)
+
+  closureAhead() -> Bool = Closures.closureAhead(self)
+
+  parseCollection(
+    _ kind: CollectionKind,
+    _ end: TokenKind,
+  ) -> ExprId = Products.parseCollection(self, kind, end)
+
+  parseCollectionFrom(
+    _ kind: CollectionKind,
+    _ end: TokenKind,
+    _ start: ByteOffset,
+  ) -> ExprId = Products.parseCollectionFrom(self, kind, end, start)
+
+  parseConditional() -> ExprId = Control.parseConditional(self)
+
+  parseConstraints() -> List<ConstraintSyntax> = Headers.parseConstraints(self)
+
+  parseDataDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId = Data.parseDataDeclaration(self, start, begin, attrs, mods)
+
+  declarationAhead() -> Bool = Headers.declarationAhead(self)
+
+  parseDerivations() -> List<TypeId> = Headers.parseDerivations(self)
+
+  parseExpressionAt(_ minimum: Int) -> ExprId = Expressions.parseExpressionAt(self, minimum)
+
+  parseListLiteral() -> ExprId = Products.parseListLiteral(self)
+
+  parseForExpression() -> ExprId = Control.parseForExpression(self)
+
+  parseFunctionDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId = Members.parseFunctionDeclaration(self, start, begin, attrs, mods)
+
+  parseGenericArgument() -> TypeId = Types.parseGenericArgument(self)
+
+  parseGenerics() -> List<GenericParameter> = Headers.parseGenerics(self)
+
+  hasModifier(
+    _ modifiers: List<TokenIndex>,
+    _ kind: TokenKind,
+  ) -> Bool = Headers.hasModifier(self, modifiers, kind)
+
+  parseHeaderComponents() -> List<HeaderComponent> = Headers.parseHeaderComponents(self)
+
+  parseImplementationDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+  ) -> ItemId = Members.parseImplementationDeclaration(self, start, begin, attrs, mods)
+
+  parseItem() -> ItemId = Items.parseItem(self)
+
+  parseItems(_ end: TokenKind) -> List<ItemId> = Items.parseItems(self, end)
+
+  labelledClosureAhead() -> Bool = Closures.labelledClosureAhead(self)
+
+  parseMatchExpression() -> ExprId = Control.parseMatchExpression(self)
+
+  parseMember(_ allowStorage: Bool) -> MemberId = Members.parseMember(self, allowStorage)
+
+  parseMemberFrom(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ allowStorage: Bool,
+  ) -> MemberId = Members.parseMemberFrom(self, start, begin, attrs, mods, allowStorage)
+
+  parseMembers(_ allowStorage: Bool) -> List<MemberId> = Members.parseMembers(self, allowStorage)
+
+  parseModifiers() -> List<TokenIndex> = Headers.parseModifiers(self)
+
+  parseNominalDeclaration(
+    _ start: ByteOffset,
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ kind: NominalKind,
+  ) -> ItemId = Members.parseNominalDeclaration(self, start, begin, attrs, mods, kind)
+
+  parseParameter() -> Parameter = Headers.parseParameter(self)
+
+  parseParameters(_ end: TokenKind) -> List<Parameter> = Headers.parseParameters(self, end)
+
+  parseParenthesized() -> ExprId = Products.parseParenthesized(self)
+
+  parsePattern() -> PatternId = Patterns.parsePattern(self)
+
+  parsePrefix() -> ExprId = Expressions.parsePrefix(self)
+
+  parseProtocolBody() -> ProtocolBody = Members.parseProtocolBody(self)
+
+  recordAhead() -> Bool = Products.recordAhead(self)
+
+  parseReference() -> ExprId = Selectors.parseReference(self)
+
+  parseSelector(_ adjacent: Bool) -> SelectorSyntax = Selectors.parseSelector(self, adjacent)
+
+  parseSelectorName() -> TokenIndex = Selectors.parseSelectorName(self)
+
+  parseSelectorSlots(_ end: TokenKind) -> List<SelectorSlotSyntax> = Selectors.parseSelectorSlots(self, end)
+
+  parseSelectorSuffix(
+    _ name: Option<TokenIndex>,
+    _ start: ByteOffset,
+    _ subscript: Bool,
+    _ adjacent: Bool,
+  ) -> SelectorSyntax = Selectors.parseSelectorSuffix(self, name, start, subscript, adjacent)
+
+  parseThenBinding() -> ExprId = Control.parseThenBinding(self)
+
+  parseTrailingArgument() -> CallArgument = Closures.parseTrailingArgument(self)
+
+  parseTryExpression() -> ExprId = Control.parseTryExpression(self)
+
+  typeArgumentsAhead() -> Bool = Expressions.typeArgumentsAhead(self)
+
+  parseTypeDeclaration(
+    _ begin: TokenIndex,
+    _ attrs: List<AttributeSyntax>,
+    _ mods: List<TokenIndex>,
+    _ associated: Bool,
+  ) -> TypeDeclaration = Members.parseTypeDeclaration(self, begin, attrs, mods, associated)
+
+  parseTypeForm(_ minimum: Int) -> TypeId = Types.parseTypeForm(self, minimum)
+
+  parseWhileExpression() -> ExprId = Control.parseWhileExpression(self)
+}
+
+/// Queued interpolation belongs to a known string token and part, with
+/// absolute outer-source coordinates and a bounded nesting level.
+data InterpolationRequest(
+  _ sourceSpan: Span,
+  _ parent: Option<InterpolationId>,
+  _ owner: TokenIndex,
+  _ part: Int,
+  _ depth: Int,
+)
+
+fn rebase(_ span: Span, _ base: Int) -> Span {
+  Span(ByteOffset(base + span.start.value), ByteOffset(base + span.end.value))
+}
+
+fn enqueueInterpolations(
+  _ tokens: TokenStore,
+  _ base: Int,
+  _ parent: Option<InterpolationId>,
+  _ depth: Int,
+  _ queue: List<InterpolationRequest>,
+) -> Unit {
+  let mut i = 0
+  while i < tokens.size {
+    let index = TokenIndex(i)
+    match tokens.at(index).stringPayload {
+      Some(payload) => {
+        let mut j = 0
+        while j < payload.parts.size {
+          match payload.parts.at(j) {
+            StringPart::Interpolation(span) => {
+              queue.append(InterpolationRequest(rebase(span, base), parent, index, j, depth))
+            }
+            StringPart::Text(_, _) => {}
+          }
+          j = j + 1
+        }
+      }
+      None => {}
+    }
+    i = i + 1
+  }
+}
+
+/// Parse every embedded expression in breadth-first source order. Keeping
+/// separate token stores prevents an interpolation's physical tokens from
+/// overlapping its owning string token in the outer document.
+fn completeOutput<T>(_ raw: RawParse<T>) -> ParseOutput<T> {
+  let queue = List<InterpolationRequest>()
+  let fragments = List<InterpolationFragment>()
+  enqueueInterpolations(raw.tokens, 0, None, 1, queue)
+  let mut i = 0
+
+  while i < queue.size {
+    let request = queue.at(i)
+    i = i + 1
+
+    if request.depth > 64 {
+      raw.diagnostics.append(Diagnostic(
+        DiagnosticCode::DepthLimit,
+        request.sourceSpan,
+        "interpolation nesting limit",
+      ))
+      continue
+    }
+
+    match request.sourceSpan.text(raw.source.text) {
+      Some(text) => {
+        let child = Parser(lex(SourceDocument(text))).parseExpression()
+        let base = request.sourceSpan.start.value
+        let id = InterpolationId(fragments.size)
+
+        fragments.append(InterpolationFragment(
+          request.sourceSpan,
+          request.parent,
+          request.owner,
+          request.part,
+          child.source,
+          child.tokens,
+          child.arena,
+          child.root,
+          child.diagnostics,
+        ))
+
+        let mut j = 0
+        while j < child.diagnostics.size {
+          let diagnostic = child.diagnostics.at(j)
+          raw.diagnostics.append(Diagnostic(
+            diagnostic.code,
+            rebase(diagnostic.span, base),
+            diagnostic.message,
+          ))
+          j = j + 1
+        }
+
+        enqueueInterpolations(child.tokens, base, Some(id), request.depth + 1, queue)
+      }
+      None => {
+        raw.diagnostics.append(Diagnostic(
+          DiagnosticCode::InvalidString,
+          request.sourceSpan,
+          "invalid interpolation source span",
+        ))
+      }
+    }
+  }
+
+  ParseOutput<T>(raw.source, raw.tokens, raw.arena, raw.root, raw.diagnostics, fragments)
+}
+
+/// Parses a complete module without executing its declarations or expressions.
+/// @param source — Immutable UTF-8 source document.
+/// @returns A source-preserving syntax arena and accumulated diagnostics.
+export fn parseModule(_ source: SourceDocument) -> ParseOutput<List<ItemId>> {
+  completeOutput(Parser(lex(source)).parseModule())
+}
+
+/// Parses one expression and diagnoses unexpected trailing input.
+export fn parseExpression(_ source: SourceDocument) -> ParseOutput<ExprId> {
+  completeOutput(Parser(lex(source)).parseExpression())
+}
+
+/// Parses one type form, including static argument and structural syntax.
+export fn parseType(_ source: SourceDocument) -> ParseOutput<TypeId> {
+  completeOutput(Parser(lex(source)).parseType())
+}
+
+/// Parses one pattern, independently of a binding or match expression.
+export fn parsePattern(_ source: SourceDocument) -> ParseOutput<PatternId> {
+  completeOutput(Parser(lex(source)).patternFragment())
+}
+
+/// Parses a selector descriptor, optionally prefixed by a hash.
+export fn parseSelector(_ source: SourceDocument) -> ParseOutput<SelectorSyntax> {
+  completeOutput(Parser(lex(source)).selectorFragment())
+}
+
+export ParseOutput, InterpolationId, InterpolationFragment

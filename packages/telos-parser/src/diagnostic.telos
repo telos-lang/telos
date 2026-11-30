@@ -1,0 +1,22 @@
+//! Source-ranged frontend diagnostic categories.
+
+from .source import Span
+
+/// Stable categories of recoverable lexical and syntactic errors.
+export data DiagnosticCode {
+  InvalidCharacter
+  InvalidCharacterLiteral
+  InvalidString
+  InvalidNumber
+  UnterminatedString
+  UnterminatedCharacter
+  UnterminatedComment
+  ExpectedExpression
+  ExpectedToken
+  UnexpectedToken
+  DepthLimit
+  StalledProduction
+}
+
+/// A source-ranged frontend diagnostic, independent of semantic elaboration.
+export data Diagnostic(_ code: DiagnosticCode, _ span: Span, _ message: String)

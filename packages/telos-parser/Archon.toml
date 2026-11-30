@@ -1,0 +1,17 @@
+[package]
+name = "telos-parser"
+namespace = "telos_parser"
+version = "0.1.0"
+
+[lib]
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
+[tests]
+namespace = "telos_parser_tests"
+path = "tests"
+
+[[test]]
+name = "runtime"
+entry = "telos_parser_tests.main"

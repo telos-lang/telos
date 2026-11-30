@@ -63,6 +63,8 @@ impl Rate {
   }
 }
 
+export const fn bps(_ points: Int) -> Rate = Rate.basisPoints(points)
+
 export const data FiscalAmount<C: Currency>(_ minorUnits: Int)
 
 impl<C: Currency> FiscalAmount<C> {
@@ -117,7 +119,7 @@ export fn operationalTotal(_ quote: FiscalQuote<Currency::USD>) -> Money {
 }
 
 const domestic = FiscalPolicy<Jurisdiction::Domestic>(
-  Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+  2_000bps, 500bps, Rounding::HalfEven
 )
 const staticNet = FiscalAmount<Currency::USD>(12345)
 const staticQuote = fiscalQuote(staticNet, category: TaxClass::Standard, policy: domestic)
@@ -127,7 +129,7 @@ const staticTax = staticTaxGetter.value
 @test
 fn compileTimeAndRuntimeFiscalQuotesAgree() -> Unit {
   let policy = FiscalPolicy<Jurisdiction::Domestic>(
-    Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+    2_000bps, 500bps, Rounding::HalfEven
   )
   let runtime = fiscalQuote(FiscalAmount<Currency::USD>(12345),
     category: TaxClass::Standard, policy: policy)
@@ -139,7 +141,7 @@ fn compileTimeAndRuntimeFiscalQuotesAgree() -> Unit {
 
 @test
 fn signedRoundingHasSymmetricTies() -> Unit {
-  let half = Rate.basisPoints(5000)
+  let half = 5000bps
   expectEqual(half.apply(5, rounding: HalfEven), 2)
   expectEqual(half.apply(7, rounding: HalfEven), 4)
   expectEqual(half.apply(-5, rounding: HalfEven), -2)
@@ -150,7 +152,7 @@ fn signedRoundingHasSymmetricTies() -> Unit {
 @test
 fn exportPolicyAndExemptionAreStaticallyIndexed() -> Unit {
   let policy = FiscalPolicy<Jurisdiction::Export>(
-    Rate.basisPoints(2000), Rate.basisPoints(500), Rounding::HalfEven
+    2_000bps, 500bps, Rounding::HalfEven
   )
   let net = FiscalAmount<Currency::EUR>(1000)
   expectEqual(policy.tax(net, category: Standard).minorUnits, 0)

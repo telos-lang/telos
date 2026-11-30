@@ -1,0 +1,85 @@
+//! Declaration metadata, parameter lanes, classifiers, constraints and protocol rows.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from ..token import TokenKind
+from .arguments import CallArgument
+from .identity import (
+  ExprId,
+  MemberId,
+  TokenRange,
+  TypeId,
+)
+
+/// Callable or structural declaration parameter, retaining all source lanes.
+export data Parameter(
+  _ external: Option<TokenIndex>,
+  _ local: TokenIndex,
+  _ annotation: Option<TypeId>,
+  _ defaultValue: Option<ExprId>,
+  _ rest: Option<TokenKind>,
+  _ backing: Option<TokenIndex>,
+  _ modifiers: List<TokenIndex>,
+  _ attributes: List<AttributeSyntax>,
+  _ span: Span,
+)
+
+/// An attribute name, ordered arguments and source range.
+export data AttributeSyntax(_ name: TokenIndex, _ arguments: List<CallArgument>, _ span: Span)
+
+/// Declared generic parameter variance.
+export data VarianceSyntax {
+  Invariant
+  Covariant
+  Contravariant
+}
+
+/// Syntactic relation used by a binder or where clause.
+export data ConstraintRelation {
+  Classification
+  Subtype
+  Equivalent
+  Conformance
+}
+
+/// One binder relation and its right-hand type forms.
+export data GenericBound(_ relation: ConstraintRelation, _ terms: List<TypeId>, _ span: Span)
+
+/// Generic binder syntax, including its classifier, variance and expansion.
+export data GenericParameter(
+  _ name: TokenIndex,
+  _ variance: VarianceSyntax,
+  _ expansion: Option<TokenKind>,
+  _ bound: Option<GenericBound>,
+  _ span: Span,
+)
+
+/// A where-clause subject, relation and right-hand terms.
+export data ConstraintSyntax(
+  _ subject: TypeId,
+  _ relation: ConstraintRelation,
+  _ terms: List<TypeId>,
+  _ span: Span,
+)
+
+/// Metadata shared by declarations without erasing source order.
+export data DeclarationHeader(
+  _ attributes: List<AttributeSyntax>,
+  _ modifiers: List<TokenIndex>,
+  _ generics: List<GenericParameter>,
+  _ constraints: List<ConstraintSyntax>,
+  _ derivations: List<TypeId>,
+  _ tokens: TokenRange
+)
+
+/// Closed, open or variable row tail of a structural protocol.
+export data ProtocolTail {
+  Closed
+  Open
+  Variable(_ mode: TokenKind, _ value: TypeId)
+}
+
+/// Ordered protocol requirements and their row tail.
+export data ProtocolBody(_ members: List<MemberId>, _ tail: ProtocolTail)

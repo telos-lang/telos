@@ -1,0 +1,61 @@
+//! Pratt binding powers and relation classification.
+
+from .token import TokenKind
+
+/// Associativity of a Pratt infix production.
+export data Associativity {
+  Left
+  Right
+}
+
+/// Nominal numeric precedence tier.
+export data BindingPower(_ value: Int)
+
+/// Binding power and associativity of an infix operator.
+export data InfixRule(_ power: BindingPower, _ associativity: Associativity)
+
+/// Relative tiers follow the reference parser; special forms are handled outside this table.
+export fn infixRule(_ kind: TokenKind) -> Option<InfixRule> {
+  let power = match kind {
+    TokenKind::Equal | TokenKind::PlusEqual | TokenKind::MinusEqual | TokenKind::AsteriskEqual | TokenKind::SlashEqual | TokenKind::PercentEqual => 1
+    TokenKind::Coalesce => 2
+    TokenKind::Or => 3
+    TokenKind::And | TokenKind::Pipe => 4
+    TokenKind::EqualEqual | TokenKind::TripleEqual | TokenKind::BangEqual | TokenKind::Caret => 5
+    TokenKind::Less | TokenKind::LessEqual | TokenKind::Greater | TokenKind::GreaterEqual | TokenKind::Spaceship | TokenKind::Ampersand => 6
+    TokenKind::Plus | TokenKind::Minus | TokenKind::ShiftLeft | TokenKind::ShiftRight => 8
+    TokenKind::Asterisk | TokenKind::Slash | TokenKind::SlashTilde | TokenKind::Percent => 9
+    TokenKind::DoubleAsterisk => 11
+    _ => 0
+  }
+  if power == 0 {
+    return None
+  }
+  let association = if power == 1 or power == 2 or power == 11 then Associativity::Right else Associativity::Left
+  Some(InfixRule(BindingPower(power), association))
+}
+
+export fn isChainRelation(_ kind: TokenKind) -> Bool {
+  match kind {
+    TokenKind::Less | TokenKind::LessEqual | TokenKind::Greater | TokenKind::GreaterEqual => true
+    _ => false
+  }
+}
+
+/// Whether the token can begin an ordinary value expression. Range endpoints
+/// use this predicate to distinguish omission from an invalid mandatory operand.
+export fn startsExpression(_ kind: TokenKind) -> Bool {
+  match kind {
+    TokenKind::Identifier | TokenKind::FieldIdentifier | TokenKind::SelfKw |
+    TokenKind::Super | TokenKind::Module | TokenKind::Integer | TokenKind::Float |
+    TokenKind::NumericSuffix | TokenKind::Imaginary | TokenKind::StringLiteral |
+    TokenKind::InterpolatedString | TokenKind::Character | TokenKind::QuotedSymbol |
+    TokenKind::True | TokenKind::False | TokenKind::Plus | TokenKind::Minus |
+    TokenKind::Not | TokenKind::Tilde | TokenKind::Hash | TokenKind::Ampersand |
+    TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace | TokenKind::SetLBrace |
+    TokenKind::Pipe | TokenKind::If | TokenKind::While | TokenKind::For |
+    TokenKind::Match | TokenKind::Try | TokenKind::Let | TokenKind::Throw |
+    TokenKind::Ellipsis => true
+    _ => false
+  }
+}

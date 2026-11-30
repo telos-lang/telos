@@ -50,6 +50,11 @@ Families.
 | properties | Deterministic bounded exhaustive stock and rounding properties |
 | generated_properties | Seeded Hypothesis generation and shrink configuration |
 | stress | Scaling batches and benchmark registrations |
+| commercial_units | Currency-indexed suffixes, exact tariffs and reflected measure arithmetic |
+| packaging_units | Domain-owned quantity kinds, unit scaling and typed case/item ratios |
+| cold_chain | Affine temperature points, elapsed-time policies and linear deviations |
+| literal_resolution | Suffix aliases, lexical shadowing, integer and Float call semantics |
+| production_measure | Compile-time manufacturing profile, typed cost, energy and capacity constants |
 
 ## Architectural boundaries
 
@@ -171,3 +176,5 @@ because the compiler crashed or a dependency failed to build.
 No compilation, test execution, benchmark, or diagnostic harness execution
 was performed for this expansion.
 
+
+See [numeric literal and static algebra coverage](verification/numeric-literals.md) for the additional workloads and known lexer blockers. These deliberately use the specified suffix notation without compiler workarounds.

@@ -1,0 +1,101 @@
+//! Category-separated syntax allocation and transactional arena rollback.
+
+from ..source import Span
+from .expressions import Expr
+from .identity import (
+  ExprId,
+  ItemId,
+  MemberId,
+  PatternId,
+  SyntaxNode,
+  TypeId,
+)
+from .items import Item
+from .members import Member
+from .patterns import Pattern
+from .types import TypeSyntax
+
+/// Counts only; a checkpoint is valid solely for its originating arena.
+export data ArenaCheckpoint(_ expressions: Int, _ types: Int, _ patterns: Int, _ items: Int, _ members: Int)
+
+/// Separate nominal IDs keep syntax categories distinct.
+export class SyntaxArena {
+  _expressions: List<SyntaxNode<Expr>>
+  _types: List<SyntaxNode<TypeSyntax>>
+  _patterns: List<SyntaxNode<Pattern>>
+  _items: List<SyntaxNode<Item>>
+  _members: List<SyntaxNode<Member>>
+
+  init Self() {
+    _expressions = List<SyntaxNode<Expr>>()
+    _types = List<SyntaxNode<TypeSyntax>>()
+    _patterns = List<SyntaxNode<Pattern>>()
+    _items = List<SyntaxNode<Item>>()
+    _members = List<SyntaxNode<Member>>()
+  }
+
+  internal add(_ value: Expr, span: Span) -> ExprId {
+    let id = ExprId(_expressions.size)
+    _expressions.append(SyntaxNode<Expr>(value, span))
+    id
+  }
+
+  internal add(_ value: TypeSyntax, span: Span) -> TypeId {
+    let id = TypeId(_types.size)
+    _types.append(SyntaxNode<TypeSyntax>(value, span))
+    id
+  }
+
+  internal add(_ value: Pattern, span: Span) -> PatternId {
+    let id = PatternId(_patterns.size)
+    _patterns.append(SyntaxNode<Pattern>(value, span))
+    id
+  }
+
+  internal add(_ value: Item, span: Span) -> ItemId {
+    let id = ItemId(_items.size)
+    _items.append(SyntaxNode<Item>(value, span))
+    id
+  }
+
+  internal add(_ value: Member, span: Span) -> MemberId {
+    let id = MemberId(_members.size)
+    _members.append(SyntaxNode<Member>(value, span))
+    id
+  }
+
+  internal checkpoint -> ArenaCheckpoint =
+    ArenaCheckpoint(_expressions.size, _types.size, _patterns.size, _items.size, _members.size)
+
+  internal restore(_ checkpoint: ArenaCheckpoint) -> Unit {
+    while _expressions.size > checkpoint.expressions {
+      _expressions.popLast
+    }
+    while _types.size > checkpoint.types {
+      _types.popLast
+    }
+    while _patterns.size > checkpoint.patterns {
+      _patterns.popLast
+    }
+    while _items.size > checkpoint.items {
+      _items.popLast
+    }
+    while _members.size > checkpoint.members {
+      _members.popLast
+    }
+  }
+
+  memberCount -> Int = _members.size
+
+  get(_ id: MemberId) -> SyntaxNode<Member> = _members.at(id.index)
+
+  expressionCount -> Int = _expressions.size
+  typeCount -> Int = _types.size
+  patternCount -> Int = _patterns.size
+  itemCount -> Int = _items.size
+
+  get(_ id: ExprId) -> SyntaxNode<Expr> = _expressions.at(id.index)
+  get(_ id: TypeId) -> SyntaxNode<TypeSyntax> = _types.at(id.index)
+  get(_ id: PatternId) -> SyntaxNode<Pattern> = _patterns.at(id.index)
+  get(_ id: ItemId) -> SyntaxNode<Item> = _items.at(id.index)
+}

@@ -1,0 +1,21 @@
+// Expected: generic production results are selected through associated type evidence.
+trait Production {
+  type Output
+  run(_ source: String) -> Self::Output
+}
+
+class ByteLength {
+  init Self() {}
+}
+
+impl Production for ByteLength {
+  type Output = Int
+  run(_ source: String) -> Int = source.byteCount
+}
+
+fn parseWith<P>(_ production: P, _ source: String) -> <P as Production>::Output where P |= Production {
+  production.run(source)
+}
+
+let result: Int = parseWith(ByteLength(), "abc")
+if result != 3 { throw Error("associated output evidence") }

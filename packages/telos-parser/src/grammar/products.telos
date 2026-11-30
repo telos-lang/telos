@@ -1,0 +1,316 @@
+//! Tuple, record, collection, pack and call-argument productions.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import (
+  TokenKind,
+  isTrivia(_),
+)
+from ..diagnostic import DiagnosticCode
+from ..syntax.arguments import CallArgument, CollectionKind, ProductEntry
+from ..syntax.expressions import Expr
+from ..syntax.identity import ExprId
+from .context import GrammarContext
+
+/// Distinguishes labeled record syntax from an ordinary lexical block.
+export fn recordAhead<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if not grammarState.at(TokenKind::LBrace) {
+    return false
+  }
+  let mut i = grammarState.position + 1
+  while i < grammarState.tokens.size - 1 and (isTrivia(grammarState.tokens.at(TokenIndex(i)).kind) or
+    grammarState.tokens.at(TokenIndex(i)).kind === TokenKind::Newline) {
+    i = i + 1
+  }
+  let first = grammarState.tokens.at(TokenIndex(i)).kind
+  if first === TokenKind::RBrace {
+    return true
+  }
+  if first === TokenKind::DoubleAsterisk or first === TokenKind::TripleAsterisk {
+    return true
+  }
+  if first === TokenKind::LBracket {
+    let mut depth = 1
+    i = i + 1
+    while i < grammarState.tokens.size - 1 and depth > 0 {
+      let kind = grammarState.tokens.at(TokenIndex(i)).kind
+      if kind === TokenKind::LBracket {
+        depth = depth + 1
+      }
+      if kind === TokenKind::RBracket {
+        depth = depth - 1
+      }
+      i = i + 1
+    }
+    if depth != 0 {
+      return false
+    }
+  } else if first === TokenKind::Hash {
+    i = i + 1
+    while i < grammarState.tokens.size - 1 and isTrivia(grammarState.tokens.at(TokenIndex(i)).kind) {
+      i = i + 1
+    }
+    if not grammarState.isWord(TokenIndex(i)) {
+      return false
+    }
+    i = i + 1
+  } else {
+    if not (first === TokenKind::Identifier or first === TokenKind::Underscore or
+      first === TokenKind::StringLiteral or first === TokenKind::QuotedSymbol) {
+      return false
+    }
+    i = i + 1
+  }
+  while i < grammarState.tokens.size - 1 and isTrivia(grammarState.tokens.at(TokenIndex(i)).kind) {
+    i = i + 1
+  }
+  let next = grammarState.tokens.at(TokenIndex(i)).kind
+  next === TokenKind::Colon or (first === TokenKind::Identifier and next === TokenKind::Comma)
+}
+
+fn parseProductEntry<C>(_ session: C) -> ProductEntry
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+    grammarState.at(TokenKind::TripleAsterisk) {
+    let mode = grammarState.kind
+    grammarState.advance()
+    return ProductEntry::Expansion(mode, session.parseExpressionAt(0))
+  }
+  if grammarState.at(TokenKind::Underscore) and grammarState.peekKind() === TokenKind::Colon {
+    grammarState.advance()
+    grammarState.advance()
+    return ProductEntry::Punned(grammarState.expectName())
+  }
+  if (grammarState.at(TokenKind::Identifier) or grammarState.at(TokenKind::StringLiteral) or
+    grammarState.at(TokenKind::QuotedSymbol)) and grammarState.peekKind() === TokenKind::Colon {
+    let name = grammarState.advance()
+    grammarState.advance()
+    grammarState.skipNewlines()
+    return ProductEntry::Labeled(name, session.parseExpressionAt(0))
+  }
+  if grammarState.at(TokenKind::Hash) and grammarState.lookKind(2) === TokenKind::Colon {
+    grammarState.advance()
+    let name = session.parseSelectorName()
+    grammarState.expect(TokenKind::Colon)
+    grammarState.skipNewlines()
+    return ProductEntry::Labeled(name, session.parseExpressionAt(0))
+  }
+  if grammarState.consume(TokenKind::LBracket) {
+    let key = session.parseExpressionAt(0)
+    grammarState.expect(TokenKind::RBracket)
+    if grammarState.consume(TokenKind::Colon) {
+      grammarState.skipNewlines()
+      return ProductEntry::Computed(key, session.parseExpressionAt(0))
+    }
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected computed key separator")
+    return ProductEntry::Positional(key)
+  }
+  ProductEntry::Positional(session.parseExpressionAt(0))
+}
+
+/// Parses an explicitly selected collection family.
+export fn parseCollection<C>(_ session: C, _ kind: CollectionKind, _ end: TokenKind) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  parseCollectionFrom(session, kind, end, grammarState.start)
+}
+
+/// Parses a collection body with an already recognized source head.
+export fn parseCollectionFrom<C>(
+  _ session: C,
+  _ kind: CollectionKind,
+  _ end: TokenKind,
+  _ start: ByteOffset,
+) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.advance()
+  grammarState.skipNewlines()
+  let entries = List<ProductEntry>()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    // A computed-key production is specific to map/record entries. A list
+    // nested within a set or list is an ordinary expression.
+    if kind === CollectionKind::Map and not (grammarState.at(TokenKind::DoubleAsterisk) or grammarState.at(TokenKind::TripleAsterisk)) {
+      let key = session.parseExpressionAt(0)
+      grammarState.expect(TokenKind::Colon)
+      grammarState.skipNewlines()
+      let value = session.parseExpressionAt(0)
+      entries.append(ProductEntry::Computed(key, value))
+    } else if kind === CollectionKind::Map or kind === CollectionKind::Record {
+      if kind === CollectionKind::Record and grammarState.at(TokenKind::Identifier) and
+        (grammarState.peekKind() === TokenKind::Comma or grammarState.peekKind() === TokenKind::RBrace) {
+        entries.append(ProductEntry::Punned(grammarState.advance()))
+      } else {
+        entries.append(parseProductEntry(session))
+      }
+    } else if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+      grammarState.at(TokenKind::TripleAsterisk) {
+      let mode = grammarState.kind
+      grammarState.advance()
+      entries.append(ProductEntry::Expansion(mode, session.parseExpressionAt(0)))
+    } else {
+      entries.append(ProductEntry::Positional(session.parseExpressionAt(0)))
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+    if grammarState.position == before {
+      break
+    }
+  }
+  grammarState.expect(end)
+  grammarState.arena.add(Expr::Collection(kind, entries), span: grammarState.spanFrom(start))
+}
+
+/// List elements and positional expansions occupy different syntax lanes.
+export fn parseListLiteral<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.expect(TokenKind::LBracket)
+  grammarState.skipNewlines()
+  let entries = List<ProductEntry>()
+  let values = List<ExprId>()
+  let mut expanded = false
+
+  while not grammarState.at(TokenKind::RBracket) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    if grammarState.consume(TokenKind::Asterisk) {
+      let value = session.parseExpressionAt(0)
+      entries.append(ProductEntry::Expansion(TokenKind::Asterisk, value))
+      expanded = true
+    } else {
+      let value = session.parseExpressionAt(0)
+      values.append(value)
+      entries.append(ProductEntry::Positional(value))
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) or grammarState.position == before {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+
+  grammarState.expect(TokenKind::RBracket)
+  let span = grammarState.spanFrom(start)
+  if expanded {
+    return grammarState.arena.add(Expr::Collection(CollectionKind::List, entries), span: span)
+  }
+  grammarState.arena.add(Expr::ListLiteral(values), span: span)
+}
+
+fn parseTupleEntry<C>(_ session: C) -> ProductEntry
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  if grammarState.at(TokenKind::LBracket) {
+    return ProductEntry::Positional(session.parseExpressionAt(0))
+  }
+  parseProductEntry(session)
+}
+
+/// Distinguishes grouping, positional tuple and labeled product syntax.
+export fn parseParenthesized<C>(_ session: C) -> ExprId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let start = grammarState.start
+  grammarState.advance()
+  grammarState.skipNewlines()
+  let entries = List<ProductEntry>()
+  let values = List<ExprId>()
+  if grammarState.consume(TokenKind::RParen) {
+    return grammarState.arena.add(Expr::Tuple(values), span: grammarState.spanFrom(start))
+  }
+  let first = parseTupleEntry(session)
+  entries.append(first)
+  grammarState.skipNewlines()
+  let comma = grammarState.consume(TokenKind::Comma)
+  if comma {
+    grammarState.skipNewlines()
+    while not grammarState.at(TokenKind::RParen) and not grammarState.at(TokenKind::Eof) {
+      entries.append(parseTupleEntry(session))
+      grammarState.skipNewlines()
+      if not grammarState.consume(TokenKind::Comma) {
+        break
+      }
+      grammarState.skipNewlines()
+    }
+  }
+  grammarState.expect(TokenKind::RParen)
+  let mut allPositional = true
+  let mut i = 0
+  while i < entries.size {
+    match entries.at(i) {
+      ProductEntry::Positional(value) => {
+        values.append(value)
+      }
+      _ => {
+        allPositional = false
+      }
+    }
+    i = i + 1
+  }
+  if allPositional {
+    if not comma and values.size == 1 {
+      return grammarState.arena.add(Expr::Group(values.at(0)), span: grammarState.spanFrom(start))
+    }
+    return grammarState.arena.add(Expr::Tuple(values), span: grammarState.spanFrom(start))
+  }
+  grammarState.arena.add(Expr::ProductTuple(entries), span: grammarState.spanFrom(start))
+}
+
+/// Parses ordered call arguments without consuming the closing delimiter.
+export fn parseArguments<C>(_ session: C, _ end: TokenKind) -> List<CallArgument>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let values = List<CallArgument>()
+  grammarState.skipNewlines()
+  while not grammarState.at(end) and not grammarState.at(TokenKind::Eof) {
+    if grammarState.isWord(grammarState.index) and grammarState.peekKind() === TokenKind::Colon {
+      let label = grammarState.advance()
+      grammarState.advance()
+      grammarState.skipNewlines()
+      if grammarState.at(TokenKind::Underscore) {
+        let start = grammarState.start
+        let token = grammarState.advance()
+        let value = grammarState.arena.add(Expr::DefaultArgument(token), span: grammarState.spanFrom(start))
+        values.append(CallArgument::Labeled(label, value))
+      } else {
+        values.append(CallArgument::Labeled(label, session.parseExpressionAt(0)))
+      }
+    } else if grammarState.at(TokenKind::Asterisk) or grammarState.at(TokenKind::DoubleAsterisk) or
+      grammarState.at(TokenKind::TripleAsterisk) {
+      let mode = grammarState.kind
+      grammarState.advance()
+      values.append(CallArgument::Expansion(mode, session.parseExpressionAt(0)))
+    } else if grammarState.at(TokenKind::Underscore) {
+      let start = grammarState.start
+      let token = grammarState.advance()
+      let value = grammarState.arena.add(Expr::DefaultArgument(token), span: grammarState.spanFrom(start))
+      values.append(CallArgument::Positional(value))
+    } else {
+      values.append(CallArgument::Positional(session.parseExpressionAt(0)))
+    }
+    grammarState.skipNewlines()
+    if not grammarState.consume(TokenKind::Comma) {
+      break
+    }
+    grammarState.skipNewlines()
+  }
+  values
+}

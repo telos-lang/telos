@@ -1,0 +1,43 @@
+//! Selector and callable-reference syntax; operand values are not selector slots.
+
+from ..source import (
+  Span,
+  TokenIndex,
+)
+from .identity import ExprId
+
+/// Source-level callable acquisition target; resolution is deferred.
+export data ReferenceTarget {
+  Lexical
+  Bound(_ receiver: ExprId)
+  Associated(_ receiver: ExprId)
+  HashQualified(_ receiver: ExprId)
+}
+
+/// Selector category before canonical selector resolution.
+export data SyntaxSelectorKind {
+  Getter
+  Method
+  Setter
+  SubscriptGet
+  SubscriptSet
+  WholeFamily
+  NamedAccessors
+  SubscriptAccessors
+}
+
+/// A selector slot, never an evaluated argument or operand.
+export data SelectorSlotSyntax {
+  Positional(_ token: TokenIndex)
+  Labeled(_ label: TokenIndex)
+  Gap(_ token: TokenIndex)
+}
+
+/// Slots contain syntax, never evaluated operand expressions. HashQualified
+/// intentionally retains the separator without deciding method-source semantics.
+export data SelectorSyntax(
+  _ name: Option<TokenIndex>,
+  _ kind: SyntaxSelectorKind,
+  _ slots: List<SelectorSlotSyntax>,
+  _ span: Span,
+)

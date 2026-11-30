@@ -1,0 +1,32 @@
+@!documentation("Reference grammar fixture")
+
+from universe.collection.list import List
+
+trait Convert<T: Type> {
+  type Output
+  convert(_ input: T) -> Self::Output
+}
+
+class Counter {
+  mut _count: Int
+
+  init Self(_ initial: Int) {
+    _count = initial
+  }
+
+  count -> Int = _count
+  count=(_ value: Int) { _count = value }
+  Self.zero() -> Counter = Counter(0)
+  [_ index: Int] -> Int = index
+}
+
+impl<T: Type> Convert<T> for Box<T> where T |= Eq + Hash {
+  type Output = T
+  convert(_ input: T) -> T = input
+}
+
+type Double<N: Int>: Int = N * 2
+type ListForm = <T: Type> =>> List<T>
+type Payload = <S as Iterate>::Item
+
+fn consume(_ input: String, *args: Int, debug flag: Bool) -> String = input

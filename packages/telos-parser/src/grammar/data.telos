@@ -1,0 +1,268 @@
+//! Neutral data-body candidates, variants and whole-body phase validation.
+
+from ..source import (
+  ByteOffset,
+  TokenIndex,
+)
+from ..token import TokenKind
+from ..diagnostic import (
+  Diagnostic,
+  DiagnosticCode,
+)
+from ..syntax.declarations import (
+  DataBodyItem,
+  DataShape,
+  DataDeclaration,
+  VariantDeclaration,
+  VariantPayloadKind,
+)
+from ..syntax.headers import Parameter, AttributeSyntax, DeclarationHeader
+from ..syntax.identity import TypeId, ItemId, TokenRange, MemberId
+from ..syntax.items import Item
+from ..syntax.members import MemberSide, BehaviorKind, BehaviorDeclaration, Member
+from ..syntax.types import TypeSyntax
+from .context import GrammarContext
+
+fn setterAheadAfterName<C>(_ session: C) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.lookKind(1) === TokenKind::Equal
+}
+
+/// This is only a source-spelling observation, not type resolution.
+/// When a result annotation names the enclosing root it is possible
+/// that a bodyless head denotes a GADT case rather than behavior.
+fn namesRoot<C>(_ session: C, _ result: TypeId, _ owner: TokenIndex) -> Bool
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut cursor = result
+  while true {
+    match grammarState.arena.get(cursor).value {
+      TypeSyntax::Application(origin, _) => {
+        cursor = origin
+      }
+      TypeSyntax::Group(inner) => {
+        cursor = inner
+      }
+      TypeSyntax::Name(token) => {
+        return grammarState.text(token) == grammarState.text(owner)
+      }
+      _ => {
+        return false
+      }
+    }
+  }
+  false
+}
+
+fn parseDataBody<C>(_ session: C, _ ordered: Bool, _ owner: TokenIndex) -> List<DataBodyItem>
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let result = List<DataBodyItem>()
+  if grammarState.depth >= 128 {
+    grammarState.report(DiagnosticCode::DepthLimit, "data body nesting limit")
+    grammarState.skipOpenedBody()
+    return result
+  }
+  grammarState.depth = grammarState.depth + 1
+  grammarState.skipSeparators()
+  while not grammarState.at(TokenKind::RBrace) and not grammarState.at(TokenKind::Eof) {
+    let before = grammarState.position
+    let start = grammarState.start
+    let begin = grammarState.index
+    if ordered {
+      result.append(DataBodyItem::Behavior(session.parseMember(false)))
+    } else {
+      let attrs = session.parseAttributes()
+      let mods = session.parseModifiers()
+      if grammarState.at(TokenKind::Underscore) or grammarState.at(TokenKind::FieldIdentifier) or
+        (grammarState.contextual("mut") and (grammarState.lookKind(1) === TokenKind::Identifier or
+        grammarState.lookKind(1) === TokenKind::FieldIdentifier)) or
+        (grammarState.at(TokenKind::Identifier) and (grammarState.peekKind() === TokenKind::Colon or
+        grammarState.wordAt(1, "via"))) {
+        // Keep component syntax neutral until whole-body classification.
+        let parameter = session.parseParameter()
+        let mut j = 0
+        while j < parameter.modifiers.size {
+          mods.append(parameter.modifiers.at(j))
+          j = j + 1
+        }
+        let combined = Parameter(parameter.external, parameter.local, parameter.annotation, parameter.defaultValue, parameter.rest, parameter.backing, mods, attrs, grammarState.spanFrom(start))
+        result.append(DataBodyItem::Component(combined))
+      } else if grammarState.at(TokenKind::Identifier) and not grammarState.contextual("Self") and
+        not grammarState.contextual("init") and not setterAheadAfterName(session) {
+        let name = grammarState.advance()
+        let generics = session.parseGenerics()
+        let parenthesized = grammarState.consume(TokenKind::LParen)
+        let params = if parenthesized then session.parseParameters(TokenKind::RParen) else List<Parameter>()
+        let typedResult: Option<TypeId> = if grammarState.consume(TokenKind::Arrow) then Some(session.parseTypeForm(0)) else None
+        let constraints = session.parseConstraints()
+        let header = DeclarationHeader(attrs, mods, generics, constraints, List<TypeId>(), TokenRange(begin, grammarState.index))
+        // Getter syntax always has an arrow and no payload parentheses.
+        // A parenthesized signature with explicit result and a body is
+        // behavior; constructor-specific result without body is a variant.
+        grammarState.skipNewlinesBefore(TokenKind::Equal)
+        grammarState.skipNewlinesBefore(TokenKind::LBrace)
+        let rootResult = match typedResult {
+          Some(value) => namesRoot(session, value, owner)
+          None => false
+        }
+        let payloadKind = if parenthesized then VariantPayloadKind::Ordered else VariantPayloadKind::Nullary
+        if typedResult.isSome and rootResult and not grammarState.at(TokenKind::Equal) and
+          not grammarState.at(TokenKind::LBrace) {
+          result.append(DataBodyItem::SignatureCandidate(VariantDeclaration(header, name, params, payloadKind, typedResult, List<MemberId>(), List<DataBodyItem>())))
+        } else if (not parenthesized and typedResult.isSome) or (parenthesized and typedResult.isSome and
+          (grammarState.at(TokenKind::Equal) or grammarState.at(TokenKind::LBrace))) {
+          let kind = if parenthesized then BehaviorKind::Method else BehaviorKind::Getter
+          let body = session.parseBehaviorBody()
+          let member = grammarState.arena.add(Member::Behavior(BehaviorDeclaration(header, MemberSide::Instance, kind, Some(name), params, None, typedResult, body)), span: grammarState.spanFrom(start))
+          result.append(DataBodyItem::Behavior(member))
+        } else if parenthesized and typedResult.isSome and not grammarState.at(TokenKind::LBrace) {
+          // A result-only parenthesized head can be either a GADT case
+          // or a bodyless behavioral requirement. Preserve both meanings
+          // until the owning declaration's formation/classification pass.
+          result.append(DataBodyItem::SignatureCandidate(VariantDeclaration(header, name, params, payloadKind, typedResult, List<MemberId>(), List<DataBodyItem>())))
+        } else if parenthesized {
+          let members = if grammarState.at(TokenKind::LBrace) then session.parseMembers(false) else List<MemberId>()
+          result.append(DataBodyItem::Variant(VariantDeclaration(header, name, params, payloadKind, typedResult, members, List<DataBodyItem>())))
+        } else if grammarState.at(TokenKind::LBrace) {
+          grammarState.advance()
+          let body = parseDataBody(session, false, name)
+          let fields = List<Parameter>()
+          let members = List<MemberId>()
+          let mut i = 0
+          while i < body.size {
+            match body.at(i) {
+              DataBodyItem::Component(parameter) => {
+                fields.append(parameter)
+              }
+              DataBodyItem::Behavior(member) => {
+                members.append(member)
+              }
+              _ => {
+                grammarState.report(DiagnosticCode::UnexpectedToken, "nested variant not allowed in payload")
+              }
+            }
+            i = i + 1
+          }
+          result.append(DataBodyItem::Variant(VariantDeclaration(header, name, fields, VariantPayloadKind::Braced, typedResult, members, body)))
+        } else {
+          result.append(DataBodyItem::Variant(VariantDeclaration(header, name, params, payloadKind, typedResult, List<MemberId>(), List<DataBodyItem>())))
+        }
+      } else {
+        result.append(DataBodyItem::Behavior(session.parseMemberFrom(start, begin, attrs, mods, false)))
+      }
+    }
+    if grammarState.position == before {
+      grammarState.report(DiagnosticCode::StalledProduction, "data body made no progress")
+      if not grammarState.at(TokenKind::RBrace) {
+        grammarState.advance()
+      }
+    }
+    grammarState.consume(TokenKind::Comma)
+    grammarState.skipSeparators()
+  }
+  grammarState.expect(TokenKind::RBrace)
+  grammarState.depth = grammarState.depth - 1
+  if not ordered {
+    validateDataPhases(session, result)
+  }
+  result
+}
+
+fn validateDataPhases<C>(_ session: C, _ body: List<DataBodyItem>) -> Unit
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  let mut hasVariant = false
+  let mut unresolved = false
+  let mut i = 0
+  while i < body.size {
+    match body.at(i) {
+      DataBodyItem::Variant(_) => {
+        hasVariant = true
+      }
+      DataBodyItem::SignatureCandidate(_) => {
+        unresolved = true
+      }
+      _ => {}
+    }
+    i = i + 1
+  }
+  if not hasVariant or unresolved {
+    return
+  }
+  let mut phase = 0
+  i = 0
+  while i < body.size {
+    match body.at(i) {
+      DataBodyItem::Component(parameter) => {
+        if phase != 0 {
+          grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, parameter.span, "root component after variant region began"))
+        }
+      }
+      DataBodyItem::Variant(variant) => {
+        if phase == 2 {
+          grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, grammarState.tokens.at(variant.name).span, "variant after root behavior"))
+        } else {
+          phase = 1
+        }
+        let mut j = 0
+        while j < variant.parameters.size {
+          let parameter = variant.parameters.at(j)
+          if parameter.rest.isSome {
+            grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, parameter.span, "variant payload cannot capture rest"))
+          }
+          j = j + 1
+        }
+      }
+      DataBodyItem::Behavior(member) => {
+        if phase == 0 {
+          grammarState.diagnostics.append(Diagnostic(DiagnosticCode::UnexpectedToken, grammarState.arena.get(member).span, "root behavior before variant region"))
+        }
+        phase = 2
+      }
+      _ => {}
+    }
+    i = i + 1
+  }
+}
+
+/// Parses ordered or neutral braced data syntax.
+export fn parseDataDeclaration<C>(
+  _ session: C,
+  _ start: ByteOffset,
+  _ begin: TokenIndex,
+  _ attrs: List<AttributeSyntax>,
+  _ mods: List<TokenIndex>,
+) -> ItemId
+  where C |= GrammarContext
+{
+  let grammarState = session.state
+  grammarState.expect(TokenKind::Data)
+  let name = grammarState.expectName()
+  let generics = session.parseGenerics()
+  // Constructor visibility is not declaration visibility. Preserve its
+  // source token in the header range, pending a dedicated policy node.
+  let constructorVisibility: Option<TokenIndex> = if grammarState.at(TokenKind::Private) or grammarState.at(TokenKind::Module) or grammarState.at(TokenKind::Package) or grammarState.at(TokenKind::Internal) then Some(grammarState.advance()) else None
+  let derives = session.parseDerivations()
+  let constraints = session.parseConstraints()
+  let header = DeclarationHeader(attrs, mods, generics, constraints, derives, TokenRange(begin, grammarState.index))
+  let mut shape: DataShape = DataShape::Missing
+  grammarState.skipNewlinesBefore(TokenKind::LParen)
+  grammarState.skipNewlinesBefore(TokenKind::LBrace)
+  if grammarState.consume(TokenKind::LParen) {
+    let fields = session.parseHeaderComponents()
+    grammarState.skipNewlinesBefore(TokenKind::LBrace)
+    let body = if grammarState.consume(TokenKind::LBrace) then parseDataBody(session, true, name) else List<DataBodyItem>()
+    shape = DataShape::Ordered(fields, body)
+  } else if grammarState.consume(TokenKind::LBrace) {
+    shape = DataShape::Braced(parseDataBody(session, false, name))
+  } else {
+    grammarState.report(DiagnosticCode::ExpectedToken, "expected data constructor or body")
+  }
+  grammarState.arena.add(Item::Data(DataDeclaration(name, header, shape, session.hasModifier(mods, TokenKind::Const), constructorVisibility)), span: grammarState.spanFrom(start))
+}

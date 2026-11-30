@@ -1,0 +1,380 @@
+from testkit import Suite
+from telos_parser import (
+  SourceDocument,
+  Expr,
+  TypeSyntax,
+  Item,
+  DataShape,
+  DataBodyItem,
+  Pattern,
+  TokenKind,
+  TokenIndex,
+  ReferenceTarget,
+  SyntaxSelectorKind,
+  SelectorSlotSyntax,
+  ClosureParameterSyntax,
+  CollectionKind,
+  ProductEntry,
+  RecordTypeRemainder,
+  parseSelector(_),
+  parseExpression(_),
+  parseType(_),
+  parsePattern(_),
+  parseModule(_),
+)
+
+let suite = Suite("telos-parser.parser")
+
+suite.case("Pratt precedence and typed arena") || {
+  let output = parseExpression(SourceDocument("a + b * c"))
+  if output.diagnostics.size != 0 {
+    throw Error("unexpected parse diagnostics")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Binary(_, operator, right) => {
+      if not (output.tokens.at(operator).kind === TokenKind::Plus) {
+        throw Error("addition root")
+      }
+      match output.arena.get(right).value {
+        Expr::Binary(_, nested, _) => {
+          if not (output.tokens.at(nested).kind === TokenKind::Asterisk) {
+            throw Error("multiplication binds tighter")
+          }
+        }
+        _ => {
+          throw Error("expected multiplication")
+        }
+      }
+    }
+    _ => {
+      throw Error("expected binary expression")
+    }
+  }
+}
+
+suite.case("postfix chaining") || {
+  let output = parseExpression(SourceDocument("source.tokens.at(0).kind"))
+  if output.diagnostics.size != 0 {
+    throw Error("postfix parse")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Member(receiver, _, _) => {
+      match output.arena.get(receiver).value {
+        Expr::Call(_, _) => {}
+        _ => {
+          throw Error("call in receiver")
+        }
+      }
+    }
+    _ => {
+      throw Error("member root")
+    }
+  }
+}
+
+suite.case("nested type applications split shift token") || {
+  let output = parseType(SourceDocument("Map<String, List<Int>>"))
+  if output.diagnostics.size != 0 {
+    throw Error("nested generic arguments")
+  }
+  match output.arena.get(output.root).value {
+    TypeSyntax::Application(_, arguments) => {
+      if arguments.size != 2 {
+        throw Error("two map arguments")
+      }
+      match output.arena.get(arguments.at(1)).value {
+        TypeSyntax::Application(_, inner) => {
+          if inner.size != 1 {
+            throw Error("one list argument")
+          }
+        }
+        _ => {
+          throw Error("nested list application")
+        }
+      }
+    }
+    _ => {
+      throw Error("type application root")
+    }
+  }
+}
+
+suite.case("sum contract preserved as syntactic component candidate") || {
+  let output = parseModule(SourceDocument("data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source)\n}\n"))
+  if output.diagnostics.size != 0 {
+    throw Error("data grammar")
+  }
+  if output.root.size != 1 {
+    throw Error("one declaration")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Data(declaration) => {
+      match declaration.shape {
+        DataShape::Braced(body) => {
+          if body.size != 2 {
+            throw Error("ordered body candidates")
+          }
+          match body.at(0) {
+            DataBodyItem::Component(_) => {}
+            _ => {
+              throw Error("component candidate")
+            }
+          }
+          match body.at(1) {
+            DataBodyItem::Variant(variant) => {
+              if variant.parameters.size != 2 {
+                throw Error("variant fields")
+              }
+            }
+            _ => {
+              throw Error("variant candidate")
+            }
+          }
+        }
+        _ => {
+          throw Error("braced data")
+        }
+      }
+    }
+    _ => {
+      throw Error("data declaration")
+    }
+  }
+}
+
+suite.case("qualified variant patterns") || {
+  let output = parsePattern(SourceDocument("Option::Some(value)"))
+  if output.diagnostics.size != 0 {
+    throw Error("qualified pattern")
+  }
+  match output.arena.get(output.root).value {
+    Pattern::Variant(owner, _, args) => {
+      if owner.size != 1 or args.size != 1 {
+        throw Error("pattern shape")
+      }
+    }
+    _ => {
+      throw Error("variant pattern")
+    }
+  }
+}
+
+suite.case("lexical and parser errors survive recovery") || {
+  let output = parseModule(SourceDocument("let x =\nlet y = 3\n$\n"))
+  if output.diagnostics.size < 2 {
+    throw Error("both phases must report errors")
+  }
+  if output.root.size < 2 {
+    throw Error("recovery must preserve subsequent bindings")
+  }
+}
+
+suite.case("selector slots are not expression operands") || {
+  let output = parseSelector(SourceDocument("#render(_, debug: _)"))
+  if output.diagnostics.size != 0 {
+    throw Error("selector grammar")
+  }
+  if not (output.root.kind === SyntaxSelectorKind::Method) or output.root.slots.size != 2 {
+    throw Error("selector shape")
+  }
+  match output.root.slots.at(0) {
+    SelectorSlotSyntax::Positional(_) => {}
+    _ => {
+      throw Error("positional selector slot")
+    }
+  }
+  match output.root.slots.at(1) {
+    SelectorSlotSyntax::Labeled(_) => {}
+    _ => {
+      throw Error("labeled selector slot")
+    }
+  }
+}
+
+suite.case("bound, associated, hash-qualified references") || {
+  let bound = parseExpression(SourceDocument("&object.render(...)"))
+  if bound.diagnostics.size != 0 {
+    throw Error("bound reference")
+  }
+  match bound.arena.get(bound.root).value {
+    Expr::CallableReference(ReferenceTarget::Bound(_), selector) => {
+      if not (selector.kind === SyntaxSelectorKind::Method) {
+        throw Error("method pattern")
+      }
+      match selector.slots.at(0) {
+        SelectorSlotSyntax::Gap(_) => {}
+        _ => {
+          throw Error("selector gap")
+        }
+      }
+    }
+    _ => {
+      throw Error("expected bound callable reference")
+    }
+  }
+  let associated = parseExpression(SourceDocument("&Option<Int>::Some(_)"))
+  if associated.diagnostics.size != 0 {
+    throw Error("associated reference")
+  }
+  match associated.arena.get(associated.root).value {
+    Expr::CallableReference(ReferenceTarget::Associated(_), _) => {}
+    _ => {
+      throw Error("expected associated reference")
+    }
+  }
+  let hash = parseExpression(SourceDocument("&Renderer#render(_)"))
+  if hash.diagnostics.size != 0 {
+    throw Error("hash-qualified reference")
+  }
+  match hash.arena.get(hash.root).value {
+    Expr::CallableReference(ReferenceTarget::HashQualified(_), _) => {}
+    _ => {
+      throw Error("expected hash-qualified reference")
+    }
+  }
+}
+
+suite.case("getter, zero-argument method, setter and whole family differ") || {
+  let getter = parseSelector(SourceDocument("#value"))
+  let method = parseSelector(SourceDocument("#value()"))
+  let setter = parseSelector(SourceDocument("#value=(_)"))
+  let family = parseSelector(SourceDocument("#value..."))
+  if not (getter.root.kind === SyntaxSelectorKind::Getter) {
+    throw Error("getter")
+  }
+  if not (method.root.kind === SyntaxSelectorKind::Method) {
+    throw Error("zero-argument method")
+  }
+  if not (setter.root.kind === SyntaxSelectorKind::Setter) {
+    throw Error("setter")
+  }
+  if not (family.root.kind === SyntaxSelectorKind::WholeFamily) {
+    throw Error("whole family")
+  }
+}
+
+suite.case("structured function declaration and body") || {
+  let output = parseModule(SourceDocument("export fn sum(_ a: Int, _ b: Int) -> Int = a + b"))
+  if output.diagnostics.size != 0 or output.root.size != 1 {
+    throw Error("function parse")
+  }
+  match output.arena.get(output.root.at(0)).value {
+    Item::Function(declaration) => {
+      if declaration.parameters.size != 2 or declaration.body.isNone {
+        throw Error("function signature and body")
+      }
+    }
+    _ => {
+      throw Error("expected function")
+    }
+  }
+}
+
+suite.case("closure parameter lanes use closure-specific shorthand") || {
+  let output = parseExpression(SourceDocument("|doc: Document, _ debug: Bool| { doc }"))
+  if output.diagnostics.size != 0 {
+    throw Error("closure grammar")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Closure(parameters, _) => {
+      if parameters.size != 2 {
+        throw Error("two closure parameters")
+      }
+      if parameters.at(0).external.isSome {
+        throw Error("single-name annotation remains positional")
+      }
+      if parameters.at(1).external.isNone or parameters.at(1).binding.isNone {
+        throw Error("labeled shorthand")
+      }
+    }
+    _ => {
+      throw Error("expected closure syntax")
+    }
+  }
+}
+
+suite.case("record types preserve optional fields and typed remainder") || {
+  let output = parseType(SourceDocument("{ name: String, count?: Int, **: Bool }"))
+  if output.diagnostics.size != 0 {
+    throw Error("record type")
+  }
+  match output.arena.get(output.root).value {
+    TypeSyntax::Record(fields, remainder) => {
+      if fields.size != 2 or not fields.at(1).optional {
+        throw Error("optional record field")
+      }
+      match remainder {
+        Some(RecordTypeRemainder::TypedValue(_)) => {}
+        _ => {
+          throw Error("typed remainder")
+        }
+      }
+    }
+    _ => {
+      throw Error("record type root")
+    }
+  }
+}
+
+suite.case("record literals and explicit product tuple labels") || {
+  let record = parseExpression(SourceDocument("{ name: \"x\", count: 2 }"))
+  if record.diagnostics.size != 0 {
+    throw Error("record expression")
+  }
+  match record.arena.get(record.root).value {
+    Expr::Collection(CollectionKind::Record, entries) => {
+      if entries.size != 2 {
+        throw Error("record entries")
+      }
+    }
+    _ => {
+      throw Error("record root")
+    }
+  }
+  let tuple = parseExpression(SourceDocument("(1, label: 2)"))
+  if tuple.diagnostics.size != 0 {
+    throw Error("product tuple")
+  }
+  match tuple.arena.get(tuple.root).value {
+    Expr::ProductTuple(entries) => {
+      if entries.size != 2 {
+        throw Error("product tuple entries")
+      }
+    }
+    _ => {
+      throw Error("expected product tuple")
+    }
+  }
+}
+
+suite.case("accessor patterns do not collapse to setters") || {
+  let named = parseSelector(SourceDocument("#value="))
+  let bracket = parseSelector(SourceDocument("#[...]="))
+  if named.diagnostics.size != 0 or bracket.diagnostics.size != 0 {
+    throw Error("accessor pattern syntax")
+  }
+  if not (named.root.kind === SyntaxSelectorKind::NamedAccessors) {
+    throw Error("named accessor pattern")
+  }
+  if not (bracket.root.kind === SyntaxSelectorKind::SubscriptAccessors) {
+    throw Error("subscript accessor pattern")
+  }
+}
+
+suite.case("reference receiver may contain grouped and indexed expressions") || {
+  let output = parseExpression(SourceDocument("&(factory())[0].render(_)"))
+  if output.diagnostics.size != 0 {
+    throw Error("compound reference receiver")
+  }
+  match output.arena.get(output.root).value {
+    Expr::CallableReference(ReferenceTarget::Bound(receiver), _) => {
+      match output.arena.get(receiver).value {
+        Expr::Subscript(_, _) => {}
+        _ => { throw Error("receiver subscript was mistaken for reference target") }
+      }
+    }
+    _ => { throw Error("bound reference") }
+  }
+}
+
+export suite

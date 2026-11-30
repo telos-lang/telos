@@ -1,0 +1,6 @@
+from measure.standard.si.base import g
+from ecom.commercial_units import usdPerHour(_)
+
+fn reject() -> Any {
+  50g * 10usdPerHour // ERROR: labor tariff requires elapsed time
+}
