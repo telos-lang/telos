@@ -523,7 +523,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
-        EXECUTABLE_SCHEMA_V17,
+        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -540,6 +540,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V15
             | EXECUTABLE_SCHEMA_V16
             | EXECUTABLE_SCHEMA_V17
+            | EXECUTABLE_SCHEMA_V18
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -636,7 +637,7 @@ pub(crate) fn validate_package_executable_image(
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
     validate_package_trait_invocations(&image)?;
-    if image.requires_executable_schema_v16() {
+    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
             ..Default::default()
@@ -2009,6 +2010,93 @@ fn certify_static_getters(
     Ok(getters)
 }
 
+/// Authenticate a captured caller witness slot against the exact checked
+/// acquisition expression and lexical owner. Existing requirement invocation
+/// rows are not by themselves sufficient authority to acquire a capability.
+fn validate_assumed_family_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
+    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+    use telos_semantic::metadata::stable_identity::from_stable_module;
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    if !image.requires_executable_schema_v18() {
+        return Ok(());
+    }
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeAssumedFamily { .. })) {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::MakeAssumedFamily { operand0 } = op else {
+                continue;
+            };
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "assumed Family evidence",
+                detail: detail.to_owned(),
+            };
+            let invocation = pool
+                .trait_requirement_invocations
+                .get(*operand0 as usize)
+                .ok_or_else(|| invalid("missing requirement invocation"))?;
+            let span = &prototype.spans[instruction];
+            let mut matches = Vec::new();
+            for (caller, analysis) in snapshot.executable_analyses() {
+                if caller.owner.module() != &module || !matches!(lexical, Some(ProvenanceFact::Exact(Some(owner))) if to_stable_callable(caller) == *owner) {
+                    continue;
+                }
+                for (id, resolution) in analysis.callable_reference_resolutions.iter() {
+                    let CallableReferenceResolutionKind::BoundFamily {
+                        spec: BehavioralFamilySpec::Exact(selector),
+                        members,
+                        ..
+                    } = &resolution.kind
+                    else {
+                        continue;
+                    };
+                    let Some(expression) = analysis.expressions.get(id) else {
+                        continue;
+                    };
+                    if expression.range.start as u64 != span.start || expression.range.end as u64 != span.end {
+                        continue;
+                    }
+                    let Some(TraitDispatchSite::Assumed(selection)) = &expression.trait_dispatch else {
+                        continue;
+                    };
+                    if members.len() == 1 && selector == &selection.requirement.selector {
+                        matches.push((caller, selection));
+                    }
+                }
+            }
+            let [(caller, selection)] = matches.as_slice() else {
+                return Err(invalid("no unique checked assumed Family acquisition in lexical caller"));
+            };
+            let evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|_| invalid("caller evidence layout unavailable"))?;
+            let key = GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
+            let slot = crate::modules::semantic_lowering::caller_evidence_slot_for(&evidence, caller, &key, snapshot)
+                .ok_or_else(|| invalid("checked witness slot unavailable"))?;
+            if invocation.requirement_slot != slot
+                || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
+                || invocation.call_environment.is_some()
+                || selection.requirement.side.is_class()
+            {
+                return Err(invalid("assumed Family evidence disagrees with checked acquisition"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Recertify acquisition inventory against the checked source expression, not
 /// merely against a catalog of existing callable identities. The prototype's
 /// lexical owner and source span must select the same pattern and every member
@@ -2024,6 +2112,7 @@ fn validate_acquired_family_sites(
     use telos_semantic::identity::SourceOwner;
     use telos_semantic::metadata::stable_identity::from_stable_module;
 
+    validate_assumed_family_sites(image, snapshot, activations)?;
     if !image.requires_executable_schema_v16() {
         return Ok(());
     }
@@ -3080,7 +3169,7 @@ fn instruction_stack_transfer(
             Ok(linear(1, 1))
         }
         I::MakeResolvedBoundMethod { .. } | I::MakeAssociatedFamily { .. } => Ok(linear(0, 1)),
-        I::MakeTraitBoundMethod { .. } => {
+        I::MakeTraitBoundMethod { .. } | I::MakeAssumedFamily { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }

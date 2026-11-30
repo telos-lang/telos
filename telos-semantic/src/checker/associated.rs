@@ -299,7 +299,13 @@ pub fn resolve_bound_behavioral_family(
     spec: BehavioralFamilySpec,
     range: SourceRange,
 ) -> Result<(DeclarationId, TypeId, Vec<BoundBehavioralMember>), AssociatedResolutionError> {
-    let Some((lookup_owner, side)) = ctx.dispatch_owner_for_lookup(receiver_type, lookup.clone()) else {
+    let mut owner = ctx.dispatch_owner_for_lookup(receiver_type, lookup.clone());
+    let assumed_exact = owner.is_none()
+        && matches!(&spec, BehavioralFamilySpec::Exact(_))
+        && matches!(&lookup, crate::dispatch::DispatchLookup::Normal)
+        && receiver_form.is_none()
+        && matches!(ctx.store.get(receiver_type), TypeData::Parameter(_));
+    if owner.is_none() && !assumed_exact {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AssociatedOwnerUnresolved,
@@ -330,7 +336,32 @@ pub fn resolve_bound_behavioral_family(
                 ));
                 return Err(AssociatedResolutionError);
             }
+            if assumed_exact && !matches!(&resolution, crate::dispatch::ResolvedDispatchResult::Found(_)) {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::TraitDispatchAmbiguous,
+                    "cannot acquire a generic Family without one proven requirement selection",
+                    range,
+                ));
+                return Err(AssociatedResolutionError);
+            }
             if let crate::dispatch::ResolvedDispatchResult::Found(resolved) = resolution {
+                if assumed_exact {
+                    match ctx.trait_dispatch_for_current_expression() {
+                        Some(crate::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
+                            owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
+                        }
+                        _ => {
+                            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::AssociatedOwnerUnresolved,
+                                "bound generic Family requires selected conformance evidence",
+                                range,
+                            ));
+                            return Err(AssociatedResolutionError);
+                        }
+                    }
+                }
                 if resolved.access_denied {
                     ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
@@ -359,6 +390,8 @@ pub fn resolve_bound_behavioral_family(
             }
         }
         BehavioralFamilySpec::Pattern(pattern) => {
+            let (lookup_owner, side) = owner.as_ref().expect("pattern acquisition requires a nominal owner");
+            let side = *side;
             let base = &pattern.base;
             let mut selectors = Vec::new();
             if let TypeData::ExactCase { variant, .. } = ctx.store.get(receiver_form.unwrap_or(receiver_type)) {
@@ -376,7 +409,7 @@ pub fn resolve_bound_behavioral_family(
                     );
                 }
             }
-            for owner in ctx.dispatch_ref().dispatch_owners(ctx.hierarchy.inner(), &lookup_owner, side) {
+            for owner in ctx.dispatch_ref().dispatch_owners(ctx.hierarchy.inner(), lookup_owner, side) {
                 if let Some(surface) = ctx.get_surface(&owner.declaration) {
                     selectors.extend(
                         surface
@@ -476,6 +509,7 @@ pub fn resolve_bound_behavioral_family(
         })
         .collect::<Vec<_>>();
     let family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
+    let (lookup_owner, _) = owner.ok_or(AssociatedResolutionError)?;
     Ok((lookup_owner, family_type, members))
 }
 

@@ -148,6 +148,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RetainRuntimeType",
     "BuildFrozenArray",
     "MakeAcquiredFamily",
+    "MakeAssumedFamily",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -325,6 +326,8 @@ pub enum Bytecode {
     /// selected trait invocation (retaining the historical wire spelling for
     /// portable `.telosc` ABI compatibility).
     MakeTraitBoundMethod(u16),
+    /// Acquire an exact live Family from a proven caller witness slot.
+    MakeAssumedFamily(u16),
 
     /// Sends `selector` starting the method walk **above** a statically-known
     /// class, with the original receiver (`self`) — the lowering of a
@@ -956,7 +959,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 144;
+    pub const VARIANTS: usize = 145;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1111,6 +1114,7 @@ impl Bytecode {
             Bytecode::RetainRuntimeType(..) => 141,
             Bytecode::BuildFrozenArray(..) => 142,
             Bytecode::MakeAcquiredFamily { .. } => 143,
+            Bytecode::MakeAssumedFamily(..) => 144,
         }
     }
 

@@ -3315,6 +3315,12 @@ impl<'a> StaticEvaluator<'a> {
                                 .find_expression_analysis(id).and_then(|analysis| analysis.denotation.as_ref()) else {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             };
+                            if self
+                                .find_expression_analysis(id)
+                                .is_some_and(|analysis| matches!(&analysis.trait_dispatch, Some(crate::trait_dispatch::TraitDispatchSite::Assumed(_))))
+                            {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
                             let mut callables = Vec::with_capacity(members.len());
                             for member in members.iter() {
                                 if member.conditional.is_some() || member.conditional_capability.is_some() || member.trait_dispatch.is_some() {

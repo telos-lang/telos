@@ -1,8 +1,8 @@
 //! Runtime carrier for compiler-selected conformance targets.
 //!
-//! This registry contains only executable method handles.  It is deliberately
-//! not a semantic lookup table: semantic analysis has already selected every
-//! requirement target before an environment is interned.
+//! This registry contains executable method bindings and their optional
+//! compiler-selected canonical provenance. It is not a semantic lookup table:
+//! semantic analysis has already selected each requirement target.
 
 use crate::heap::ObjRef;
 use std::collections::HashMap;
@@ -16,12 +16,22 @@ impl RuntimeConformanceEnvironmentId {
     pub const EMPTY: Self = Self(0);
 }
 
+/// Stable selection authority retained independently of the materialized
+/// binding. A live capability may re-resolve this selection, but must never
+/// rediscover a conformance by selector or infer provenance from a Method.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeConformanceSelection {
+    pub target: crate::chunk::ExecutableTraitSelectionTarget,
+    pub selector: telos_common::selector::Selector,
+}
+
 /// One executable conformance evidence slot holding a method (or frozen route
 /// head + arms) and its associated invocation type and conformance environments.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeConformanceSlot {
     pub method: ObjRef,
     pub route_arms: Option<std::sync::Arc<[Option<ObjRef>]>>,
+    pub selection: Option<std::sync::Arc<RuntimeConformanceSelection>>,
     pub type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
     pub conformance_environment: RuntimeConformanceEnvironmentId,
 }
@@ -35,6 +45,7 @@ impl RuntimeConformanceSlot {
         Self {
             method,
             route_arms: None,
+            selection: None,
             type_environment,
             conformance_environment,
         }
@@ -48,9 +59,15 @@ impl RuntimeConformanceSlot {
         Self {
             method: binding.head(),
             route_arms: binding.route_arms().map(std::sync::Arc::from),
+            selection: None,
             type_environment,
             conformance_environment,
         }
+    }
+
+    pub fn with_selection(mut self, target: crate::chunk::ExecutableTraitSelectionTarget, selector: telos_common::selector::Selector) -> Self {
+        self.selection = Some(std::sync::Arc::new(RuntimeConformanceSelection { target, selector }));
+        self
     }
 
     pub fn world_binding(&self) -> crate::method::FrozenMethodBinding {

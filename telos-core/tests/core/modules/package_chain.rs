@@ -1286,3 +1286,67 @@ System.print(escaped.get())
     loaded.install_into(&mut vm).expect("execute escaped trait pattern Families");
     assert_eq!(captured.bytes(), b"head\nbox(ada)\n");
 }
+
+#[test]
+fn assumed_exact_family_survives_source_free_loading_and_rejects_forged_slot() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "assumedfamily",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Tagged {
+  tag -> Int
+  add(_ value: Int) -> Int { self.tag + value }
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.add(_) }
+}
+let family: Dynamic = Capture.make(User())
+System.print(family(32))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish assumed Family");
+    let forged = with_edited_executable(&artifact.bytes, &limits, |image| {
+        assert_eq!(image.compatibility.executable_schema, 18);
+        let (pool, row) = image
+            .prototypes
+            .iter()
+            .find_map(|prototype| {
+                prototype.code.iter().find_map(|op| match op {
+                    PortableInstructionV1::MakeAssumedFamily { operand0 } => Some((prototype.semantics.0 as usize, *operand0 as usize)),
+                    _ => None,
+                })
+            })
+            .expect("assumed acquisition opcode");
+        image.semantic_pools[pool].trait_requirement_invocations[row].requirement_slot += 100;
+    });
+    remove_package_source(&project);
+    let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits)
+        .err()
+        .expect("forged assumed witness slot must fail closed");
+    assert!(error.to_string().contains("assumed Family evidence"), "{error}");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load assumed Family without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute assumed Family");
+    assert_eq!(captured.bytes(), b"42\n");
+}

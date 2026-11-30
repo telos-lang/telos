@@ -116,6 +116,13 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v18(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|p| &p.code)
+            .any(|op| matches!(op, PortableInstructionV1::MakeAssumedFamily { .. }))
+    }
+
     pub fn requires_executable_schema_v17(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.trait_family_members.is_empty())
     }
@@ -379,6 +386,7 @@ impl ExecutableImageV1 {
             | EXECUTABLE_SCHEMA_V14
             | super::EXECUTABLE_SCHEMA_V15 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
             super::EXECUTABLE_SCHEMA_V16 | super::EXECUTABLE_SCHEMA_V17 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V8,
+            super::EXECUTABLE_SCHEMA_V18 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V9,
             _ => false,
         };
         if !compatible_abi
@@ -431,6 +439,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V18 && self.requires_executable_schema_v18() {
+            return Err(invalid("assumed Family acquisition requires executable schema 18"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V17 && self.requires_executable_schema_v17() {
             return Err(invalid("trait-backed pattern Family inventories require executable schema 17"));
@@ -1067,6 +1078,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V15
             | super::EXECUTABLE_SCHEMA_V16
             | super::EXECUTABLE_SCHEMA_V17
+            | super::EXECUTABLE_SCHEMA_V18
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

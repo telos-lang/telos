@@ -2665,18 +2665,55 @@ impl VM {
         let conditional = family.conditional.iter().find(|entry| entry.selector == conditional_selector);
         let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
         let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
-        let trait_entry = family.trait_dispatch.as_deref().or_else(|| {
-            let index = acquired_member?;
-            family
-                .pattern_authority
-                .as_ref()?
-                .lease
-                .trait_dispatch
-                .iter()
-                .find(|(member, _)| usize::from(*member) == index)
-                .map(|(_, entry)| entry)
-        });
-        let binding = if let Some(entry) = trait_entry {
+        let trait_entry = family
+            .trait_dispatch
+            .as_deref()
+            .and_then(|entry| match entry {
+                crate::heap::TraitFamilyDispatch::Selected(entry) => Some(entry),
+                crate::heap::TraitFamilyDispatch::Assumed { .. } => None,
+            })
+            .or_else(|| {
+                let index = acquired_member?;
+                family
+                    .pattern_authority
+                    .as_ref()?
+                    .lease
+                    .trait_dispatch
+                    .iter()
+                    .find(|(member, _)| usize::from(*member) == index)
+                    .map(|(_, entry)| entry)
+            });
+        let assumed_slot = if let Some(crate::heap::TraitFamilyDispatch::Assumed {
+            requirement,
+            slot,
+            caller_type_environment,
+            caller_conformance_environment,
+        }) = family.trait_dispatch.as_deref()
+        {
+            if requirement.selector.encode() != self.resolve_symbol(selector) {
+                return Err(RuntimeError::NotAllowed("Family activation disagrees with assumed requirement".into()).into());
+            }
+            let witness = self
+                .runtime_conformance_environments
+                .slot(*caller_conformance_environment, *slot)
+                .ok_or_else(|| RuntimeError::NotAllowed("acquired Family witness slot is absent".into()))?;
+            Some((witness, requirement, *caller_type_environment, *caller_conformance_environment))
+        } else {
+            None
+        };
+        let binding = if let Some((witness, requirement, caller_types, caller_conformances)) = &assumed_slot {
+            type_environment = if witness.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+                witness.type_environment
+            } else {
+                *caller_types
+            };
+            conformance_environment = if witness.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                self.refresh_family_witness_environment_in_world(witness.conformance_environment, capture)?
+            } else {
+                *caller_conformances
+            };
+            self.live_family_witness_binding_in_world(witness, requirement, receiver, capture)?
+        } else if let Some(entry) = trait_entry {
             let (trait_conformance, binding, trait_types) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
                 receiver,
                 &entry.invocation,
@@ -2728,7 +2765,7 @@ impl VM {
             self.validate_specialized_call(recipe, method)?;
             let call_types = self.materialize_call_environment(recipe)?;
             let call_conformance = self.materialize_conformance_environment_in_world(recipe, capture)?;
-            if trait_entry.is_some() {
+            if trait_entry.is_some() || assumed_slot.is_some() {
                 if call_types != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
                     let mut merged = self
                         .runtime_type_environments
@@ -2813,7 +2850,7 @@ impl VM {
             entry_authority,
             type_environment,
             conformance_environment,
-            if conditional.is_some() || trait_entry.is_some() || call_environment.is_some() {
+            if conditional.is_some() || trait_entry.is_some() || assumed_slot.is_some() || call_environment.is_some() {
                 None
             } else {
                 send_site
@@ -3271,11 +3308,17 @@ impl VM {
         let mut slots = Vec::with_capacity(callables.len());
         for callable in callables {
             let method_id = self.resolve_callable_method_id(callable)?;
-            slots.push(Some(crate::typing::RuntimeConformanceSlot::direct(
-                method_id,
-                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-            )));
+            slots.push(Some(
+                crate::typing::RuntimeConformanceSlot::direct(
+                    method_id,
+                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                )
+                .with_selection(
+                    crate::chunk::ExecutableTraitSelectionTarget::Callable(callable.clone()),
+                    callable.selector.clone(),
+                ),
+            ));
         }
         Ok(self
             .runtime_conformance_environments
@@ -4061,6 +4104,7 @@ mod tests {
         let source = r#"
 trait Tagged {
   tag(_ value: Int) -> Int
+  wrapped(_ value: Int) -> Int { self.tag(value) }
 }
 class User {
   init Self() {}
@@ -4071,6 +4115,13 @@ impl Tagged for User {
 let user = User()
 let family = &user.tag(_)
 let pattern = &user.tag...
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag(_) }
+  Self.forward<T>(_ value: T) -> Dynamic where T |= Tagged { Capture.make(value) }
+  Self.defaultFamily<T>(_ value: T) -> Dynamic where T |= Tagged { &value.wrapped(_) }
+}
+let assumed = Capture.forward(user)
+let assumedDefault = Capture.defaultFamily(user)
 "#;
         let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(crate::modules::compile::EntrySelection::Inline(Arc::from(source)))
             .expect("trait-derived family fixture should compile");
@@ -4083,22 +4134,25 @@ let pattern = &user.tag...
         let Object::Family(family_obj) = vm.heap.get(family_id) else {
             panic!("expected Object::Family, got {}", family.type_name());
         };
-        let selected_callable = match &family_obj
-            .trait_dispatch
-            .as_deref()
-            .expect("trait_dispatch payload must be present")
-            .invocation
-            .selection
-        {
+        let Some(crate::heap::TraitFamilyDispatch::Selected(entry)) = family_obj.trait_dispatch.as_deref() else {
+            panic!("expected selected trait dispatch");
+        };
+        let selected_callable = match &entry.invocation.selection {
             crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => callable.clone(),
             other => panic!("expected callable trait selection, got {other:?}"),
         };
 
         let pattern_sym = vm.get_or_intern("pattern");
         let pattern = vm.heap.module(module).get(pattern_sym).expect("pattern Family binding");
+        let assumed_sym = vm.get_or_intern("assumed");
+        let assumed = vm.heap.module(module).get(assumed_sym).expect("assumed Family binding");
+        let default_sym = vm.get_or_intern("assumedDefault");
+        let assumed_default = vm.heap.module(module).get(default_sym).expect("assumed default Family binding");
         let call_one = vm.get_or_intern("call(_)");
         assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
         assert_eq!(vm.send_dynamic(pattern, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(assumed, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(assumed_default, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
 
         let tag_sel = vm.get_or_intern("tag(_)");
         let user_sym = vm.get_or_intern("user");
@@ -4121,6 +4175,16 @@ let pattern = &user.tag...
             vm.send_dynamic(pattern, call_one, &[Value::int(41)]).unwrap(),
             Value::int(141),
             "trait pattern must observe the same live detached replacement"
+        );
+        assert_eq!(
+            vm.send_dynamic(assumed, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "forwarded assumed Family must resolve detached replacement through canonical provenance"
+        );
+        assert_eq!(
+            vm.send_dynamic(assumed_default, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "assumed default Family must refresh its own nested witness environment"
         );
     }
 }

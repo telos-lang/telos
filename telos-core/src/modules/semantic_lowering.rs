@@ -470,6 +470,8 @@ pub enum CallableReferenceLoweringSpec {
         trait_invocation: Option<Box<TraitInvocationSpec>>,
         pattern_trait_invocations: Box<[(u16, TraitInvocationSpec)]>,
     },
+    /// Exact Family acquired from the caller's proven generic requirement slot.
+    MakeAssumedFamily { invocation: TraitRequirementInvocationSpec },
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact associated variant constructor reification as a closure thunk.
@@ -8211,6 +8213,23 @@ fn project_callable_reference_resolution(
     let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { spec, members, .. } => {
+            if let (BehavioralFamilySpec::Exact(selector), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection))) =
+                (spec, expr_analysis.trait_dispatch.as_ref())
+            {
+                if members.len() != 1 || selector != &selection.requirement.selector || selection.requirement.side.is_class() {
+                    return Err(ProjectionError::InvalidCallableReferenceSpec);
+                }
+                let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
+                let requirement_slot = caller_evidence_slot_for(generic_evidence, callable_id, &key, snapshot)
+                    .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
+                return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily {
+                    invocation: TraitRequirementInvocationSpec {
+                        requirement: selection.requirement.clone(),
+                        requirement_slot,
+                        call_environment_recipe: None,
+                    },
+                });
+            }
             let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
             let trait_invocation = if matches!(spec, BehavioralFamilySpec::Exact(_))
                 && members.len() == 1

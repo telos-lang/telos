@@ -155,6 +155,20 @@ impl<'vm> Compiler<'vm> {
             .ok_or(CompilerError::CallableReferenceNotLoweredYet(expr.range))?;
 
         match spec {
+            CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } => {
+                let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
+                    return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
+                };
+                self.compile_expr((**receiver).clone())?;
+                let index = self
+                    .functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_trait_requirement_invocation(invocation, expr.range)?;
+                self.emit(Bytecode::MakeAssumedFamily(index), expr.range);
+            }
             CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec,
                 conditional_members,

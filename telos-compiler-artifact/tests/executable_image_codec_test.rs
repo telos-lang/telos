@@ -1318,3 +1318,38 @@ fn attributes_schema_one_preserves_pre_acquisition_pool_wire_layout() {
         });
     assert!(section.encode().is_err(), "attribute pool cannot silently lose an acquisition inventory");
 }
+
+#[test]
+fn assumed_family_acquisition_requires_schema_eighteen_and_abi_nine() {
+    use telos_compiler_artifact::executable::semantic::PortableTraitRequirementInvocationV1;
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v17(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    original.semantic_pools[0]
+        .trait_requirement_invocations
+        .push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner: StableDeclarationRef {
+                    module: module_ref(),
+                    path: Box::new(["Readable".into()]),
+                },
+                selector: "read(_)".into(),
+                side: StableDispatchSide::Instance,
+            },
+            requirement_slot: 0,
+            call_environment: None,
+        });
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::MakeAssumedFamily { operand0: 0 },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    assert!(original.encode().unwrap_err().to_string().contains("schema 18"));
+    original.compatibility = ExecutableCompatibilityV1::current_v18(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+    original.compatibility.portable_bytecode_abi = 8;
+    assert!(original.encode().is_err());
+}

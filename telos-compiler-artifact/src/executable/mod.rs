@@ -56,6 +56,8 @@ pub const EXECUTABLE_SCHEMA_V15: u32 = 15;
 pub const EXECUTABLE_SCHEMA_V16: u32 = 16;
 /// Per-member trait evidence for acquired pattern Families.
 pub const EXECUTABLE_SCHEMA_V17: u32 = 17;
+/// Exact assumed-evidence Family acquisition.
+pub const EXECUTABLE_SCHEMA_V18: u32 = 18;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -74,6 +76,8 @@ pub const PORTABLE_BYTECODE_ABI_V6: u32 = 6;
 pub const PORTABLE_BYTECODE_ABI_V7: u32 = 7;
 /// Adds MakeAcquiredFamily.
 pub const PORTABLE_BYTECODE_ABI_V8: u32 = 8;
+/// Adds MakeAssumedFamily.
+pub const PORTABLE_BYTECODE_ABI_V9: u32 = 9;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

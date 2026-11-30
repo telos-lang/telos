@@ -264,7 +264,7 @@ pub struct FamilyObject {
     /// Retains the proven invocation spec and acquiring caller environments so
     /// each activation resolves the target and trait evidence live in the
     /// current dispatch world without freezing a `Method`.
-    pub(crate) trait_dispatch: Option<Arc<TraitFamilyDispatchEntry>>,
+    pub(crate) trait_dispatch: Option<Arc<TraitFamilyDispatch>>,
 }
 
 /// Runtime execution payload for one semantically selected trait-derived exact
@@ -276,6 +276,19 @@ pub(crate) struct TraitFamilyDispatchEntry {
     pub invocation: Arc<crate::chunk::ExecutableTraitInvocationSpec>,
     pub caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
     pub caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+}
+
+/// Exact Family evidence. Assumed acquisitions retain the caller environment
+/// identity and canonical requirement slot, never a frozen method.
+#[derive(Debug, Clone)]
+pub(crate) enum TraitFamilyDispatch {
+    Selected(TraitFamilyDispatchEntry),
+    Assumed {
+        requirement: telos_semantic::traits::TraitRequirementId,
+        slot: u16,
+        caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    },
 }
 
 /// A bounded live-operation grant, not a retained implementation.

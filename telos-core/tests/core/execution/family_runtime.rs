@@ -1328,3 +1328,70 @@ let escapedResult = escaped.get()
     let zero = vm.get_or_intern("call()");
     assert!(vm.send_dynamic(rest, zero, &[]).is_err());
 }
+
+#[test]
+fn assumed_exact_family_escapes_generic_frames_and_preserves_authority() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Tagged {
+  tag -> Int
+  add(_ value: Int) -> Int { self.tag + value }
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+class Capture {
+  Self.getter<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag }
+  Self.method<T>(_ value: T) -> Dynamic where T |= Tagged { &value.add(_) }
+  Self.forward<T>(_ value: T) -> Dynamic where T |= Tagged { Capture.method(value) }
+  Self.typed<T>(_ value: T) -> Int where T |= Tagged {
+    let family = &value.tag
+    family.get()
+  }
+}
+let user = User()
+let getter: Dynamic = Capture.getter(user)
+let method: Dynamic = Capture.forward(user)
+let result = getter.get()
+let added = method(32)
+let typedResult = Capture.typed(user)
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "added"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "typedResult"), Value::int(10));
+    let getter = module_binding(&mut vm, module, "getter");
+    let method = module_binding(&mut vm, module, "method");
+    assert!(matches!(vm.heap.get(getter.as_obj().unwrap()), Object::Family(_)));
+    assert!(matches!(vm.heap.get(method.as_obj().unwrap()), Object::Family(_)));
+    vm.force_gc();
+    let call = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(method, call, &[Value::int(32)]).unwrap(), Value::int(42));
+    let get = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(getter, get, &[]).unwrap(), Value::int(10));
+    let zero = vm.get_or_intern("call()");
+    assert!(vm.send_dynamic(getter, zero, &[]).is_err());
+}
+
+#[test]
+fn assumed_exact_family_rejects_missing_and_ambiguous_evidence() {
+    for source in [
+        r#"
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic { &value.tag }
+}
+"#,
+        r#"
+trait First { tag -> Int }
+trait Second { tag -> Int }
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic where T |= First, T |= Second { &value.tag }
+}
+"#,
+    ] {
+        assert!(compile_inline(source).is_err(), "unproven generic Family must not compile: {source}");
+    }
+}

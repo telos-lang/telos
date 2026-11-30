@@ -534,6 +534,7 @@ instructions! {
     142 => RetainRuntimeType => Fallthrough { index: u16 => ExactValueType },
     143 => BuildFrozenArray => Fallthrough { operand0: u16 => Count },
     144 => MakeAcquiredFamily => Fallthrough { spec: u16 => SelectorSpecification, kind: PortableFamilyKindV1 => FamilyKind, inventory: u16 => AcquiredFamily },
+    145 => MakeAssumedFamily => Fallthrough { operand0: u16 => TraitRequirementInvocation },
 }
 
 const _: () = {

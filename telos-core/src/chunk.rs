@@ -289,7 +289,7 @@ pub struct ExecutableConditionalInvocation {
 /// only the exact selected executable target; retaining the full semantic
 /// `RequirementSelectionTemplate` here would make source-free artifact load
 /// depend on checker-only evidence that is intentionally absent from .telosc.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum ExecutableTraitSelectionTarget {
     Callable(telos_semantic::identity::CallableId),
     DataComponent(telos_semantic::identity::DataComponentId),

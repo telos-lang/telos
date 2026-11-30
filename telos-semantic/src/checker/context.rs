@@ -2783,6 +2783,10 @@ impl<'a> CheckingContext<'a> {
         matches.next().is_none().then_some(expression)
     }
 
+    pub(crate) fn trait_dispatch_for_current_expression(&self) -> Option<&crate::trait_dispatch::TraitDispatchSite> {
+        self.current_expression_id().and_then(|id| self.resolved_trait_dispatches.get(&id))
+    }
+
     pub(crate) fn trait_dispatch_candidates_for_current_expression(&self) -> Option<&[crate::trait_dispatch::TraitEvidencedMemberCandidate]> {
         self.current_expression_id()
             .and_then(|id| self.resolved_trait_dispatch_candidates.get(&id))
@@ -5471,7 +5475,7 @@ impl<'a> CheckingContext<'a> {
             Some(ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
                 callable,
                 signature,
-                visibility: assumed_candidates.first().map(|(_, member, _)| member.visibility).unwrap_or_default(),
+                visibility: member.visibility,
                 access_denied: false,
                 specialization: None,
                 conditional: None,

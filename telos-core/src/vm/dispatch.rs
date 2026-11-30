@@ -2161,11 +2161,10 @@ impl VM {
                 }
             };
             if (*slot as usize) < slots.len() {
-                slots[*slot as usize] = Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                    &binding,
-                    type_environment,
-                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                ));
+                slots[*slot as usize] = Some(
+                    crate::typing::RuntimeConformanceSlot::from_binding(&binding, type_environment, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
+                        .with_selection(target.clone(), selector.clone()),
+                );
             }
         }
 
@@ -2174,11 +2173,14 @@ impl VM {
                 if let Some(target) = spec.requirement_target(requirement) {
                     let binding = self.trait_binding_for_selection_in_world(receiver, target, &requirement.selector, capture)?;
                     if (*slot as usize) < slots.len() {
-                        slots[*slot as usize] = Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                            &binding,
-                            type_environment,
-                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                        ));
+                        slots[*slot as usize] = Some(
+                            crate::typing::RuntimeConformanceSlot::from_binding(
+                                &binding,
+                                type_environment,
+                                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            )
+                            .with_selection(target.clone(), requirement.selector.clone()),
+                        );
                     }
                 }
             }
@@ -2217,6 +2219,92 @@ impl VM {
             type_environment,
             conformance_environment,
         )
+    }
+
+    /// Re-resolve compiler-selected witness authority for a live capability.
+    /// A handle-only slot is intentionally not sufficient: reconstructing
+    /// authority from the old method would freeze or broaden the selection.
+    pub(super) fn live_family_witness_binding_in_world(
+        &mut self,
+        slot: &crate::typing::RuntimeConformanceSlot,
+        requirement: &telos_semantic::traits::TraitRequirementId,
+        receiver: Value,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<super::dispatch_world::WorldMethodBinding> {
+        let selection = slot
+            .selection
+            .as_ref()
+            .ok_or_else(|| RuntimeError::NotAllowed("live Family requires canonical conformance witness provenance".into()))?;
+        if selection.selector != requirement.selector || requirement.side.is_class() {
+            return Err(RuntimeError::NotAllowed("live Family witness disagrees with acquired requirement".into()).into());
+        }
+        self.trait_binding_for_selection_in_world(receiver, &selection.target, &selection.selector, capture)
+    }
+
+    /// Refresh the selected witness's own proof environment, not the acquiring
+    /// caller's unrelated slots. Nested evidence is for static type arguments,
+    /// so resolve each canonical target independently of the Family receiver.
+    pub(super) fn refresh_family_witness_environment_in_world(
+        &mut self,
+        environment: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<crate::typing::RuntimeConformanceEnvironmentId> {
+        use crate::typing::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot};
+        fn refresh(
+            vm: &mut VM,
+            id: RuntimeConformanceEnvironmentId,
+            capture: &super::send::DispatchWorldCapture,
+            memo: &mut std::collections::HashMap<RuntimeConformanceEnvironmentId, RuntimeConformanceEnvironmentId>,
+            depth: usize,
+        ) -> PhResult<RuntimeConformanceEnvironmentId> {
+            if id == RuntimeConformanceEnvironmentId::EMPTY {
+                return Ok(id);
+            }
+            if let Some(&updated) = memo.get(&id) {
+                return Ok(updated);
+            }
+            if depth >= 128 {
+                return Err(RuntimeError::NotAllowed("live Family witness environment exceeds nesting limit".into()).into());
+            }
+            let old = vm
+                .runtime_conformance_environments
+                .get(id)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal("live Family witness environment is absent".into()))?;
+            let mut slots = Vec::with_capacity(old.slots.len());
+            for slot in old.slots.iter() {
+                let Some(slot) = slot else {
+                    slots.push(None);
+                    continue;
+                };
+                let selection = slot
+                    .selection
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::NotAllowed("live Family nested witness has no canonical provenance".into()))?;
+                let binding = match &selection.target {
+                    crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => {
+                        vm.resolve_selected_conformance_method_in_world(callable, &selection.selector, capture)?
+                    }
+                    crate::chunk::ExecutableTraitSelectionTarget::DataComponent(component) => {
+                        let class = vm.resolve_declaration_class(&component.owner)?;
+                        let selector = vm.interner.intern(&selection.selector.encode());
+                        capture
+                            .world()
+                            .lookup_method(&vm.heap, class, selector)
+                            .ok_or_else(|| RuntimeError::NotAllowed("live Family data-component witness is absent".into()))?
+                    }
+                };
+                let nested = refresh(vm, slot.conformance_environment, capture, memo, depth + 1)?;
+                slots.push(Some(
+                    RuntimeConformanceSlot::from_binding(&binding, slot.type_environment, nested)
+                        .with_selection(selection.target.clone(), selection.selector.clone()),
+                ));
+            }
+            let updated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots));
+            memo.insert(id, updated);
+            Ok(updated)
+        }
+        refresh(self, environment, capture, &mut std::collections::HashMap::new(), 0)
     }
 
     /// A slot holds the witness selected for the static type argument. A receiver
@@ -2976,7 +3064,10 @@ impl VM {
             }
             self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
         };
-        Ok(Some(RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)))
+        Ok(Some(
+            RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)
+                .with_selection(crate::chunk::ExecutableTraitSelectionTarget::Callable(callable.clone()), selector.clone()),
+        ))
     }
 
     fn pack_existential(&mut self, callable: &Callable, spec_idx: u16) -> PhResult<()> {
@@ -4753,6 +4844,47 @@ impl VM {
                     ))));
                     self.stack.push(Value::obj(bound_ref));
                 }
+                Bytecode::MakeAssumedFamily(index) => {
+                    let invocation = callable.chunk.executable_semantics.trait_requirement_invocation(index).clone();
+                    let receiver = *self
+                        .stack
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("stack underflow in MakeAssumedFamily".into()))?;
+                    let caller_type_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.type_environment)
+                        .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                    let caller_conformance_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.conformance_environment)
+                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                    let capture = self.capture_dispatch_world();
+                    let witness = self
+                        .runtime_conformance_environments
+                        .slot(caller_conformance_environment, invocation.requirement_slot)
+                        .ok_or_else(|| RuntimeError::NotAllowed("missing acquired Family witness slot".into()))?;
+                    let binding = self.live_family_witness_binding_in_world(&witness, &invocation.requirement, receiver, &capture)?;
+                    let (access, origin) = self.current_caller_authority();
+                    self.authorize_method_access_as(binding.head(), access, origin)?;
+                    let selector = self.interner.intern(&invocation.requirement.selector.encode());
+                    self.stack.pop();
+                    let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        receiver,
+                        spec: crate::heap::FamilySpec::Exact(selector),
+                        exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
+                        pattern_authority: None,
+                        conditional: Arc::from([]),
+                        trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatch::Assumed {
+                            requirement: invocation.requirement,
+                            slot: invocation.requirement_slot,
+                            caller_type_environment,
+                            caller_conformance_environment,
+                        })),
+                    }));
+                    self.stack.push(Value::obj(family_id));
+                }
                 Bytecode::MakeTraitBoundMethod(target_idx) => {
                     let invocation = callable.chunk.executable_semantics.trait_invocation(target_idx).clone();
                     let receiver = *self
@@ -4791,11 +4923,11 @@ impl VM {
                         exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
                         pattern_authority: None,
                         conditional: Arc::from([]),
-                        trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatchEntry {
+                        trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatch::Selected(crate::heap::TraitFamilyDispatchEntry {
                             invocation: Arc::new(invocation),
                             caller_type_environment,
                             caller_conformance_environment,
-                        })),
+                        }))),
                     });
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
