@@ -487,6 +487,42 @@ let result = render("?")
 }
 
 #[test]
+fn conditional_symbolic_rest_family_preserves_selected_evidence() {
+    let source = r#"
+trait Printable {
+  print -> String
+}
+
+class User {
+  init Self() {}
+}
+
+impl Printable for User {
+  print -> String { "rest" }
+}
+
+data Box<T>(_ value: T)
+
+impl<T> Box<T>
+  where T |= Printable
+{
+  render(_ prefix: String, *suffixes: String) -> String {
+    self.value.print
+  }
+}
+
+let box = Box(User())
+let render = &box.render(_, ...)
+let one = render("?")
+let many = render("?", "!", ".")
+"#;
+
+    let (vm, module) = vm_support::run_inline(source).expect("conditional symbolic rest Family must retain selected evidence");
+    assert_eq!(named(&vm, module, "one").to_string(&vm), "rest");
+    assert_eq!(named(&vm, module, "many").to_string(&vm), "rest");
+}
+
+#[test]
 fn p4_conditional_bound_family_escapes_creator_with_forwarded_evidence() {
     let source = r#"
 trait Printable {
@@ -514,7 +550,7 @@ impl<T> Box<T>
 
 class Maker {
 
-  Self.make_render<T>(_ box: Box<T>)
+  Self.make_render<T>(_ box: Box<T>) -> Dynamic
     where T |= Printable
   {
     &box.render(_)

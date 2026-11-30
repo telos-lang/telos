@@ -492,6 +492,54 @@ impl VM {
         Ok(registered)
     }
 
+    /// Compares the runtime selector spelling of a detached method with its
+    /// canonical semantic callable identity. Rest declarations deliberately
+    /// use two representations: runtime method tables retain the pseudo-slot
+    /// (`*`, `**`, or `***`) while semantic callable identity contains only
+    /// the fixed selector prefix and carries rest shape in the signature.
+    fn detached_callable_selector_matches(
+        &self,
+        stable_selector: &str,
+        method: &crate::method::MethodObject,
+    ) -> bool {
+        let runtime_selector = self.resolve_symbol(method.signature.selector);
+        if runtime_selector == stable_selector {
+            return true;
+        }
+        let Some(rest) = method.signature.rest.as_ref() else {
+            return false;
+        };
+        let Ok(stable) = telos_common::selector::Selector::try_decode_exact(stable_selector) else {
+            return false;
+        };
+        let (runtime_base, _, runtime_kind) = crate::method::decode_selector(runtime_selector);
+        let telos_common::selector::SelectorBase::Named(stable_base) = &stable.base else {
+            return false;
+        };
+        if stable.kind != telos_common::selector::SelectorKind::Method
+            || !matches!(runtime_kind, crate::method::SignatureKind::Method(_))
+            || stable_base.as_str() != runtime_base
+        {
+            return false;
+        }
+        let fixed_positionals = stable
+            .slots
+            .iter()
+            .take_while(|slot| matches!(slot, telos_common::selector::SelectorSlot::Positional))
+            .count();
+        if fixed_positionals != rest.fixed_positionals() as usize {
+            return false;
+        }
+        let mut labels = stable.slots[fixed_positionals..].iter();
+        rest.fixed_labels().iter().all(|runtime_label| {
+            matches!(
+                labels.next(),
+                Some(telos_common::selector::SelectorSlot::Label(label))
+                    if label.as_str() == self.resolve_symbol(*runtime_label)
+            )
+        }) && labels.next().is_none()
+    }
+
     /// Attaches the already-validated metadata record for `stable_callable`
     /// to a detached executable method by exact identity.
     ///
@@ -511,7 +559,7 @@ impl VM {
             .into());
         };
         let selector = self.resolve_symbol(method_object.signature.selector);
-        if selector != stable_callable.selector.as_ref() {
+        if !self.detached_callable_selector_matches(stable_callable.selector.as_ref(), method_object) {
             return Err(RuntimeError::Internal(format!(
                 "detached callable selector mismatch: method `{selector}` vs metadata `{}`",
                 stable_callable.selector

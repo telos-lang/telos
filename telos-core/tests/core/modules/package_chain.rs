@@ -818,6 +818,61 @@ System.print(family(2))
 }
 
 #[test]
+fn conditional_symbolic_rest_family_survives_source_free_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "conditionalrestfamily",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Printable {
+  print -> String
+}
+
+class User {
+  init Self() {}
+}
+
+impl Printable for User {
+  print -> String { "artifact-rest" }
+}
+
+data Box<T>(_ value: T)
+
+impl<T> Box<T>
+  where T |= Printable
+{
+  render(_ prefix: String, *suffixes: String) -> String {
+    self.value.print
+  }
+}
+
+let box = Box(User())
+let render: Dynamic = &box.render(_, ...)
+System.print(render("?"))
+System.print(render("?", "!", "."))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish conditional symbolic rest Family");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load conditional rest Family without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free conditional rest Family");
+    assert_eq!(captured.bytes(), b"artifact-rest\nartifact-rest\n");
+}
+
+#[test]
 fn static_family_public_getter_survives_source_free_loading() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

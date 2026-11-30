@@ -158,6 +158,24 @@ impl DispatchWorld {
         }
     }
 
+    /// Looks up a rest-family declaration and retains the class whose
+    /// immutable world row supplied it. Conditional Family activation uses
+    /// this to distinguish a genuine subclass override from its selected
+    /// conditional fallback without re-running impl applicability.
+    pub(crate) fn lookup_rest_method_with_definer(
+        &self,
+        heap: &Heap,
+        mut class: ClassId,
+        base: Symbol,
+    ) -> Option<(WorldMethodBinding, ClassId)> {
+        loop {
+            if let Some(binding) = self.local_rest_method(class, base) {
+                return Some((binding, class));
+            }
+            class = heap.class(class).superclass?;
+        }
+    }
+
     /// Enumerates every heap handle retained by this world for GC rooting.
     pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
         for (&class, row) in self.classes.iter() {

@@ -1510,8 +1510,66 @@ fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableVali
     Ok(())
 }
 
+fn canonical_method_identity_selector(signature: &MethodSignatureV1) -> Result<telos_common::selector::Selector, String> {
+    use telos_common::selector::Selector;
+
+    let Some(rest) = signature.rest.as_ref() else {
+        let selector = Selector::try_decode_exact(&signature.selector).map_err(|error| error.to_string())?;
+        if selector.encode() != signature.selector {
+            return Err("method selector is not canonical".into());
+        }
+        return Ok(selector);
+    };
+
+    let text = signature.selector.as_str();
+    if text.starts_with('[') {
+        return Err("rest method selector must be named".into());
+    }
+    let Some(open) = text.find('(') else {
+        return Err("rest method selector is missing its parameter list".into());
+    };
+    if open == 0 || !text.ends_with(')') {
+        return Err("rest method selector has invalid syntax".into());
+    }
+    let head = &text[..open];
+    let inner = &text[open + 1..text.len() - 1];
+    let mut fixed = Vec::new();
+    let mut markers = Vec::new();
+    if !inner.is_empty() {
+        for token in inner.split(',') {
+            if token != token.trim() || token.is_empty() {
+                return Err("rest method selector is not canonical".into());
+            }
+            match token {
+                "*" | "**" | "***" => markers.push(token),
+                _ => fixed.push(token),
+            }
+        }
+    }
+    let expected: &[&str] = match &rest.mode {
+        RestModeV1::Positional { .. } => &["*"],
+        RestModeV1::Labeled { .. } => &["**"],
+        RestModeV1::Complete { .. } => &["***"],
+        RestModeV1::Split {
+            positional_param_index,
+            labeled_param_index,
+        } if positional_param_index < labeled_param_index => &["*", "**"],
+        RestModeV1::Split { .. } => &["**", "*"],
+    };
+    if markers.as_slice() != expected {
+        return Err("rest method selector markers disagree with its rest mode".into());
+    }
+
+    let fixed_text = format!("{head}({})", fixed.join(","));
+    let selector = Selector::try_decode_exact(&fixed_text).map_err(|error| error.to_string())?;
+    if selector.encode() != fixed_text {
+        return Err("fixed rest selector prefix is not canonical".into());
+    }
+    Ok(selector)
+}
+
 fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
+    use telos_common::selector::{SelectorKind, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{MethodBodyV1, MethodSignatureKindV1, RestModeV1};
 
     for (index, constant) in image.constants.iter().enumerate() {
@@ -1524,26 +1582,16 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
             index,
             detail,
         };
-        let selector =
-            Selector::try_decode_exact(&recipe.signature.selector).map_err(|error| invalid(format!("method recipe selector is invalid: {error}")))?;
-        let has_rest = recipe.signature.selector.contains("***");
-        let fixed_slots = if has_rest {
-            &selector.slots[..selector.slots.len().saturating_sub(1)]
-        } else {
-            &selector.slots
-        };
+        let selector = canonical_method_identity_selector(&recipe.signature)
+            .map_err(|error| invalid(format!("method recipe selector is invalid: {error}")))?;
+        let fixed_slots = &selector.slots;
         let fixed_positionals = u8::try_from(fixed_slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count())
             .map_err(|_| invalid("fixed positional count exceeds the executable ABI".to_owned()))?;
         let setter_value = matches!(selector.kind, SelectorKind::Setter | SelectorKind::SubscriptSet);
         let positional_arity = fixed_positionals
             .checked_add(u8::from(setter_value))
             .ok_or_else(|| invalid("positional arity exceeds the executable ABI".to_owned()))?;
-        let slot_count = if selector.kind == SelectorKind::Method && has_rest {
-            selector.slots.len().saturating_sub(1)
-        } else {
-            selector.slots.len()
-        };
-        let slot_count = u8::try_from(slot_count).map_err(|_| invalid("selector slot count exceeds the executable ABI".to_owned()))?;
+        let slot_count = u8::try_from(selector.slots.len()).map_err(|_| invalid("selector slot count exceeds the executable ABI".to_owned()))?;
         let expected_kind = match selector.kind {
             SelectorKind::Getter => MethodSignatureKindV1::Getter,
             SelectorKind::Setter => MethodSignatureKindV1::Setter,
@@ -1564,11 +1612,10 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
                 SelectorSlot::Positional => None,
             })
             .collect::<Vec<_>>();
-        match (&recipe.signature.rest, has_rest) {
-            (Some(rest), true)
-                if rest.fixed_positionals == fixed_positionals && rest.fixed_labels.iter().map(String::as_str).eq(fixed_labels.iter().copied()) => {}
-            (None, false) => {}
-            _ => return Err(invalid("rest signature layout disagrees with the exact selector".to_owned())),
+        if let Some(rest) = &recipe.signature.rest {
+            if rest.fixed_positionals != fixed_positionals || !rest.fixed_labels.iter().map(String::as_str).eq(fixed_labels.iter().copied()) {
+                return Err(invalid("rest signature layout disagrees with the fixed selector prefix".to_owned()));
+            }
         }
         if let Some(rest) = &recipe.signature.rest {
             let rest_parameters = if matches!(rest.mode, RestModeV1::Split { .. }) { 2 } else { 1 };
@@ -1674,7 +1721,14 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
                 detail: format!("method constant {method_constant} is absent or is not a method recipe"),
             });
         };
-        if recipe.signature.selector != detached.callable.selector.as_ref() {
+        let canonical_selector = canonical_method_identity_selector(&recipe.signature).map_err(|detail| {
+            ExecutableValidationError::InvalidExecutableReference {
+                table: "detached methods",
+                index,
+                detail: format!("method recipe selector is invalid: {detail}"),
+            }
+        })?;
+        if canonical_selector.encode() != detached.callable.selector.as_ref() {
             return Err(ExecutableValidationError::InvalidExecutableReference {
                 table: "detached methods",
                 index,
@@ -6771,6 +6825,58 @@ fn validate_executable_attribute_section(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_rest_selectors_project_to_canonical_callable_identity() {
+        use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, RestModeV1};
+
+        let cases = [
+            ("render(_,*)", RestModeV1::Positional { param_index: 1 }, "render(_)"),
+            ("render(debug,**)", RestModeV1::Labeled { param_index: 1 }, "render(debug)"),
+            ("render(_,***)", RestModeV1::Complete { param_index: 1 }, "render(_)"),
+            (
+                "render(_,*,debug,**)",
+                RestModeV1::Split {
+                    positional_param_index: 1,
+                    labeled_param_index: 3,
+                },
+                "render(_,debug)",
+            ),
+        ];
+        for (runtime, mode, semantic) in cases {
+            let signature = MethodSignatureV1 {
+                selector: runtime.into(),
+                kind: MethodSignatureKindV1::Method { slots: 2 },
+                positional_arity: 1,
+                rest: Some(RestLayoutV1 {
+                    fixed_positionals: 1,
+                    fixed_labels: Vec::new(),
+                    mode,
+                }),
+            };
+            assert_eq!(
+                canonical_method_identity_selector(&signature).expect("runtime rest selector should normalize").encode(),
+                semantic
+            );
+        }
+    }
+
+    #[test]
+    fn runtime_rest_selector_rejects_marker_mode_mismatch() {
+        use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, RestModeV1};
+
+        let signature = MethodSignatureV1 {
+            selector: "render(_,**)".into(),
+            kind: MethodSignatureKindV1::Method { slots: 1 },
+            positional_arity: 1,
+            rest: Some(RestLayoutV1 {
+                fixed_positionals: 1,
+                fixed_labels: Vec::new(),
+                mode: RestModeV1::Positional { param_index: 1 },
+            }),
+        };
+        assert!(canonical_method_identity_selector(&signature).is_err());
+    }
 
     #[test]
     fn portable_typed_route_instructions_fail_closed_without_certified_metadata() {

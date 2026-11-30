@@ -2174,6 +2174,53 @@ impl VM {
             .filter(|binding| InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok())
     }
 
+    /// Finds an ordinary subclass override of a semantically selected
+    /// conditional Family member. Applicability is never searched again: the
+    /// retained conditional entry remains the fallback authority. For a
+    /// concrete selector admitted through a symbolic rest declaration, exact
+    /// overrides take precedence over compatible rest overrides just as they
+    /// do for an ordinary send.
+    fn lookup_conditional_family_override(
+        &mut self,
+        receiver: Value,
+        selector: Symbol,
+        entry: &crate::heap::ConditionalFamilyDispatchEntry,
+        capture: &DispatchWorldCapture,
+    ) -> Option<super::dispatch_world::WorldMethodBinding> {
+        let receiver_class = receiver.class(self);
+        if let Some((binding, defining)) = capture.world().lookup_method_with_definer(&self.heap, receiver_class, selector)
+            && is_strict_subclass(&self.heap, defining, entry.declaring_class)
+        {
+            return Some(binding);
+        }
+
+        let (base, slots, kind) = decode_selector(self.resolve_symbol(selector));
+        if !matches!(kind, SignatureKind::Method(_)) {
+            return None;
+        }
+        let labels = slots
+            .iter()
+            .filter_map(|slot| slot.as_ref())
+            .map(|label| self.interner.intern(label))
+            .collect::<Vec<_>>();
+        let positionals = slots.iter().filter(|slot| slot.is_none()).count();
+        let base = self.interner.intern(&base);
+        capture
+            .world()
+            .lookup_rest_method_with_definer(&self.heap, receiver_class, base)
+            .filter(|(binding, defining)| {
+                is_strict_subclass(&self.heap, *defining, entry.declaring_class)
+                    && InvocationLayout::validate_signature_shape(
+                        &self.heap.method(binding.head()).signature,
+                        positionals,
+                        &labels,
+                        false,
+                    )
+                    .is_ok()
+            })
+            .map(|(binding, _)| binding)
+    }
+
     /// A selector-only exact reference has a closed authority domain. Validate
     /// the effective target under the acquisition frame, without freezing it.
     pub(crate) fn acquire_exact_family_authority(
@@ -2227,20 +2274,20 @@ impl VM {
             let rest = domain.positional_rest() || domain.labeled_rest();
             let entry = conditional.iter().find(|entry| entry.selector == selector);
             let method = if rest {
-                // A rest declaration is not authenticated by an unrelated
-                // exact overload at its minimum shape.
+                // A conditional rest declaration is authenticated by the
+                // semantically selected fallback, not by an unrelated exact
+                // overload at its minimum shape. A pre-existing subclass
+                // override is authorized separately so acquisition observes
+                // the same live virtual behavior as ordinary dispatch.
                 let base = self.get_or_intern(domain.fixed().name().expect("method selector has a name"));
                 if let Some(entry) = entry {
-                    // Conditional rest is selected at acquisition, but its
-                    // symbolic activation requires a specialized fallback route.
-                    // Do not silently treat a minimum shape as that route.
-                    return Err(RuntimeError::NotAllowed(format!(
-                        "symbolic conditional Family operation is not executable yet: {}",
-                        self.resolve_symbol(entry.selector)
-                    ))
-                    .into());
+                    if let Some(binding) = self.lookup_conditional_family_override(receiver, selector, entry, capture) {
+                        self.authorize_method_access_as(binding.head(), access, origin)?;
+                    }
+                    Some(entry.fallback_method)
+                } else {
+                    capture.world().lookup_rest_method(&self.heap, receiver.class(self), base).map(|b| b.head())
                 }
-                capture.world().lookup_rest_method(&self.heap, receiver.class(self), base).map(|b| b.head())
             } else if let Some(entry) = entry {
                 capture
                     .world()
@@ -2501,19 +2548,26 @@ impl VM {
         };
         // Shape validation precedes use of the retained grant. Root the
         // capability itself until the selected activation has taken ownership.
-        let authority = if let Some(pattern) = &family.pattern_authority {
+        let (authority, acquired_selector) = if let Some(pattern) = &family.pattern_authority {
             let structural =
                 telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)).map_err(|e| RuntimeError::Internal(e.to_string()))?;
-            if !pattern.lease.members.iter().any(|member| member.domain.contains(&structural)) {
-                return Err(RuntimeError::NotAllowed("Family activation exceeds its acquired operation inventory".into()).into());
-            }
-            Some(crate::heap::ExactFamilyAuthority {
-                selector,
-                access: pattern.access,
-                origin: pattern.origin,
-            })
+            let member = pattern
+                .lease
+                .members
+                .iter()
+                .find(|member| member.domain.contains(&structural))
+                .ok_or_else(|| RuntimeError::NotAllowed("Family activation exceeds its acquired operation inventory".into()))?;
+            let acquired_selector = self.get_or_intern(&member.domain.fixed().encode());
+            (
+                Some(crate::heap::ExactFamilyAuthority {
+                    selector,
+                    access: pattern.access,
+                    origin: pattern.origin,
+                }),
+                Some(acquired_selector),
+            )
         } else {
-            family.exact_authority
+            (family.exact_authority, None)
         };
         if let Some(authority) = authority {
             if authority.selector != selector {
@@ -2521,7 +2575,8 @@ impl VM {
             }
             let depth = self.temp_root_depth();
             self.push_temp_root(Value::obj(family_id));
-            let result = self.activate_acquired_exact_family(&family, authority, view, source_range, call_environment, send_site, capture);
+            let result =
+                self.activate_acquired_exact_family(&family, authority, acquired_selector, view, source_range, call_environment, send_site, capture);
             self.truncate_temp_roots(depth);
             return result;
         }
@@ -2566,6 +2621,7 @@ impl VM {
         &mut self,
         family: &crate::heap::FamilyObject,
         authority: crate::heap::ExactFamilyAuthority,
+        acquired_selector: Option<Symbol>,
         view: ArgumentView,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
@@ -2577,15 +2633,21 @@ impl VM {
         let receiver_idx = view.receiver_index();
         let caller = view.caller_authority();
         let entry_authority = (authority.access, authority.origin);
-        let conditional = family.conditional.iter().find(|entry| entry.selector == selector);
+        let conditional_selector = acquired_selector.unwrap_or(selector);
+        let conditional = family.conditional.iter().find(|entry| entry.selector == conditional_selector);
         let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
         let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
         let binding = if let Some(entry) = conditional {
-            if let Some((binding, _)) = capture
-                .world()
-                .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
-                .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
-            {
+            let override_binding = if conditional_selector == selector {
+                capture
+                    .world()
+                    .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
+                    .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+                    .map(|(binding, _)| binding)
+            } else {
+                self.lookup_conditional_family_override(receiver, selector, entry, capture)
+            };
+            if let Some(binding) = override_binding {
                 binding
             } else {
                 type_environment = entry.type_environment;
