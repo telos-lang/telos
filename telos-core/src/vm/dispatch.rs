@@ -2068,6 +2068,39 @@ impl VM {
         super::dispatch_world::WorldMethodBinding,
         crate::typing::RuntimeTypeEnvironmentId,
     )> {
+        let caller_type_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let caller_conformance_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.conformance_environment)
+            .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        self.materialize_trait_environment_with_ground_bindings_against_in_world(
+            receiver,
+            spec,
+            caller_type_environment,
+            caller_conformance_environment,
+            ground_bindings,
+            capture,
+        )
+    }
+
+    pub(super) fn materialize_trait_environment_with_ground_bindings_against_in_world(
+        &mut self,
+        receiver: Value,
+        spec: &crate::chunk::ExecutableTraitInvocationSpec,
+        caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        ground_bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRef)],
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(
+        crate::typing::RuntimeConformanceEnvironmentId,
+        super::dispatch_world::WorldMethodBinding,
+        crate::typing::RuntimeTypeEnvironmentId,
+    )> {
         let mut bindings = spec.type_bindings.iter().cloned().collect::<std::collections::BTreeMap<_, _>>();
         if let Some(recipe) = &spec.call_environment_recipe {
             for (parameter, ty) in recipe.bindings.iter().cloned() {
@@ -2076,7 +2109,7 @@ impl VM {
                 }
             }
         }
-        let recipe_type_environment = self.materialize_type_bindings(&bindings.into_iter().collect::<Vec<_>>())?;
+        let recipe_type_environment = self.materialize_type_bindings_against(&bindings.into_iter().collect::<Vec<_>>(), caller_type_environment)?;
         let mut materialized_type_environment = self
             .runtime_type_environments
             .get(recipe_type_environment)
@@ -2099,7 +2132,8 @@ impl VM {
         let max_ant_slot = spec.antecedent_slots.iter().map(|(slot, _, _)| *slot as usize + 1).max().unwrap_or(0);
         let mut slots = vec![None; max_req_slot.max(max_ant_slot)];
         if let Some(recipe) = &spec.call_environment_recipe {
-            let environment = self.materialize_conformance_environment_in_world(recipe, capture)?;
+            let environment =
+                self.materialize_conformance_environment_against_in_world(recipe, caller_type_environment, caller_conformance_environment, capture)?;
             for (index, entry) in self
                 .runtime_conformance_environments
                 .get(environment)
@@ -2849,18 +2883,33 @@ impl VM {
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<crate::typing::RuntimeConformanceEnvironmentId> {
-        if recipe.conformance_slots.is_empty() {
-            return Ok(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-        }
+        let caller_type_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let caller_conformance_env_id = self
             .frames
             .last()
             .map(|frame| frame.conformance_environment)
             .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        self.materialize_conformance_environment_against_in_world(recipe, caller_type_environment, caller_conformance_env_id, capture)
+    }
+
+    pub(super) fn materialize_conformance_environment_against_in_world(
+        &mut self,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<crate::typing::RuntimeConformanceEnvironmentId> {
+        if recipe.conformance_slots.is_empty() {
+            return Ok(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        }
 
         let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot_recipe in recipe.conformance_slots.iter() {
-            slots.push(self.materialize_single_conformance_slot_in_world(slot_recipe, caller_conformance_env_id, capture)?);
+            slots.push(self.materialize_single_conformance_slot_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)?);
         }
         Ok(self
             .runtime_conformance_environments
@@ -3660,6 +3709,7 @@ impl VM {
                         exact_authority,
                         pattern_authority: None,
                         conditional: Arc::from([]),
+                        trait_dispatch: None,
                     });
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
@@ -3739,6 +3789,7 @@ impl VM {
                         exact_authority,
                         pattern_authority,
                         conditional: Arc::from(entries.into_boxed_slice()),
+                        trait_dispatch: None,
                     });
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
@@ -4677,15 +4728,50 @@ impl VM {
                 }
                 Bytecode::MakeTraitBoundMethod(target_idx) => {
                     let invocation = callable.chunk.executable_semantics.trait_invocation(target_idx).clone();
-                    let receiver = self.pop()?;
+                    let receiver = *self
+                        .stack
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("stack underflow in MakeTraitBoundMethod".into()))?;
                     let dispatch_world = self.capture_dispatch_world();
-                    let (conformance_environment, binding, _) = self.materialize_trait_environment_in_world(receiver, &invocation, &dispatch_world)?;
-                    let bound_ref = self.heap.alloc(Object::BoundMethod(Box::new(crate::heap::BoundMethodObject::from_binding(
-                        &binding,
+                    let caller_type_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.type_environment)
+                        .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                    let caller_conformance_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.conformance_environment)
+                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                    // Validate trait evidence and acquisition authority in the
+                    // current world without freezing the resolved method or
+                    // conformance environment.
+                    let (_, binding, _) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
                         receiver,
-                        conformance_environment,
-                    ))));
-                    self.stack.push(Value::obj(bound_ref));
+                        &invocation,
+                        caller_type_environment,
+                        caller_conformance_environment,
+                        &[],
+                        &dispatch_world,
+                    )?;
+                    let (access, origin) = self.current_caller_authority();
+                    self.authorize_method_access_as(binding.head(), access, origin)?;
+                    let selector = self.interner.intern(&invocation.requirement.selector.encode());
+                    self.stack.pop();
+                    let family = Object::Family(crate::heap::FamilyObject {
+                        receiver,
+                        spec: crate::heap::FamilySpec::Exact(selector),
+                        exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
+                        pattern_authority: None,
+                        conditional: Arc::from([]),
+                        trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatchEntry {
+                            invocation: Arc::new(invocation),
+                            caller_type_environment,
+                            caller_conformance_environment,
+                        })),
+                    });
+                    let family_id = self.heap.alloc(family);
+                    self.stack.push(Value::obj(family_id));
                 }
                 Bytecode::InvokeResolvedAssociated { target, arity } => {
                     let source_range = callable.chunk.span_at(ip);

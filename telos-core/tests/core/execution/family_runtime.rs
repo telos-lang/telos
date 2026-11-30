@@ -739,3 +739,502 @@ let result = runtimeAlias.get()
     let getter = vm.get_or_intern("get()");
     assert_eq!(vm.send_dynamic(first, getter, &[]).unwrap(), Value::int(42));
 }
+
+fn module_binding(vm: &mut VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
+    let sym = vm.get_or_intern(name);
+    vm.heap.module(module).get(sym).unwrap_or_else(|| panic!("expected module binding `{name}`"))
+}
+
+#[test]
+fn trait_derived_exact_family_preserves_family_identity_protocol_and_closed_authority() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Tagged {
+  tag(_ value: Int) -> Int
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag(_ value: Int) -> Int { value + 10 }
+}
+let user = User()
+let family = &user.tag(_)
+let isExact = family.isExact
+let sel = family.selector
+let pat = family.pattern
+let result = family(32)
+"#,
+    );
+    let family = module_binding(&mut vm, module, "family");
+    let family_id = family.as_obj().expect("trait-derived reference must be a heap object");
+    assert!(
+        matches!(vm.heap.get(family_id), Object::Family(_)),
+        "trait-derived exact reference must be Object::Family, not Object::BoundMethod (found {})",
+        family.type_name()
+    );
+    assert_eq!(module_binding(&mut vm, module, "isExact"), Value::bool(true));
+    let tag_selector = vm.get_or_intern("tag(_)");
+    assert_eq!(module_binding(&mut vm, module, "sel"), Value::symbol(tag_selector));
+    let pat = module_binding(&mut vm, module, "pat");
+    assert_eq!(pat.to_string(&vm), "None");
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(42));
+
+    // Survives GC and continues invoking live.
+    vm.force_gc();
+    let call_one = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(5)]).unwrap(), Value::int(15));
+
+    // Late overload installed on receiver class does not enlarge exact Family authority.
+    let user = module_binding(&mut vm, module, "user");
+    let user_class = user.class(&vm);
+    let late_sel = vm.get_or_intern("tag(_,_)");
+    let late_method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_primitive(
+        Signature::new(late_sel, SignatureKind::Method(2), 2),
+        |_, _, _| Ok(Value::int(999)),
+        user_class,
+    ))));
+    vm.install_method_binding(user_class, late_sel, late_method).unwrap();
+    let call_two = vm.get_or_intern("call(_,_)");
+    assert!(
+        vm.send_dynamic(family, call_two, &[Value::int(1), Value::int(2)]).is_err(),
+        "late overload must not expand an acquired exact trait Family"
+    );
+    let getter = vm.get_or_intern("get()");
+    assert!(
+        vm.send_dynamic(family, getter, &[]).is_err(),
+        "method-kind trait Family must reject getter-kind activation"
+    );
+}
+
+#[test]
+fn trait_derived_default_family_observes_live_inherent_replacement() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Printable {
+  raw -> Int
+  formatted() -> Int { self.raw + 1 }
+}
+class User {
+  init Self() {}
+  raw -> Int = 10
+}
+impl Printable for User {}
+let user = User()
+let family = &user.formatted()
+"#,
+    );
+    let user = module_binding(&mut vm, module, "user");
+    let family = module_binding(&mut vm, module, "family");
+    let family_id = family.as_obj().expect("family must be an object");
+    assert!(matches!(vm.heap.get(family_id), Object::Family(_)));
+
+    let call_zero = vm.get_or_intern("call()");
+    assert_eq!(vm.send_dynamic(family, call_zero, &[]).unwrap(), Value::int(11));
+
+    // Replace the inherent `raw` requirement live after Family acquisition.
+    // A frozen BoundMethod would stay stuck at 11; a live Family observes 74.
+    let user_class = user.class(&vm);
+    let raw_sel = vm.get_or_intern("raw");
+    let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_primitive(
+        Signature::new(raw_sel, SignatureKind::Getter, 0),
+        |_, _, _| Ok(Value::int(73)),
+        user_class,
+    ))));
+    vm.install_method_binding(user_class, raw_sel, replacement).unwrap();
+
+    assert_eq!(
+        vm.send_dynamic(family, call_zero, &[]).unwrap(),
+        Value::int(74),
+        "trait-derived Family must observe live replacement of receiver requirements"
+    );
+}
+
+#[test]
+fn trait_derived_default_family_observes_subclass_override() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Printable {
+  raw -> String
+  formatted() -> String { "[" + self.raw + "]" }
+}
+base class Base {
+  init Self() {}
+  raw -> String = "base"
+}
+impl Printable for Base {}
+class Sub is Base {
+  init Self() { super() }
+  raw -> String = "sub"
+}
+class Capture {
+  Self.make(_ value: Base) -> Dynamic { &value.formatted() }
+}
+let baseFamily = Capture.make(Base())
+let subFamily = Capture.make(Sub())
+let baseResult = baseFamily()
+let subResult = subFamily()
+"#,
+    );
+    let base_result = module_binding(&mut vm, module, "baseResult");
+    let sub_result = module_binding(&mut vm, module, "subResult");
+    assert_eq!(base_result.to_string(&vm), "[base]");
+    assert_eq!(sub_result.to_string(&vm), "[sub]");
+}
+
+#[test]
+fn trait_derived_derived_conformance_and_generic_caller_evidence_survive_escape_and_gc() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Printable {
+  print -> String
+}
+class User {
+  init Self() {}
+}
+impl Printable for User {
+  print -> String = "user"
+}
+data Box<T>(_ value: T)
+impl<T> Printable for Box<T>
+  where T |= Printable
+{
+  print -> String { "box(" + self.value.print + ")" }
+}
+class Capture {
+  Self.make<T>(_ box: Box<T>) -> Dynamic
+    where T |= Printable
+  {
+    &box.print
+  }
+}
+let concreteBox = Box(User())
+let concreteFamily = &concreteBox.print
+let escapedGenericFamily = Capture.make(Box(User()))
+"#,
+    );
+    let concrete = module_binding(&mut vm, module, "concreteFamily");
+    let escaped = module_binding(&mut vm, module, "escapedGenericFamily");
+    assert!(matches!(vm.heap.get(concrete.as_obj().unwrap()), Object::Family(_)));
+    assert!(matches!(vm.heap.get(escaped.as_obj().unwrap()), Object::Family(_)));
+
+    vm.force_gc();
+    let getter = vm.get_or_intern("get()");
+    let value_getter = vm.get_or_intern("value");
+    assert_eq!(vm.send_dynamic(concrete, getter, &[]).unwrap().to_string(&vm), "box(user)");
+    assert_eq!(vm.send_dynamic(concrete, value_getter, &[]).unwrap().to_string(&vm), "box(user)");
+    assert_eq!(vm.send_dynamic(escaped, getter, &[]).unwrap().to_string(&vm), "box(user)");
+    assert_eq!(vm.send_dynamic(escaped, value_getter, &[]).unwrap().to_string(&vm), "box(user)");
+}
+
+#[test]
+fn trait_derived_data_component_conformance_family_executes_live() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Named {
+  name -> String
+  banner() -> String { "hello:" + self.name }
+}
+data Person(_ name: String)
+impl Named for Person {}
+let person = Person("ada")
+let bannerFamily = &person.banner()
+let result = bannerFamily()
+"#,
+    );
+    let family = module_binding(&mut vm, module, "bannerFamily");
+    assert!(matches!(vm.heap.get(family.as_obj().unwrap()), Object::Family(_)));
+    let result = module_binding(&mut vm, module, "result");
+    assert_eq!(result.to_string(&vm), "hello:ada");
+}
+
+#[test]
+fn trait_derived_rest_requirement_exact_family_executes_and_rejects_other_shapes() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Formatter {
+  format(_ prefix: String, *items: String) -> String
+}
+class Joiner {
+  init Self() {}
+}
+impl Formatter for Joiner {
+  format(_ prefix: String, *items: String) -> String { prefix }
+}
+let joiner = Joiner()
+let exactMin = &joiner.format(_)
+let exactResult = exactMin("head")
+"#,
+    );
+    let family = module_binding(&mut vm, module, "exactMin");
+    assert!(matches!(vm.heap.get(family.as_obj().unwrap()), Object::Family(_)));
+    let result = module_binding(&mut vm, module, "exactResult");
+    assert_eq!(result.to_string(&vm), "head");
+
+    let call_two = vm.get_or_intern("call(_,_)");
+    let a = Value::obj(vm.heap.alloc_string("a".to_owned()));
+    let b = Value::obj(vm.heap.alloc_string("b".to_owned()));
+    assert!(
+        vm.send_dynamic(family, call_two, &[a, b]).is_err(),
+        "exact trait rest specialization must not accept wider arities"
+    );
+}
+
+#[test]
+fn family_corpus_exact_accessor_method_operator_class_side_and_subscript_forms() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Ledger {
+  mut _total: Int
+  init Self(_ initial: Int) {
+    _total = initial
+  }
+  Self.make(_ seed: Int) -> Ledger { Ledger(seed) }
+  total -> Int = _total
+  total=(_ next: Int) -> Unit { _total = next }
+  add(_ amount: Int, scale: Int) -> Int { _total + amount * scale }
+  +(_ delta: Int) -> Int { _total + delta }
+  [_ index: Int, bonus: Int] -> Int { _total + index + bonus }
+  [_ index: Int, bonus: Int]=(_ value: Int) -> Unit { _total = value + index + bonus }
+}
+
+let ledger = Ledger(10)
+let getter = &ledger.total
+let setter = &ledger.total=(_)
+let method = &ledger.add(_, scale)
+let op = &ledger.+(_)
+let classSide = &Ledger.make(_)
+let subGet = &ledger[_, bonus]
+let subSet = &ledger[_, bonus]=(_)
+
+let beforeGet = getter.get()
+let beforeValue = getter.value
+setter.set(20)
+let afterSet = getter.get()
+setter.value = 30
+let afterValueSet = getter.value
+let methodOut = method(4, scale: 5)
+let opOut = op(7)
+let built = classSide(99)
+let builtTotal = built.total
+let subGetDirect = subGet[2, bonus: 3]
+let subGetApi = subGet.get((2, bonus: 3))
+subSet[1, bonus: 4] = 50
+let afterSubSetDirect = ledger.total
+subSet.set((2, bonus: 5), 60)
+let afterSubSetApi = ledger.total
+"#,
+    );
+    for name in ["getter", "setter", "method", "op", "classSide", "subGet", "subSet"] {
+        let value = module_binding(&mut vm, module, name);
+        let id = value.as_obj().unwrap_or_else(|| panic!("{name} must be an object"));
+        assert!(matches!(vm.heap.get(id), Object::Family(_)), "{name} must be Object::Family");
+    }
+    assert_eq!(module_binding(&mut vm, module, "beforeGet"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "beforeValue"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "afterSet"), Value::int(20));
+    assert_eq!(module_binding(&mut vm, module, "afterValueSet"), Value::int(30));
+    assert_eq!(module_binding(&mut vm, module, "methodOut"), Value::int(50));
+    assert_eq!(module_binding(&mut vm, module, "opOut"), Value::int(37));
+    assert_eq!(module_binding(&mut vm, module, "builtTotal"), Value::int(99));
+    assert_eq!(module_binding(&mut vm, module, "subGetDirect"), Value::int(35));
+    assert_eq!(module_binding(&mut vm, module, "subGetApi"), Value::int(35));
+    assert_eq!(module_binding(&mut vm, module, "afterSubSetDirect"), Value::int(55));
+    assert_eq!(module_binding(&mut vm, module, "afterSubSetApi"), Value::int(67));
+
+    // Negative kind checks: getter rejects call(), setter rejects get(), method rejects get().
+    let getter = module_binding(&mut vm, module, "getter");
+    let setter = module_binding(&mut vm, module, "setter");
+    let method = module_binding(&mut vm, module, "method");
+    let call_zero = vm.get_or_intern("call()");
+    let get_zero = vm.get_or_intern("get()");
+    assert!(vm.send_dynamic(getter, call_zero, &[]).is_err());
+    assert!(vm.send_dynamic(setter, get_zero, &[]).is_err());
+    assert!(vm.send_dynamic(method, get_zero, &[]).is_err());
+}
+
+#[test]
+fn family_corpus_pattern_and_symbolic_rest_shapes_positional_labeled_complete_and_split() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Sink {
+  mut _state: Int
+  init Self() { _state = 1 }
+  pos(_ first: Int, *rest: Int) -> Int { rest.size }
+  lab(_ first: Int, **opts: Int) -> Int { opts.size }
+  all(***pack: Int) -> Int { pack.size }
+  split(_ first: Int, *rest: Int, **opts: Int) -> Int { rest.size * 10 + opts.size }
+  item -> Int = _state
+  item=(_ next: Int) -> Unit { _state = next }
+  item(_ delta: Int) -> Int { _state + delta }
+  [_ index: Int] -> Int { _state + index }
+  [_ index: Int]=(_ next: Int) -> Unit { _state = next + index }
+}
+
+let sink = Sink()
+let posPat: Dynamic = &sink.pos(_, ...)
+let labPat: Dynamic = &sink.lab(_, ...)
+let allPat: Dynamic = &sink.all(...)
+let splitPat: Dynamic = &sink.split(_, ...)
+let accessorPat: Dynamic = (&sink.item=)
+let wholePat: Dynamic = &sink.item...
+let subGetPat: Dynamic = &sink[...]
+let subSetPat: Dynamic = &sink[...]=(_)
+
+let pos1 = posPat(5)
+let pos3 = posPat(5, 1, 2)
+let lab0 = labPat(5)
+let lab2 = labPat(5, a: 1, b: 2)
+let all0 = allPat()
+let allMixed = allPat(1, 2, tag: 3)
+let splitMixed = splitPat(5, 1, 2, a: 3, b: 4, c: 5)
+let accBefore = accessorPat.get()
+accessorPat.set(10)
+let accAfter = accessorPat.get()
+let wholeGet = wholePat.get()
+let wholeCall = wholePat(7)
+let subRead = subGetPat[3]
+subSetPat[4] = 40
+let afterSubWrite = sink.item
+"#,
+    );
+    for name in ["posPat", "labPat", "allPat", "splitPat", "accessorPat", "wholePat", "subGetPat", "subSetPat"] {
+        let value = module_binding(&mut vm, module, name);
+        let id = value.as_obj().unwrap_or_else(|| panic!("{name} must be an object"));
+        assert!(matches!(vm.heap.get(id), Object::Family(_)), "{name} must be Object::Family");
+    }
+    assert_eq!(module_binding(&mut vm, module, "pos1"), Value::int(0));
+    assert_eq!(module_binding(&mut vm, module, "pos3"), Value::int(2));
+    assert_eq!(module_binding(&mut vm, module, "lab0"), Value::int(0));
+    assert_eq!(module_binding(&mut vm, module, "lab2"), Value::int(2));
+    assert_eq!(module_binding(&mut vm, module, "all0"), Value::int(0));
+    assert_eq!(module_binding(&mut vm, module, "allMixed"), Value::int(3));
+    assert_eq!(module_binding(&mut vm, module, "splitMixed"), Value::int(23));
+    assert_eq!(module_binding(&mut vm, module, "accBefore"), Value::int(1));
+    assert_eq!(module_binding(&mut vm, module, "accAfter"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "wholeGet"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "wholeCall"), Value::int(17));
+    assert_eq!(module_binding(&mut vm, module, "subRead"), Value::int(13));
+    assert_eq!(module_binding(&mut vm, module, "afterSubWrite"), Value::int(44));
+
+    // Negative fail-closed checks: pattern mismatch rejects out-of-pattern arity,
+    // accessor pattern rejects method call, and GC preserves all pattern Families.
+    vm.force_gc();
+    let pos_pat = module_binding(&mut vm, module, "posPat");
+    let acc_pat = module_binding(&mut vm, module, "accessorPat");
+    let call_zero = vm.get_or_intern("call()");
+    let call_one = vm.get_or_intern("call(_)");
+    assert!(vm.send_dynamic(pos_pat, call_zero, &[]).is_err(), "pos(_, ...) must reject 0 args");
+    assert!(vm.send_dynamic(acc_pat, call_one, &[Value::int(1)]).is_err(), "item= must reject method call");
+    assert_eq!(vm.send_dynamic(pos_pat, call_one, &[Value::int(9)]).unwrap(), Value::int(0));
+}
+
+#[test]
+fn family_corpus_conditional_inherent_subclass_override_and_rest_modes() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Printable {
+  print -> String
+}
+class Tag {
+  init Self() {}
+}
+impl Printable for Tag {
+  print -> String = "tag"
+}
+base class Box<T> {
+  _value: T
+  init Self(_ value: T) { _value = value }
+  value -> T = _value
+}
+impl<T> Box<T>
+  where T |= Printable
+{
+  render(_ prefix: String) -> String { prefix + ":" + self.value.print }
+  lab(_ prefix: String, **opts: String) -> String { prefix + ":" + self.value.print }
+  all(***pack: String) -> String { self.value.print }
+}
+class FancyBox<T> is Box<T> {
+  init Self(_ value: T) { super(value) }
+  render(_ prefix: String) -> String { "fancy:" + prefix }
+}
+class Capture {
+  Self.makeRender<T>(_ box: Box<T>) -> Dynamic
+    where T |= Printable
+  {
+    &box.render(_)
+  }
+}
+
+let baseBox = Box(Tag())
+let fancyBox = FancyBox(Tag())
+let baseRender = Capture.makeRender(baseBox)
+let fancyRender = Capture.makeRender(fancyBox)
+let labFamily: Dynamic = &baseBox.lab(_, ...)
+let allFamily: Dynamic = &baseBox.all(...)
+
+let baseOut = baseRender("ok")
+let fancyOut = fancyRender("ok")
+let labOut0 = labFamily("k")
+let labOut1 = labFamily("k", extra: "x")
+let allOut0 = allFamily()
+let allOut2 = allFamily("a", b: "c")
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "baseOut").to_string(&vm), "ok:tag");
+    assert_eq!(module_binding(&mut vm, module, "fancyOut").to_string(&vm), "fancy:ok");
+    assert_eq!(module_binding(&mut vm, module, "labOut0").to_string(&vm), "k:tag");
+    assert_eq!(module_binding(&mut vm, module, "labOut1").to_string(&vm), "k:tag");
+    assert_eq!(module_binding(&mut vm, module, "allOut0").to_string(&vm), "tag");
+    assert_eq!(module_binding(&mut vm, module, "allOut2").to_string(&vm), "tag");
+
+    vm.force_gc();
+    let base_render = module_binding(&mut vm, module, "baseRender");
+    let call_one = vm.get_or_intern("call(_)");
+    let arg = Value::obj(vm.heap.alloc_string("gc".to_owned()));
+    assert_eq!(vm.send_dynamic(base_render, call_one, &[arg]).unwrap().to_string(&vm), "gc:tag");
+}
+
+#[test]
+fn family_corpus_protected_authority_escape_does_not_leak_receiver_member() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+base class Account {
+  init Self() {}
+  protected auditCode -> Int = 707
+}
+class SubAccount is Account {
+  init Self() { super() }
+  grantAudit() -> Dynamic { &self.auditCode }
+}
+let account = SubAccount()
+let family = account.grantAudit()
+let result = family.get()
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(707));
+    vm.force_gc();
+    let family = module_binding(&mut vm, module, "family");
+    let getter = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(707));
+
+    let account = module_binding(&mut vm, module, "account");
+    let audit_sel = vm.get_or_intern("auditCode");
+    assert!(
+        vm.send_dynamic(account, audit_sel, &[]).is_err(),
+        "possessing a protected Family must not expose the original receiver member publicly"
+    );
+
+    let unauthorized = r#"
+base class Account {
+  init Self() {}
+  protected auditCode -> Int = 707
+}
+let account = Account()
+let leaked = &account.auditCode
+"#;
+    if let Ok((mut vm, program, _)) = compile_inline(unauthorized) {
+        let error = vm.run_compiled(&program).expect_err("unauthorized protected acquisition must fail");
+        assert!(format!("{error:?}").contains("member.protected_access"), "{error:?}");
+    }
+}

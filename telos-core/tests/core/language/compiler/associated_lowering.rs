@@ -238,3 +238,64 @@ let exact = &router.route(_, _)
     assert!(!admitted_members[0].domain.contains(&selector("route(_)")));
     assert_eq!(admitted_members[0].callable, method.callable);
 }
+
+#[test]
+fn trait_derived_exact_bound_reference_lowers_to_bound_family_with_trait_evidence() {
+    use telos_core::bytecode::Bytecode;
+    use telos_core::modules::semantic_lowering::CallableReferenceLoweringSpec;
+    use telos_semantic::checker::associated::BehavioralFamilySpec;
+
+    let source = r#"
+trait Tagged {
+  tag(_ value: Int) -> Int
+}
+trait Printable {
+  print -> String
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag(_ value: Int) -> Int { value + 1 }
+}
+impl Printable for User {
+  print -> String { "user" }
+}
+let user = User()
+let methodRef = &user.tag(_)
+let getterRef = &user.print
+"#;
+    let (vm, program, closure) = compile_inline(source).expect("trait-derived bound references should compile");
+    let lowering = &program.modules[&program.entry].lowering;
+
+    for (snippet, expected_selector) in [("&user.tag(_)", "tag(_)"), ("&user.print", "print")] {
+        let spec = lowering
+            .callable_references
+            .iter()
+            .find(|(site, _)| &source[site.range.start..site.range.end] == snippet)
+            .unwrap_or_else(|| panic!("missing lowering spec for `{snippet}`"))
+            .1;
+        let CallableReferenceLoweringSpec::MakeBoundFamily {
+            spec,
+            admitted_members,
+            conditional_members,
+            trait_invocation,
+        } = spec
+        else {
+            panic!("trait-derived reference `{snippet}` must lower to MakeBoundFamily, got {spec:?}");
+        };
+        let BehavioralFamilySpec::Exact(selector) = spec else {
+            panic!("expected Exact family spec for `{snippet}`, got {spec:?}");
+        };
+        assert_eq!(selector.encode(), expected_selector);
+        assert_eq!(admitted_members.len(), 1);
+        assert!(conditional_members.is_empty());
+        let invocation = trait_invocation.as_deref().expect("trait-derived Family must retain TraitInvocationSpec");
+        assert_eq!(invocation.selection.requirement.selector.encode(), expected_selector);
+    }
+
+    let chunk = &vm.heap.closure(closure).callable.chunk;
+    let trait_family_ops = chunk.code.iter().filter(|opcode| matches!(opcode, Bytecode::MakeTraitBoundMethod(_))).count();
+    assert_eq!(trait_family_ops, 2, "expected ABI-compatible MakeTraitBoundMethod opcodes for both references");
+    assert_eq!(chunk.executable_semantics.runtime_trait_invocations.len(), 2);
+}

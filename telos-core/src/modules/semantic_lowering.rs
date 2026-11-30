@@ -461,14 +461,14 @@ pub struct AnonymousProductConstructionLoweringSpec {
 pub enum CallableReferenceLoweringSpec {
     /// Ordinary receiver-bound family capture. Runtime retains the captured
     /// receiver and performs live behavioral dispatch on future invocation.
+    /// When `trait_invocation` is present, this exact Family carries proven
+    /// trait-dispatch evidence and still constructs a live `Object::Family`.
     MakeBoundFamily {
         spec: BehavioralFamilySpec,
         admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
+        trait_invocation: Option<Box<TraitInvocationSpec>>,
     },
-    /// Exact receiver-bound trait selection. The runtime captures the
-    /// selected method and conformance environment at reference creation.
-    MakeTraitBoundMethod { invocation: TraitInvocationSpec },
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact associated variant constructor reification as a closure thunk.
@@ -2397,6 +2397,23 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
         }
     }
 
+    for (site, spec) in lowering.callable_references.iter_mut() {
+        if let CallableReferenceLoweringSpec::MakeBoundFamily {
+            trait_invocation: Some(invocation),
+            ..
+        } = spec
+        {
+            let key = (
+                site.call_environment_site(),
+                invocation.selection.source_head.clone(),
+                invocation.selection.requirement.clone(),
+            );
+            if let Some(bindings) = environments.get(&key) {
+                invocation.type_bindings = bindings.clone();
+            }
+        }
+    }
+
     fn attach_requirement(requirement: &mut ForIterationRequirementSpec, range: SourceRange, environments: &RuntimeTraitEnvironmentBindings) {
         let ForIterationRequirementSpec::Selected(spec) = requirement else { return };
         let key = (
@@ -3299,33 +3316,35 @@ pub(crate) fn project_module_lowering_with_source(
             associated.insert(site, spec);
         }
 
+        let generic_evidence =
+            super::compile::callable_generic_evidence(snapshot, callable_id).map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+
         // Prefix-`&` callable references have a separate semantic product and
         // lowering lane. Their receiver expression is compiled by the
         // expression visitor at the attached source range.
         for (expr_id, resolution) in analysis.callable_reference_resolutions.iter() {
-            let expr_analysis = analysis.expressions.get(expr_id);
-            let range = match expr_analysis {
-                Some(ea) => ea.range,
-                None => return Err(ProjectionError::MissingSourceRange(*expr_id)),
+            let Some(expr_analysis) = analysis.expressions.get(expr_id) else {
+                return Err(ProjectionError::MissingSourceRange(*expr_id));
             };
+            let range = expr_analysis.range;
             let spec = project_callable_reference_resolution(
                 resolution,
                 snapshot,
                 projects,
-                range,
+                expr_analysis,
+                &requirement_slots,
+                &generic_evidence,
+                callable_id,
                 runtime_data_type_roots,
                 runtime_call_environment_recipes,
                 conditional_call_environment_recipes,
             )?;
-            let site = LoweringSite::new(source_id.clone(), range, LoweringSiteKind::CallableReference);
+            let site = LoweringSite::for_expression(source_id.clone(), expr_analysis, LoweringSiteKind::CallableReference);
             if callable_references.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousLoweringSiteAttachment(site));
             }
             callable_references.insert(site, spec);
         }
-
-        let generic_evidence =
-            super::compile::callable_generic_evidence(snapshot, callable_id).map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
 
         for lane in analysis.for_iteration_lanes.values() {
             let iterator = project_for_iteration_requirement(&lane.iterator, &generic_evidence, &requirement_slots, snapshot)?;
@@ -3473,66 +3492,19 @@ pub(crate) fn project_module_lowering_with_source(
 
             match expression.trait_dispatch.as_ref() {
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
-                    let Some(&raw_slot) = requirement_slots.get(&selection.requirement) else {
-                        return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
-                    };
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
-                    let callee_generic_evidence_len = if let Some(recipe) = &call_environment_recipe {
-                        u16::try_from(recipe.conformance_slots.len()).map_err(|_| ProjectionError::SlotOverflow(recipe.conformance_slots.len()))?
-                    } else if let telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
-                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
-                    } else {
-                        snapshot
-                            .trait_headers
-                            .get(&selection.requirement.owner)
-                            .and_then(|h| h.generic_signature.as_ref())
-                            .and_then(|sig| {
-                                telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                                    &sig.constraints,
-                                    sig.owner.clone(),
-                                    &snapshot.trait_surfaces,
-                                )
-                                .ok()
-                            })
-                            .map_or(0, |env| env.len() as u16)
-                    };
-                    let requirement_slot = callee_generic_evidence_len + raw_slot;
-                    let req_slots = requirement_slots
-                        .iter()
-                        .filter(|(requirement, _)| requirement.owner == selection.requirement.owner)
-                        .map(|(requirement, slot)| (requirement.clone(), callee_generic_evidence_len + *slot))
-                        .collect();
-                    // A checked call-entry recipe already supplies the complete
-                    // selected callable generic prefix (owner and method bounds).
-                    // Project trait-header antecedents only for unspecialized
-                    // edges, so they cannot overwrite method-local proof slots.
-                    let (antecedent_slots, call_environment_recipe) = if call_environment_recipe.is_some() {
-                        (Box::new([]) as Box<[_]>, call_environment_recipe)
-                    } else {
-                        let projected = project_antecedent_slots(&selection.evidence, snapshot)?;
-                        if projected.iter().any(|slot| matches!(slot, ProjectedAntecedentSlot::Assumed { .. })) {
-                            // Antecedents proven by the caller's own generic
-                            // bounds forward the caller's runtime witness slots.
-                            let recipe = forwarding_antecedent_recipe(&selection.selection, &projected, &generic_evidence, callable_id, snapshot, projects)?;
-                            (Box::new([]) as Box<[_]>, Some(recipe))
-                        } else {
-                            (require_concrete_antecedent_slots(projected)?, None)
-                        }
-                    };
+                    let spec = project_evidenced_trait_invocation_spec(
+                        selection,
+                        call_site,
+                        &requirement_slots,
+                        runtime_call_environment_recipes,
+                        &generic_evidence,
+                        callable_id,
+                        snapshot,
+                        projects,
+                    )?;
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitInvoke);
-                    trait_invocations.insert(
-                        site,
-                        TraitInvocationSpec {
-                            selection: selection.clone(),
-                            requirement_slot,
-                            requirement_slots: req_slots,
-                            antecedent_slots,
-                            type_bindings: Box::new([]),
-                            call_environment_recipe,
-                        },
-                    );
+                    trait_invocations.insert(site, spec);
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
                     let Some(&raw_slot) = requirement_slots.get(requirement) else {
@@ -8215,26 +8187,41 @@ pub(crate) fn project_acquired_family_members(
         .into_boxed_slice())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn project_callable_reference_resolution(
     resolution: &CallableReferenceResolution,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
-    range: SourceRange,
+    expr_analysis: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    callable_id: &telos_semantic::identity::CallableId,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
     conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<CallableReferenceLoweringSpec, ProjectionError> {
+    let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { spec, members, .. } => {
-            if matches!(spec, BehavioralFamilySpec::Exact(_))
+            let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
+            let trait_invocation = if matches!(spec, BehavioralFamilySpec::Exact(_))
                 && members.len() == 1
                 && let Some(selection) = members[0].trait_dispatch.as_ref()
             {
-                return Ok(CallableReferenceLoweringSpec::MakeTraitBoundMethod {
-                    invocation: project_trait_invocation_spec(selection, snapshot)?,
-                });
-            }
-            let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
+                let call_site = CallEnvironmentSite::for_expression(expr_analysis);
+                Some(Box::new(project_evidenced_trait_invocation_spec(
+                    selection,
+                    call_site,
+                    requirement_slots,
+                    runtime_call_environment_recipes,
+                    generic_evidence,
+                    callable_id,
+                    snapshot,
+                    projects,
+                )?))
+            } else {
+                None
+            };
             let conditional_members = members
                 .iter()
                 .filter_map(|member| {
@@ -8257,6 +8244,7 @@ fn project_callable_reference_resolution(
                 spec: spec.clone(),
                 admitted_members,
                 conditional_members,
+                trait_invocation,
             })
         }
         CallableReferenceResolutionKind::Associated(associated) => {
@@ -8786,6 +8774,74 @@ pub(crate) fn trait_default_body_evidence_layout(
             .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
     }
     Ok(layout)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project_evidenced_trait_invocation_spec(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    call_site: CallEnvironmentSite,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    callable_id: &telos_semantic::identity::CallableId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<TraitInvocationSpec, ProjectionError> {
+    let Some(&raw_slot) = requirement_slots.get(&selection.requirement) else {
+        return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
+    };
+    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
+    let callee_generic_evidence_len = if let Some(recipe) = &call_environment_recipe {
+        u16::try_from(recipe.conformance_slots.len()).map_err(|_| ProjectionError::SlotOverflow(recipe.conformance_slots.len()))?
+    } else if let telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
+        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+    } else {
+        snapshot
+            .trait_headers
+            .get(&selection.requirement.owner)
+            .and_then(|h| h.generic_signature.as_ref())
+            .and_then(|sig| {
+                telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+                    &sig.constraints,
+                    sig.owner.clone(),
+                    &snapshot.trait_surfaces,
+                )
+                .ok()
+            })
+            .map_or(0, |env| env.len() as u16)
+    };
+    let requirement_slot = callee_generic_evidence_len + raw_slot;
+    let req_slots = requirement_slots
+        .iter()
+        .filter(|(requirement, _)| requirement.owner == selection.requirement.owner)
+        .map(|(requirement, slot)| (requirement.clone(), callee_generic_evidence_len + *slot))
+        .collect();
+    // A checked call-entry recipe already supplies the complete selected
+    // callable generic prefix (owner and method bounds). Project trait-header
+    // antecedents only for unspecialized edges, so they cannot overwrite
+    // method-local proof slots.
+    let (antecedent_slots, call_environment_recipe) = if call_environment_recipe.is_some() {
+        (Box::new([]) as Box<[_]>, call_environment_recipe)
+    } else {
+        let projected = project_antecedent_slots(&selection.evidence, snapshot)?;
+        if projected.iter().any(|slot| matches!(slot, ProjectedAntecedentSlot::Assumed { .. })) {
+            // Antecedents proven by the caller's own generic bounds forward the
+            // caller's runtime witness slots.
+            let recipe = forwarding_antecedent_recipe(&selection.selection, &projected, generic_evidence, callable_id, snapshot, projects)?;
+            (Box::new([]) as Box<[_]>, Some(recipe))
+        } else {
+            (require_concrete_antecedent_slots(projected)?, None)
+        }
+    };
+    Ok(TraitInvocationSpec {
+        selection: selection.clone(),
+        requirement_slot,
+        requirement_slots: req_slots,
+        antecedent_slots,
+        type_bindings: Box::new([]),
+        call_environment_recipe,
+    })
 }
 
 fn project_trait_invocation_spec(

@@ -321,7 +321,9 @@ pub enum Bytecode {
         count: u16,
     },
 
-    /// Captures a semantically selected trait method and its receiver.
+    /// Acquires a live receiver-bound exact `Family` backed by a semantically
+    /// selected trait invocation (retaining the historical wire spelling for
+    /// portable `.telosc` ABI compatibility).
     MakeTraitBoundMethod(u16),
 
     /// Sends `selector` starting the method walk **above** a statically-known

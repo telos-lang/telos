@@ -456,6 +456,10 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(entry.declaring_class);
                 push(entry.fallback_method);
             }
+            // `family.trait_dispatch` holds no direct `ObjRef`s: its captured
+            // conformance environment is rooted via `VM::runtime_conformance_environments`
+            // and detached callables via `VM::detached_method_objects`.
+            let _ = &family.trait_dispatch;
         }
         Object::SelectorPattern(_) => {}
         Object::MethodFamily(family) => {

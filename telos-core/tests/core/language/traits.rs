@@ -550,14 +550,40 @@ trait Identified {
 
 class User {}
 impl Identified for User { name -> String = "user" }
-class Caller { run(_ user: User) -> String { let f = &user.label; f() } }
-let result = Caller().run(User())
+class Caller {
+  capture(_ user: User) -> Dynamic { &user.label }
+  run(_ user: User) -> String {
+    let f = &user.label
+    f.get()
+  }
+  runValue(_ user: User) -> String {
+    let f = &user.label
+    f.value
+  }
+}
+let user = User()
+let family = Caller().capture(user)
+let result = Caller().run(user)
+let valueResult = Caller().runValue(user)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait bound reference compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("trait bound reference executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "user");
+    assert_eq!(named(&vm, module, "valueResult").expect("valueResult binding").to_string(&vm), "user");
+    let family = named(&vm, module, "family").expect("family binding");
+    let family_id = family.as_obj().expect("family must be a heap object");
+    assert!(
+        matches!(vm.heap.get(family_id), telos_core::heap::Object::Family(_)),
+        "trait-derived exact reference must be Object::Family, got {}",
+        family.type_name()
+    );
+    let call_zero = vm.get_or_intern("call()");
+    assert!(
+        vm.send_dynamic(family, call_zero, &[]).is_err(),
+        "Getter trait Family must reject nullary method-kind call()"
+    );
 }
 
 #[test]
@@ -566,14 +592,40 @@ fn trait_evidenced_bound_reference_executes_conformance_witness() {
 trait Marked { marker -> String }
 class User {}
 impl Marked for User { marker -> String = "witness-user" }
-class Caller { run(_ user: User) -> String { let f = &user.marker; f() } }
-let result = Caller().run(User())
+class Caller {
+  capture(_ user: User) -> Dynamic { &user.marker }
+  run(_ user: User) -> String {
+    let f = &user.marker
+    f.get()
+  }
+  runValue(_ user: User) -> String {
+    let f = &user.marker
+    f.value
+  }
+}
+let user = User()
+let family = Caller().capture(user)
+let result = Caller().run(user)
+let valueResult = Caller().runValue(user)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait witness bound reference compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("trait witness bound reference executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "witness-user");
+    assert_eq!(named(&vm, module, "valueResult").expect("valueResult binding").to_string(&vm), "witness-user");
+    let family = named(&vm, module, "family").expect("family binding");
+    let family_id = family.as_obj().expect("family must be a heap object");
+    assert!(
+        matches!(vm.heap.get(family_id), telos_core::heap::Object::Family(_)),
+        "trait-derived witness reference must be Object::Family, got {}",
+        family.type_name()
+    );
+    let call_zero = vm.get_or_intern("call()");
+    assert!(
+        vm.send_dynamic(family, call_zero, &[]).is_err(),
+        "Getter trait Family must reject nullary method-kind call()"
+    );
     let user = named(&vm, module, "User").expect("User binding").as_obj().expect("User class");
     let marker = vm.interner.find("marker").expect("marker symbol");
     assert!(

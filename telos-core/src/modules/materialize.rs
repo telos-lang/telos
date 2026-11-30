@@ -227,7 +227,7 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
                 remap_variant_construction(construction, pool_id);
             }
         }
-        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } | C::MakeDataComponentThunk { .. } => {}
+        C::MakeBoundFamily { .. } | C::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -346,14 +346,18 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     for spec in lowering.callable_references.values_mut() {
         remap_callable_reference_data_recipes(spec, pool_id);
         match spec {
-            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeTraitBoundMethod { invocation } => {
-                remap_trait_invocation(invocation, pool_id);
-            }
-            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeBoundFamily { conditional_members, .. } => {
+            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeBoundFamily {
+                conditional_members,
+                trait_invocation,
+                ..
+            } => {
                 for member in conditional_members.iter_mut() {
                     if let Some(recipe) = &mut member.call_environment_recipe {
                         remap_call_environment_recipe(recipe, pool_id);
                     }
+                }
+                if let Some(invocation) = trait_invocation.as_deref_mut() {
+                    remap_trait_invocation(invocation, pool_id);
                 }
             }
             _ => {}

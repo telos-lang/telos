@@ -159,10 +159,27 @@ impl<'vm> Compiler<'vm> {
                 spec,
                 conditional_members,
                 admitted_members,
+                trait_invocation,
             } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
+                if let Some(invocation) = trait_invocation {
+                    self.prepare_trait_invocation_methods(&invocation)?;
+                    self.compile_expr((**receiver).clone())?;
+                    let target_idx = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_trait_invocation(*invocation, expr.range)?;
+                    // Reuse wire opcode `MakeTraitBoundMethod` (tag 106) for
+                    // ABI compatibility; runtime constructs a live trait-backed
+                    // `Object::Family` capability, not a frozen `BoundMethod`.
+                    self.emit(Bytecode::MakeTraitBoundMethod(target_idx), expr.range);
+                    return Ok(());
+                }
                 self.compile_expr((**receiver).clone())?;
                 let (spec_idx, kind) = self.compile_behavioral_family_spec(&spec, expr.range)?;
                 if matches!(spec, BehavioralFamilySpec::Pattern(_)) {
@@ -199,21 +216,6 @@ impl<'vm> Compiler<'vm> {
                         expr.range,
                     );
                 }
-            }
-            CallableReferenceLoweringSpec::MakeTraitBoundMethod { invocation } => {
-                self.prepare_trait_invocation_methods(&invocation)?;
-                let telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
-                    return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
-                };
-                self.compile_expr((**receiver).clone())?;
-                let target_idx = self
-                    .functions
-                    .last_mut()
-                    .unwrap()
-                    .chunk
-                    .executable_semantics
-                    .add_trait_invocation(invocation, expr.range)?;
-                self.emit(Bytecode::MakeTraitBoundMethod(target_idx), expr.range);
             }
             CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target } => {
                 let target_idx = self

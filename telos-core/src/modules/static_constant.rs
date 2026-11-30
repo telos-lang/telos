@@ -162,6 +162,7 @@ impl VM {
                         }),
                         pattern_authority: None,
                         conditional: std::sync::Arc::from([]),
+                        trait_dispatch: None,
                     })));
                     pending.insert(allocation, (module, value));
                     value

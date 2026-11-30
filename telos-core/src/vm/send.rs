@@ -2637,7 +2637,19 @@ impl VM {
         let conditional = family.conditional.iter().find(|entry| entry.selector == conditional_selector);
         let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
         let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
-        let binding = if let Some(entry) = conditional {
+        let binding = if let Some(entry) = family.trait_dispatch.as_deref() {
+            let (trait_conformance, binding, trait_types) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
+                receiver,
+                &entry.invocation,
+                entry.caller_type_environment,
+                entry.caller_conformance_environment,
+                &[],
+                capture,
+            )?;
+            type_environment = trait_types;
+            conformance_environment = trait_conformance;
+            binding
+        } else if let Some(entry) = conditional {
             let override_binding = if conditional_selector == selector {
                 capture
                     .world()
@@ -2675,8 +2687,64 @@ impl VM {
         self.authorize_method_access_as(method, entry_authority.0, entry_authority.1)?;
         if let Some(recipe) = call_environment {
             self.validate_specialized_call(recipe, method)?;
-            type_environment = self.materialize_call_environment(recipe)?;
-            conformance_environment = self.materialize_conformance_environment_in_world(recipe, capture)?;
+            let call_types = self.materialize_call_environment(recipe)?;
+            let call_conformance = self.materialize_conformance_environment_in_world(recipe, capture)?;
+            if family.trait_dispatch.is_some() {
+                if call_types != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+                    let mut merged = self
+                        .runtime_type_environments
+                        .get(type_environment)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("trait family type environment is unavailable".into()))?;
+                    let extra = self
+                        .runtime_type_environments
+                        .get(call_types)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("call-site type environment is unavailable".into()))?;
+                    for (parameter, value) in extra.bindings.iter() {
+                        merged = merged
+                            .with_binding_checked(parameter.clone(), *value)
+                            .ok_or_else(|| RuntimeError::Internal("trait family and call-site type bindings disagree".into()))?;
+                    }
+                    type_environment = self.runtime_type_environments.intern(merged);
+                }
+                if call_conformance != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                    let mut merged_slots = self
+                        .runtime_conformance_environments
+                        .get(conformance_environment)
+                        .ok_or_else(|| RuntimeError::Internal("trait family conformance environment is unavailable".into()))?
+                        .slots
+                        .to_vec();
+                    let extra_slots = self
+                        .runtime_conformance_environments
+                        .get(call_conformance)
+                        .ok_or_else(|| RuntimeError::Internal("call-site conformance environment is unavailable".into()))?
+                        .slots
+                        .clone();
+                    if extra_slots.len() > merged_slots.len() {
+                        merged_slots.resize(extra_slots.len(), None);
+                    }
+                    for (index, slot) in extra_slots.iter().enumerate() {
+                        if let Some(slot) = slot {
+                            match &merged_slots[index] {
+                                Some(existing) if existing != slot => {
+                                    return Err(
+                                        RuntimeError::Internal(format!("trait family and call-site conformance bindings disagree at slot {index}")).into(),
+                                    );
+                                }
+                                Some(_) => {}
+                                None => merged_slots[index] = Some(slot.clone()),
+                            }
+                        }
+                    }
+                    conformance_environment = self
+                        .runtime_conformance_environments
+                        .intern(crate::typing::RuntimeConformanceEnvironment::new(merged_slots));
+                }
+            } else {
+                type_environment = call_types;
+                conformance_environment = call_conformance;
+            }
         }
         let actual_selector = self.validate_captured_method_shape(method, view.layout())?;
         if actual_selector != selector {
@@ -2706,7 +2774,7 @@ impl VM {
             entry_authority,
             type_environment,
             conformance_environment,
-            if conditional.is_some() || call_environment.is_some() {
+            if conditional.is_some() || family.trait_dispatch.is_some() || call_environment.is_some() {
                 None
             } else {
                 send_site
@@ -3769,6 +3837,7 @@ mod tests {
                 }),
                 pattern_authority: None,
                 conditional: Arc::from([]),
+                trait_dispatch: None,
             })));
             for caller in [None, Some(activation_owner)] {
                 vm.stack = vec![family];
@@ -3803,6 +3872,7 @@ mod tests {
             exact_authority: None,
             pattern_authority: None,
             conditional: Arc::from([]),
+            trait_dispatch: None,
         }));
         let family = Value::obj(family_id);
         let label = vm.interner.intern("debug");
@@ -3822,6 +3892,7 @@ mod tests {
             exact_authority: None,
             pattern_authority: None,
             conditional: Arc::from([]),
+            trait_dispatch: None,
         })));
         let tuple = crate::product::finish_tuple_value(&mut vm, vec![Value::int(5)], vec![(label, Value::bool(true))])
             .expect("labeled setter shape tuple should be valid");
@@ -3943,6 +4014,64 @@ mod tests {
         assert!(
             method_result.is_err(),
             "zero-argument method send on a Getter-only export must not implicitly forward to call()"
+        );
+    }
+
+    #[test]
+    fn trait_derived_exact_family_observes_live_detached_conformance_replacement() {
+        let source = r#"
+trait Tagged {
+  tag(_ value: Int) -> Int
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag(_ value: Int) -> Int { value + 1 }
+}
+let user = User()
+let family = &user.tag(_)
+"#;
+        let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(crate::modules::compile::EntrySelection::Inline(Arc::from(source)))
+            .expect("trait-derived family fixture should compile");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("trait-derived family fixture should initialize");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let family_sym = vm.get_or_intern("family");
+        let family = vm.heap.module(module).get(family_sym).expect("family binding");
+        let family_id = family.as_obj().expect("family object");
+        let Object::Family(family_obj) = vm.heap.get(family_id) else {
+            panic!("expected Object::Family, got {}", family.type_name());
+        };
+        let selected_callable = match &family_obj
+            .trait_dispatch
+            .as_deref()
+            .expect("trait_dispatch payload must be present")
+            .invocation
+            .selection
+        {
+            crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => callable.clone(),
+            other => panic!("expected callable trait selection, got {other:?}"),
+        };
+
+        let call_one = vm.get_or_intern("call(_)");
+        assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+
+        let tag_sel = vm.get_or_intern("tag(_)");
+        let user_sym = vm.get_or_intern("user");
+        let user = vm.heap.module(module).get(user_sym).expect("user binding");
+        let user_class = user.class(&vm);
+        let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_primitive(
+            Signature::new(tag_sel, SignatureKind::Method(1), 1),
+            |_, _, args| Ok(Value::int(args[0].as_int().unwrap() + 100)),
+            user_class,
+        ))));
+        vm.detached_method_objects.insert(selected_callable, replacement);
+
+        assert_eq!(
+            vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "trait-derived Family must resolve its detached conformance method live on each activation"
         );
     }
 }

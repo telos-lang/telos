@@ -905,3 +905,250 @@ System.print(a === b)
     loaded.install_into(&mut vm).expect("execute source-free getter");
     assert_eq!(captured.bytes(), b"42\ntrue\nfalse\n");
 }
+
+#[test]
+fn trait_derived_exact_family_survives_source_free_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "traitfamilyartifact",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Printable {
+  print -> String
+  wrapped() -> String { "[" + self.print + "]" }
+}
+class User {
+  init Self() {}
+}
+impl Printable for User {
+  print -> String = "artifact-user"
+}
+data Box<T>(_ value: T)
+impl<T> Printable for Box<T>
+  where T |= Printable
+{
+  print -> String { "box(" + self.value.print + ")" }
+}
+class Capture {
+  Self.make<T>(_ box: Box<T>) -> Dynamic
+    where T |= Printable
+  {
+    &box.print
+  }
+}
+let user = User()
+let witness: Dynamic = &user.print
+let defaultFamily: Dynamic = &user.wrapped()
+let escapedDerived: Dynamic = Capture.make(Box(user))
+System.print(witness.isExact)
+System.print(witness.get())
+System.print(defaultFamily())
+System.print(escapedDerived.get())
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish trait-derived Family package");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load trait-derived Family without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free trait-derived Families");
+    assert_eq!(captured.bytes(), b"true\nartifact-user\n[artifact-user]\nbox(artifact-user)\n");
+}
+
+#[test]
+fn trait_derived_family_artifact_rejects_forged_trait_invocation() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "traitfamilyforgery",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Marked {
+  marker -> String
+}
+class User {
+  init Self() {}
+}
+impl Marked for User {
+  marker -> String = "ok"
+}
+let user = User()
+let f: Dynamic = &user.marker
+System.print(f.get())
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish trait-derived Family package");
+
+    let forged_oob = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let mut touched = false;
+        for prototype in &mut image.prototypes {
+            for op in &mut prototype.code {
+                if let PortableInstructionV1::MakeTraitBoundMethod { operand0 } = op {
+                    *operand0 = u16::MAX;
+                    touched = true;
+                }
+            }
+        }
+        assert!(touched, "expected MakeTraitBoundMethod instruction in published artifact");
+    });
+
+    let forged_default_flag = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let row = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.trait_invocations)
+            .next()
+            .expect("expected trait_invocations row");
+        row.selection_is_trait_default = !row.selection_is_trait_default;
+    });
+
+    let forged_slot = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let row = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.trait_invocations)
+            .next()
+            .expect("expected trait_invocations row");
+        row.requirement_slot = row.requirement_slot.wrapping_add(77);
+    });
+
+    let forged_duplicate_slot = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let row = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.trait_invocations)
+            .next()
+            .expect("expected trait_invocations row");
+        row.requirement_slots.push(row.requirement_slots[0].clone());
+    });
+
+    let forged_source = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let row = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.trait_invocations)
+            .next()
+            .expect("expected trait_invocations row");
+        row.source_impl.local_id = u32::MAX;
+    });
+
+    remove_package_source(&project);
+
+    let err_oob = load_package_telosc_from_bytes(&forged_oob, &universe, &[], &limits)
+        .err()
+        .expect("out-of-bounds trait invocation reference must fail closed");
+    assert!(err_oob.to_string().contains("trait invocation"), "{err_oob}");
+
+    let err_default = load_package_telosc_from_bytes(&forged_default_flag, &universe, &[], &limits)
+        .err()
+        .expect("forged trait-default mode must fail closed");
+    assert!(err_default.to_string().contains("trait-default"), "{err_default}");
+
+    let err_slot = load_package_telosc_from_bytes(&forged_slot, &universe, &[], &limits)
+        .err()
+        .expect("mismatched requirement slot must fail closed");
+    assert!(err_slot.to_string().contains("requirement slot"), "{err_slot}");
+
+    let err_duplicate = load_package_telosc_from_bytes(&forged_duplicate_slot, &universe, &[], &limits)
+        .err()
+        .expect("duplicate requirement slot must fail closed");
+    assert!(err_duplicate.to_string().contains("duplicated"), "{err_duplicate}");
+
+    let err_source = load_package_telosc_from_bytes(&forged_source, &universe, &[], &limits)
+        .err()
+        .expect("unknown conformance owner must fail closed");
+    assert!(err_source.to_string().contains("not a conformance of the admitted world"), "{err_source}");
+}
+
+#[test]
+fn cross_module_exported_families_survive_source_free_loading_and_preserve_authority() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "crossmodulefamilies",
+        &[],
+        &[
+            (".telos", "expose .provider\nexpose .main\n"),
+            (
+                "provider.telos",
+                r#"
+export trait Labelled {
+  label -> String
+  framed() -> String { "<" + self.label + ">" }
+}
+
+export class SecretHolder {
+  init Self() {}
+  private secret(_ x: Int) -> Int { x + 100 }
+  grantSecret() -> Dynamic { &self.secret(_) }
+}
+
+impl Labelled for SecretHolder {
+  label -> String = "cross-module"
+}
+
+export class Scaler {
+  init Self() {}
+  scale(_ value: Int) -> Int { value * 2 }
+  scale(_ value: Int, factor: Int) -> Int { value * factor }
+  capture() -> Dynamic { &self.scale(...) }
+}
+
+export fn captureModuleScale() -> Dynamic { Scaler().capture() }
+export fn captureTraitDefault(_ holder: SecretHolder) -> Dynamic { &holder.framed() }
+"#,
+            ),
+            (
+                "main.telos",
+                r#"
+from .provider import Labelled, SecretHolder, captureModuleScale(), captureTraitDefault(_)
+
+let holder = SecretHolder()
+let privateFamily: Dynamic = holder.grantSecret()
+let moduleFamily: Dynamic = captureModuleScale()
+let traitFamily: Dynamic = captureTraitDefault(holder)
+let directTraitFamily: Dynamic = &holder.label
+
+System.print(privateFamily(7))
+System.print(moduleFamily(6))
+System.print(moduleFamily(6, factor: 4))
+System.print(traitFamily())
+System.print(directTraitFamily.get())
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish cross-module Family package");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load cross-module Family package source-free");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute cross-module Families source-free");
+    assert_eq!(captured.bytes(), b"107\n12\n24\n<cross-module>\ncross-module\n");
+}

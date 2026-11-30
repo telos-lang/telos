@@ -260,6 +260,22 @@ pub struct FamilyObject {
     /// entry carries only its selected fallback and declaring runtime owner;
     /// it is not a generic-argument or impl-domain table.
     pub conditional: Arc<[ConditionalFamilyDispatchEntry]>,
+    /// Canonical trait-dispatch evidence for a trait-derived exact Family.
+    /// Retains the proven invocation spec and acquiring caller environments so
+    /// each activation resolves the target and trait evidence live in the
+    /// current dispatch world without freezing a `Method`.
+    pub(crate) trait_dispatch: Option<Arc<TraitFamilyDispatchEntry>>,
+}
+
+/// Runtime execution payload for one semantically selected trait-derived exact
+/// `Family`. Retains the authenticated trait invocation spec plus the acquiring
+/// frame's type/conformance environments so escaped generic or derived evidence
+/// survives frame return while method and requirement resolution remains live.
+#[derive(Debug, Clone)]
+pub(crate) struct TraitFamilyDispatchEntry {
+    pub invocation: Arc<crate::chunk::ExecutableTraitInvocationSpec>,
+    pub caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+    pub caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
 }
 
 /// A bounded live-operation grant, not a retained implementation.

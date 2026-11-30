@@ -633,6 +633,7 @@ pub(crate) fn validate_package_executable_image(
     // can seed the compiler-certified diagnostic product before initializer
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
+    validate_package_trait_invocations(&image)?;
     if image.requires_executable_schema_v16() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
@@ -664,6 +665,72 @@ pub(crate) fn validate_package_executable_image(
         route_arms,
         attributes: None,
     })
+}
+
+fn validate_package_trait_invocations(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
+    for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
+        for (row, invocation) in pool.trait_invocations.iter().enumerate() {
+            if invocation.selection_is_trait_default != trait_selection_identity_proves_default(invocation) {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "trait invocation",
+                    row,
+                    detail: "trait-default execution mode disagrees with stable selected-callable identity".to_owned(),
+                });
+            }
+            let mut requirement_slots = BTreeSet::new();
+            for slot in &invocation.requirement_slots {
+                if !requirement_slots.insert(slot.slot) {
+                    return Err(ExecutableValidationError::InvalidSemanticProduct {
+                        pool: pool_index,
+                        family: "trait invocation",
+                        row,
+                        detail: format!("requirement slot {} is duplicated", slot.slot),
+                    });
+                }
+            }
+            if !invocation
+                .requirement_slots
+                .iter()
+                .any(|slot| slot.slot == invocation.requirement_slot && slot.requirement == invocation.requirement)
+            {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "trait invocation",
+                    row,
+                    detail: "selected requirement slot does not identify the invocation requirement".to_owned(),
+                });
+            }
+        }
+    }
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        let Some(pool) = image.semantic_pools.get(prototype.semantics.0 as usize) else {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "semantic pools",
+                index: prototype_index,
+                detail: format!("semantic pool {} is absent", prototype.semantics.0),
+            });
+        };
+        let trait_len = pool.trait_invocations.len();
+        for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+            let index = match instruction {
+                PortableInstructionV1::MakeTraitBoundMethod { operand0 } => Some(usize::from(*operand0)),
+                PortableInstructionV1::InvokeTraitSelected { selection, .. } => Some(usize::from(*selection)),
+                _ => None,
+            };
+            if let Some(index) = index
+                && index >= trait_len
+            {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype: prototype_index,
+                    instruction: instruction_index,
+                    operand: "trait invocation reference",
+                    detail: format!("semantic-pool index {index} exceeds table length {trait_len}"),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Conformance implementations published by admitted semantic snapshots: every

@@ -91,6 +91,7 @@ pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACI
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeAttributeRegistration, RuntimeExportRef};
 pub use mutable_bag::MutableBagObject;
+pub(crate) use object::TraitFamilyDispatchEntry;
 pub use object::{
     BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object,
 };

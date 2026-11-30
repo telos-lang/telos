@@ -493,6 +493,8 @@ instructions! {
     103 => InvokeSpecialized => Fallthrough { operand0: u8 => Arity, operand1: u16 => SymbolConstant, operand2: u16 => CallEnvironment },
     104 => InvokeTraitSelected => Fallthrough { selection: u16 => TraitInvocation, arity: u8 => Arity },
     105 => InvokeTraitRequirement => Fallthrough { slot: u16 => TraitRequirementInvocation, arity: u8 => Arity },
+    // Historical wire name preserved for ABI compatibility; executes as live
+    // trait-backed exact `Family` acquisition rather than a frozen `BoundMethod`.
     106 => MakeTraitBoundMethod => Fallthrough { operand0: u16 => TraitInvocation },
     107 => GetDataProductSlot => Fallthrough { operand0: u16 => Component },
     108 => UninitializedBinding => Fallthrough {  },
