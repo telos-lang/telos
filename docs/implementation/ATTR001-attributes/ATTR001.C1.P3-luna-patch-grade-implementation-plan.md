@@ -231,7 +231,7 @@ docs/spec/next/attributes/dynamic.md
 docs/spec/next/attributes/layout.md
 docs/spec/next/attributes/lifecycle.md
 docs/spec/next/attributes/composition-and-materialization.md
-docs/spec/arch/attributes/telos-attributes-completion-requirements.md
+docs/implementation-spec/architecture-history/attributes/telos-attributes-completion-requirements.md
 
 docs/spec/lang/dispatch/typed-dispatch.md
 docs/spec/lang/dispatch/interception.md

@@ -1,6 +1,6 @@
 # Product components, logical slots, and projection
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-29; amended 2026-11-30.
 
 ## 1. Logical backing slots
 
@@ -46,6 +46,13 @@ The compiler's canonical structural identity is `DataComponentId`. A synthesized
 getter has its own ordinary `CallableId` and retains projection provenance to
 the represented component. A logical component itself is structural authority,
 not an associated callable member.
+
+When a projected component has a synthesized getter, ordinary owner code should
+prefer that property surface (`name` or `self.name`) over direct `_name` slot
+access. Direct slot spelling primarily communicates slot-only state or deliberate
+structural access. Initialization may use a synthesized getter on partial `self`
+only under the definite-initialization rule in
+[initialization.md](initialization.md#5-partial-self).
 
 ## 3. Slot-only hidden components
 
@@ -110,7 +117,7 @@ For example:
 data BuildArtifact internal(
   _ source: Path
   internal _ generation via _generation: Int
-  package _ flags via _: BuildFlags = .default
+  package _ flags via _: BuildFlags = Default
   module target: Target
   private digest: Digest = computeDigest()
 )

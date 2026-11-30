@@ -4,7 +4,7 @@ Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
 
 Semantic ownership: the ordinary discrete-value `Enum` capability. Structural
 sum reflection is owned separately by
-[Structural reflection](../structural/reflection.md).
+[Structural reflection](../reflection/structural.md).
 
 ## Capability
 

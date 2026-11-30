@@ -1,5 +1,7 @@
 # Typed dispatch architecture
 
+**Authority update (2026-11-30):** Historical design input, not a current architecture owner. Consult [canonical architecture](../../../spec/arch/typed-dispatch/README.md). Source maps and plans in this packet are historical snapshots, not current certification. Unadopted amendments remain proposals.
+
 This folder contains the typed-dispatch target architecture and a source map for the current `next` implementation.
 
 The architecture documents define the intended semantic and runtime contracts. The [current implementation map](current-implementation-map.md) records where related behavior lives today, which existing authorities can be extended, and which target products do not yet exist in production code. A source reference in that map is not evidence that the target behavior is implemented.

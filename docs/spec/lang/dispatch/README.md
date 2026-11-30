@@ -16,10 +16,9 @@ The suite deliberately separates five questions that previous drafts mixed:
 4. what evidence a typed or checked call carries;
 5. how first-class callable and mediation capabilities preserve that evidence.
 
-The cross-cutting implementation architecture and certification obligations are
-specified by [Typed-dispatch architecture](../../arch/typed-dispatch/README.md).
-That architecture composes this suite and its typing/reflection/artifact owners;
-it does not replace or override the semantic ownership defined here.
+The [current typed-dispatch implementation architecture](../../arch/typed-dispatch/README.md)
+describes implemented slices and source evidence. It does not replace or
+override the semantic ownership defined here.
 
 ## Documents
 

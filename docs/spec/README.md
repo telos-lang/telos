@@ -35,13 +35,13 @@ domain even when old links remain during migration.
 |---|---|
 | Callable syntax and callable values | [lang/callables/](lang/callables/INDEX.md) |
 | Dispatch, route sets, surfaces, callable capabilities, interception | [lang/dispatch/](lang/dispatch/README.md) |
-| Typed-dispatch implementation architecture and certification | [arch/typed-dispatch/](arch/typed-dispatch/README.md) |
+| Current implemented architecture (attributes, testing, dispatch) | [arch/](arch/README.md) |
 | Object/value/class semantics | [lang/objects/](lang/objects/) |
 | Product `data`, components, construction, initialization, behavior, recognized products and `const data` | [lang/product/](lang/product/README.md) |
 | Closed sums and exact variants | [lang/product/sums-and-variants.md](lang/product/sums-and-variants.md), [lang/objects/enums.md](lang/objects/enums.md) |
 | Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
 | Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
-| Product/Sum structural reflection | [lang/structural/reflection.md](lang/structural/reflection.md) |
+| Product/Sum structural reflection | [lang/reflection/structural.md](lang/reflection/structural.md) |
 | Core traits and capabilities | [lang/traits/](lang/traits/README.md) |
 | Diagnostics, errors, and guest raises | [lang/diagnostic/](lang/diagnostic/README.md) |
 | Ellipsis value semantics | [lang/objects/ellipsis.md](lang/objects/ellipsis.md) |
@@ -76,8 +76,14 @@ resolved sufficiently to become authoritative:
 
 ## Promotion standard
 
-A buildwork page should not be promoted merely because it says “ratified”.
-Promotion requires a settled semantic contract. When implementation is used as
-evidence for promotion, the accepted text must describe the behavior actually
-supported rather than preserve superseded migration sketches or unimplemented
-claims.
+Language specification promotion requires a settled semantic contract.
+Implementation differences are recorded explicitly; accepted language rules
+are not silently rewritten to match incomplete code.
+
+Architecture promotion is stricter: `docs/spec/arch/` describes completed
+implementation slices with current source evidence and available verification
+receipts. Implementation requirements, assignments, handoffs, prospective
+certification matrices and unresolved target designs belong outside this
+tree, even when their design was approved. A source map is not itself a
+passing test receipt. Do not infer subsystem completeness from a focused
+slice. See [architecture authority](arch/README.md).

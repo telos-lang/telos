@@ -135,7 +135,7 @@ Live testing across the 12-cell matrix (`TP-01`) completely refutes this:
 2. **`docs/spec/lang/reflection/runtime-typing.md`:**
    - Add an explicit implementation status note: `REIFY-EXACT` is currently unimplemented in the compiler and VM; generic collection type arguments are erased at runtime.
    - Redesign migration milestones: reification cannot be treated as a lightweight prerequisite; it requires object header restructuring across `telos-core`.
-3. **`docs/spec/lang/structural/reflection.md`:**
+3. **`docs/spec/lang/reflection/structural.md`:**
    - Reiterate `RECORD-CANONICAL-ORDER` as an active bug in `telos-core/src/universe/primitives.rs`.
    - Update spread syntax specifications to align with verified runtime support (allowing tuples and records as first-class spread operands).
 4. **`docs/buildwork/ratified/surfaces.md`:**

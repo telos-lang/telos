@@ -234,7 +234,16 @@ Telos has exactly three argument expansion markers:
 The same markers are used for corresponding rest-parameter forms. The selector-pattern
 ellipsis `...` is unrelated.
 
-Argument expansion is a native Pack operation. Record, Map, Tuple, Unit, and arbitrary
+The three markers are also Telos's only compile-time product-shape expansion
+vocabulary. In a type or declaration context, `*`, `**`, and `***` expand the
+positional, labeled/keyed, or complete structural shape of a statically known product
+type, or of a context-defined constructor-shape source such as class-header `super`.
+Static shape expansion is specified by
+[Product shape composition](../product/composition.md) and does not materialize a
+Pack.
+
+This does not widen runtime invocation conversion. In argument-value context,
+argument expansion is a native Pack operation. Record, Map, Tuple, Unit, and arbitrary
 Iterable values are not implicitly converted into Pack merely because they could be
 enumerated into similar values. Explicit conversion APIs may be defined separately.
 

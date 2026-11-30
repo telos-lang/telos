@@ -53,7 +53,7 @@ generator interface or value-local `shrink(value)` methods.
 | [classification.md](classification.md) | labels, coverage, collection and targeting |
 | [stateful.md](stateful.md) | generated programs/model testing |
 | [integration.md](integration.md) | testing/Archon/reflection/proxy integration |
-| [migration.md](migration.md) | staged package implementation plan |
+| [migration.md](../../../../implementation-spec/architecture-history/testing/hypothesis-migration.md) | staged package implementation plan |
 
 ## 4. Core invariants
 

@@ -112,7 +112,7 @@ The probe must not weaken the semantic contract. Its purpose is to test how the 
 | `ratified/errors.md` | Clarify how a route-set arm miss lowers to existing `TypeError(expected, actual, site)`; no new public error type required. |
 | `ratified/typed-dispatch.md` | Cross-reference the final dynamic generic inference + route selection algorithm so reflective Dynamic resolution cannot diverge; align cache wording with selected-arm argument-type dependence where necessary. |
 | `ratified/surfaces.md` | Fix the existing send-typing wording that obtains `RouteFor` for a route set and then incorrectly types the send via `RouteAt`; cross-reference `ResultFor`/`Applies` for multi-arm routes. |
-| `docs/spec/lang/structural/reflection.md` | Add a short privacy cross-reference if structural shape is exposed here; recognized product identity does not imply public structural-observation authority. |
+| `docs/spec/lang/reflection/structural.md` | Add a short privacy cross-reference if structural shape is exposed here; recognized product identity does not imply public structural-observation authority. |
 
 ## 4.3 Files that should not become new semantic owners
 
@@ -1503,7 +1503,7 @@ Amend the invariant to state that opaque identity values still have semantically
 File:
 
 ```text
-docs/spec/lang/structural/reflection.md
+docs/spec/lang/reflection/structural.md
 ```
 
 If the document exposes product shape metadata, add a brief cross-reference:

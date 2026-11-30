@@ -19,7 +19,11 @@ work must preserve the semantics specified here until that occurs.
 - **WORLD-ATOMIC-PUBLISH.** A candidate world is formed and validated before it
   becomes current. Failure preserves the previous published world.
 - **WORLD-SEND-LATEST.** Every new ordinary/live send captures the latest
-  published world at its send boundary.
+  published world at its send boundary. For an ordinary target send, that
+  boundary is after the receiver and all arguments have been evaluated exactly
+  once, immediately before the first behavior-sensitive target resolution step.
+  If operand evaluation publishes a newer world, the outer send captures that
+  newer world. Nested sends during evaluation capture independently.
 - **WORLD-ONE-SEND.** Every behavior-sensitive step of one send uses that same
   captured world: lookup, conditional applicability, generic fixing, route
   selection, access and activation. Nested sends are new sends and may capture

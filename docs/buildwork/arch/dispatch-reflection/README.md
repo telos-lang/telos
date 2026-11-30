@@ -1,5 +1,7 @@
 # Telos NEXT — Typed Dispatch, Interception, and Route Reflection Specification Packet
 
+**Authority update (2026-11-30):** Historical design input, not a current architecture owner. Consult [canonical architecture](../../../spec/arch/typed-dispatch/README.md) and [dispatch semantics](../../../spec/lang/dispatch/README.md). Source maps and plans in this packet are historical snapshots, not current certification. Unadopted amendments remain proposals.
+
 **Status:** Proposed specification packet. Its locally auditable normative baseline is the ratified material linked below; the originating `TELOS-NEXT.md` and the named attached analysis are not present in this checkout.
 
 **Purpose:** Refine the already-ratified Telos NEXT dispatch/interception/reflection model without replacing its semantic core. This packet introduces an explicit capability algebra for call keys and interception, a three-layer route-reflection architecture, immutable allocation-optional reflection views, corresponding normative amendments, and an implementation/certification program.
@@ -16,14 +18,14 @@ The existing normative owners remain:
 
 | Area | Normative owner |
 |---|---|
-| surfaces, call keys, `Call`, `Applies`, `Rekey` | [`surfaces.md`](../../ratified/surfaces.md) |
-| send semantics, call-site contracts, Dynamic boundary behavior | [`typed-dispatch.md`](../../ratified/typed-dispatch.md) |
-| route sets, fixed-`G` route selection, dispatch worlds | [`route-sets.md`](../../ratified/route-sets.md) |
+| surfaces, call keys, `Call`, `Applies`, `Rekey` | [`surfaces.md`](../../../spec/lang/dispatch/surfaces.md) |
+| send semantics, call-site contracts, Dynamic boundary behavior | [`typed-dispatch.md`](../../../spec/lang/dispatch/typed-dispatch.md) |
+| route sets, fixed-`G` route selection, dispatch worlds | [`route-sets.md`](../../../spec/lang/dispatch/route-sets.md) |
 | total reification and `TypeDescriptor` | [`reified-types.md`](../../../spec/lang/reflection/runtime-typing.md) |
 | descriptor values and `Behavior` reflection | [`reflection.md`](../../../spec/lang/reflection/runtime-typing.md) |
-| exact executable methods and method tables | [`methods.md`](../../ratified/methods.md) |
-| families and executable snapshots | [`families.md`](../../ratified/families.md) |
-| typed interception, proxies, continuation authority | [`typed-interception.md`](../../ratified/typed-interception.md) |
+| exact executable methods and method tables | [`methods.md`](../../../spec/lang/dispatch/callable-reflection.md) |
+| families and executable snapshots | [`families.md`](../../../spec/lang/dispatch/typed-callables.md) |
+| typed interception, proxies, continuation authority | [`typed-interception.md`](../../../spec/lang/dispatch/typed-interception.md) |
 | viewer/authority rules | [`reflection-authority.md`](../../../spec/lang/reflection/authority.md) |
 
 ## 2. Packet contents

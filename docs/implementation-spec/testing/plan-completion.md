@@ -113,7 +113,7 @@ No implementation convenience should collapse these concepts.
 
 # 3. Non-negotiable architectural invariants
 
-The existing `docs/spec/arch/testing/invariants.md` is fundamentally sound. Implementation should be completed around it rather than replacing it.
+The existing `docs/implementation-spec/architecture-history/testing/invariants.md` is fundamentally sound. Implementation should be completed around it rather than replacing it.
 
 | Boundary | Required invariant |
 |---|---|

@@ -1,128 +1,53 @@
-# Testing architecture
+# Testing implementation architecture
 
-Status: **authoritative implementation architecture for the Telos NEXT testing design**, revised 2026-11-21.
+Status: **implemented source slices**, const-data baseline `fdd3ccfce` plus
+local changes, inspected 2026-11-30. Scope is limited to the concrete topology,
+identity and artifact-entry mechanisms below. No workspace-wide testing
+orchestration or Hypothesis completion is inferred.
 
-This directory specifies how the compiler, module/package system, artifact layer,
-runtime, testkit, source-test machinery, and Archon compose to realize
-[../../next/testing/](../../next/testing/README.md).
+## Package topology
 
-It does not replace the normative testing specification. An architecture rule
-must not silently change package semantics, module membership, attribute
-semantics, reflection authority, dispatch semantics, or artifact portability.
+`telos-modules/src/testing.rs::Manifest::test_topology` constructs
+`PackageTestTopology`, containing unit variants, integration targets,
+an optional effective tests world and the source-test root. Library and
+binary targets produce unit variants. Explicit integration targets are kept;
+automatic integration discovery is controlled by `autotests`. The tests
+world is materialized only when explicit targets or an inferred integration
+root require it.
 
-## 1. Scope
+## Catalog and invocation authority
 
-This architecture covers:
+`telos-compiler-artifact/src/test_catalog_v2.rs` owns the portable descriptive
+catalog, currently schema V4, with compatibility decoding for V1–V3.
+It defines the distinct 128-bit identities:
 
-- effective package test topology and manifest/module integration;
-- unit-test target variants and integration-root discovery;
-- target/module/test identity and selection projections;
-- static registration projection into artifact catalogs;
-- stable logical TestId versus artifact-local execution identity;
-- private generated execution entries;
-- WorkspaceTestCatalog formation and TestPlan freezing;
-- the versioned Archon-to-runtime execution request;
-- runtime and source-test execution lanes;
-- concurrency, isolation, timeout/crash attribution, and restart containment;
-- structured event transport and reporting boundaries;
-- migration from explicit Suite/Harness and runtime reflection discovery.
+- `StableTestId`: logical target/registration identity, independent of artifact
+  bytes and occurrence order for the current identity model. Source fixtures
+  use a separate hash domain over package identity and fixture path.
+- `TestEntryId`: artifact-local invocation identity derived from artifact
+  identity, stable test ID and adapter.
 
-It does not prescribe Rust crate names, VM object layouts, binary encoding
-details, scheduler data structures, or exact CLI parser structure except where a
-normative owner constrains observable behavior.
+`test_entries_v1.rs` owns private entry authority binding each entry to
+an exact `StableCallableRef`. Validation checks matching artifact identity,
+catalog cardinality, entry ID, kind and arity. The public catalog is not
+invocation authority. The container validator requires a portable executable,
+catalog and private entries for `DIRECT_ENTRIES_V2`.
 
-## 2. Normative owners
+Runtime import and entry resolution are located in
+`telos-core/src/modules/telosc_compiler_wire.rs` and
+`telos-core/src/modules/package_executable.rs`. Catalog production is in
+`telos-core/src/modules/package_artifact.rs`.
 
-| Domain | Owner |
-|---|---|
-| common testing semantics | [../../next/testing/](../../next/testing/README.md) |
-| target/discovery semantics | [../../next/testing/targets-and-discovery.md](../../next/testing/targets-and-discovery.md) |
-| manifest testing contract | [../../next/testing/manifest-integration.md](../../next/testing/manifest-integration.md) |
-| identity/selection semantics | [../../next/testing/identity-and-selection.md](../../next/testing/identity-and-selection.md) |
-| registration semantics | [../../next/testing/registration.md](../../next/testing/registration.md) |
-| catalog/planning semantics | [../../next/testing/catalog-and-planning.md](../../next/testing/catalog-and-planning.md) |
-| fixture/context semantics | [../../next/testing/fixtures-and-context.md](../../next/testing/fixtures-and-context.md) |
-| runtime execution semantics | [../../next/testing/execution.md](../../next/testing/execution.md) |
-| source testing | [../../next/testing/compile-time-testing.md](../../next/testing/compile-time-testing.md) |
-| Archon semantics | [../../next/testing/archon.md](../../next/testing/archon.md) |
-| attributes | [../../next/attributes/](../../next/attributes/README.md) |
-| typed dispatch/reflection authority | [../typed-dispatch/](../typed-dispatch/README.md) |
-| package/module physical model | owning package/module specifications |
-| portable artifact encoding | compiler artifact specifications |
+## Verification basis
 
-## 3. Documents
+Current regression sources include
+`telos-compiler-artifact/src/test_catalog_v2.rs::stable_test_id_survives_artifact_rebuild_while_entry_id_rotates`,
+`telos-core/src/modules/package_artifact.rs::test_catalog_v2_end_to_end_captures_skip_and_isolate`
+and `archon/tests/vertical.rs::the_test_catalog_lists_tests_without_running_any_body`.
+Their presence is source evidence, not a new passing test receipt.
 
-| Document | Architectural ownership |
-|---|---|
-| [terminology.md](terminology.md) | canonical cross-subsystem testing vocabulary |
-| [invariants.md](invariants.md) | global architecture invariants |
-| [implementation-map.md](implementation-map.md) | current implementation and compatibility bridges |
-| [manifest-module-integration.md](manifest-module-integration.md) | effective tests world and telos-modules integration |
-| [topology-discovery.md](topology-discovery.md) | package/target/module discovery architecture |
-| [identity-selection.md](identity-selection.md) | stable identity, display projection, filter/history architecture |
-| [registration-catalog.md](registration-catalog.md) | declaration registration and catalog projection |
-| [artifacts.md](artifacts.md) | stable IDs, target catalogs, private entry tables |
-| [plan-runtime-protocol.md](plan-runtime-protocol.md) | versioned host-to-runtime selected-entry request |
-| [planning-execution.md](planning-execution.md) | planning, direct invocation and terminal accounting |
-| [concurrency-isolation.md](concurrency-isolation.md) | scheduler, deterministic seeds, isolation and containment |
-| [source-testing.md](source-testing.md) | compiler/source lane architecture |
-| [orchestration.md](orchestration.md) | Archon workspace orchestration and scheduling |
-| [compatibility-migration.md](compatibility-migration.md) | mixed-mode bridges and retirement rules |
-| [verification.md](verification.md) | required cross-layer certification |
-
-## 4. Required dependency direction
-
-~~~text
-workspace/package model
-        |
-effective test-world + target topology
-        |
-canonical target module graph
-        |
-canonical declarations
-        |
-frozen test registrations
-        |
-target artifact catalog + private entries
-        |
-WorkspaceTestCatalog
-        |
-TestPlan
-        |
-versioned execution request / source plan
-        |
-execution / supervision
-        |
-structured events and outcomes
-        |
-reporting / history
-~~~
-
-Source fixtures join at WorkspaceTestCatalog and do not pass through runtime
-artifact production.
-
-## 5. Architecture-rule ownership
-
-Rules beginning ARCH-TEST- are owned by this directory. TEST-* semantic rules
-remain owned by ../../next/testing/.
-
-Architecture pages may cite TEST-* rules but must not redefine them.
-
-## 6. Change discipline
-
-A testing architecture change is ratification-significant when it changes:
-
-1. which subsystem determines target or module membership;
-2. effective tests-world derivation or target-root discovery;
-3. stable target/test identity;
-4. the separation of descriptor and execution authority;
-5. whether static listing requires program execution;
-6. where plan selection occurs;
-7. the host-to-runtime selected-entry protocol;
-8. whether runtime reflection is authoritative for static tests;
-9. visibility relationship of unit versus integration testing;
-10. source/runtime lane composition;
-11. abnormal termination attribution or deterministic seed semantics.
-
-Representation-only changes preserving these invariants remain implementation
-choices.
+The older [testing implementation map](../../../implementation-spec/architecture-history/testing/implementation-map.md)
+is historical evidence. The former target architecture and certification
+matrix are preserved in [testing planning history](../../../implementation-spec/architecture-history/testing/README.md).
+The [testing language/API specification](../../next/testing/README.md)
+remains separate from implementation status.

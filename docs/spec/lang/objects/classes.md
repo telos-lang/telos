@@ -38,6 +38,143 @@ uninitialized local or global binding read as `None`.
 Public stored-property syntax and its backing-storage rules are owned by
 [Bindings and Fields §5](../../../specs/bindings-and-fields.md#5-fields).
 
+## Primary class headers
+
+A class may declare its canonical stored state and primary construction shape in a
+parenthesized class header:
+
+```telos
+class User(
+  _ id: UUID,
+  mut name: String,
+  private mut state: SessionState = New,
+)
+```
+
+A class header is shorthand over the ordinary class field/property model plus one
+canonical `init Self(...)`. It does not give the class structural-value semantics:
+instances remain identity-bearing `Object` values, `===` remains allocation
+identity, and ordinary class inheritance rules still apply.
+
+Each ordinary header component declares local instance storage and a corresponding
+primary-initializer parameter:
+
+- `_ id: UUID` is positional, declares immutable backing field `_id`, and
+  synthesizes final getter `id`;
+- `name: String` is labeled, declares immutable backing field `_name`, and
+  synthesizes final getter `name`;
+- `mut name: String` makes the backing field mutable and additionally synthesizes
+  final setter `name=(_)`;
+- access such as `private`, `module`, `package`, or `internal` applies to
+  the synthesized accessor methods, not to whether the primary initializer stores
+  the field.
+
+Header property accessors are final faithful storage projections. A class author who
+needs overridable behavior declares an explicit behavioral member instead of using a
+header storage shorthand.
+
+The same backing-selection shorthand as ordinary stored properties is available:
+
+```telos
+class Connection(
+  private mut state via _connectionState: ConnectionState,
+  internal endpoint via _: Endpoint,
+)
+```
+
+`via _` selects the conventional backing name and `via _field` selects an
+explicit backing field. Exactly one field is declared.
+
+A raw field spelling requests no synthesized property method:
+
+```telos
+class Credential(
+  _ user: User,
+  _secret: Secret,
+)
+```
+
+`_secret` remains a labeled primary-initializer input named `secret:` but has no
+`secret` getter. `_ _secret: Secret` makes that raw-field input positional.
+
+### Header defaults
+
+A header initializer is an overridable primary-constructor default:
+
+```telos
+class Request(
+  _ id: UUID = uuid(),
+  mut attempts: Int = 0,
+)
+```
+
+An explicit argument suppresses the corresponding default. A call-site `_` may
+explicitly select the declared default; in this primary-constructor context it has
+the same omission semantics specified for data construction.
+
+Header defaults initialize their backing fields exactly once through the generated
+primary initializer; they are not additional field-default executions.
+
+### Bodyless classes
+
+A class whose complete declaration is represented by its header needs no body:
+
+```telos
+class Counter(mut value: Int = 0)
+```
+
+A body may still follow when the class declares additional behavior, named
+initializers, class-side members, or other legal declarations.
+
+### Header coherence
+
+The class header owns the canonical primary initializer. Therefore an explicit
+`init Self(...)` conflicts with a class header. Named initializers such as
+`init Self.guest()` remain legal.
+
+A class with a header does not also write `deriving Init`; the header itself is the
+canonical derived initialization contract.
+
+Product-shape expansion in a class header is specified by
+[Product shape composition](../product/composition.md). Expanded properties are
+immutable by default; `mut` remains explicit class-local storage policy.
+
+### Superclass shape forwarding
+
+A subclass header may import and forward the direct superclass primary-initializer
+shape using the existing lane expansion operators:
+
+```telos
+base class Entity(
+  _ id: UUID,
+  createdAt: Instant = now(),
+)
+
+class User(
+  ***super,
+  mut name: String,
+  private mut state: SessionState = New,
+) is Entity
+```
+
+`***super` contributes the parent's complete primary-initializer shape to the
+child's generated primary initializer but declares no child fields for those
+parameters. Explicit forwarded argument expressions are evaluated once by the child
+call in ordinary call-site order. Omitted or explicitly default-selected parent
+parameters remain omitted when the parent initializer is selected, so the parent
+itself evaluates its defaults exactly once under parent authority. The parent
+initializer completes before the child's local header defaults and field
+initialization.
+
+`*super` and `**super` are the positional-only and labeled-only forms. Any
+non-forwarded required parent input must still be satisfied; otherwise the
+declaration is invalid.
+
+This forwarding is compile-time constructor-shape composition. It does not bind or
+materialize a runtime Pack. A subclass that needs argument transformation, renaming,
+or arbitrary parent-initialization computation uses an explicit initializer and
+ordinary `super(...)` instead of a class header.
+
 ## Immutable-field initialization
 
 An immutable field without a default must be assigned exactly once during its

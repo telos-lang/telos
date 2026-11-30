@@ -31,7 +31,7 @@ owned by [Hashing](../../lang/traits/hashing.md).
 
 Supporting interval types are [Bound](Bound.md) and [Interval](Interval.md).
 Tuple, Record and Pack are structural products and are owned by
-[Structural reflection](../../lang/structural/reflection.md) plus their typing specs.
+[Structural reflection](../../lang/reflection/structural.md) plus their typing specs.
 
 ## Persistent versus mutable hash collections
 

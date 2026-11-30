@@ -3,7 +3,7 @@
 Milestones are ordered by dependency. A milestone is done when its gate tests
 pass and none are skipped without a recorded reason
 (ARCH-VERIFY-SKIPS-EXPLICIT). Section numbers refer to
-`docs/spec/arch/typed-dispatch/verification.md`.
+`docs/implementation-spec/architecture-history/typed-dispatch/verification.md`.
 
 ## M0 — Baseline and verification
 

@@ -4,7 +4,7 @@ Written 2026-11-20 on `next` at `ff67c633e`. Nothing from this work is pushed.
 
 ## Goal
 
-Make `packages/weave` (`weave.testing`: `Spy`, `Stubbing`, `Tape`/`Replay`) the typed test-double layer for Telos package tests, on top of `packages/testkit`. This is spec stage T8 (`docs/spec/next/testing/migration.md` §10, `test-doubles.md`) and the doubles half of Hypothesis H8. slotmap and telogue are the reference suites to migrate.
+Make `packages/weave` (`weave.testing`: `Spy`, `Stubbing`, `Tape`/`Replay`) the typed test-double layer for Telos package tests, on top of `packages/testkit`. This is spec stage T8 (`docs/implementation-spec/architecture-history/testing/candidate-spec-migration.md` §10, `test-doubles.md`) and the doubles half of Hypothesis H8. slotmap and telogue are the reference suites to migrate.
 
 ## Done
 

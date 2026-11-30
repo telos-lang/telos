@@ -129,5 +129,5 @@ archon test --replay <token>
 --test public-api selects a target. A positional parser argument is a test text
 filter after target selection.
 
-The precise staged flag availability is tracked in migration.md and
-verification.md.
+The precise staged flag availability is tracked in the [historical migration plan](../../../implementation-spec/architecture-history/testing/candidate-spec-migration.md) and
+[verification record](../../../implementation-spec/architecture-history/testing/candidate-spec-verification.md).

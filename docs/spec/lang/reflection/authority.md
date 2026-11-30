@@ -1,6 +1,6 @@
 # Reflection authority
 
-Status: **authoritative for Telos NEXT**, promoted 2026-11-29 from ratified buildwork and reconciled with the implemented reflection/capability model.
+Status: **authoritative for Telos NEXT**, promoted 2026-11-29 from ratified buildwork; structural observation reconciled 2026-11-30.
 
 Reflection observes semantic identities and live runtime state under ordinary Telos authority. It does not introduce a second capability system.
 
@@ -15,10 +15,11 @@ Authority may change what a caller may observe, but never the semantic identity 
 
 ## 2. Viewer-relative reflection
 
-The implemented public reflection surface uses explicit viewers where observation is visibility-sensitive:
+The canonical public reflection surface uses explicit viewers where observation is visibility-sensitive:
 
 ```telos
 descriptor.surface(viewedFrom: viewer)
+descriptor.structural(viewedFrom: viewer)
 descriptor.isSubtype(of: other, viewedFrom: viewer)
 constructor.declarationMetadata(viewedFrom: viewer)
 ```
@@ -33,10 +34,16 @@ Whether a type participates in compiler-derived `Product`, `OrderedProduct`, `Un
 
 Observation of non-public structural detail remains authority-sensitive. In particular:
 
-- product component metadata may be filtered;
-- sum/variant payload metadata may be filtered;
+- product component projections may be filtered;
+- sum root structural requirements may be filtered;
+- variant identities may be filtered where their declaration access requires it;
+- exact-variant payload projections may be filtered;
 - private declaration metadata may not be recovered from an interned descriptor;
 - structural classification does not imply unrestricted shape inspection.
+
+A viewer-scoped `StructuralObservation` is a projection, not proof that omitted
+structure is semantically absent. Complete declaration metadata requires the
+separately authorized metadata surface.
 
 Recognized public products such as Tuple, Record, and Pack expose the structure promised by their public type forms. User data declarations remain subject to normal visibility.
 
@@ -99,6 +106,7 @@ Current DispatchWorld compatibility rules remain authoritative. Authority-sensit
 | AUTH-CACHE-NOT-AUTHORITY | caches store data, not permission |
 | AUTH-DESCRIPTOR-NOT-PERMISSION | descriptor possession does not reveal private structure |
 | AUTH-STRUCTURAL-GLOBAL | structural capability conformance is not viewer-relative |
+| AUTH-STRUCTURAL-PROJECTION | structural views are authority-filtered projections and do not prove hidden structure absent |
 | AUTH-CAPABILITY-PROVENANCE | executable capabilities retain acquisition provenance |
 | AUTH-CAPABILITY-NO-ESCALATE | transport/erasure/binding cannot amplify authority |
 | AUTH-DESCRIPTOR-NONEXECUTABLE | descriptive reflection does not create executable handles |

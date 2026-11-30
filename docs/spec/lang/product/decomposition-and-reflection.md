@@ -54,7 +54,7 @@ Whether a type is a product and whether it is ordered or unordered are global
 semantic facts.
 
 Structural descriptor vocabulary is owned by
-[Structural reflection](../structural/reflection.md).
+[Structural reflection](../reflection/structural.md).
 
 Authority-sensitive projection of data shape must agree with component projection
 rules:
@@ -87,7 +87,9 @@ Projection visibility does not affect complete-state operations.
 including slot-only and non-public components.
 
 Ordered correspondence uses ordinal coordinate. Unordered correspondence uses
-`FieldKey`.
+`FieldKey`; unordered structural equality and hashing do not depend on source
+declaration order. Explicit user-defined equality and hashing remain governed
+by the [trait laws](../traits/README.md).
 
 ## 7. Generated rendering
 

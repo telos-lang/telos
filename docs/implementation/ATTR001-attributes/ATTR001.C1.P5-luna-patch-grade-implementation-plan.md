@@ -82,7 +82,7 @@ P5 owns semantic-to-runtime installation, physical layout, scoped cell authority
 
 1. `AGENTS.md`; `docs/workflow/implementation-record-lifecycle-convention.md`; `docs/workflow/luna-patch-grade-plan-schema.md`; `docs/workflow/shared-consultation-escalation-protocol.md`.
 2. `docs/implementation/ATTR001-attributes/{PROGRAM.md,CHECKPOINT.md,ATTR001.C1.P3-luna-patch-grade-implementation-plan.md,ATTR001.C1.P3-handoff.md}` and P3 walkthrough **once created**; current and prior P5 plan.
-3. `docs/spec/next/attributes/{layout.md,model.md,lifecycle.md,reflection.md,composition-and-materialization.md,case-representation-and-provision.md}`; `docs/spec/arch/attributes/telos-attributes-completion-requirements.md`; data/Eq/Hash specs.
+3. `docs/spec/next/attributes/{layout.md,model.md,lifecycle.md,reflection.md,composition-and-materialization.md,case-representation-and-provision.md}`; `docs/implementation-spec/architecture-history/attributes/telos-attributes-completion-requirements.md`; data/Eq/Hash specs.
 4. `packages/universe/src/attribute.telos`; semantic staging/context/analysis; compiler elaboration, attribute plan, semantic lowering; VM attribute/control/dispatch/data; heap/class/instance/trace; product layout/storage/registry; runtime data descriptor and tests.
 5. Use repository-wide source search for `AttributeRepresentationLoweringUnimplemented`, `has_representations`, `GetField`, `SetField`, `GetDataComponent`, `GetDataProductSlot`, `semantic_same`, `load_component`, data hash/derived Eq, patterns, reflection, product layout roots; produce the T1 inventory before patches.
 

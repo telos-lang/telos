@@ -5,7 +5,7 @@ Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21
 This document defines the test topology between packages, build targets, module
 graphs, and registered tests. Manifest integration is specified in
 [manifest-integration.md](manifest-integration.md), with owner conflicts tracked
-in [cross-spec-reconciliation.md](cross-spec-reconciliation.md).
+in [cross-spec-reconciliation.md](../../../implementation-spec/architecture-history/testing/candidate-cross-spec-reconciliation.md).
 
 ## 1. Package scope
 

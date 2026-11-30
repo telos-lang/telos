@@ -248,7 +248,7 @@ for equivalent semantic inputs.
 Cross-cutting audit owner:
 
 ```text
-docs/spec/arch/attributes/telos-attributes-completion-requirements.md
+docs/implementation-spec/architecture-history/attributes/telos-attributes-completion-requirements.md
 ```
 
 P7 closes the known artifact/reflection/incremental gaps described there.

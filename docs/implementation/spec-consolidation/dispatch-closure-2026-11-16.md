@@ -82,7 +82,7 @@ new specification or assume behavior from documentation edits.
    invalidate/deopt safe assumptions before use and re-admit portable
    dependencies on fresh-process artifact load.
 7. **Certification.** Implement the named negative fixtures from
-   `docs/spec/arch/typed-dispatch/verification.md` and run the required
+   `docs/implementation-spec/architecture-history/typed-dispatch/verification.md` and run the required
    compiler/runtime/reflection/artifact matrix, recording exact commands,
    revisions, passes and skips.
 

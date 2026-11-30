@@ -110,7 +110,7 @@ kernel or untyped Message path is introduced.
 | [syntax-and-migration.md](syntax-and-migration.md) | verified syntax, attribute-call Pack arguments, component placement and trailing `deriving` |
 | [construction-and-constants.md](construction-and-constants.md) | ordinary construction, constants, and `13s`/`5m` numeric suffix values |
 | [staging-and-const.md](staging-and-const.md) | static configuration versus compiler-staged hooks and runtime behavior |
-| [verification.md](verification.md) | repository audit evidence, corrections made, implementation gaps |
+| [verification.md](../../../implementation-spec/architecture-history/attributes/candidate-spec-verification.md) | repository audit evidence, corrections made, implementation gaps |
 | [model.md](model.md) | typed values, targets, applicability, authority, logical/physical state |
 | [developer-api.md](developer-api.md) | complete proposed Universe-facing attribute author API |
 | [lifecycle.md](lifecycle.md) | phase ordering, transactionality, freezing and publication |
@@ -185,7 +185,7 @@ redundant implied parent conformances for multi-capability attributes.
 | type and reified identity | [Type values](../../lang/typing/type-values.md) and [runtime typing reflection](../../lang/reflection/runtime-typing.md) |
 | callable descriptors and executable acquisition | [Callable reflection](../../lang/dispatch/callable-reflection.md) |
 | surfaces, routes and interception | [Dispatch](../../lang/dispatch/README.md) |
-| Product/Sum structure | [Structural reflection](../../lang/structural/reflection.md) |
+| Product/Sum structure | [Structural reflection](../../lang/reflection/structural.md) |
 | declaration modifiers/origin | [Source declarations](../../../specs/source-declarations.md) |
 | static values/calls/materialization | [Static evaluation](../../../specs/static-evaluation.md) |
 | numeric suffix call sugar | ordinary lexical/name/call semantics; attributes add no suffix-specific lookup or evaluator |

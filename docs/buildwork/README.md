@@ -10,6 +10,13 @@ current language contract.
 **Current authority.** Accepted Telos semantics live under [`docs/spec/`](../spec/README.md). Buildwork does not override them. `docs/specs/` is a legacy migration corpus and is only a fallback for domains that do not yet have a promoted owner. When a proposal decision is adopted, its normative owner must be recorded under `docs/spec/`; implementation may follow that adoption separately.
 
 
+## Consolidation audit
+
+See [migration inventory](migration-inventory.md) for the current document-level
+triage, verified migrations, conflicts, and outstanding review. The decision
+ledger below is historical proposal history, not an independently current
+normative decision registry.
+
 ## Promoted current specifications
 
 Once a buildwork decision is adopted, the `docs/spec/` owner is the
@@ -19,7 +26,7 @@ specifications, the class tower, final members, the three bottom intrinsics,
 [the `then` control-flow forms](../spec/lang/control-flow/then-forms.md),
 [type forms](../spec/lang/typing/type-values.md),
 [runtime reflection](../spec/lang/reflection/README.md),
-[structural reflection](../spec/lang/structural/reflection.md),
+[structural reflection](../spec/lang/reflection/structural.md),
 [core traits](../spec/lang/traits/README.md),
 [diagnostics and errors](../spec/lang/diagnostic/README.md), and
 [Ellipsis](../spec/lang/objects/ellipsis.md).
@@ -72,7 +79,7 @@ The former ratified type-form, reification, reflection, ellipsis, structural-pro
 | [../spec/lang/objects/class-tower.md](../spec/lang/objects/class-tower.md)                                 | —              | `Any`, `Object`, `Value`, `Data` and `SumData`, what `===` means per stratum, kernel placement                                                                     |
 | [sums and variants](../spec/lang/product/sums-and-variants.md)                     | —              | sum-root/VariantId/exact-type model and relationship to structural `Variant` reflection                                                                            |
 | [recognized products](../spec/lang/product/recognized-products.md) | — | recognized owner identity, Tuple/Record/Pack and coordinate laws |
-| [structural reflection](../spec/lang/structural/reflection.md)                 | —              | `Product`/`Sum`, recognized `Tuple`/`Record`/`Pack`, ordered/unordered structural descriptors                                                                        |
+| [structural reflection](../spec/lang/reflection/structural.md)                 | —              | `Product`/`Sum`, recognized `Tuple`/`Record`/`Pack`, ordered/unordered structural descriptors                                                                        |
 | [type forms](../spec/lang/typing/type-values.md)                                   | —              | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow`, implemented TypeForm API                                                                  |
 | [product data bodies](../spec/lang/product/behavior.md)              | —              | inline product behavior, structural body properties, component projection and generated getter Methods                                                            |
 | [../spec/lang/dispatch/route-sets.md](../spec/lang/dispatch/route-sets.md)                                   | L3, L4         | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From`                  |
@@ -356,7 +363,7 @@ These decisions record agreement within the future proposal. They do not amend t
   `X.from(a)` uses ordinary route-set selection under BW-143; package-level ownership coherence is already ROUTE-ORPHAN/CONV-ORPHAN.
   See [conversions.md](ratified/conversions.md#open).
 - **Type forms.** Remaining implementation caveats are tracked by [type-form implementation notes](../spec/lang/typing/migration-status.md).
-- **Variants.** Runtime semantic identity and structural reflection are now deliberately separate; remaining implementation questions are owned by [sums and variants](../spec/lang/product/sums-and-variants.md) and [structural reflection](../spec/lang/structural/reflection.md).
+- **Variants.** Runtime semantic identity and structural reflection are now deliberately separate; remaining implementation questions are owned by [sums and variants](../spec/lang/product/sums-and-variants.md) and [structural reflection](../spec/lang/reflection/structural.md).
 - **Reflection and capabilities.** The exact source spelling for deliberate family delegation; the stable payload source for `ProjectIdentity`; whether public
   structural shape uses a named capability trait, descriptor reflection, or both; and whether `From` adopts existing effect/termination syntax or introduces new
   surface syntax.

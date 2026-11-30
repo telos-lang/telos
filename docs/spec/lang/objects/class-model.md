@@ -817,13 +817,29 @@ The object declaration specification owns the singleton cardinality and declarat
 
 ---
 
-## 27. Data objects
+## 27. Data values and Data-stratum abstract bases
 
-Data values are nominal and non-inheritable but are not ordinary identity-bearing class-instance declarations; see [Product and data semantics](../product/README.md).
+Concrete data values are nominal concrete leaves but are not ordinary
+identity-bearing class-instance declarations; see
+[Product and data semantics](../product/README.md).
 
-Their transparency, value identity, constructor semantics, and representation freedom are owned by the data specification.
+The class tower permits one constrained user class form in the Value/Data stratum:
+a state-free `abstract base class X is Data` (or another permitted abstract Data
+base). Such a class has no direct instances and may contribute nominal subtype
+identity, abstract requirements, and inherited behavior only. It cannot contribute
+instance fields, stored properties, initialization state, mutation, or
+allocation-identity semantics.
 
-Shared use of nominal identity or non-inheritability does not merge the categories.
+A concrete product `data` may name such an abstract Data base as its superclass.
+The concrete data declaration still owns its complete structural state and remains
+non-inheritable.
+
+Their transparency, value identity, constructor semantics, representation freedom,
+and the exact restrictions on Data bases are owned by the product and class-tower
+specifications.
+
+Shared use of class objects, nominal ancestry, or ordinary method inheritance does
+not merge Data values with identity-bearing Object-stratum classes.
 
 ---
 

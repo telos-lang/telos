@@ -1,6 +1,6 @@
 # Runtime typing reflection
 
-Status: **authoritative for Telos NEXT**, accepted 2026-11-16; reified-type/reflection buildwork consolidated 2026-11-29.
+Status: **authoritative for Telos NEXT**, accepted 2026-11-16; reified-type/reflection buildwork consolidated 2026-11-29; structural observation reconciled 2026-11-30.
 
 Semantic ownership: source-owned runtime type descriptors, callable/route
 descriptors, viewer-relative surface descriptors, descriptive method-table
@@ -10,7 +10,7 @@ Related specifications:
 [Type values](../typing/type-values.md),
 [Dispatch](../dispatch/README.md),
 [Module functions](../callables/functions.md), and
-[Structural reflection](../structural/reflection.md),
+[Structural reflection](structural.md),
 [Descriptor canonicalization](descriptor-canonicalization.md), and
 [Reflection authority](authority.md).
 
@@ -53,15 +53,21 @@ intrinsic data TypeDescriptor {
 }
 ```
 
-The canonical operations currently exposed are:
+The canonical reflective operations are:
 
 ```telos
 TypeDescriptor(of: value)
 TypeDescriptor.reflect<T>()
 descriptor.isSubtype(of: other, viewedFrom: viewer)
 descriptor.surface(viewedFrom: viewer)
+descriptor.structural(viewedFrom: viewer)
 descriptor.isGenerated
 ```
+
+`descriptor.structural(viewedFrom:)` returns the viewer-scoped
+`StructuralObservation` defined by [Structural reflection](structural.md). It
+observes structural projection without changing the descriptor's semantic identity
+or authorizing stronger declaration metadata.
 
 The infix `<:` descriptor member proposed in older buildwork is not part of
 the current public API.
@@ -217,7 +223,8 @@ semantic facts.
 | REFL-DESCRIPTOR-SOURCE | the public type descriptor algebra is defined by Universe source |
 | REFL-NO-CLASS-INFERENCE | descriptor identity never reconstructs missing generic arguments from runtime classes |
 | REFL-MODULE-SYNTHETIC-APPLIED | module behavior uses synthetic declaration identity plus `Applied` |
-| REFL-VIEWER | surface observation is viewer-relative |
+| REFL-VIEWER | surface and structural observation are viewer-relative |
+| REFL-STRUCTURAL-PROJECTION | structural observation is a viewer-scoped projection, not authority to hidden shape |
 | REFL-CACHE-NOT-AUTHORITY | cached metadata does not grant access |
 | REFL-CONTRACT-HANDLE-SPLIT | route contracts and executable method handles are distinct |
 | REFL-ROUTE-SHARED-KERNEL | reflective resolution agrees with ordinary route selection |

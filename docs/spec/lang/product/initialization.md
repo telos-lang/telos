@@ -1,6 +1,6 @@
 # Product initialization
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-29; amended 2026-11-30.
 
 ## 1. Exactly-once law
 
@@ -88,24 +88,51 @@ construction.
 
 Partial self is deliberately not an ordinary completed receiver.
 
-An initializer may directly read definitely initialized logical slots:
+An initializer may directly read a definitely initialized logical slot:
 
 ```telos
 _hash: Int = hash(_key, _salt)
 ```
 
-It may not:
+It may also project a definitely initialized component through that component's
+compiler-synthesized final getter. Both explicit and implicit receiver forms are
+valid:
+
+```telos
+data Credential(
+  private issuer: Issuer,
+  _secret: Secret,
+) {
+  _fingerprint: Fingerprint = fingerprint(issuer, _secret)
+}
+```
+
+Here `issuer` resolves as the implicit-self projection `self.issuer`; it is not
+a direct read of `_issuer`. The projection is legal because the synthesized getter
+is a final faithful projection and `_issuer` is definitely initialized. An
+explicit `self.issuer` is equivalent.
+
+Lexical bindings retain ordinary precedence over implicit-self component lookup.
+`self.name` remains available for explicit disambiguation.
+
+Partial self does not admit general instance dispatch. It may not:
 
 - read an uninitialized logical slot;
-- perform ordinary instance-member dispatch on partial self;
+- project a synthesized component whose backing slot is not definitely initialized;
+- call a user-authored getter or arbitrary instance method;
 - pass partial self as a completed first-class value;
 - otherwise let partial self escape publication boundaries.
 
 Class-side or module-level helpers may be called normally when their arguments,
 typing, constness, and authority permit it.
 
-This restriction keeps definite initialization local to structural dependencies
-rather than requiring transitive proof over arbitrary instance method bodies.
+The preferred source form is the synthesized getter when a projected component has
+one; direct `_name` access primarily expresses slot-only state or deliberate
+structural access.
+
+This restriction keeps definite initialization local to structural dependencies:
+the compiler can prove a synthesized getter is exactly one slot projection without
+requiring transitive analysis of arbitrary instance behavior.
 
 ## 6. Ordered body phase
 
@@ -150,6 +177,6 @@ Owner authority does not make partial self a completed receiver.
 | `DATA-INIT-DEFAULT-ORDER` | Omitted defaults execute in declaration order. |
 | `DATA-INIT-DEFAULT-SUPPRESS` | Explicit supply suppresses the corresponding default. |
 | `DATA-INIT-DEFINITE` | Initializer reads must be definitely initialized on every admitted path. |
-| `DATA-INIT-PARTIAL-SELF` | Partial self exposes initialized logical slots, not ordinary instance dispatch. |
+| `DATA-INIT-PARTIAL-SELF` | Partial self permits initialized slots and synthesized final component projections, but not arbitrary instance dispatch. |
 | `DATA-INIT-BODY-AFTER-HEADER` | Ordered intrinsic body initialization begins after header completion. |
 | `DATA-INIT-PUBLISH-LAST` | No completed value is observable before all structural slots are initialized. |

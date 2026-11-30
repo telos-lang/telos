@@ -79,7 +79,7 @@ runtime matching, no runtime id verification, no tag/kind/shard selectors).
 ## Interim library registration and assertions (2026-11-20)
 
 Library-only, no compiler change; the compiler-assisted T1/T2 path in
-`docs/spec/next/testing/migration.md` supersedes discovery later.
+`docs/implementation-spec/architecture-history/testing/candidate-spec-migration.md` supersedes discovery later.
 
 - `testkit.registration`: `data test()` attribute (class methods only; module
   functions cannot carry attributes), `TestDescriptor`, `TestCatalog.discover`.

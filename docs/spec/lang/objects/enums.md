@@ -7,7 +7,7 @@ declaration may define either a product or a closed sum. A sum-shaped `data`
 declaration owns its cases and exact-case semantics. The spelling `enum` is an
 ordinary identifier and is not a Telos declaration keyword. This document
 owns closed-sum runtime behavior; it does not define a second algebraic declaration
-category. The cross-specification sum/variant model is summarized by [Sums and variants](../product/sums-and-variants.md). Static `Sum` / `Variant` / `Variants` reflection is owned by [Structural reflection](../structural/reflection.md).
+category. The cross-specification sum/variant model is summarized by [Sums and variants](../product/sums-and-variants.md). Sum classification and viewer-scoped root/variant structural reflection are owned by [Structural reflection](../reflection/structural.md).
 
 Sum cases are declared directly inside a sum-shaped `data` declaration.
 `@variant` is retired: it is unsupported inside `data` bodies and inside class
@@ -31,39 +31,49 @@ data Expression {
 
 `Expression` is the closed-sum root type. `Expression::Literal(_)` and `Expression::Add(_, _)` identify distinct cases and induce distinct exact-case semantics.
 
-A sum-shaped `data` declaration defines **which cases exist**. It does not define behavioral members inside the data body. Behavior is declared separately through implementation declarations.
+A sum-shaped `data` declaration owns three related but distinct things:
+
+- common **structural requirements** that every applicable exact case must witness;
+- the complete closed set of variants;
+- common root behavior/closed-case behavioral contracts.
+
+Each variant owns its own complete concrete structural state and may attach
+behavior-only exact-case declarations.
 
 ```telos
-impl Expression {
+data Expression {
+  span: SourceSpan
+
+  Literal(
+    _ value: Int,
+    span: SourceSpan,
+  ) {
+    evaluate -> Int = value
+  }
+
+  Add(
+    _ left: Expression,
+    _ right: Expression,
+    _ span: SourceSpan,
+  ) {
+    evaluate -> Int = left.evaluate + right.evaluate
+  }
+
   evaluate -> Int
-
-  precedence -> Int {
-    100
-  }
-}
-
-impl Expression::Literal(_) {
-  evaluate -> Int {
-    value
-  }
-}
-
-impl Expression::Add(_, _) {
-  evaluate -> Int {
-    left.evaluate + right.evaluate
-  }
-
-  precedence -> Int {
-    10
-  }
+  precedence -> Int = 100
 }
 ```
 
-The closed-sum root may declare closed-case requirements and defaults through an inherent `impl`. Exact-case implementations may satisfy those requirements, override defaults, or introduce behavior that exists only for that exact case.
+The same root and exact-case behavior may instead be organized through inherent
+`impl` declarations. Inline bodies and `impl` share the same semantic owners and
+coherence domains.
 
 > **Core invariant**
 >
-> A sum-shaped `data` declaration is a nominal closed sum. It owns the closed set of cases; its implementation declarations own behavior. Case identity, exact-case type identity, behavior identity, and physical representation are distinct concepts.
+> A sum-shaped `data` declaration is a nominal closed sum. The root owns common
+> contracts and the closed case set; each exact case owns all concrete instance
+> state. Root contracts, case structural components, case identity, behavior
+> identity, and physical representation are distinct concepts.
 
 ---
 
@@ -84,18 +94,86 @@ The declaration establishes:
 
 - the nominal identity of `Result`;
 - the data type's generic parameters;
+- any common root structural requirements;
 - the closed set of cases;
 - the payload shape of each case;
 - any case-local generic parameters;
-- any case-specific result specialization permitted by the type system.
+- any case-specific result specialization permitted by the type system;
+- any root behavioral requirements/defaults declared inline.
 
-The declaration body contains variant declarations only.
+A sum body is phase-ordered:
 
-Behavioral methods, getters, setters, index behavior, root requirements, and root defaults are not declared inside the data body. They are expressed through `impl`.
+```text
+root structural requirements
+    then
+variants
+    then
+root behavior
+```
 
-> **Variants-only invariant**
->
-> The data body defines the closed sum. It does not serve as a mixed representation-and-behavior body.
+A component-shaped declaration after the first variant is invalid. A variant after
+root behavior has begun is invalid. Attached variant bodies are behavior-only and
+cannot add state.
+
+The full parser/classifier rule for distinguishing product and sum bodies is
+authoritative in [Sums and exact-variant products](../product/sums-and-variants.md).
+
+## Root structural requirements
+
+A component-shaped declaration before the first variant becomes a **root structural
+requirement** when whole-body classification determines that the declaration is a
+sum:
+
+```telos
+data Event {
+  source: Source
+
+  Created(
+    _ entity: Entity,
+    source: Source,
+  )
+
+  Deleted(
+    _ source: Source,
+    _ id: EntityId,
+  )
+}
+```
+
+The root `source: Source` declaration is not storage. It promises that every
+applicable exact case has a compatible projected structural component named
+`source`.
+
+A root structural requirement:
+
+- creates no root logical slot;
+- creates no root `DataComponentId`;
+- creates no constructor argument/default;
+- may state projection visibility plus name and type;
+- may not use positional addressing, a slot-shaped binding, `via`, `mut`, or an
+  initializer/default.
+
+Each exact-case witness remains a distinct case-local structural component.
+
+A structural requirement is satisfied only by a projected structural component.
+An arbitrary getter/method cannot witness it, and a slot-only component cannot
+witness it because it has no projection.
+
+After exact-case specialization, the witness projection must be member-compatible
+with the root requirement and at least as accessible:
+
+```text
+viewers(root structural requirement)
+    subset-of
+viewers(exact-case structural witness)
+```
+
+A more broadly visible exact-case witness does not widen the root contract.
+
+A satisfied root structural requirement may be projected from a root-typed receiver;
+semantically the projection is routed to the receiver's exact-case structural
+witness. This does not make the sum root a Product and does not create shared root
+storage.
 
 ## Closed-sum root type
 
@@ -289,24 +367,48 @@ Construction and pattern matching operate on logical component identity and argu
 
 # Variant Construction and Associated Lookup
 
-## Associated construction
+## Associated and contextual construction
 
-A payload-bearing case is constructed through associated lookup on its
-sum-shaped `data` declaration.
+Every variant constructor is semantically associated with its owning sum-shaped
+`data` declaration. Explicit qualification is always available:
 
 ```telos
 Option::Some(42)
-```
-
-```telos
 Result::Error(error)
 ```
 
-The associated constructor belongs semantically to the variant.
+When the expected type determines the owning sum, value construction may use the
+bare declared variant name:
 
-A variant constructor is not an ordinary class-side method merely because it is callable.
+```telos
+let some: Option<Int> = Some(42)
+let failed: Result<Int, IOError> = Error(error)
+```
 
-Its identity remains variant/associated-constructor identity.
+The same contextual rule applies to nullary variants and constructor defaults:
+
+```telos
+data SessionState {
+  New
+  Active
+}
+
+let state: SessionState = New
+```
+
+If expected-type information does not select one owning sum unambiguously,
+qualification is required. Member-style pseudo-variant syntax such as `.new` is
+not variant construction.
+
+Bare spelling is surface contextual resolution only. The associated constructor
+still belongs semantically to the variant and owning sum.
+
+A variant constructor is not an ordinary class-side method merely because it is
+callable. Its identity remains variant/associated-constructor identity.
+
+Callable-reference and exact-case-type syntax continues to use explicit associated
+qualification unless another callable-reference specification explicitly defines a
+contextual shorthand.
 
 ## Callable references
 
@@ -531,62 +633,77 @@ The exact exhaustiveness algorithm is not part of the source-language contract, 
 
 Where type refinement proves that a variant cannot occur for a particular scrutinee type, the corresponding pattern may be diagnosed as unreachable according to the general pattern-matching rules.
 
-Moving behavior out of sum-shaped `data` declarations does not change pattern
-semantics.
+Whether behavior is written inline or in an inherent `impl` does not change
+pattern semantics.
 
 > **Separation invariant**
 >
-> Pattern matching decomposes the closed sum. `impl` declarations contribute behavior. Neither mechanism defines the other.
+> Pattern matching decomposes the closed sum. Inline bodies and `impl`
+> declarations contribute behavior. Neither mechanism defines case identity or
+> structural payload shape.
 
 ---
 
-# Behavior Outside the Data Declaration
+# Behavior Declaration Placement
 
-Enum behavior is declared using implementation declarations.
+Enum behavior may be declared inline or through inherent implementation
+declarations.
 
-The sum-shaped `data` declaration remains cases-only.
-
-For the root:
+Inline root behavior appears after the variant region:
 
 ```telos
-impl Expression {
+data Expression {
+  Literal(_ value: Int)
+  Add(_ left: Expression, _ right: Expression)
+
   evaluate -> Int
-
-  precedence -> Int {
-    100
-  }
+  precedence -> Int = 100
 }
 ```
 
-For an exact case:
+An attached variant body declares behavior on that exact case:
 
 ```telos
-impl Expression::Literal(_) {
-  evaluate -> Int {
-    value
+data Expression {
+  Literal(_ value: Int) {
+    evaluate -> Int = value
   }
+
+  Add(_ left: Expression, _ right: Expression) {
+    evaluate -> Int = left.evaluate + right.evaluate
+  }
+
+  evaluate -> Int
 }
 ```
 
-```telos
-impl Expression::Add(_, _) {
-  evaluate -> Int {
-    left.evaluate + right.evaluate
-  }
-}
-```
+The equivalent behavior may be placed in `impl Expression` and
+`impl Expression::Variant(...)`.
 
-The general rules governing implementation ownership, member selectors, visibility, conflicts, and generic applicability are defined by the implementation-declaration specification.
+Inline and external forms contribute to the same semantic owner. They share ordinary
+selector conflicts, visibility rules, generic applicability, and provenance
+requirements. A selector cannot be declared twice merely by splitting declarations
+between an inline body and an `impl`.
 
-This enum specification defines the enum-specific semantic interpretation of root and exact-case behavior.
+An attached variant body is behavior-only. It cannot add fields, product components,
+or any other state; all exact-case state belongs to the variant payload declaration.
+
+The general rules governing implementation ownership, member selectors, visibility,
+conflicts, and generic applicability are defined by the implementation-declaration
+specification.
 
 ---
 
-# Receiver and Payload Scope in Enum Implementations
+# Receiver and Payload Scope in Enum Behavior
 
-An `impl` targeting the enum root is checked with `Self` denoting the enum-root target under the implementation's generic substitution. A root implementation body has only the behavior and state available through the enum root; it cannot assume a particular variant payload without refinement.
+Root behavior, whether inline or in `impl Root`, is checked with `Self` denoting
+the enum-root target under the applicable generic substitution. Root behavior may use
+root structural requirements and root behavior, but cannot assume a particular
+variant-local payload component without refinement.
 
-An `impl` targeting an exact case is checked with `Self` denoting that exact-case target. The exact case's payload components participate in ordinary implicit-receiver member lookup inside the implementation body. Thus, for:
+Exact-case behavior, whether in an attached variant body or an exact-case `impl`,
+is checked with `Self` denoting that exact-case target. The exact case's payload
+components participate in ordinary implicit-receiver member lookup. Thus, for:
 
 ```telos
 impl Expression::Literal(_) {
@@ -600,7 +717,10 @@ Variant-local generic parameters and GADT refinements that belong to the exact c
 
 > **Receiver-context invariant**
 >
-> Root implementations are checked against root semantics; exact-case implementations are checked against exact-case semantics. Payload access never leaks from an exact case onto the root.
+> Root behavior is checked against root contracts; exact-case behavior is checked
+> against exact-case structure and refinements. Variant-local payload access never
+> leaks onto the root, while satisfied root structural requirements are available on
+> the root.
 
 ---
 
@@ -608,7 +728,20 @@ Variant-local generic parameters and GADT refinements that belong to the exact c
 
 ## Root member declarations
 
-An inherent implementation targeting the enum root declares behavior on the root type.
+A root member may be declared inline after the variant region or through an inherent
+implementation targeting the enum root:
+
+```telos
+data Expression {
+  Literal(_ value: Int)
+  Add(_ left: Expression, _ right: Expression)
+
+  evaluate -> Int
+  precedence -> Int = 100
+}
+```
+
+or equivalently, as an organizational form:
 
 ```telos
 impl Expression {
@@ -616,6 +749,8 @@ impl Expression {
   precedence -> Int { 100 }
 }
 ```
+
+Both forms declare behavior on the same root type and in the same coherence domain.
 
 A root member is explicitly part of the enum root's behavior surface.
 
@@ -625,10 +760,14 @@ Exact-case behavior that corresponds to that root member participates in closed-
 
 ## Root requirements
 
-A root behavior declaration without a body is a **closed enum root requirement**.
+A root behavior declaration without a body is a **closed enum root requirement**,
+whether written inline or in `impl`.
 
 ```telos
-impl Expression {
+data Expression {
+  Literal(_ value: Int)
+  Add(_ left: Expression, _ right: Expression)
+
   evaluate -> Int
 }
 ```
@@ -645,13 +784,15 @@ A root requirement is not a trait requirement and does not create a reusable con
 
 ## Root defaults
 
-A root behavior declaration with a body is a **root default implementation**.
+A root behavior declaration with a body is a **root default implementation**,
+whether written inline or in `impl`.
 
 ```telos
-impl Expression {
-  precedence -> Int {
-    100
-  }
+data Expression {
+  Literal(_ value: Int)
+  Add(_ left: Expression, _ right: Expression)
+
+  precedence -> Int = 100
 }
 ```
 
@@ -682,9 +823,25 @@ The exact-case callables may witness the root requirement, but they are not the 
 
 ---
 
-# Exact-Case Implementation Declarations
+# Exact-Case Behavior Declarations
 
-An implementation may target a specific variant shape.
+Exact-case behavior may be attached directly to a variant declaration:
+
+```telos
+data Expression {
+  Literal(_ value: Int) {
+    evaluate -> Int = value
+  }
+
+  Add(_ left: Expression, _ right: Expression) {
+    evaluate -> Int = left.evaluate + right.evaluate
+  }
+
+  evaluate -> Int
+}
+```
+
+or declared through an implementation targeting a specific variant shape:
 
 ```telos
 impl Expression::Literal(_) {
@@ -692,21 +849,16 @@ impl Expression::Literal(_) {
 }
 ```
 
-```telos
-impl Expression::Add(_, _) {
-  ...
-}
-```
+The `impl` target denotes exact-case semantics; it does not invoke the constructor
+and does not form a callable reference.
 
-The target denotes exact-case semantics.
+Both declaration placements may:
 
-It does not invoke the constructor and does not form a callable reference.
+- satisfy a root behavioral requirement;
+- override a root default;
+- introduce case-only behavior.
 
-The implementation may declare behavior that:
-
-- satisfies a root requirement;
-- overrides a root default;
-- introduces case-only behavior.
+They share one exact-case behavioral owner and one selector-coherence domain.
 
 ## Requirement witnesses
 
@@ -786,58 +938,80 @@ Even if every currently declared variant independently declares a member with th
 
 # Closed-Case Requirement Satisfaction
 
-## Completeness
+Root structural requirements and root behavioral requirements are both closed-case
+contracts: they quantify over every applicable exact case of one closed sum.
 
-For every root requirement, each applicable exact case must provide a compatible witness.
+## Structural completeness
 
-Given:
+Every applicable exact case must provide a compatible projected structural component
+for every applicable root structural requirement.
+
+```telos
+data Event {
+  source: Source
+
+  Created(
+    _ entity: Entity,
+    source: Source,
+  )
+
+  Deleted(
+    _ id: EntityId,
+  )
+}
+```
+
+is invalid because `Deleted` has no structural witness for `source`.
+
+A user-authored `source -> Source` getter in `Deleted` would not repair the error:
+the root declaration promises common structure, not merely common behavior.
+
+There is no root structural default. Construction policy belongs to each exact
+variant, so every applicable case must own a real structural witness.
+
+## Behavioral completeness
+
+For every root behavioral requirement, each applicable exact case must provide a
+compatible behavioral witness unless the root supplies a default.
 
 ```telos
 data Expression {
-  Literal(_ value: Int)
-  Add(_ left: Expression, _ right: Expression)
-}
+  Literal(_ value: Int) {
+    evaluate -> Int = value
+  }
 
-impl Expression {
+  Add(_ left: Expression, _ right: Expression) {
+    evaluate -> Int = left.evaluate + right.evaluate
+  }
+
   evaluate -> Int
 }
 ```
 
-the behavioral definition is incomplete unless both exact cases have valid witnesses:
+is complete because both exact cases witness the root behavioral requirement.
 
-```telos
-impl Expression::Literal(_) {
-  evaluate -> Int { value }
-}
-
-impl Expression::Add(_, _) {
-  evaluate -> Int { left.evaluate + right.evaluate }
-}
-```
-
-A root default removes the need for each exact case to provide a separate implementation unless another rule requires an override.
+A root default removes the need for each exact case to provide a separate behavioral
+implementation unless another rule requires an override.
 
 ## Compatibility is semantic, not textual
 
-A case implementation does not satisfy a root requirement merely because the member names look alike.
+A case declaration does not satisfy a root contract merely because names look alike.
 
-Compatibility is determined according to:
+For a behavioral requirement, compatibility is determined by the ordinary callable
+contract, including selector identity, dispatch side, parameter/result compatibility,
+visibility, generic substitutions, and case specialization.
 
-- selector identity;
-- dispatch side;
-- parameter and result compatibility;
-- visibility/accessibility;
-- exact-case specialization;
-- generic substitutions;
-- variant-local generics;
-- GADT result specialization;
-- any other requirements of the general callable type system.
+For a structural requirement, the witness must first be a projected structural
+component. Its synthesized getter is then checked against the specialized root
+projection contract under ordinary member compatibility, including visibility.
 
-The selector rules remain those of ordinary Telos member identity.
+Structural requirement identity remains distinct from the witnessing
+`DataComponentId`.
 
 ## Specialize before checking
 
-For generic or GADT enums, the root requirement must be specialized to the exact case before compatibility is judged.
+For generic or GADT sums, both structural and behavioral root requirements are
+specialized to the exact case before compatibility is judged.
 
 Conceptually:
 
@@ -852,14 +1026,16 @@ result specialization
     ↓
 specialized requirement
     compared with
-exact-case implementation
+exact-case structural or behavioral witness
 ```
 
-Comparing an unspecialized raw root signature directly against the case implementation is not semantically sufficient.
+Comparing an unspecialized raw root contract directly against the case declaration is
+not semantically sufficient.
 
 > **Witness-specialization invariant**
 >
-> Root-to-case compatibility is checked in the exact case's specialized type environment.
+> Root-to-case compatibility is checked in the exact case's specialized type
+> environment.
 
 ---
 
@@ -875,9 +1051,24 @@ When invoked on a root-typed receiver, the selected behavior depends on the rece
 
 The language semantics are equivalent to closed-case dispatch over the variant set.
 
-The implementation is not required to perform a source-level scan of exact-case `impl` declarations at runtime.
+Root structural projection uses the analogous closed-case relation without becoming
+ordinary user-defined behavior:
 
-It may use dispatch tables, compiled case switches, specialized entry points, or other equivalent mechanisms.
+```telos
+let event: Event = ...
+let source = event.source
+```
+
+selects the exact case's structural witness for the root `source` requirement. A
+valid program has exactly one compatible witness for that requirement in every
+applicable exact case.
+
+The implementation is not required to perform a source-level scan of inline or
+external exact-case declarations at runtime.
+
+It may use dispatch tables, compiled case switches, specialized entry points,
+case-specific projection plans, direct offsets where representation permits, or
+other equivalent mechanisms.
 
 > **Dispatch guarantee**
 >
@@ -1226,23 +1417,28 @@ Where payload values participate, their comparison follows the applicable langua
 
 ---
 
-# Exhaustiveness and Behavior Completeness Are Different Analyses
+# Exhaustiveness and Contract Completeness Are Different Analyses
 
-Two distinct forms of completeness exist for enums.
+Three distinct closed-sum judgments exist.
 
-**Pattern exhaustiveness** asks whether a pattern match accounts for every possible semantic case.
+**Pattern exhaustiveness** asks whether a pattern match accounts for every possible
+semantic case.
 
-**Behavior completeness** asks whether every applicable exact case satisfies every root behavior requirement.
+**Structural completeness** asks whether every applicable exact case satisfies every
+root structural requirement with a projected structural component.
 
-The two analyses may use the same closed variant set but answer different questions.
+**Behavioral completeness** asks whether every applicable exact case satisfies every
+root behavioral requirement or is covered by a root default.
 
-A match may be exhaustive even if a root requirement is missing a case witness; the program is still invalid because the behavioral contract is incomplete.
+The analyses use the same closed variant set but answer different questions.
 
-Likewise, a complete set of witnesses does not make an unrelated pattern match exhaustive.
+An exhaustive match does not repair a missing structural or behavioral witness.
+Likewise, complete root contracts do not make an unrelated pattern match exhaustive.
 
 > **Analysis-separation invariant**
 >
-> Closed-sum exhaustiveness and closed-behavior completeness share enum case knowledge but remain distinct semantic judgments.
+> Closed-sum exhaustiveness, structural completeness, and behavioral completeness
+> share case knowledge but remain distinct semantic judgments.
 
 ---
 
@@ -1250,24 +1446,48 @@ Likewise, a complete set of witnesses does not make an unrelated pattern match e
 
 The following categories are invalid under the enum semantics defined here.
 
-## Behavior inside the enum body
+## Invalid sum-body phase transition
 
-Under the cases-only model, ordinary behavioral declarations do not belong
-inside the sum-shaped `data` declaration body.
+A sum body must preserve the order:
 
-Legacy syntax, if temporarily supported for migration, is not part of the normative language model described by this specification.
+```text
+root structural requirements -> variants -> root behavior
+```
+
+A component-shaped root declaration after the first variant is invalid. A variant
+after root behavior has begun is invalid.
+
+A component-shaped declaration before the first variant that uses storage/construction
+syntax forbidden to root structural requirements (for example `via`, a default,
+slot-only spelling, or positional addressing) is also invalid once whole-body
+classification determines that the declaration is a sum.
+
+## State inside an attached variant body
+
+An attached variant body is behavior-only. Structural state declared there is
+invalid; exact-case state belongs in the variant payload declaration.
 
 ## Adding variants through `impl`
 
 An implementation declaration cannot add, remove, replace, or reorder the semantic variant set.
 
-## Missing root requirement witness
+## Missing root structural witness
 
-If an applicable root requirement lacks a compatible witness for any applicable exact case and no root default supplies the behavior, the enum definition is behaviorally incomplete.
+If an applicable exact case lacks a compatible projected structural component for a
+root structural requirement, the sum definition is structurally incomplete. There is
+no root structural default.
+
+## Missing root behavioral witness
+
+If an applicable root behavioral requirement lacks a compatible witness for an
+applicable exact case and no root default supplies the behavior, the sum definition
+is behaviorally incomplete.
 
 ## Incompatible witness
 
-An exact-case member with a matching selector does not satisfy a root requirement if it is incompatible after exact-case specialization, type substitution, visibility checking, or other callable-compatibility rules.
+A matching name or selector is insufficient. Structural witnesses must be projected
+structural components and must satisfy the specialized type/visibility contract.
+Behavioral witnesses must satisfy the specialized callable contract.
 
 ## Conflicting concrete definitions
 
@@ -1303,12 +1523,17 @@ Diagnostics must distinguish materially different semantic failures.
 
 Useful diagnostic categories include:
 
-- behavior illegally declared inside a variants-only enum body;
+- invalid sum-body phase transition;
+- storage/construction syntax used on a root structural requirement;
+- structural declaration inside an attached variant behavior body;
 - unresolved or malformed variant declaration;
 - invalid variant constructor arguments;
 - invalid exact-case `impl` target;
-- missing exact-case witness for a root requirement;
-- incompatible exact-case witness after specialization;
+- missing exact-case structural witness for a root structural requirement;
+- non-structural or slot-only declaration offered as a structural witness;
+- incompatible structural witness after specialization;
+- missing exact-case behavioral witness for a root behavioral requirement;
+- incompatible behavioral witness after specialization;
 - duplicate or conflicting root member;
 - duplicate or conflicting exact-case member;
 - case-only member used through an insufficiently refined receiver;
@@ -1319,18 +1544,31 @@ Useful diagnostic categories include:
 
 The exact diagnostic codes and wording are implementation concerns, but diagnostics must preserve the semantic distinction between these failures.
 
-A missing witness must not be reported merely as a generic “method not found” error when doing so would erase the stronger closed-world contract established by the root requirement.
+A missing witness must not be reported merely as a generic “method not found” or
+“property not found” error when doing so would erase the stronger closed-world
+contract established by the root requirement.
 
 ---
 
 
 # Cross-Spec Ownership
 
-Enums are nominal closed sums, not structural products or open class hierarchies. Variant payloads may reuse product representation machinery, but a data object and an enum payload remain different semantic categories, and variants are not subclasses.
+Enums are nominal closed sums, not structural products or open class hierarchies.
+Exact-variant payloads reuse the product component model, but root structural
+requirements are contracts over case-owned products rather than root product
+coordinates. A sum root therefore remains `Sum`, not `Product`, even when every
+case witnesses common structural projections.
 
-Trait conformance is independent of an enum's closed-case behavior contract. A root enum requirement creates no trait-conformance evidence, and a trait requirement does not become an enum-root requirement merely because the target is an enum.
+Trait conformance is independent of a sum's closed structural and behavioral
+contracts. A root sum requirement creates no trait-conformance evidence, and a trait
+requirement does not become a sum-root requirement merely because the target is a
+sum.
 
-[Implementation Declarations](impl.md) owns common `impl` syntax, target resolution, authorization, generic scope, conditional applicability, selector conflicts, visibility, and provenance. This specification owns the enum-specific distinction between root behavior and exact-case behavior, including root requirements/defaults and exact-case witnesses/overrides.
+[Implementation Declarations](impl.md) owns common `impl` syntax, target resolution,
+authorization, generic scope, conditional applicability, selector conflicts,
+visibility, and provenance. This specification owns root structural requirements,
+root behavior/defaults, exact-case structural witnesses, and exact-case
+behavioral witnesses/overrides.
 
 ---
 

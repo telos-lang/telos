@@ -1,9 +1,9 @@
 # Structural Products
 
-**Status:** Normative  
-**Semantic ownership:** Pack, Tuple, Record, Product capabilities, ordered/unordered
+**Status:** Legacy migration corpus; superseded by [Structural reflection](../spec/lang/reflection/structural.md), [Product semantics](../spec/lang/product/README.md), and [Recognized products](../spec/lang/product/recognized-products.md).
+**Historical scope:** Pack, Tuple, Record, Product capabilities, ordered/unordered
 payload shapes, structural tails, field keys and presence, structural lookup, structural
-iteration, and structural product equality.
+iteration, and structural product equality. Conflicting text below is non-authoritative.
 
 Runtime physical layout remains owned by [VM Products](vm/products.md). Argument
 packing/rest/spread semantics are also constrained by

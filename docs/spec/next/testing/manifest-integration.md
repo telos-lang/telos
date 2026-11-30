@@ -9,7 +9,7 @@ Archon.toml grammar.
 The currently older package-model specification still requires explicit
 [[test]] targets, authored [tests], and integration-only testing. The required
 owner-level reconciliation is recorded in
-[cross-spec-reconciliation.md](cross-spec-reconciliation.md).
+[cross-spec-reconciliation.md](../../../implementation-spec/architecture-history/testing/candidate-cross-spec-reconciliation.md).
 
 ## 1. Effective tests world
 

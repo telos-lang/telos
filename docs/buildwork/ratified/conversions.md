@@ -1,5 +1,14 @@
 # Conversions
 
+**Consolidation status (2026-11-30):** Retained as proposal-stage ratification,
+not yet adopted by a current language owner. The stable explicit-conversion
+core is a promotion candidate; the algebraic realization, numeric and target-hole
+questions remain open. Current source uses `EmbedReal` / `RealizeBasis`; the
+old `RealEmbeddable` name and line-number source map below are historical.
+The ordinary expression parser has not been verified to implement general
+`as`, and a canonical `From<S>` trait and its proof enforcement have not been
+verified. Do not treat the examples as an implemented API.
+
 Status: ratified within the future proposal on 2026-11-06. Builds on
 [selectors.md](selectors.md), [core traits](../../spec/lang/traits/README.md) and
 [final-members.md](../../spec/lang/objects/final-members.md). Proposes adding an `as` expression and a `From` trait

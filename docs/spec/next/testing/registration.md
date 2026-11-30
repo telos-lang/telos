@@ -116,8 +116,8 @@ primary-registration conflict, orphan policy, duplicate singleton policy, and
 registration-key conflict. Concrete diagnostic-code spelling follows the
 compiler diagnostic naming convention.
 
-Implementation-specific prototype status belongs in migration.md and
-verification.md, not in this normative document.
+Implementation-specific prototype status belongs in the [historical migration plan](../../../implementation-spec/architecture-history/testing/candidate-spec-migration.md) and
+[verification record](../../../implementation-spec/architecture-history/testing/candidate-spec-verification.md), not in this normative document.
 
 ## 9. Library authority and import ergonomics
 

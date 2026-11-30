@@ -11,7 +11,7 @@ next_action: Continue with the remaining Phase 9 matrix and broad certification 
 
 # ATTR001.C1.P7 Continuation Handoff — Attribute Artifact and Reflection Closure
 
-- **Master plan:** [plan.md](file:///Users/altunhasanli/telos-lang/.worktrees/feat-attributes/docs/spec/arch/attributes/plan.md)
+- **Master plan:** [plan.md](file:///Users/altunhasanli/telos-lang/.worktrees/feat-attributes/docs/implementation-spec/architecture-history/attributes/plan.md)
 - **Owning checkpoint:** [CHECKPOINT.md](file:///Users/altunhasanli/telos-lang/.worktrees/feat-attributes/docs/implementation/ATTR001-attributes/CHECKPOINT.md)
 - **Pre-existing unrelated working-tree files (leave untouched):**
   - [lru.telos](file:///Users/altunhasanli/telos-lang/.worktrees/feat-attributes/packages/weave/src/attributes/lru.telos)

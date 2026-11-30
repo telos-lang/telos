@@ -1,0 +1,74 @@
+data PaymentStateKind {
+  Pending
+  Authorized
+  Captured
+  Refunded
+}
+
+data PaymentState<S: PaymentPhase> {
+  Pending -> PaymentState<Pending>
+
+  Authorized(
+    _ authorization: AuthorizationId
+  ) -> PaymentState<Authorized>
+
+  Captured(
+    _ transaction: TransactionId
+  ) -> PaymentState<Captured>
+
+  Refunded(
+    _ refund: RefundId
+  ) -> PaymentState<Refunded>
+}
+
+data ValidationState {
+  Valid
+  Invalid(
+    _ reason: String
+  )
+}
+
+trait AuthenticationScheme {
+  type Credential
+}
+
+data CardAuthenticationScheme |= AuthenticationScheme {
+  type Credential = CardCredential
+}
+
+data BankAuthenticationScheme |= AuthenticationScheme {
+  type Credential = BankCredential
+}
+
+data CardCredential {
+  number: String
+  expiration: Date
+  cvv: String
+}
+
+data BankCredential {
+  accountNumber: String
+  routingNumber: String
+}
+
+data RegionKind {
+  Domestic
+  International
+}
+
+data ShippingService<R: RegionKind> {
+  LocalCourier -> ShippingService<Domestic>
+  PostalDomestic -> ShippingService<Domestic>
+  InternationalCourier(
+    _ country: CountryCode
+  ) -> ShippingService<International>
+}
+
+data AddressClassification<R: RegionKind> {
+  Domestic -> AddressClassification<Domestic>
+  International(
+    _ country: CountryCode
+  ) -> AddressClassification<International>
+}
+
+data

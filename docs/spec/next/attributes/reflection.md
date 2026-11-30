@@ -11,7 +11,7 @@ This proposal is subordinate to the accepted reflection and dispatch owners:
 [Reflection metadata](../../lang/reflection/metadata.md),
 [Callable reflection](../../lang/dispatch/callable-reflection.md),
 [Surfaces](../../lang/dispatch/surfaces.md),
-[Structural reflection](../../lang/structural/reflection.md), and
+[Structural reflection](../../lang/reflection/structural.md), and
 [dispatch authority](../../lang/dispatch/authority.md).
 
 ## 1. One reflection ontology

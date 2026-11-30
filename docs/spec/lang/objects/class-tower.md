@@ -1,6 +1,6 @@
 # Class tower
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-30.
 
 Semantic ownership: the nominal root hierarchy and the Object/Value/Data/SumData strata. The universal routed surface itself is owned by [dispatch/surfaces.md](../dispatch/surfaces.md), and member finality by [final-members.md](final-members.md).
 
@@ -17,10 +17,11 @@ Any                                  answers the universal protocol
     ├── Number (Int, Float)          kernel opaque values
     ├── String, Symbol, Char         kernel opaque values
     ├── Nil                          private kernel Value class (VM sentinel only)
-    └── Data                         state is exactly the declared components
+    └── Data                         concrete state is exactly declared components
+        ├── abstract Data bases      state-free nominal behavior/type families
+        │   └── Point, Rational …    concrete product data leaves
         ├── Tuple, Record, Pack      recognized products
-        ├── Point, Rational …        product declarations
-        └── SumData                     every sum root
+        └── SumData                  every sum root
             ├── Bool
             │   ├── Bool::True       variant classes; immediate representation permitted
             │   └── Bool::False
@@ -56,12 +57,18 @@ Any                                  answers the universal protocol
   the object laws may mutate `self` or key on its identity, which a value can't
   honor. An identity class under a value would break its closed state. Traits
   share behavior across strata.
-- **TOWER-IMPLICIT.** Declarations never name these roots. `class` defaults to
-  `Object`, product `data` sits under `Data`, and sum `data` sits under `SumData`.
-  `data` takes no `is`. `Value`, `Data` and `SumData` have no source subclasses:
-  the compiler parents them.
-- **TOWER-DEPTH.** A variant class is at most five edges below `Any`, so subtype
-  tests in the Value stratum use a constant-size display.
+- **TOWER-IMPLICIT.** Ordinary `class` defaults to `Object`, product `data`
+  sits under `Data`, and sum `data` sits under `SumData`. One explicit source
+  exception is permitted: a state-free `abstract base class X is Data` introduces
+  a nominal Data-stratum behavior/type base. A concrete product `data` may name such
+  a base with `is X`; otherwise product data is parented directly to `Data`.
+  `Value` and `SumData` remain closed to user class extension, and concrete
+  `data` remains non-inheritable.
+- **TOWER-DEPTH.** User-declared abstract Data bases make Data-stratum nominal
+  depth source-defined rather than globally bounded. Implementations may cache or
+  accelerate ancestry checks, but language semantics do not assume a constant
+  maximum Data hierarchy depth. Compiler-owned sum variant edges remain finite and
+  declaration-closed.
 
 Classes are objects, so every metaclass chain reaches `Object` through `Class`:
 
@@ -115,35 +122,56 @@ native primitive class Data is Value {
 }
 ```
 
-- **DATA-MEMBERSHIP.** A `data` declaration sits under `Data` when its declared
-  components, after type-argument substitution, are the value's complete state.
+- **DATA-MEMBERSHIP.** A concrete `data` declaration sits under `Data`, directly
+  or through a permitted abstract Data base, when its declared components after
+  type-argument substitution are the value's complete state.
   - Covered: ordinary, `native` and `intrinsic` products and sums, including
     `Tuple`, `Record`, `Pack`, the descriptors and errors.
+  - A state-free `abstract base class X is Data` is also in the Data stratum, but
+    has no direct instances and contributes no structural state.
   - Not applicable: `Any` is a class, and `Never` and the other type forms are
     `intrinsic type`, not `data` (FORM-NOT-DATA, the type-form specification).
-- **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
-  `data Rational private(…)` is `Data`, so opaque user values need no category of
-  their own.
+- **DATA-TRANSPARENT.** Transparent means no nonstructural instance state; it does
+  not mean every structural component is publicly projected. Slot-only and
+  non-public components remain part of complete structural state. `data Rational
+  private(…)` is `Data`, so opaque user values need no category of their own.
 - **DATA-KEY-RELATION.** Public structural `==`, derived key equivalence and derived key hash are distinct operations. The latter two recursively use component `Hash` key witnesses (KEY-DATA-COMPOSES), including for Float components.
-- **DATA-DERIVED.** The compiler derives metadata, not methods. `==` and `toString` are
-  inherited natives over the logical product view, and `impl` may override them. `hash` is not
+- **DATA-DERIVED.** For structural equality/rendering support, the compiler derives
+  structural metadata rather than per-declaration equality/rendering methods. This does
+  not exclude the final component getters specified by the product model. `==` and
+  `toString` are inherited natives over the logical product view, and `impl` may
+  override them. `hash` is not
   inherited: each eligible `data` declaration gets a guarded entry that targets
   `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
   [derived conformance](../traits/derivation.md)). `===` is excluded (VALUE-EGAL).
-- **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
-  `data`, or to `class` when it needs identity or mutation. No mechanism for
-  deriving members on a `class` is specified, except identity `Eq` and `Hash`
-  (DERIVE-IDENTITY, [derived conformance](../traits/derivation.md)). TDR-0072, which proposal 5
-  cited, is retired.
-- **DATA-NO-ABSTRACT.** Users can't declare abstract nodes under `Value`. Traits
-  cover open value families, and sums cover closed ones.
+- **DATA-CLASS-BOUNDARY.** `data class` is not a declaration category.
+  Identity-bearing or mutable state uses ordinary `class` under `Object`. The
+  sole user class form admitted below `Data` is a state-free
+  `abstract base class X is Data` (or another permitted abstract Data base).
+  Such a class exists only for nominal subtyping, abstract requirements, and
+  inherited behavior.
+- **DATA-ABSTRACT-BASE.** A user abstract Data base:
+  - MUST be both `abstract` and `base`;
+  - MUST NOT declare instance fields, stored instance properties, instance
+    initializers, mutable instance state, instance setters/setter requirements, or
+    object-identity-dependent facilities;
+  - all instance behavior MUST be valid for an immutable `Value` receiver and MUST
+    NOT require observable in-place mutation of `self`;
+  - MAY declare abstract/final/ordinary instance behavior, generic parameters,
+    class-side behavior, and class-side state under ordinary class-object rules;
+  - MAY extend `Data` or another permitted abstract Data base;
+  - MAY be extended by another permitted abstract Data base or by concrete product
+    `data`;
+  - MUST NOT be extended by an ordinary Object-stratum class or by a sum root.
+  Concrete `data` remains a leaf and cannot itself be marked `base`.
 
 ## Placement
 
 - **KERNEL-VALUE.** `Number`, `Int`, `Float`, `String`, `Symbol`, and `Char` stay
   `native primitive class` but sit under `Value`. Their state is opaque, so they
   fail DATA-MEMBERSHIP. `Char` is an opaque kernel `Value` comparing Unicode scalar values.
-  This is the only exception to `class` meaning `Object`.
+  User-authored state-free abstract Data bases are the only non-kernel source exception
+  to ordinary `class` meaning an `Object`-stratum instance type.
 - **TOWER-BOOL-SUM.** `Bool` is the canonical closed two-variant value sum:
   ```telos
   native data Bool {
@@ -164,7 +192,8 @@ native primitive class Data is Value {
 |---|---|
 | `Number`, `Int`, `Float`, `String`, `Symbol`, `Char` | `Value` |
 | `Tuple`, `Record`, `Pack`, and so `Unit` | `Data` |
-| Product `data`, including descriptors and errors | `Data` |
+| State-free `abstract base class ... is Data` | `Data` |
+| Product `data`, including descriptors and errors | `Data` directly or through an abstract Data base |
 | Sum `data`, including `Option`, `Result` and `Ordering` | `SumData` |
 | `Behavior`, `Class`, `Metaclass`, `Module`, `Package`, `Project`, `object` singletons | `Object` |
 | `Function`, `Fiber`, `Future`, resource handles | `Object` |

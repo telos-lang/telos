@@ -19,8 +19,8 @@ closure.
 ## Normative References
 
 - `docs/spec/next/attributes/`
-- `docs/spec/arch/attributes/telos-attributes-completion-requirements.md`
-- `docs/spec/arch/attributes/attribute-implementation-architecture.md`
+- `docs/implementation-spec/architecture-history/attributes/telos-attributes-completion-requirements.md`
+- `docs/implementation-spec/architecture-history/attributes/attribute-implementation-architecture.md`
 
 ## Checkpoints
 

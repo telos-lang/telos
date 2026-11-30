@@ -29,7 +29,7 @@ redirects when needed.
 - [Typed dispatch](../spec/lang/dispatch/README.md)
 - [Type forms and reified type values](../spec/lang/typing/type-values.md)
 - [Runtime reflection](../spec/lang/reflection/README.md)
-- [Structural reflection](../spec/lang/structural/reflection.md)
+- [Structural reflection](../spec/lang/reflection/structural.md)
 - [Core traits and capabilities](../spec/lang/traits/README.md)
 - [Diagnostics, errors, and guest raises](../spec/lang/diagnostic/README.md)
 - [Ellipsis](../spec/lang/objects/ellipsis.md)

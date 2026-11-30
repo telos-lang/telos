@@ -1,9 +1,9 @@
 # Structural Sums
 
-**Status:** Normative  
-**Semantic ownership:** Sum capability, Variant reflection, variant families,
+**Status:** Legacy migration corpus; superseded by [Structural reflection](../spec/lang/reflection/structural.md) and [Sums and variants](../spec/lang/product/sums-and-variants.md).
+**Historical scope:** Sum capability, Variant reflection, variant families,
 specialization, declaration order, and the relationship between sums and product
-payload shapes.
+payload shapes. Conflicting text below is non-authoritative.
 
 ## 1. Sum capability
 

@@ -11,7 +11,9 @@ Ordinary class-side callable resolution may provide a user-defined callable for 
 matching call shape; otherwise the declaration-owned primary constructor is selected
 according to the data construction rules.
 
-Constructor shape is semantic and independent of physical storage.
+Constructor shape is semantic and independent of physical storage. Defaulted
+keys are represented by one schema, not an exponential set of ordinary
+overloads for accepted key subsets.
 
 ## 2. Constructor visibility
 
@@ -59,7 +61,7 @@ Thus:
 data BuildArtifact(
   _ source: Path,
   _ generation: Int,
-  _ _representation: Representation = .compact,
+  _ _representation: Representation = Compact,
   digest: Digest,
   buildId: BuildId = BuildId.current(),
 )
@@ -142,7 +144,8 @@ data User {
   id: UUID = uuid()
   firstName: String
   lastName: String
-  _searchKey: String = ...
+  age: Int
+  _searchKey: String = makeSearchKey(_firstName, _lastName)
 }
 ```
 
@@ -155,6 +158,9 @@ A slot-only record component follows the same rule. Hidden projection does not m
 the key unavailable to an authorized constructor caller.
 
 Required and defaulted record components may appear in any declaration order.
+A value type such as `Option<T>` does not by itself make an input omissible;
+only a declared constructor default does. The same rule applies to ordered
+constructor inputs.
 
 ## 8. Explicit default selection
 
@@ -164,12 +170,12 @@ A direct constructor argument may explicitly request its declared default with
 Labeled:
 
 ```telos
-User(
-  id: _,
-  firstName: "Altun",
-  lastName: "Hasanli",
-  age: 24,
-)
+User {
+  id: _
+  firstName: "Altun"
+  lastName: "Hasanli"
+  age: 24
+}
 ```
 
 Positional:

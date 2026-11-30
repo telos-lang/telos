@@ -2251,8 +2251,8 @@ Relevant files:
 docs/implementation/ATTR001-attributes/PROGRAM.md
 docs/implementation/ATTR001-attributes/CHECKPOINT.md
 
-docs/spec/arch/testing/implementation-map.md
-docs/spec/arch/testing/invariants.md
+docs/implementation-spec/architecture-history/testing/implementation-map.md
+docs/implementation-spec/architecture-history/testing/invariants.md
 
 docs/implementation-spec/testing/plan-completion.md
 ```

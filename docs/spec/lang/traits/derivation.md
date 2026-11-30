@@ -38,8 +38,10 @@ requested conformance unsatisfied. Components contributed by expansion and
 generic packs are not derivation inputs and reject the request.
 
 Derived `Eq` reuses the structural data `==` route (EQ-LAW). Derived `Hash`
-supplies a `hash` witness folding the component hashes in declaration order,
-so it reads exactly the components `==` compares (HASH-AGREE). Derived `Hash`
+supplies a `hash` witness folding the component hashes in structural coordinate
+order (ordinal for ordered products, deterministic canonical `FieldKey` order
+for unordered products), so it reads exactly the components structural `==`
+compares (HASH-AGREE). See [product complete-state operations](../product/decomposition-and-reflection.md). Derived `Hash`
 is currently provided for product data; sum declarations write `Hash`
 explicitly.
 

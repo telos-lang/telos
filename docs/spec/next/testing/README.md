@@ -7,7 +7,7 @@ manifest integration, static registration, stable identity, catalogs and plans,
 source/toolchain tests, runtime execution, lifecycle/resources, events,
 assertions, testing reflection, test doubles, and Archon orchestration.
 
-Implementation architecture is specified separately under
+Current implemented architecture is described separately under
 [../../arch/testing/](../../arch/testing/README.md). Property-based testing is
 specified under [hypothesis/](hypothesis/README.md). Architecture documents may
 explain how compiler, module system, artifact layer, runtime, testkit, and Archon
@@ -15,7 +15,7 @@ realize these rules, but may not redefine them.
 
 Several rules intentionally advance beyond the currently older package/artifact
 owners. Their required amendments are tracked in
-[cross-spec-reconciliation.md](cross-spec-reconciliation.md); they are not
+[cross-spec-reconciliation.md](../../../implementation-spec/architecture-history/testing/candidate-cross-spec-reconciliation.md); they are not
 silently overridden here.
 
 ## 1. Design principle
@@ -143,9 +143,9 @@ See [targets-and-discovery.md](targets-and-discovery.md),
 | [test-doubles.md](test-doubles.md) | typed proxy/interception testing utilities |
 | [compile-time-testing.md](compile-time-testing.md) | compile-pass/fail and structured diagnostics |
 | [archon.md](archon.md) | selection, scheduling, replay and reporting |
-| [cross-spec-reconciliation.md](cross-spec-reconciliation.md) | required amendments to external semantic owners |
-| [migration.md](migration.md) | staged implementation plan |
-| [verification.md](verification.md) | conformance and implementation-status record |
+| [cross-spec-reconciliation.md](../../../implementation-spec/architecture-history/testing/candidate-cross-spec-reconciliation.md) | required amendments to external semantic owners |
+| [migration.md](../../../implementation-spec/architecture-history/testing/candidate-spec-migration.md) | staged implementation plan |
+| [verification.md](../../../implementation-spec/architecture-history/testing/candidate-spec-verification.md) | conformance and implementation-status record |
 | [hypothesis/README.md](hypothesis/README.md) | Hypothesis specification index |
 
 ## 6. Core invariants
