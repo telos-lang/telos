@@ -1213,3 +1213,53 @@ type Wrap<*Ts> = (Int, *Ts)
     let module_idx_cold = cold_final.snapshot.source_index.module(&module).expect("cold module idx");
     assert_eq!(module_idx_inc.occurrences.len(), module_idx_cold.occurrences.len());
 }
+
+#[test]
+fn generated_data_getters_follow_incremental_component_edits() {
+    use telos_semantic::identity::{CallableId, DataComponentId, DispatchSide};
+    use telos_semantic::impls::CallableDefinitionBodyProvenance;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1741),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("data_getter_edits").unwrap()]),
+    );
+    let owner = DeclarationId::new(module.clone(), "Version".into());
+    let mut incremental = SemanticWorkspaceSession::new();
+    let revisions = [
+        ("data Version(major: Int)\nclass Marker {}", &["major"][..]),
+        ("data Version(major: Int)\nclass Marker { ping -> Int { 1 } }", &["major"][..]),
+        ("data Version(major: Int, minor: Int)\nclass Marker {}", &["major", "minor"][..]),
+        ("data Version(revision: Int)\nclass Marker {}", &["revision"][..]),
+    ];
+    for (revision, (source, expected)) in revisions.iter().enumerate() {
+        let warm = incremental
+            .update(single_module_input(module.clone(), source, revision as u64 + 1))
+            .expect("incremental analysis");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, 1))
+            .expect("cold analysis");
+        assert!(!warm.snapshot.has_errors(), "warm diagnostics: {:?}", warm.snapshot.diagnostics);
+        assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
+
+        for name in ["major", "minor", "revision"] {
+            let callable = CallableId::new(owner.clone(), Selector::getter(name).unwrap(), DispatchSide::Instance);
+            let index = expected.iter().position(|candidate| *candidate == name);
+            for (label, snapshot) in [("incremental", &warm.snapshot), ("cold", &cold.snapshot)] {
+                let surface = snapshot.dispatch.get_surface(&owner).expect("data surface");
+                assert_eq!(surface.get_callable_id(DispatchSide::Instance, &callable.selector), index.map(|_| &callable), "{label}: {name}");
+                assert_eq!(snapshot.callable_signatures.get(&callable).is_some(), index.is_some(), "{label}: {name}");
+                match (index, snapshot.callable_definitions.get(&callable)) {
+                    (Some(index), Some(definition)) => assert_eq!(
+                        definition.body_provenance,
+                        CallableDefinitionBodyProvenance::GeneratedDataComponentProjection {
+                            component: DataComponentId::new(owner.clone(), index as u32),
+                        },
+                        "{label}: {name}"
+                    ),
+                    (None, None) => {}
+                    _ => panic!("{label}: unexpected definition for {name}"),
+                }
+            }
+        }
+    }
+}

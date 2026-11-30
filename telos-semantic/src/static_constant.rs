@@ -2,6 +2,8 @@
 //!
 //! (LANG007.C4.P2 Task 8)
 
+pub mod getter;
+
 use crate::checker::analysis::{BindingAnalysisIndex, ExpressionAnalysisIndex, SemanticDependency};
 use crate::checker::associated::AssociatedResolutionIndex;
 use crate::db::key::InputFingerprint;
@@ -65,6 +67,10 @@ pub struct CheckedStaticExpression {
     pub static_applications: Arc<[CheckedStaticApplication]>,
     pub static_constructions: Arc<BTreeMap<ExpressionId, CheckedStaticConstruction>>,
     pub associated_resolutions: Arc<AssociatedResolutionIndex>,
+    /// Checked reference candidates and dispatch authority for static execution.
+    pub callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
+    /// Exact checked activation products for first-class Family values.
+    pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
     pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,

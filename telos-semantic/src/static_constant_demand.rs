@@ -191,7 +191,7 @@ impl StaticConstantDemandDriver<'_> {
             }
         }
 
-        let checked_states = crate::session::static_constant_binding_states(&catalog, &runtime_states, Some(self.constants));
+        let checked_states = crate::session::static_constant_binding_states(&catalog, &runtime_states, Some((self.constants, self.values)));
         let mut projections = ProjectedRecordKeySet::new(owner);
         for site in sites {
             let checked = {
@@ -394,7 +394,7 @@ impl StaticConstantDemandDriver<'_> {
         let Some(initializer) = binding.value.as_ref() else {
             return StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency);
         };
-        let binding_states = crate::session::static_constant_binding_states(&catalog, &BTreeMap::new(), Some(self.constants));
+        let binding_states = crate::session::static_constant_binding_states(&catalog, &BTreeMap::new(), Some((self.constants, self.values)));
         let expression_check = {
             let intrinsics = self.intrinsics;
             let mut context = demand_checking_context(

@@ -19,6 +19,7 @@ use crate::types::type_member::{ConstTerm, TypeMemberArgument, TypeMemberSelecto
 use std::collections::BTreeMap;
 use telos_type_meta::fingerprint::{Fingerprint128, FingerprintBuilder};
 use telos_type_meta::header::MetadataProfile;
+use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide, StableModuleRef, StableProjectRef};
 
 /// Computes query-product fingerprints without publishing query-only type nodes
 /// as an artifact metadata bundle.
@@ -58,6 +59,88 @@ impl<'a> StaticSemanticFingerprinter<'a> {
 
     fn declaration(&self, declaration: &DeclarationId) -> Fingerprint128 {
         self.types.declaration_fingerprint(declaration)
+    }
+
+    fn stable_module(&self, module: &telos_modules::ModuleId) -> StableModuleRef {
+        let context = crate::metadata::stable_identity::StableIdentityContext::for_query(self.projects);
+        crate::metadata::stable_identity::to_stable_module_with_context(module, &context)
+    }
+
+    fn stable_callable(&self, callable: &crate::identity::CallableId) -> StableCallableRef {
+        let context = crate::metadata::stable_identity::StableIdentityContext::for_query(self.projects);
+        crate::metadata::stable_identity::to_stable_callable_with_context(callable, &context)
+    }
+
+    fn write_stable_project(hash: &mut FingerprintBuilder, project: &StableProjectRef) {
+        match project {
+            StableProjectRef::Builtin { namespace, version } => {
+                hash.write_u8(1);
+                hash.write_str(namespace);
+                hash.write_str(version);
+            }
+            StableProjectRef::Package {
+                package,
+                version,
+                artifact_fingerprint,
+            } => {
+                hash.write_u8(2);
+                hash.write_str(package);
+                hash.write_str(version);
+                hash.write_fingerprint(*artifact_fingerprint);
+            }
+            StableProjectRef::SourceArtifact {
+                logical_uri,
+                source_fingerprint,
+            } => {
+                hash.write_u8(3);
+                hash.write_str(logical_uri);
+                hash.write_fingerprint(*source_fingerprint);
+            }
+            StableProjectRef::Session { session_fingerprint } => {
+                hash.write_u8(4);
+                hash.write_fingerprint(*session_fingerprint);
+            }
+        }
+    }
+
+    fn write_stable_module(hash: &mut FingerprintBuilder, module: &StableModuleRef) {
+        Self::write_stable_project(hash, &module.project);
+        hash.write_u32(module.path.len() as u32);
+        for component in module.path.iter() {
+            hash.write_str(component);
+        }
+    }
+
+    fn write_stable_callable(hash: &mut FingerprintBuilder, callable: &StableCallableRef) {
+        match &callable.owner {
+            StableCallableOwnerRef::Declaration(owner) => {
+                hash.write_u8(1);
+                Self::write_stable_module(hash, &owner.module);
+                hash.write_u32(owner.path.len() as u32);
+                for component in owner.path.iter() {
+                    hash.write_str(component);
+                }
+            }
+            StableCallableOwnerRef::Variant(owner) => {
+                hash.write_u8(2);
+                Self::write_stable_module(hash, &owner.owner.module);
+                hash.write_u32(owner.owner.path.len() as u32);
+                for component in owner.owner.path.iter() {
+                    hash.write_str(component);
+                }
+                hash.write_str(&owner.selector);
+            }
+            StableCallableOwnerRef::Conformance(owner) => {
+                hash.write_u8(3);
+                Self::write_stable_module(hash, &owner.module);
+                hash.write_u32(owner.local_id);
+            }
+        }
+        hash.write_u8(match callable.side {
+            StableDispatchSide::Instance => 1,
+            StableDispatchSide::Class => 2,
+        });
+        hash.write_str(&callable.selector);
     }
 
     pub(crate) fn constant_owner(&self, id: &crate::static_constant::StaticConstantId) -> Result<Fingerprint128, String> {
@@ -252,6 +335,39 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 MemberProjectionArgument::Kinded(TypeMemberArgument::Const(ConstTerm::Int(value))) => {
                     hash.write_u8(1);
                     hash.write_str(&value.to_string());
+                }
+                MemberProjectionArgument::Kinded(TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))) => {
+                    hash.write_u8(4);
+                    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
+                    match &pattern.base {
+                        SelectorBase::Named(name) => { hash.write_u8(0); hash.write_str(name); }
+                        SelectorBase::Subscript => hash.write_u8(1),
+                    }
+                    match &pattern.kind {
+                        SelectorKindPattern::AnyNamed => hash.write_u8(0),
+                        SelectorKindPattern::NamedAccessors => hash.write_u8(1),
+                        SelectorKindPattern::AnySubscript => hash.write_u8(2),
+                        SelectorKindPattern::Exact(kind) => {
+                            hash.write_u8(3);
+                            hash.write_u8(match kind {
+                                SelectorKind::Getter => 0,
+                                SelectorKind::Setter => 1,
+                                SelectorKind::Method => 2,
+                                SelectorKind::SubscriptGet => 3,
+                                SelectorKind::SubscriptSet => 4,
+                            });
+                        }
+                    }
+                    hash.write_u8(u8::from(pattern.has_gap));
+                    for slots in [&pattern.prefix, &pattern.suffix] {
+                        hash.write_u32(slots.len() as u32);
+                        for slot in slots.iter() {
+                            match slot {
+                                SelectorSlot::Positional => hash.write_u8(0),
+                                SelectorSlot::Label(label) => { hash.write_u8(1); hash.write_str(label); }
+                            }
+                        }
+                    }
                 }
                 MemberProjectionArgument::Kinded(TypeMemberArgument::RecordRow(row)) => {
                     hash.write_u8(2);
@@ -523,6 +639,9 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                         work.push((child, false));
                     }
                 }
+                StaticValueData::BoundFamily(family) => {
+                    work.push((family.receiver, false));
+                }
                 _ => {}
             }
         }
@@ -627,6 +746,31 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 for (symbol, value) in labeled {
                     hash.write_str(self.values.get_symbol(symbol).ok_or("missing Pack label")?);
                     hash.write_fingerprint(self.value(value)?);
+                }
+            }
+            StaticValueData::BoundFamily(family) => {
+                hash.write_u8(16);
+                Self::write_stable_module(&mut hash, &self.stable_module(&family.allocation.root.owner_module));
+                hash.write_fingerprint(family.allocation.root.owner);
+                hash.write_fingerprint(family.allocation.root.revision);
+                hash.write_u64(family.allocation.ordinal);
+                hash.write_fingerprint(self.value(family.receiver)?);
+                hash.write_fingerprint(self.ty(family.receiver_type)?);
+                hash.write_fingerprint(self.ty(family.family_type)?);
+                match &family.spec {
+                    crate::checker::associated::BehavioralFamilySpec::Exact(selector) => {
+                        hash.write_u8(0);
+                        hash.write_str(&selector.encode());
+                    }
+                    crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => {
+                        hash.write_u8(1);
+                        hash.write_str(&pattern.encode());
+                    }
+                }
+                Self::write_stable_module(&mut hash, &self.stable_module(&family.viewer));
+                hash.write_u32(family.members.len() as u32);
+                for member in family.members.iter() {
+                    Self::write_stable_callable(&mut hash, &self.stable_callable(member));
                 }
             }
             StaticValueData::LayoutSlot(id) => {

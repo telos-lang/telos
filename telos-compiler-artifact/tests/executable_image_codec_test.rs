@@ -70,6 +70,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         associated_targets: Vec::new(),
         family_descriptors: Vec::new(),
         conditional_families: Vec::new(),
+        acquired_families: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
@@ -1157,4 +1158,114 @@ fn intrinsic_context_metadata_round_trips_and_rejects_invalid_wire_tag() {
     *malformed.last_mut().unwrap() = 2;
     let mut budget = AllocationBudget::new(1024 * 1024);
     assert!(PortablePrototypeV1::decode(&malformed, &ValidationLimits::default(), &ExecutablePrototypeLimitsV1::default(), &mut budget).is_err());
+}
+
+#[test]
+fn acquired_family_inventory_round_trips_and_requires_schema_sixteen() {
+    use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
+    use telos_compiler_artifact::executable::semantic::{PortableAcquiredFamilyMemberV1, PortableAcquiredFamilyV1};
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v15(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let old = original.encode().unwrap();
+    let mut callable = dependency_callable();
+    callable.selector = "read(_)".into();
+    original.semantic_pools[0].acquired_families.push(PortableAcquiredFamilyV1 {
+        members: vec![PortableAcquiredFamilyMemberV1 {
+            callable,
+            selector: "read(_)".into(),
+            positional_rest: true,
+            labeled_rest: false,
+        }],
+        conditional: None,
+    });
+    original.constants.push(ConstantRecipeV1::SelectorPattern {
+        pattern: SelectorPatternV1 {
+            base: SelectorBaseV1::Named { name: "read".into() },
+            kind: SelectorKindPatternV1::AnyNamed,
+            prefix: Vec::new(),
+            suffix: Vec::new(),
+            has_gap: true,
+        },
+    });
+    original.prototypes[0].constants.push(ConstantId(0));
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::MakeAcquiredFamily {
+            spec: 0,
+            kind: PortableFamilyKindV1::Pattern,
+            inventory: 0,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    assert!(original.encode().unwrap_err().to_string().contains("schema 16"));
+    original.compatibility = ExecutableCompatibilityV1::current_v16(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let legacy = ExecutableImageV1::decode(&old, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert!(legacy.semantic_pools[0].acquired_families.is_empty());
+
+    let mut bad_index = original.clone();
+    bad_index.prototypes[0].code[1] = PortableInstructionV1::MakeAcquiredFamily {
+        spec: 0,
+        kind: PortableFamilyKindV1::Pattern,
+        inventory: 1,
+    };
+    assert!(bad_index.encode().unwrap_err().to_string().contains("invalid acquired Family operand"));
+    let mut bad_kind = original.clone();
+    bad_kind.prototypes[0].code[1] = PortableInstructionV1::MakeAcquiredFamily {
+        spec: 0,
+        kind: PortableFamilyKindV1::Exact,
+        inventory: 0,
+    };
+    assert!(bad_kind.encode().unwrap_err().to_string().contains("invalid acquired Family operand"));
+    let mut bad_constant = original.clone();
+    bad_constant.prototypes[0].code[1] = PortableInstructionV1::MakeAcquiredFamily {
+        spec: 1,
+        kind: PortableFamilyKindV1::Pattern,
+        inventory: 0,
+    };
+    assert!(bad_constant.encode().unwrap_err().to_string().contains("invalid acquired Family operand"));
+
+    original.semantic_pools[0].acquired_families[0].members[0].selector = "other(_)".into();
+    assert!(original.encode().unwrap_err().to_string().contains("declaration domain"));
+}
+
+#[test]
+fn attributes_schema_one_preserves_pre_acquisition_pool_wire_layout() {
+    use telos_compiler_artifact::attribute::{AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1};
+    use telos_compiler_artifact::executable::semantic::PortableAcquiredFamilyV1;
+    let mut section = AttributeArtifactSectionV1 {
+        semantic_modules: vec![],
+        executable: Some(PortableExecutableAttributeSectionV1 {
+            semantic_pool: empty_semantic_pool(),
+            hidden_layouts: vec![],
+            method_chains: vec![],
+            representations: vec![],
+            registrations: vec![],
+            reflections: vec![],
+        }),
+    };
+    // Schema 1, empty semantic module vector, Some executable section,
+    // 24 empty legacy pool vectors, absent provenance, five empty vectors.
+    let mut expected = vec![1, 0, 0, 0, 0, 0, 0, 0, 1];
+    expected.extend([0; 24 * 4 + 1 + 5 * 4]);
+    let bytes = section.encode().unwrap();
+    assert_eq!(bytes, expected, "attribute schema one must not inherit new executable-pool fields");
+    let restored = AttributeArtifactSectionV1::decode(&bytes, &ValidationLimits::default(), &AttributeSectionLimitsV1::default()).unwrap();
+    assert_eq!(restored, section);
+    section
+        .executable
+        .as_mut()
+        .unwrap()
+        .semantic_pool
+        .acquired_families
+        .push(PortableAcquiredFamilyV1 {
+            members: vec![],
+            conditional: None,
+        });
+    assert!(section.encode().is_err(), "attribute pool cannot silently lose an acquisition inventory");
 }

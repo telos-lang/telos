@@ -518,6 +518,9 @@ fn value_term_domain(store: &mut TypeStore, ty: TypeId) -> TypeMemberDomain {
             let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
             TypeMemberDomain::ValueType(store.nominal(int))
         }
+        crate::types::store::TypeData::Parameter(parameter) => {
+            TypeMemberDomain::ValueType(store.type_parameter(*parameter).value_classifier.unwrap_or(ty))
+        }
         _ => TypeMemberDomain::ValueType(ty),
     }
 }
@@ -571,6 +574,14 @@ pub fn validate_type_member_arguments(
                         }
                     }
                     TypeMemberArgument::Const(ConstTerm::Int(_)) => const_int_kind,
+                    TypeMemberArgument::Const(ConstTerm::SelectorPattern(_)) => {
+                        let classifier = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern));
+                        return Err(TypeMemberApplicationError::ArgumentDomainMismatch {
+                            index,
+                            expected: TypeMemberDomain::Kind(*expected),
+                            actual: TypeMemberDomain::ValueType(classifier),
+                        });
+                    }
                     TypeMemberArgument::RecordRow(_) => KindId::RECORD_ROW,
                 };
                 if actual != *expected {
@@ -588,6 +599,9 @@ pub fn validate_type_member_arguments(
                         let integer = store.exact_int(value.clone());
                         value_term_domain(store, integer)
                     }
+                    TypeMemberArgument::Const(ConstTerm::SelectorPattern(_)) => TypeMemberDomain::ValueType(
+                        store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern)),
+                    ),
                     TypeMemberArgument::RecordRow(_) => TypeMemberDomain::Kind(KindId::RECORD_ROW),
                 };
                 if actual != TypeMemberDomain::ValueType(*expected_ty) {
@@ -633,12 +647,14 @@ fn authenticate_intrinsic_source_owner(
 
 fn intrinsic_operation_signature(store: &mut TypeStore, operation: IntrinsicTypeOperation, selector: &TypeMemberSelector) -> (TypeMemberSignature, KindId) {
     let (param_kinds, expected_result_kind) = operation.signature_kinds(store);
+    let pattern_type = (operation == IntrinsicTypeOperation::ProtocolPick)
+        .then(|| store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern)));
     let parameters = param_kinds
         .iter()
         .enumerate()
         .map(|(index, &kind)| TypeMemberParameter {
             name: format!("arg{index}").into_boxed_str(),
-            domain: TypeMemberDomain::Kind(kind),
+            domain: pattern_type.map_or(TypeMemberDomain::Kind(kind), TypeMemberDomain::ValueType),
         })
         .collect::<Vec<_>>()
         .into_boxed_slice();
@@ -1089,6 +1105,8 @@ pub fn lookup_intrinsic_type_operation(owner: IntrinsicTypeOwner, selector: &Typ
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ConstTerm {
     Int(StaticInt),
+    /// Canonical selector-pattern value, including exact selector patterns.
+    SelectorPattern(telos_common::selector::SelectorPattern),
 }
 
 /// The subject of a generalized type-level projection.

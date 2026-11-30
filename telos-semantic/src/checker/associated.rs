@@ -112,7 +112,7 @@ pub enum CallableReferenceResolutionKind {
 }
 
 /// Source-independent selector specification for an ordinary bound family.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BehavioralFamilySpec {
     Exact(Selector),
     Pattern(SelectorPattern),
@@ -312,25 +312,34 @@ pub fn resolve_bound_behavioral_family(
     let mut members = Vec::new();
     let mut seen = HashSet::new();
 
-    let receiver_data_info = if receiver_form.is_none() {
-        let data_receiver = super::expression::data_component_receiver(ctx, receiver_type);
-        ctx.store
-            .nominal_origin_declaration(data_receiver)
-            .cloned()
-            .and_then(|decl_id| ctx.data_info(&decl_id).cloned().map(|info| (data_receiver, info)))
-    } else {
-        None
-    };
-
     match &spec {
         BehavioralFamilySpec::Exact(selector) => {
-            if let crate::dispatch::ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+            let resolution = ctx.resolve_dispatch_target_with_specialization(
                 receiver_type,
                 receiver_form,
                 receiver_form.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
                 selector,
                 lookup,
-            ) {
+            );
+            if matches!(resolution, crate::dispatch::ResolvedDispatchResult::Missing { .. }) {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AssociatedMemberMissing,
+                    format!("cannot acquire exact Family for missing selector `{}`", selector.encode()),
+                    range,
+                ));
+                return Err(AssociatedResolutionError);
+            }
+            if let crate::dispatch::ResolvedDispatchResult::Found(resolved) = resolution {
+                if resolved.access_denied {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::MemberInaccessible,
+                        format!("cannot acquire inaccessible Family operation `{}`", selector.encode()),
+                        range,
+                    ));
+                    return Err(AssociatedResolutionError);
+                }
                 if let Some(callable_type) = callable_type_from_signature(ctx, &resolved.signature) {
                     let member_kind = if selector.kind == SelectorKind::Getter {
                         crate::types::family::FamilyMemberTypeKind::Value
@@ -347,24 +356,10 @@ pub fn resolve_bound_behavioral_family(
                         trait_dispatch: resolved.trait_dispatch.clone(),
                     });
                 }
-            } else if selector.kind == SelectorKind::Getter
-                && let SelectorBase::Named(name) = &selector.base
-                && let Some((data_receiver, data_info)) = &receiver_data_info
-                && let Some(component) = data_info.find_component(name)
-            {
-                let component_type = specialize_data_component_type(ctx.store, data_info, *data_receiver, component);
-                members.push(BoundBehavioralMember {
-                    operation: FamilyOperationShape::getter(),
-                    member_kind: crate::types::family::FamilyMemberTypeKind::Value,
-                    target: InvocationTargetId::DataComponent(component.id.clone()),
-                    callable_type: component_type,
-                    conditional: None,
-                    conditional_capability: None,
-                    trait_dispatch: None,
-                });
             }
         }
-        BehavioralFamilySpec::Pattern(SelectorPattern { base, .. }) => {
+        BehavioralFamilySpec::Pattern(pattern) => {
+            let base = &pattern.base;
             let mut selectors = Vec::new();
             if let TypeData::ExactCase { variant, .. } = ctx.store.get(receiver_form.unwrap_or(receiver_type)) {
                 let variant = ctx.store.variant_identity(*variant).clone();
@@ -438,11 +433,14 @@ pub fn resolve_bound_behavioral_family(
                 let crate::dispatch::ResolvedDispatchResult::Found(resolved) = resolution else {
                     continue;
                 };
+                // A pattern selects the acquiring viewer's visible surface,
+                // not every behavior sharing its base.
+                if resolved.access_denied || !resolved.signature.intersects_selector_pattern(pattern) {
+                    continue;
+                }
                 let Some(callable_type) = callable_type_from_signature(ctx, &resolved.signature) else {
-                    // A family may still be constructed when declaration type
-                    // knowledge is incomplete. Omit only the static candidate;
-                    // runtime keeps the live receiver-bound selector pattern
-                    // authoritative.
+                    // An incomplete signature cannot contribute a proven
+                    // operation to the typed acquisition inventory.
                     continue;
                 };
                 let member_kind = if selector.kind == SelectorKind::Getter {
@@ -460,44 +458,28 @@ pub fn resolve_bound_behavioral_family(
                     trait_dispatch: resolved.trait_dispatch.clone(),
                 });
             }
-            if let (BehavioralFamilySpec::Pattern(pattern), Some((data_receiver, data_info))) = (&spec, &receiver_data_info) {
-                for component in &data_info.components {
-                    let candidate_names = std::iter::once(component.local_name.as_ref()).chain(
-                        component
-                            .external_label
-                            .as_deref()
-                            .filter(|label| *label != component.local_name.as_ref()),
-                    );
-                    if candidate_names.into_iter().any(|name| {
-                        Selector::getter(name).is_ok_and(|sel| pattern.matches(&sel) && seen.insert(sel))
-                    }) {
-                        let component_type = specialize_data_component_type(ctx.store, data_info, *data_receiver, component);
-                        members.push(BoundBehavioralMember {
-                            operation: FamilyOperationShape::getter(),
-                            member_kind: crate::types::family::FamilyMemberTypeKind::Value,
-                            target: InvocationTargetId::DataComponent(component.id.clone()),
-                            callable_type: component_type,
-                            conditional: None,
-                            conditional_capability: None,
-                            trait_dispatch: None,
-                        });
-                    }
-                }
-            }
         }
     }
 
-    let family_members = members.iter().map(|member| match member.member_kind {
-        crate::types::family::FamilyMemberTypeKind::Value => crate::types::family::FamilyMemberType::value(member.operation.clone(), member.callable_type),
-        crate::types::family::FamilyMemberTypeKind::Callable => {
-            crate::types::family::FamilyMemberType::callable(member.operation.clone(), member.callable_type)
-        }
-    });
+    let family_members = members
+        .iter()
+        .map(|member| match member.member_kind {
+            crate::types::family::FamilyMemberTypeKind::Value => {
+                let crate::types::store::TypeData::Callable(callable) = ctx.store.get(member.callable_type) else {
+                    unreachable!("behavioral Getter family members originate from canonical callable signatures")
+                };
+                crate::types::family::FamilyMemberType::value(member.operation.clone(), callable.return_type)
+            }
+            crate::types::family::FamilyMemberTypeKind::Callable => {
+                crate::types::family::FamilyMemberType::callable(member.operation.clone(), member.callable_type)
+            }
+        })
+        .collect::<Vec<_>>();
     let family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
     Ok((lookup_owner, family_type, members))
 }
 
-fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature) -> Option<TypeId> {
+pub(super) fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature) -> Option<TypeId> {
     let return_type = signature.return_type.ty()?;
     let parameters = signature
         .parameters
@@ -751,63 +733,8 @@ pub fn specialize_associated_member(
                 target: Some(InvocationTargetId::DataConstructor(dc.clone())),
             })
         }
-        AssociatedMemberId::DataComponent(dc) => {
-            let Some(dinfo) = ctx.data_info(&dc.owner).cloned() else {
-                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::AssociatedMemberMissing,
-                    format!("data declaration `{}` not found", dc.owner.name),
-                    range,
-                ));
-                return Err(AssociatedResolutionError);
-            };
-            let Some(component) = dinfo.components.iter().find(|c| c.id == *dc).cloned() else {
-                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::AssociatedMemberMissing,
-                    format!("data component `{}` of `{}` not found", dc.index, dc.owner.name),
-                    range,
-                ));
-                return Err(AssociatedResolutionError);
-            };
-            let env = crate::types::specialization::specialize_receiver_to_owner(
-                ctx.store,
-                &ctx.hierarchy,
-                owner.owner_form,
-                &owner.lookup_owner,
-                &ctx.control,
-            )
-            .map_err(|failure| {
-                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::AssociatedOwnerUnresolved,
-                    format!("cannot specialize associated owner: {failure:?}"),
-                    range,
-                ));
-                AssociatedResolutionError
-            })?
-            .environment;
-            let owner_type = TypeView::new(dinfo.constructor.result_type_template, env.clone()).materialize(ctx.store);
-            let declared_type = component
-                .declared_type
-                .canonical_type()
-                .unwrap_or_else(|| if component.declared_type.is_dynamic() { ctx.store.any() } else { owner_type });
-            let component_type = TypeView::new(declared_type, env).materialize(ctx.store);
-            let callable_ty = ctx.store.callable(CallableType {
-                parameters: Box::new([CallableParameterType {
-                    label: None,
-                    ty: owner_type,
-                    rest: telos_ast::ast::RestMode::None,
-                }]),
-                return_type: component_type,
-            });
-            Ok(SpecializedAssociatedMember {
-                member: member_id.clone(),
-                operation: FamilyOperationShape::getter(),
-                value_type: callable_ty,
-                target: Some(InvocationTargetId::DataComponent(dc.clone())),
-            })
-        }
+        // Components identify storage and cannot supply associated behavior.
+        AssociatedMemberId::DataComponent(_) => Err(AssociatedResolutionError),
         AssociatedMemberId::TypeMember(_) => Err(AssociatedResolutionError),
     }
 }

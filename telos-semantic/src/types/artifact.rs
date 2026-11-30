@@ -683,6 +683,7 @@ impl<'identity> ExportIds<'identity> {
                             Ok(match argument {
                                 TypeMemberArgument::Type(ty) => TypeMemberArgumentV1::Type { ty: self.ty(*ty)? },
                                 TypeMemberArgument::Const(ConstTerm::Int(value)) => TypeMemberArgumentV1::ConstInt { decimal: value.to_string() },
+                                TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern)) => TypeMemberArgumentV1::SelectorPattern { pattern: pattern_argument_out(pattern) },
                                 TypeMemberArgument::RecordRow(row) => TypeMemberArgumentV1::RecordRow { row: self.row(*row)? },
                             })
                         })
@@ -897,6 +898,9 @@ impl<'identity> ExportIds<'identity> {
                                 crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgumentV1::Type { ty: self.scoped(*ty)? },
                                 crate::types::type_lambda::ScopedTypeMemberArgument::Const(ConstTerm::Int(val)) => {
                                     ScopedTypeMemberArgumentV1::ConstInt { decimal: val.to_string() }
+                                }
+                                crate::types::type_lambda::ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern)) => {
+                                    ScopedTypeMemberArgumentV1::SelectorPattern { pattern: pattern_argument_out(pattern) }
                                 }
                                 crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(row) => {
                                     ScopedTypeMemberArgumentV1::RecordRow { row: self.scoped(*row)? }
@@ -1312,7 +1316,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                         match argument {
                             TypeMemberArgument::Type(value) => self.visit_type(*value)?,
                             TypeMemberArgument::RecordRow(value) => self.visit_row(*value)?,
-                            TypeMemberArgument::Const(ConstTerm::Int(_)) => {}
+                            TypeMemberArgument::Const(_) => {}
                         }
                     }
                 }
@@ -1782,6 +1786,74 @@ fn selector_out(value: &TypeMemberSelector) -> TypeMemberSelectorV1 {
         TypeMemberSelector::Subscript => TypeMemberSelectorV1::Subscript,
     }
 }
+
+fn pattern_argument_out(pattern: &SelectorPattern) -> SelectorPatternArgumentV1 {
+    use telos_common::selector::SelectorKindPattern;
+    let kind = |kind| match kind {
+        SelectorKind::Getter => SelectorKindV1::Getter,
+        SelectorKind::Setter => SelectorKindV1::Setter,
+        SelectorKind::Method => SelectorKindV1::Method,
+        SelectorKind::SubscriptGet => SelectorKindV1::SubscriptGet,
+        SelectorKind::SubscriptSet => SelectorKindV1::SubscriptSet,
+    };
+    let slots = |slots: &[SelectorSlot]| slots.iter().map(|slot| match slot {
+        SelectorSlot::Positional => SelectorSlotV1::Positional,
+        SelectorSlot::Label(name) => SelectorSlotV1::Label { name: name.clone() },
+    }).collect();
+    SelectorPatternArgumentV1 {
+        base: match &pattern.base {
+            SelectorBase::Named(name) => TypeMemberSelectorV1::Named { name: name.clone() },
+            SelectorBase::Subscript => TypeMemberSelectorV1::Subscript,
+        },
+        kind: match &pattern.kind {
+            SelectorKindPattern::AnyNamed => SelectorKindPatternV1::AnyNamed,
+            SelectorKindPattern::NamedAccessors => SelectorKindPatternV1::NamedAccessors,
+            SelectorKindPattern::AnySubscript => SelectorKindPatternV1::AnySubscript,
+            SelectorKindPattern::Exact(value) => SelectorKindPatternV1::Exact { kind: kind(*value) },
+        },
+        prefix: slots(&pattern.prefix),
+        suffix: slots(&pattern.suffix),
+        has_gap: pattern.has_gap,
+    }
+}
+
+pub(crate) fn pattern_argument_in(pattern: &SelectorPatternArgumentV1, allocations: &mut AllocationBudget) -> Result<SelectorPattern, ArtifactError> {
+    use telos_common::selector::SelectorKindPattern;
+    let base = match &pattern.base {
+        TypeMemberSelectorV1::Named { name } => SelectorBase::Named(allocations.string(name).map_err(ArtifactError::Allocation)?),
+        TypeMemberSelectorV1::Subscript => SelectorBase::Subscript,
+    };
+    let kind = match &pattern.kind {
+        SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
+        SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
+        SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,
+        SelectorKindPatternV1::Exact { kind } => SelectorKindPattern::Exact(match kind {
+            SelectorKindV1::Getter => SelectorKind::Getter,
+            SelectorKindV1::Setter => SelectorKind::Setter,
+            SelectorKindV1::Method => SelectorKind::Method,
+            SelectorKindV1::SubscriptGet => SelectorKind::SubscriptGet,
+            SelectorKindV1::SubscriptSet => SelectorKind::SubscriptSet,
+        }),
+    };
+    let mut convert = |slots: &[SelectorSlotV1]| -> Result<Box<[SelectorSlot]>, ArtifactError> {
+        let mut result = allocations.vector(slots.len()).map_err(ArtifactError::Allocation)?;
+        for slot in slots {
+            result.push(match slot {
+                SelectorSlotV1::Positional => SelectorSlot::Positional,
+                SelectorSlotV1::Label { name } => SelectorSlot::Label(allocations.string(name).map_err(ArtifactError::Allocation)?),
+            });
+        }
+        allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
+    };
+    let prefix = convert(&pattern.prefix)?;
+    let suffix = convert(&pattern.suffix)?;
+    if !pattern.has_gap && let SelectorKindPattern::Exact(exact_kind) = kind {
+        if !suffix.is_empty() { return Err(invalid("exact selector pattern has a suffix")); }
+        let selector = Selector::new(base, exact_kind, prefix).map_err(|_| invalid("invalid exact selector pattern"))?;
+        return Ok(SelectorPattern { base: selector.base, kind: SelectorKindPattern::Exact(selector.kind), prefix: selector.slots, suffix, has_gap: false });
+    }
+    SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
+}
 fn operation_out(value: &FamilyOperationShape) -> OperationV1 {
     OperationV1 {
         kind: match value.kind {
@@ -2083,6 +2155,39 @@ impl TypeRelocation {
 mod artifact_relocation_validation_tests {
     use super::{TypeExportContext, TypeStore};
     use telos_compiler_artifact::ValidationLimits;
+
+    #[test]
+    fn selector_pattern_arguments_survive_type_graph_round_trip() {
+        use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector};
+        use crate::types::{KindId, TypeData};
+        use telos_common::selector::{Selector, SelectorPattern};
+
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut source = TypeStore::new();
+        let subject = source.any();
+        let pattern = SelectorPattern::exact(&Selector::getter("render").unwrap());
+        let projection = source.type_member_projection(TypeLevelProjection {
+            subject: ProjectionSubject::Type(subject),
+            selector: TypeMemberSelector::Named("Pick".into()),
+            arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
+            source_declaration: None,
+            viewer: None,
+        }, KindId::TYPE);
+        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+        let wire_id = export.ty(projection).unwrap();
+        let graph = export.project_graph(&source, &limits).unwrap();
+        let bytes = graph.encode().unwrap();
+        let mut older_schema = bytes.clone();
+        older_schema[..4].copy_from_slice(&4u32.to_le_bytes());
+        assert!(telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&older_schema, &limits).is_err());
+        let decoded = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&bytes, &limits).unwrap();
+        let (restored, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+        let TypeData::TypeMemberProjection(projection) = restored.get(relocation.ty(wire_id).unwrap()) else {
+            panic!("expected a type-member projection");
+        };
+        assert_eq!(projection.arguments.as_ref(), &[TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))]);
+    }
 
     #[test]
     fn type_graph_import_rejects_duplicate_relocated_type_identity() {
@@ -3103,6 +3208,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         TypeMemberArgumentV1::ConstInt { decimal } => {
                             TypeMemberArgument::Const(ConstTerm::Int(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?))
                         }
+                        TypeMemberArgumentV1::SelectorPattern { pattern } => TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?)),
                         TypeMemberArgumentV1::RecordRow { row } => TypeMemberArgument::RecordRow(self.row(*row)?),
                     });
                 }
@@ -3268,6 +3374,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         ScopedTypeMemberArgumentV1::ConstInt { decimal } => {
                             ScopedTypeMemberArgument::Const(ConstTerm::Int(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?))
                         }
+                        ScopedTypeMemberArgumentV1::SelectorPattern { pattern } => ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?)),
                         ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped(*row)?),
                     });
                 }
@@ -3555,6 +3662,17 @@ impl PairedValueSource for Import<'_, '_, '_, '_> {
 
     fn paired_declaration(&mut self, reference: &StableDeclarationRef) -> Result<DeclarationId, ArtifactError> {
         declaration_in_with_allocation_budget(reference, self.allocations, self.owner_catalog)
+    }
+
+    fn paired_module(&mut self, reference: &StableModuleRef) -> Result<ModuleId, ArtifactError> {
+        module_in_with_allocation_budget(reference, self.allocations, self.owner_catalog)
+    }
+
+    fn paired_callable(&mut self, reference: &StableCallableRef) -> Result<CallableId, ArtifactError> {
+        match self.owner_catalog {
+            Some(catalog) => catalog.callable_with_allocation_budget(reference, self.allocations),
+            None => crate::artifact::import::import_stable_callable_with_allocation_budget(reference, self.allocations),
+        }
     }
 
     fn paired_variant(&mut self, reference: &StableVariantRef) -> Result<VariantId, ArtifactError> {

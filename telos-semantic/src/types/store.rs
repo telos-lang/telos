@@ -1679,6 +1679,12 @@ impl TypeStore {
                         return Err(StaticValueStoreError::InvalidVariantPayload);
                     }
                 }
+                StaticValueData::BoundFamily(family) => {
+                    proper(family.receiver_type)?;
+                    proper(family.family_type)?;
+                    family.validate_shape(self)?;
+                    self.values.get(family.receiver)?;
+                }
                 StaticValueData::Unit
                 | StaticValueData::Bool(_)
                 | StaticValueData::Char(_)
@@ -1851,6 +1857,7 @@ impl TypeStore {
             StaticValueData::Variant(id) => return self.values.get_variant(id).ok().map(|variant| variant.result_type),
             StaticValueData::Sequence(id) => return self.values.get_sequence(id).ok().map(|sequence| sequence.result_type),
             StaticValueData::LayoutSlot(id) => return self.values.get_layout_slot(id).ok().map(|slot| slot.result_type),
+            StaticValueData::BoundFamily(family) => return Some(family.family_type),
             StaticValueData::Type(ty) => return Some(self.classifier_of_kind(self.kind_of(ty))),
             StaticValueData::Tuple(id) => {
                 let children = self.values.get_tuple(id).ok()?.to_vec();
@@ -3508,6 +3515,7 @@ impl TypeStore {
                         .map(|arg| match arg {
                             super::type_member::TypeMemberArgument::Type(ty) => self.format_type(*ty),
                             super::type_member::TypeMemberArgument::Const(super::type_member::ConstTerm::Int(i)) => i.to_string(),
+                            super::type_member::TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern)) => format!("#{pattern}"),
                             super::type_member::TypeMemberArgument::RecordRow(r) => format!("{r:?}"),
                         })
                         .collect::<Vec<_>>()

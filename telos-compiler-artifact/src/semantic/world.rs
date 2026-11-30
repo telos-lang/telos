@@ -12,7 +12,7 @@ use crate::semantic::aggregates::{
     DeclaredTypeFactV1, GenericSignatureV1, StructuralPrimaryContractsV1, StructuralPrimaryContractsV2, TraitRefV1, TypeTermV1, UnknownReasonV1,
 };
 use crate::semantic::operational::OperationalOpV1;
-use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1};
+use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1};
 use crate::semantic::type_store::{
     ArtifactKindId, ArtifactStaticConstructorId, ArtifactStaticDomainId, ArtifactTypeId, ArtifactTypeParameterId, StaticArgumentV1, TypeGraphV1,
     TypeMemberSelectorV1,
@@ -386,6 +386,7 @@ tagged!(CallableDefinitionOriginV1 {
 tagged!(CallableDefinitionBodyProvenanceV1 {
     0 => SourceBody,
     1 => GeneratedDelegation { target_field: Box<str> },
+    2 => GeneratedDataComponentProjection { owner: StableDeclarationRef, index: u32 },
 });
 
 record!(CoveringImplParameterBindingV1 {
@@ -2304,11 +2305,35 @@ tagged!(StaticConstantOutcomeV1 {
     0 => Reduced { value: ArtifactStaticValueId }
 });
 
+/// Input revision used by generative static evaluation. Older semantic worlds
+/// retained only the low word of the initializer fingerprint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StaticConstantInputRevision(pub Fingerprint128);
+
+impl Wire for StaticConstantInputRevision {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_v3_world {
+            let low = u64::try_from(u128::from_be_bytes(self.0.0))
+                .map_err(|_| invalid("static constant input revision does not fit semantic world V3"))?;
+            low.write(out)
+        } else {
+            self.0.write(out)
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.semantic_world_schema {
+            Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V27 => Ok(Self(Fingerprint128::from_u128(u64::read(input)?.into()))),
+            _ => Ok(Self(Fingerprint128::read(input)?)),
+        }
+    }
+}
+
 record!(StaticConstantRecordV1 {
     symbol: StaticConstantSymbolV1,
     declaration_source: SpanV1,
     initializer_source: SpanV1,
-    input_fingerprint: u64,
+    input_fingerprint: StaticConstantInputRevision,
     dependencies: Vec<StaticSemanticDependencyV1>,
     static_constant_reads: Vec<StaticConstantSymbolV1>,
     record_key_static_constant_reads: Vec<StaticConstantSymbolV1>,
@@ -2401,18 +2426,18 @@ record!(BehavioralFamilyDenotationV1 {
     members: Vec<CapturedBehavioralMemberV1>,
 });
 
-tagged!(BehavioralFamilySpecV1 {
+tagged!(#[derive(serde::Serialize)] BehavioralFamilySpecV1 {
     0 => Exact { selector: ExactSelectorV1 },
     1 => Pattern { pattern: SelectorPatternSpecV1 }
 });
 
-record!(ExactSelectorV1 {
+record!(#[derive(serde::Serialize)] ExactSelectorV1 {
     base: TypeMemberSelectorV1,
     kind: SelectorKindV1,
     slots: Vec<SelectorSlotV1>,
 });
 
-record!(SelectorPatternSpecV1 {
+record!(#[derive(serde::Serialize)] SelectorPatternSpecV1 {
     base: TypeMemberSelectorV1,
     kind: SelectorKindPatternV1,
     prefix: Vec<SelectorSlotV1>,
@@ -2420,7 +2445,7 @@ record!(SelectorPatternSpecV1 {
     has_gap: bool,
 });
 
-tagged!(SelectorKindV1 {
+tagged!(#[derive(serde::Serialize)] SelectorKindV1 {
     0 => Getter,
     1 => Setter,
     2 => Method,
@@ -2428,14 +2453,14 @@ tagged!(SelectorKindV1 {
     4 => SubscriptSet,
 });
 
-tagged!(SelectorKindPatternV1 {
+tagged!(#[derive(serde::Serialize)] SelectorKindPatternV1 {
     0 => AnyNamed,
     1 => NamedAccessors,
     2 => AnySubscript,
     3 => Exact { kind: SelectorKindV1 }
 });
 
-tagged!(SelectorSlotV1 {
+tagged!(#[derive(serde::Serialize)] SelectorSlotV1 {
     0 => Positional,
     1 => Label { label: Box<str> }
 });
@@ -2556,7 +2581,11 @@ impl StructuralValidationAuthority<'_> {
     /// Reports whether `owner` belongs to a project with no declaration shell
     /// in this world, i.e. an upstream authority this world only references.
     pub(super) fn is_upstream(&self, owner: &StableDeclarationRef) -> bool {
-        let local = |declaration: &StableDeclarationRef| declaration.module.project == owner.module.project;
+        self.is_upstream_project(&owner.module.project)
+    }
+
+    fn is_upstream_project(&self, project: &StableProjectRef) -> bool {
+        let local = |declaration: &StableDeclarationRef| &declaration.module.project == project;
         let published = match self {
             Self::V1(contracts) => contracts.declaration_shells.iter().any(|row| local(&row.declaration)),
             Self::V2(contracts) => contracts.declaration_shells.iter().any(|row| local(&row.declaration)),
@@ -2767,6 +2796,8 @@ pub(super) struct SemanticWorldValidationView<'a> {
     pub(super) static_case_signatures: &'a [StaticCaseSignatureRecordV1],
     pub(super) associated_surfaces: &'a [AssociatedSurfaceRecordV1],
     pub(super) static_callable_bodies: Option<&'a [StaticCallableBodyRecordV1]>,
+    upstream_callable_authority: Option<&'a dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    external_callable_projects: Option<&'a [StableProjectRef]>,
 }
 
 impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
@@ -2794,6 +2825,8 @@ impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
             static_case_signatures: &world.static_case_signatures,
             associated_surfaces: &world.associated_surfaces,
             static_callable_bodies: None,
+            upstream_callable_authority: None,
+            external_callable_projects: None,
         }
     }
 }
@@ -2897,6 +2930,18 @@ impl SemanticWorldValidationView<'_> {
         for signature in self.callable_signatures {
             validate_callable_signature(signature, limits)?;
         }
+        // Static value graphs (including values paired with types) carry
+        // executable acquisition evidence, not merely descriptive metadata.
+        // Apply the same exact callable authority check as denotations.
+        for graph in [self.static_values, &self.type_graph.values] {
+            for value in &graph.values {
+                if let StaticValueV1::BoundFamily { members, .. } = value {
+                    for callable in members {
+                        self.validate_behavioral_callable(callable, allocations)?;
+                    }
+                }
+            }
+        }
         validate_static_definitions(self, limits, allocations)?;
         validate_static_constants(self, limits)?;
         if self.callable_definitions.windows(2).any(|pair| pair[0].callable >= pair[1].callable) {
@@ -2904,6 +2949,16 @@ impl SemanticWorldValidationView<'_> {
         }
         for definition in self.callable_definitions {
             validate_callable_definition(definition, self.type_graph, limits)?;
+            if let CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { owner, index } = &definition.body_provenance {
+                if let Some(data) = self.structural.data_contracts().iter().find(|data| &data.owner == owner) {
+                    let component = data.components.get(*index as usize).ok_or_else(|| invalid("generated getter references an absent data component"))?;
+                    if component.local_name.starts_with('_') || component.local_name.as_ref() != definition.signature.selector.as_ref() {
+                        return Err(invalid("generated getter selector disagrees with its data component"));
+                    }
+                } else if !self.structural.is_upstream(owner) {
+                    return Err(invalid("generated getter has no data declaration authority"));
+                }
+            }
             if let Ok(index) = self
                 .callable_signatures
                 .binary_search_by(|signature| signature.callable.cmp(&definition.callable))
@@ -3380,7 +3435,7 @@ impl SemanticWorldValidationView<'_> {
                         }
                         for member in members {
                             validate_family_operation_shape(&member.operation, limits)?;
-                            self.validate_invocation_target(&member.target)?;
+                            self.validate_invocation_target(&member.target, allocations)?;
                             self.validate_denotation_type(member.callable_type)?;
                             if let Some(conditional) = &member.conditional {
                                 self.validate_conditional_dispatch_selection(conditional)?;
@@ -3418,7 +3473,7 @@ impl SemanticWorldValidationView<'_> {
                                 if !self.invocation_target_matches_associated_member(target, member) {
                                     return Err(invalid("associated callable-reference target does not match its member"));
                                 }
-                                self.validate_invocation_target(target)?;
+                                self.validate_invocation_target(target, allocations)?;
                                 self.validate_denotation_type(*callable_type)?;
                             }
                             CallableReferenceAssociatedKindV1::Family {
@@ -3437,7 +3492,7 @@ impl SemanticWorldValidationView<'_> {
                                         if !self.invocation_target_matches_associated_member(target, &member.member) {
                                             return Err(invalid("associated callable-reference family target does not match its member"));
                                         }
-                                        self.validate_invocation_target(target)?;
+                                        self.validate_invocation_target(target, allocations)?;
                                     }
                                 }
                             }
@@ -3456,7 +3511,7 @@ impl SemanticWorldValidationView<'_> {
                     } => {
                         validate_family_operation_shape(operation, limits)?;
                         if let Some(target) = target {
-                            self.validate_invocation_target(target)?;
+                            self.validate_invocation_target(target, allocations)?;
                         }
                         self.validate_denotation_type(*callable_type)?;
                         self.validate_denotation_type(*result_type)?;
@@ -3468,7 +3523,7 @@ impl SemanticWorldValidationView<'_> {
                         for candidate in candidates {
                             validate_family_operation_shape(&candidate.operation, limits)?;
                             if let Some(target) = &candidate.target {
-                                self.validate_invocation_target(target)?;
+                                self.validate_invocation_target(target, allocations)?;
                             }
                             self.validate_denotation_type(candidate.callable_type)?;
                         }
@@ -3535,7 +3590,7 @@ impl SemanticWorldValidationView<'_> {
                     _ => {}
                 }
                 if let Some(denotation) = &binding.denotation {
-                    self.validate_callable_denotation(denotation, limits)?;
+                    self.validate_callable_denotation(denotation, limits, allocations)?;
                 }
             }
             for expression in analysis.expressions {
@@ -3573,7 +3628,7 @@ impl SemanticWorldValidationView<'_> {
                     _ => {}
                 }
                 if let Some(denotation) = &expression.denotation {
-                    self.validate_callable_denotation(denotation, limits)?;
+                    self.validate_callable_denotation(denotation, limits, allocations)?;
                 }
             }
         }
@@ -3637,7 +3692,7 @@ impl SemanticWorldValidationView<'_> {
         Ok(())
     }
 
-    fn validate_callable_denotation(&self, denotation: &SemanticDenotationV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+    fn validate_callable_denotation(&self, denotation: &SemanticDenotationV1, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         match denotation {
             SemanticDenotationV1::TypeForm { ty } => self.validate_denotation_type(*ty),
             SemanticDenotationV1::Kind { kind } => self.validate_denotation_kind(*kind),
@@ -3711,7 +3766,7 @@ impl SemanticWorldValidationView<'_> {
                     self.validate_denotation_type(*owner_form)?;
                     self.validate_associated_member_owner(lookup_owner, member)?;
                     if let Some(target) = target {
-                        self.validate_invocation_target(target)?;
+                        self.validate_invocation_target(target, allocations)?;
                         if !self.invocation_target_matches_associated_member(target, member) {
                             return Err(invalid("associated exact-value target disagrees with its captured member"));
                         }
@@ -3751,7 +3806,7 @@ impl SemanticWorldValidationView<'_> {
                             return Err(invalid("associated-family capture contains a member absent from its declaration family"));
                         }
                         if let Some(target) = &member.target {
-                            self.validate_invocation_target(target)?;
+                            self.validate_invocation_target(target, allocations)?;
                             if !self.invocation_target_matches_associated_member(target, &member.member) {
                                 return Err(invalid("associated-family member target disagrees with its captured member"));
                             }
@@ -3771,7 +3826,7 @@ impl SemanticWorldValidationView<'_> {
                 }
                 for member in &family.members {
                     validate_family_operation_shape(&member.operation, limits)?;
-                    self.validate_invocation_target(&member.target)?;
+                    self.validate_invocation_target(&member.target, allocations)?;
                     if let Some(conditional) = &member.conditional {
                         self.validate_conditional_dispatch_selection(conditional)?;
                         if !matches!(&member.target, InvocationTargetV1::Behavioral { callable } if callable == &conditional.callable) {
@@ -3880,28 +3935,49 @@ impl SemanticWorldValidationView<'_> {
         }
     }
 
-    fn validate_invocation_target(&self, target: &InvocationTargetV1) -> Result<(), ArtifactError> {
+    fn validate_behavioral_callable(&self, callable: &StableCallableRef, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+        let project = stable_callable_project(callable);
+        // A scoped admission must never treat a dependency's embedded row as
+        // local authority. Only the authenticated prefix may admit that owner.
+        if self.external_callable_projects.is_some_and(|projects| projects.contains(project)) {
+            let validate = self.upstream_callable_authority.ok_or_else(|| invalid("external callable has no prefix authority"))?;
+            return validate(callable, allocations);
+        }
+        let signature = self.callable_signatures.iter().any(|row| &row.callable == callable)
+            || self
+                .enum_requirements
+                .iter()
+                .any(|owner| owner.requirements.iter().any(|row| &row.requirement == callable))
+            || self
+                .trait_surfaces
+                .iter()
+                .any(|surface| surface.members.iter().any(|member| &member.callable == callable))
+            || self.dispatch_surfaces.iter().any(|surface| {
+                surface.instance_callables.iter().any(|fact| &fact.callable == callable)
+                    || surface.class_callables.iter().any(|fact| &fact.callable == callable)
+            });
+        if signature {
+            return Ok(());
+        }
+        // A package publishes only its own callable owners. A foreign
+        // identity is a deferred reference, never a local declaration.
+        // A standalone wire decode cannot authenticate the prefix.
+        let local = !self.structural.is_upstream_project(project)
+            || self.callable_signatures.iter().any(|row| stable_callable_project(&row.callable) == project)
+            || self.callable_analyses.iter().any(|row| stable_callable_project(row.callable) == project)
+            || self.module_static_bindings.iter().any(|row| &row.module.project == project);
+        if local {
+            return Err(invalid(format!("behavioral invocation target has no local callable authority: {callable:?}")));
+        }
+        if let Some(validate) = self.upstream_callable_authority {
+            validate(callable, allocations)?;
+        }
+        Ok(())
+    }
+
+    fn validate_invocation_target(&self, target: &InvocationTargetV1, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         match target {
-            InvocationTargetV1::Behavioral { callable } => {
-                let signature = self.callable_signatures.iter().any(|row| &row.callable == callable)
-                    || self
-                        .enum_requirements
-                        .iter()
-                        .any(|owner| owner.requirements.iter().any(|row| &row.requirement == callable))
-                    || self
-                        .trait_surfaces
-                        .iter()
-                        .any(|surface| surface.members.iter().any(|member| &member.callable == callable))
-                    || self.dispatch_surfaces.iter().any(|surface| {
-                        surface.instance_callables.iter().any(|fact| &fact.callable == callable)
-                            || surface.class_callables.iter().any(|fact| &fact.callable == callable)
-                    });
-                if signature {
-                    Ok(())
-                } else {
-                    Err(invalid("behavioral invocation target has no callable authority"))
-                }
-            }
+            InvocationTargetV1::Behavioral { callable } => self.validate_behavioral_callable(callable, allocations),
             InvocationTargetV1::VariantConstructor { variant } => {
                 if self
                     .structural
@@ -4063,6 +4139,7 @@ impl SemanticWorldValidationView<'_> {
                 crate::semantic::operational::OperationalValidationContext {
                     type_graph: self.type_graph,
                     trait_surfaces: self.trait_surfaces,
+                    callable: Some((analysis, &program.calls)),
                 },
             )?;
 
@@ -4123,7 +4200,15 @@ impl SemanticWorldValidationView<'_> {
                         .callable_signatures
                         .binary_search_by(|signature| signature.callable.cmp(&call.target))
                         .map_err(|_| invalid("local exact static callable target has no canonical callable signature"))?;
-                    if self.callable_signatures[target_signature_index].implementation == ImplementationKindV1::Telos
+                    let target_signature = &self.callable_signatures[target_signature_index];
+                    let generated_static_getter = target_signature.static_call_contract == StaticCallContractV1::DeclaredConst
+                        && self.callable_definitions.binary_search_by(|definition| definition.callable.cmp(&call.target))
+                            .ok().is_some_and(|index| matches!(
+                                self.callable_definitions[index].body_provenance,
+                                CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }
+                            ));
+                    if target_signature.implementation == ImplementationKindV1::Telos
+                        && !generated_static_getter
                         && bodies.binary_search_by(|target_body| target_body.callable.cmp(&call.target)).is_err()
                     {
                         return Err(invalid("local exact Telos static callable target has no portable body"));
@@ -4328,7 +4413,17 @@ pub const SEMANTIC_WORLD_SCHEMA_V21: u32 = 21;
 /// current rows can additionally carry declaration-associated exact/family
 /// references without source reconstruction.
 pub const SEMANTIC_WORLD_SCHEMA_V22: u32 = 22;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V22;
+/// Schema V23 records the structural component projected by a generated getter.
+pub const SEMANTIC_WORLD_SCHEMA_V23: u32 = 23;
+/// Schema V24 transports canonical selector-pattern type-member arguments.
+pub const SEMANTIC_WORLD_SCHEMA_V24: u32 = 24;
+/// Schema V25 transports generative static bound Family values.
+pub const SEMANTIC_WORLD_SCHEMA_V25: u32 = 25;
+/// Schema V26 transports checked static Family acquisition and activation operations.
+pub const SEMANTIC_WORLD_SCHEMA_V26: u32 = 26;
+/// Static constant records retain the full evaluation input revision.
+pub const SEMANTIC_WORLD_SCHEMA_V27: u32 = 27;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V27;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -4441,6 +4536,8 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
             static_case_signatures: &world.static_case_signatures,
             associated_surfaces: &world.associated_surfaces,
             static_callable_bodies: Some(&world.static_callable_bodies),
+            upstream_callable_authority: None,
+            external_callable_projects: None,
         }
     }
 }
@@ -4512,6 +4609,19 @@ impl SemanticWorldV4 {
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V25 && (world.static_values.uses_bound_family() || world.type_graph.values.uses_bound_family()) {
+                return Err(invalid("static bound families require semantic world schema V25"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V24 && world.type_graph.uses_selector_pattern_arguments() {
+                return Err(invalid("selector-pattern type-member arguments require semantic world schema V24"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V23
+                && world.callable_definitions.iter().any(|definition| {
+                    matches!(definition.body_provenance, CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. })
+                })
+            {
+                return Err(invalid("generated data getter provenance requires semantic world schema V23"));
+            }
             if schema < SEMANTIC_WORLD_SCHEMA_V20 && world.uses_callable_declaration_contract_dependency() {
                 return Err(invalid(
                     "callable declaration-contract semantic dependencies require semantic world schema V20",
@@ -4560,6 +4670,30 @@ impl SemanticWorldV4 {
     }
 
     pub fn validate_with_allocation_budget(&self, limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<(), ArtifactError> {
+        self.validate_with_upstream_callable_authority(limits, transaction, None)
+    }
+
+    /// At semantic admission, resolve deferred behavioral references against
+    /// authenticated dependency generations. Wire-only validation leaves them
+    /// unresolved; it does not publish executable authority.
+    pub fn validate_with_upstream_callable_authority(
+        &self,
+        limits: &ValidationLimits,
+        transaction: &mut AllocationBudget,
+        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    ) -> Result<(), ArtifactError> {
+        self.validate_with_scoped_callable_authority(limits, transaction, None, upstream)
+    }
+
+    /// Like wire validation, but an explicit dependency project scope takes
+    /// precedence over rows supplied by the candidate artifact.
+    pub fn validate_with_scoped_callable_authority(
+        &self,
+        limits: &ValidationLimits,
+        transaction: &mut AllocationBudget,
+        external_projects: Option<&[StableProjectRef]>,
+        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    ) -> Result<(), ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut allocations = transaction.child(section_limit);
         validate_module_execution_authority(&self.module_execution_authority, limits, &mut allocations)?;
@@ -4573,7 +4707,10 @@ impl SemanticWorldV4 {
                 return Err(invalid("duplicate binding in callable observed import phases"));
             }
         }
-        SemanticWorldValidationView::from(self).validate_inner(limits, &mut allocations)?;
+        let mut view = SemanticWorldValidationView::from(self);
+        view.upstream_callable_authority = upstream;
+        view.external_callable_projects = external_projects;
+        view.validate_inner(limits, &mut allocations)?;
         self.validate_class_instantiations(limits)?;
         transaction.commit_child(allocations).map_err(allocation_error)
     }
@@ -4922,6 +5059,7 @@ fn validate_static_definitions(
             crate::semantic::operational::OperationalValidationContext {
                 type_graph: world.type_graph,
                 trait_surfaces: world.trait_surfaces,
+                callable: None,
             },
         )?;
         if program.applications.len() > limits.max_semantic_entries_per_family
@@ -5566,7 +5704,7 @@ fn selector_kind_compatible(base: &TypeMemberSelectorV1, kind: &SelectorKindV1) 
     )
 }
 
-fn validate_family_operation_shape(shape: &FamilyOperationShapeV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+pub(crate) fn validate_family_operation_shape(shape: &FamilyOperationShapeV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
     validate_selector_slots(&shape.slots, limits)?;
     if matches!(shape.kind, SelectorKindV1::Getter | SelectorKindV1::Setter) && !shape.slots.is_empty() {
         return Err(invalid("getter or setter family operation has selector slots"));
@@ -5574,7 +5712,7 @@ fn validate_family_operation_shape(shape: &FamilyOperationShapeV1, limits: &Vali
     Ok(())
 }
 
-fn validate_behavioral_family_spec(spec: &BehavioralFamilySpecV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+pub(crate) fn validate_behavioral_family_spec(spec: &BehavioralFamilySpecV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
     match spec {
         BehavioralFamilySpecV1::Exact { selector } => {
             validate_selector_base(&selector.base, limits)?;
@@ -5768,7 +5906,7 @@ fn validate_callable_definition(definition: &CallableDefinitionRecordV1, type_gr
     validate_callable_signature(&definition.signature, limits)?;
 
     match (&definition.origin, &definition.inherent_body_context, &definition.body_provenance) {
-        (CallableDefinitionOriginV1::PrimaryDeclaration, None, CallableDefinitionBodyProvenanceV1::SourceBody) => {
+        (CallableDefinitionOriginV1::PrimaryDeclaration, None, CallableDefinitionBodyProvenanceV1::SourceBody | CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }) => {
             if matches!(&definition.callable.owner, StableCallableOwnerRef::Conformance(_)) {
                 return Err(invalid("primary callable definition has a conformance-owned callable identity"));
             }
@@ -5798,6 +5936,11 @@ fn validate_callable_definition(definition: &CallableDefinitionRecordV1, type_gr
         && (target_field.is_empty() || target_field.len() > limits.max_string_bytes)
     {
         return Err(invalid("generated delegation target field is empty or oversized"));
+    }
+    if let CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { owner, .. } = &definition.body_provenance
+        && (owner != &definition.signature.owner || definition.signature.side != 0 || !definition.signature.parameters.is_empty())
+    {
+        return Err(invalid("generated component getter has an inconsistent owner or signature"));
     }
     Ok(())
 }

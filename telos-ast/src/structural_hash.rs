@@ -809,6 +809,10 @@ impl StructuralHash for TypeMemberArgumentSyntax {
                 2u16.hash_structure(state);
                 name.hash_structure(state);
             }
+            Self::Selector { selector, range: _ } => {
+                3u16.hash_structure(state);
+                selector.hash_structure(state);
+            }
         }
     }
 }
@@ -1937,6 +1941,11 @@ impl StructuralHash for CallableReferenceTarget {
                 separator_range: _,
             } => {
                 0u16.hash_structure(state);
+                receiver.hash_structure(state);
+                member.hash_structure(state);
+            }
+            Self::Unbound { receiver, member, separator_range: _ } => {
+                3u16.hash_structure(state);
                 receiver.hash_structure(state);
                 member.hash_structure(state);
             }

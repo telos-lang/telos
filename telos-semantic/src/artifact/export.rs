@@ -3815,6 +3815,10 @@ fn export_callable_definition(
         CallableDefinitionBodyProvenance::GeneratedDelegation { target_field } => CallableDefinitionBodyProvenanceV1::GeneratedDelegation {
             target_field: target_field.clone(),
         },
+        CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component } => CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection {
+            owner: to_stable_declaration_with_context(&component.owner, types.identity_context()),
+            index: component.index,
+        },
     };
     let inherent_body_context = definition
         .inherent_body_context
@@ -4325,14 +4329,14 @@ fn export_selector_slot(slot: &telos_common::selector::SelectorSlot) -> Selector
     }
 }
 
-fn export_family_operation_shape(shape: &crate::types::family::FamilyOperationShape) -> FamilyOperationShapeV1 {
+pub(crate) fn export_family_operation_shape(shape: &crate::types::family::FamilyOperationShape) -> FamilyOperationShapeV1 {
     FamilyOperationShapeV1 {
         kind: export_selector_kind(shape.kind),
         slots: shape.slots.iter().map(export_selector_slot).collect(),
     }
 }
 
-fn export_exact_selector(selector: &telos_common::selector::Selector) -> ExactSelectorV1 {
+pub(crate) fn export_exact_selector(selector: &telos_common::selector::Selector) -> ExactSelectorV1 {
     ExactSelectorV1 {
         base: export_associated_selector(&selector.base),
         kind: export_selector_kind(selector.kind),
@@ -4340,7 +4344,7 @@ fn export_exact_selector(selector: &telos_common::selector::Selector) -> ExactSe
     }
 }
 
-fn export_selector_pattern(pattern: &telos_common::selector::SelectorPattern) -> SelectorPatternSpecV1 {
+pub(crate) fn export_selector_pattern(pattern: &telos_common::selector::SelectorPattern) -> SelectorPatternSpecV1 {
     use telos_common::selector::SelectorKindPattern as Native;
     SelectorPatternSpecV1 {
         base: export_associated_selector(&pattern.base),
@@ -5004,7 +5008,7 @@ pub fn export_semantic_world_scoped(
             symbol: export_static_constant_symbol(owner, projection.identity_context()),
             declaration_source: export_source_range(product.declaration_range)?,
             initializer_source: export_source_range(product.initializer_range)?,
-            input_fingerprint: authority.input_fingerprint.raw(),
+            input_fingerprint: wire::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128(*authority.input_fingerprint.fingerprint().as_bytes())),
             dependencies,
             static_constant_reads,
             record_key_static_constant_reads,

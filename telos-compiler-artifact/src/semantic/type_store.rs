@@ -13,6 +13,10 @@ pub const TYPE_GRAPH_SCHEMA_V3: u32 = 3;
 /// Type graphs whose parameter rows carry the binder's value classifier
 /// (`N: Int`, `Sel: Selector`), so imported binders keep their meaning.
 pub const TYPE_GRAPH_SCHEMA_V4: u32 = 4;
+/// Selector-pattern type-member arguments.
+pub const TYPE_GRAPH_SCHEMA_V5: u32 = 5;
+/// Graphs embedding static bound Family values.
+pub const TYPE_GRAPH_SCHEMA_V6: u32 = 6;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -308,8 +312,10 @@ record!(
 );
 record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTypeId, trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, requirement_owner: StableDeclarationRef, requirement_index: u32 });
 tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
+tagged!(#[derive(serde::Serialize)] SelectorKindPatternV1 { 0 => AnyNamed, 1 => NamedAccessors, 2 => AnySubscript, 3 => Exact { kind: SelectorKindV1 } });
+record!(#[derive(serde::Serialize)] SelectorPatternArgumentV1 { base: TypeMemberSelectorV1, kind: SelectorKindPatternV1, prefix: Vec<SelectorSlotV1>, suffix: Vec<SelectorSlotV1>, has_gap: bool });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
-tagged!(#[derive(serde::Serialize)] TypeMemberArgumentV1 { 0 => Type { ty: ArtifactTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactRecordRowId } });
+tagged!(#[derive(serde::Serialize)] TypeMemberArgumentV1 { 0 => Type { ty: ArtifactTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactRecordRowId }, 3 => SelectorPattern { pattern: SelectorPatternArgumentV1 } });
 record!(#[derive(serde::Serialize)] TypeProjectionV1 { subject: ProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<TypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef> });
 record!(
     #[derive(serde::Serialize)]
@@ -378,7 +384,7 @@ record!(
     }
 );
 tagged!(#[derive(serde::Serialize)] ScopedProjectionSubjectV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => RecordRow { row: ArtifactScopedTypeId } });
-tagged!(#[derive(serde::Serialize)] ScopedTypeMemberArgumentV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactScopedTypeId } });
+tagged!(#[derive(serde::Serialize)] ScopedTypeMemberArgumentV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactScopedTypeId }, 3 => SelectorPattern { pattern: SelectorPatternArgumentV1 } });
 record!(#[derive(serde::Serialize)] ScopedTypeProjectionV1 { subject: ScopedProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<ScopedTypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef>, result_kind: ArtifactKindId });
 record!(
     #[derive(serde::Serialize)]
@@ -428,9 +434,13 @@ record!(#[derive(serde::Serialize)] TypeGraphV1 {
     values: StaticValueGraphV1,
 });
 impl TypeGraphV1 {
+    pub fn uses_selector_pattern_arguments(&self) -> bool {
+        self.types.iter().any(|ty| matches!(&ty.form, TypeV1::TypeMemberProjection { projection } if projection.arguments.iter().any(|arg| matches!(arg, TypeMemberArgumentV1::SelectorPattern { .. }))))
+            || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::TypeMemberProjection { projection } if projection.arguments.iter().any(|arg| matches!(arg, ScopedTypeMemberArgumentV1::SelectorPattern { .. }))))
+    }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V4);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V6);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -438,7 +448,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V4);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V6);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -484,10 +494,16 @@ impl TypeGraphV1 {
             let schema = input.reader.read_u32()?;
             // V1 and V2 graphs have no paired value section, and V3 parameter
             // rows have no value classifier; neither layout can be read as V4.
-            if schema != TYPE_GRAPH_SCHEMA_V4 {
+            if schema != TYPE_GRAPH_SCHEMA_V4 && schema != TYPE_GRAPH_SCHEMA_V5 && schema != TYPE_GRAPH_SCHEMA_V6 {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
+            if schema < TYPE_GRAPH_SCHEMA_V5 && graph.uses_selector_pattern_arguments() {
+                return Err(invalid("selector-pattern type-member arguments require type graph schema V5"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V6 && graph.values.uses_bound_family() {
+                return Err(invalid("static Family values require type graph schema V6"));
+            }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing type graph bytes"));
             }
@@ -740,7 +756,7 @@ impl TypeGraphV1 {
                         match argument {
                             TypeMemberArgumentV1::Type { ty } => index!(ty, types),
                             TypeMemberArgumentV1::RecordRow { row } => index!(row, rows),
-                            TypeMemberArgumentV1::ConstInt { .. } => {}
+                            TypeMemberArgumentV1::ConstInt { .. } | TypeMemberArgumentV1::SelectorPattern { .. } => {}
                         }
                     }
                 }
@@ -851,7 +867,7 @@ impl TypeGraphV1 {
                         match argument {
                             ScopedTypeMemberArgumentV1::Type { ty } => index!(ty, scoped),
                             ScopedTypeMemberArgumentV1::RecordRow { row } => index!(row, scoped),
-                            ScopedTypeMemberArgumentV1::ConstInt { .. } => {}
+                            ScopedTypeMemberArgumentV1::ConstInt { .. } | ScopedTypeMemberArgumentV1::SelectorPattern { .. } => {}
                         }
                     }
                     index!(projection.result_kind, kinds);
@@ -1105,7 +1121,7 @@ impl TypeGraphV1 {
                             match argument {
                                 ScopedTypeMemberArgumentV1::Type { ty } => self.walk(*ty, next)?,
                                 ScopedTypeMemberArgumentV1::RecordRow { row } => self.walk(*row, next)?,
-                                ScopedTypeMemberArgumentV1::ConstInt { .. } => {}
+                                ScopedTypeMemberArgumentV1::ConstInt { .. } | ScopedTypeMemberArgumentV1::SelectorPattern { .. } => {}
                             }
                         }
                     }
@@ -1164,6 +1180,30 @@ impl TypeGraphV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_graph_schema_rejects_embedded_bound_family() {
+        use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1};
+        use crate::semantic::world::{BehavioralFamilySpecV1, ExactSelectorV1, SelectorKindV1 as WorldSelectorKind};
+        let mut graph = TypeGraphV1 {
+            types: vec![], kinds: vec![], parameters: vec![], current_parameters: vec![], rows: vec![], families: vec![], variants: vec![],
+            static_domains: vec![], static_constructors: vec![], scoped: vec![], lambdas: vec![], variance_overrides: vec![], values: StaticValueGraphV1::default(),
+        };
+        graph.values.values.push(StaticValueV1::BoundFamily {
+            allocation_module: StableModuleRef { project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() }, path: Box::new([]) },
+            allocation_owner: telos_type_meta::Fingerprint128::ZERO,
+            allocation_revision: telos_type_meta::Fingerprint128::ZERO,
+            ordinal: 0,
+            receiver: ArtifactStaticValueId(0), receiver_type: ArtifactTypeId(0), family_type: ArtifactTypeId(0),
+            spec: BehavioralFamilySpecV1::Exact { selector: ExactSelectorV1 { base: TypeMemberSelectorV1::Named { name: "render".into() }, kind: WorldSelectorKind::Getter, slots: vec![] } },
+            viewer: StableModuleRef { project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() }, path: Box::new([]) },
+            members: vec![],
+        });
+        let mut bytes = graph.encode().unwrap();
+        bytes[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V5.to_le_bytes());
+        let error = TypeGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap_err();
+        assert!(error.to_string().contains("schema V6"), "{error}");
+    }
 
     #[test]
     fn graph_decode_charges_the_callers_shared_budget() {

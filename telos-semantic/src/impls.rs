@@ -5085,7 +5085,13 @@ pub enum CallableDefinitionOrigin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallableDefinitionBodyProvenance {
     SourceBody,
-    GeneratedDelegation { target_field: Box<str> },
+    GeneratedDelegation {
+        target_field: Box<str>,
+    },
+    /// A generated getter whose body projects a logical data component.
+    GeneratedDataComponentProjection {
+        component: DataComponentId,
+    },
 }
 
 /// Canonical definition provenance for an accepted callable.
@@ -5118,6 +5124,11 @@ impl EffectiveCallableDefinition {
             CallableDefinitionBodyProvenance::GeneratedDelegation { target_field } => CallableDefinitionBodyProvenance::GeneratedDelegation {
                 target_field: allocations.boxed_str(target_field)?,
             },
+            CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component } => {
+                CallableDefinitionBodyProvenance::GeneratedDataComponentProjection {
+                    component: component.clone_with_allocation_budget(allocations)?,
+                }
+            }
         };
         let inherent_body_context = self
             .inherent_body_context
@@ -5251,6 +5262,7 @@ pub struct EffectiveSurfaceProduct {
     /// entries. These have no source body definition but remain canonical
     /// callable signatures for semantic consumers.
     pub native_anchors: BTreeMap<CallableId, CallableSemanticSignature>,
+    pub generated_data_getters: BTreeMap<CallableId, CallableSemanticSignature>,
     pub diagnostics: Arc<[SemanticDiagnostic]>,
 }
 
@@ -5268,6 +5280,7 @@ impl EffectiveSurfaceProduct {
             conditional_members,
             definitions,
             native_anchors: BTreeMap::new(),
+            generated_data_getters: BTreeMap::new(),
             diagnostics,
         }
     }
@@ -5296,6 +5309,7 @@ pub fn build_effective_surface(
     let mut conditional_members = ConditionalInherentMemberSet::new(Some(InherentImplTarget::Declaration(owner.clone())));
     let mut definitions = BTreeMap::new();
     let mut native_anchors = BTreeMap::new();
+    let mut generated_data_getters = BTreeMap::new();
 
     let mut native_anchor_counts = HashMap::<telos_native_surface::NativeSurfaceId, usize>::new();
     for contribution in inherent_contributions.iter().filter(|contribution| contribution.target.declaration() == owner) {
@@ -5328,12 +5342,61 @@ pub fn build_effective_surface(
     // (Side, Field Name) -> (FieldId, MemberVisibility)
     let mut reserved_fields: HashMap<(DispatchSide, String), (FieldId, MemberVisibility)> = HashMap::new();
 
-    // 1. Reserve data components on instance side if applicable
-    if let Some(info) = data_info {
+    // Components own storage. Non-underscored components also publish a
+    // normal instance getter with a canonical definition and projection body.
+    if let Some(info) = data_info.filter(|info| info.static_data.is_none()) {
         for component in &info.components {
+            if component.local_name.starts_with('_') {
+                continue;
+            }
             if let Ok(selector) = Selector::getter(component.local_name.as_ref()) {
-                let origin = EffectiveMemberOrigin::DataComponent(component.id.clone());
-                reserved_selectors.insert((DispatchSide::Instance, selector), origin);
+                let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+                let signature = CallableSemanticSignature {
+                    callable: callable.clone(),
+                    owner: owner.clone(),
+                    side: DispatchSide::Instance,
+                    selector: selector.clone(),
+                    generics: None,
+                    parameters: Box::new([]),
+                    declared_return: component.declared_type.clone(),
+                    return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+                    inferred_return: None,
+                    source: component.source.clone(),
+                    implementation: telos_common::modifier::ImplementationKind::Telos,
+                    native_id: None,
+                    effects: telos_native_meta::EffectSpec::Pure,
+                    raises: telos_native_meta::RaisesSpec::Known(&[]),
+                    flow: telos_native_meta::ReturnFlowSpec::Value,
+                    lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+                    static_call_contract: if info.is_static_capable() {
+                        crate::signature::StaticCallContract::DeclaredConst
+                    } else {
+                        crate::signature::StaticCallContract::RuntimeOrdinary
+                    },
+                    is_final: true,
+                    is_intrinsic: false,
+                };
+                effective_surface.surface_mut(DispatchSide::Instance).add_callable_with_visibility(
+                    Some(owner),
+                    DispatchSide::Instance,
+                    crate::checker::declaration_signature::project_semantic_signature(&signature),
+                    MemberVisibility::Public,
+                );
+                definitions.insert(
+                    callable.clone(),
+                    EffectiveCallableDefinition {
+                        callable: callable.clone(),
+                        origin: CallableDefinitionOrigin::PrimaryDeclaration,
+                        source_member_index: component.id.index as usize,
+                        contract: signature.declaration_contract(),
+                        body_provenance: CallableDefinitionBodyProvenance::GeneratedDataComponentProjection {
+                            component: component.id.clone(),
+                        },
+                        inherent_body_context: None,
+                    },
+                );
+                generated_data_getters.insert(callable, signature);
+                reserved_selectors.insert((DispatchSide::Instance, selector), EffectiveMemberOrigin::DataComponent(component.id.clone()));
             }
         }
     }
@@ -5571,6 +5634,7 @@ pub fn build_effective_surface(
         conditional_members: Arc::new(conditional_members),
         definitions,
         native_anchors,
+        generated_data_getters,
         diagnostics: Arc::from(diagnostics.into_boxed_slice()),
     }
 }

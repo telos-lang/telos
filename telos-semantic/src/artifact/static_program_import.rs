@@ -479,6 +479,8 @@ fn reconstruct_op(
         ),
         OperationalOpV1::ReadReceiver
         | OperationalOpV1::Call { .. }
+        | OperationalOpV1::BoundFamily { .. }
+        | OperationalOpV1::FamilyCall { .. }
         | OperationalOpV1::ComponentProjection { .. }
         | OperationalOpV1::While { .. }
         | OperationalOpV1::Break

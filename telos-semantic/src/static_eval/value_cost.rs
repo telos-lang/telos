@@ -117,6 +117,7 @@ pub(crate) fn semantic_shallow_bytes(values: &StaticValueStore, value: StaticVal
                 cancellation,
             )
         }
+        StaticValueData::BoundFamily(family) => tuple_shallow_bytes(family.members.len().saturating_add(1)),
         StaticValueData::LayoutSlot(id) => {
             let slot = values.get_layout_slot(*id)?;
             logical_count(slot.key.len())

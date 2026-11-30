@@ -783,6 +783,7 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
             *complete = false;
             match &reference.target {
                 telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
                 | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. }
                 | telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => {
                     collect_attribute_expr_roots(receiver, roots, complete);
@@ -1098,6 +1099,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
             }
             Expr::CallableReference(reference) => match &reference.target {
                 telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
                 | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. }
                 | telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => scan_expr(receiver, function_depth, loop_depths, traps),
             },

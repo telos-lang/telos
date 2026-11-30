@@ -142,7 +142,7 @@ pub(crate) fn reconstruct_static_constants(
             id,
             declaration_range: super::diagnostic_import::range(&record.declaration_source, "static constant declaration")?,
             initializer_range: super::diagnostic_import::range(&record.initializer_source, "static constant initializer")?,
-            input_fingerprint: InputFingerprint::new(record.input_fingerprint),
+            input_fingerprint: InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(record.input_fingerprint.0.0)),
             dependencies: allocations.arc_slice(dependencies).map_err(ArtifactError::Allocation)?,
             static_constant_reads: allocations.arc_slice(static_constant_reads).map_err(ArtifactError::Allocation)?,
             record_key_static_constant_reads: allocations.arc_slice(record_key_reads).map_err(ArtifactError::Allocation)?,

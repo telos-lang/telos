@@ -740,6 +740,7 @@ impl OccurrenceBuilder<'_> {
             }
             Expr::CallableReference(reference) => match &reference.target {
                 telos_ast::ast::CallableReferenceTarget::Bound { receiver, member, .. }
+                | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, member, .. }
                 | telos_ast::ast::CallableReferenceTarget::Associated { receiver, member, .. } => {
                     match member {
                         telos_ast::ast::CallableReferenceMemberSyntax::Named { name, name_range, .. } => {

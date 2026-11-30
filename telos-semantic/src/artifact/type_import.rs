@@ -545,6 +545,9 @@ impl<'a> TypeGraphImporter<'a> {
                         arguments.push(match argument {
                             TypeMemberArgumentV1::Type { ty } => TypeMemberArgument::Type(self.type_id(*ty)?),
                             TypeMemberArgumentV1::ConstInt { decimal } => TypeMemberArgument::Const(ConstTerm::Int(parse_static_int(decimal)?)),
+                            TypeMemberArgumentV1::SelectorPattern { pattern } => TypeMemberArgument::Const(ConstTerm::SelectorPattern(
+                                crate::types::store::artifact::pattern_argument_in(pattern, self.allocations)?,
+                            )),
                             TypeMemberArgumentV1::RecordRow { row } => TypeMemberArgument::RecordRow(self.row_id(*row)?),
                         });
                     }
@@ -1372,6 +1375,9 @@ impl<'a> TypeGraphImporter<'a> {
                         arguments.push(match argument {
                             ScopedTypeMemberArgumentV1::Type { ty } => ScopedTypeMemberArgument::Type(self.scoped_id(*ty)?),
                             ScopedTypeMemberArgumentV1::ConstInt { decimal } => ScopedTypeMemberArgument::Const(ConstTerm::Int(parse_static_int(decimal)?)),
+                            ScopedTypeMemberArgumentV1::SelectorPattern { pattern } => ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(
+                                crate::types::store::artifact::pattern_argument_in(pattern, self.allocations)?,
+                            )),
                             ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped_id(*row)?),
                         });
                     }
@@ -1658,6 +1664,15 @@ impl PairedValueSource for TypeGraphImporter<'_> {
 
     fn paired_declaration(&mut self, reference: &telos_type_meta::identity::StableDeclarationRef) -> Result<DeclarationId, ArtifactError> {
         self.declaration(reference)
+    }
+
+    fn paired_module(&mut self, reference: &telos_type_meta::identity::StableModuleRef) -> Result<crate::identity::ModuleId, ArtifactError> {
+        self.owners
+            .module_parts_with_allocation_budget(&reference.project, &reference.path, self.allocations)
+    }
+
+    fn paired_callable(&mut self, reference: &telos_type_meta::identity::StableCallableRef) -> Result<CallableId, ArtifactError> {
+        self.owners.callable_with_allocation_budget(reference, self.allocations)
     }
 
     fn paired_variant(&mut self, reference: &telos_type_meta::identity::StableVariantRef) -> Result<VariantId, ArtifactError> {

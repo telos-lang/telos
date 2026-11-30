@@ -466,11 +466,23 @@ fn analyze_static_expression_with_demands_at(
         .collect::<Vec<_>>();
     let static_applications = std::mem::take(&mut context.checked_static_applications).into_boxed_slice();
     let static_constructions = std::mem::take(&mut context.checked_static_constructions);
+    let callable_reference_resolutions = context
+        .callable_reference_resolutions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
     let associated_resolutions = context
         .associated_resolutions
         .iter()
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expr, res)| (*expr, res.clone()))
+        .collect();
+    let family_applications = context
+        .family_applications
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
         .collect();
     let sequence_literals: crate::checker::analysis::SequenceLiteralResolutionIndex = context
         .sequence_literals
@@ -539,6 +551,8 @@ fn analyze_static_expression_with_demands_at(
         static_applications: Arc::from(static_applications),
         static_constructions: Arc::new(static_constructions),
         associated_resolutions: Arc::new(associated_resolutions),
+        callable_reference_resolutions: Arc::new(callable_reference_resolutions),
+        family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
@@ -848,8 +862,20 @@ fn analyze_static_body_inner(
         .map(|(key, resolution)| (*key, resolution.clone()))
         .collect();
     let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, body_range);
+    let callable_reference_resolutions = context
+        .callable_reference_resolutions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
     let associated_resolutions = context
         .associated_resolutions
+        .into_iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
+    let family_applications = context
+        .family_applications
         .into_iter()
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expression, resolution)| (*expression, resolution.clone()))
@@ -902,6 +928,8 @@ fn analyze_static_body_inner(
         static_constructions: Arc::new(static_constructions),
         member_projections: Arc::new(member_projections),
         associated_resolutions: Arc::new(associated_resolutions),
+        callable_reference_resolutions: Arc::new(callable_reference_resolutions),
+        family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
@@ -1153,6 +1181,8 @@ mod tests {
             static_applications: Arc::from([]),
             static_constructions: Default::default(),
             associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(),
+            family_applications: Default::default(),
             sequence_literals: Default::default(),
             match_resolutions: Arc::new(proofs.matches),
             pattern_site_resolutions: Arc::new(proofs.sites),
@@ -1183,6 +1213,8 @@ mod tests {
             static_constructions: expression.static_constructions.clone(),
             member_projections: Default::default(),
             associated_resolutions: expression.associated_resolutions.clone(),
+            callable_reference_resolutions: expression.callable_reference_resolutions.clone(),
+            family_applications: expression.family_applications.clone(),
             sequence_literals: expression.sequence_literals.clone(),
             match_resolutions: expression.match_resolutions.clone(),
             pattern_site_resolutions: expression.pattern_site_resolutions.clone(),

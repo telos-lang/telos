@@ -428,6 +428,7 @@ fn export_attribute_static_value(
             }
             PortableAttributeStaticValueV1::Pack { positionals, labeled }
         }
+        StaticValueData::BoundFamily(_) => return Err(referential("bound Family attribute values require graph materialization")),
         StaticValueData::LayoutSlot(id) => {
             let slot = store.get_layout_slot(*id).map_err(|_| referential("missing layout slot value"))?;
             PortableAttributeStaticValueV1::LayoutSlot {

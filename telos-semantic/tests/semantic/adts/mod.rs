@@ -10,6 +10,7 @@ pub(crate) mod associated;
 pub(crate) mod behavior;
 pub(crate) mod constructors;
 pub(crate) mod contextual_returns;
+pub(crate) mod defaulted_properties;
 pub(crate) mod dynamic_option_sentinel;
 pub(crate) mod matching;
 pub(crate) mod native_core;

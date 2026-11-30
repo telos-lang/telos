@@ -1568,6 +1568,7 @@ enum StablePresentationProjectionSubject {
 enum StablePresentationTypeMemberArgument {
     Type(StablePresentationTypeTermKey),
     ConstInt(crate::scalar::StaticInt),
+    SelectorPattern(telos_common::selector::SelectorPattern),
     RecordRow(Vec<StablePresentationTokenKey>),
 }
 
@@ -1768,6 +1769,9 @@ fn presentation_type_term_key(
                             )),
                             TypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(value)) => {
                                 StablePresentationTypeMemberArgument::ConstInt(value.clone())
+                            }
+                            TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(pattern)) => {
+                                StablePresentationTypeMemberArgument::SelectorPattern(pattern.clone())
                             }
                             TypeMemberArgument::RecordRow(row) => StablePresentationTypeMemberArgument::RecordRow(presentation_token_key(
                                 &row_signature_tokens(*row, store, identity_context, snapshot),

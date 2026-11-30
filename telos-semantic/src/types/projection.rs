@@ -1140,6 +1140,9 @@ fn normalize_type_member_projection(
             TypeMemberArgument::Const(super::type_member::ConstTerm::Int(value)) => {
                 normalized_arguments.push(TypeMemberArgument::Type(store.exact_int(value.clone())));
             }
+            TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern)) => {
+                normalized_arguments.push(TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern.clone())));
+            }
             TypeMemberArgument::RecordRow(r) => normalized_arguments.push(TypeMemberArgument::RecordRow(*r)),
         }
     }
@@ -1732,10 +1735,23 @@ fn normalize_intrinsic_projection(
                 Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback))
             }
         }
+        IntrinsicTypeOperation::ProtocolPick => {
+            let ProjectionSubject::Type(subject_ty) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            let [TypeMemberArgument::Const(super::type_member::ConstTerm::SelectorPattern(pattern))] = arguments else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            // Nominal surface projection does not yet preserve every generic
+            // and rest route. Only select an already canonical surface here.
+            Some(match pick_known_surface(store, *subject_ty, pattern) {
+                Some(fragment) => ProjectionNormalizationResult::Normalized(fragment),
+                None => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
+            })
+        }
         IntrinsicTypeOperation::BehavioralAssociated
         | IntrinsicTypeOperation::ProtocolLookup
         | IntrinsicTypeOperation::ProtocolResolve
-        | IntrinsicTypeOperation::ProtocolPick
         | IntrinsicTypeOperation::ProtocolOmit
         | IntrinsicTypeOperation::ProtocolOptional => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         IntrinsicTypeOperation::ProtocolAllOptional

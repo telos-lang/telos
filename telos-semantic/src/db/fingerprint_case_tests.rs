@@ -134,6 +134,8 @@ fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::Che
         static_applications: Arc::from([]),
         static_constructions: Default::default(),
         associated_resolutions: Default::default(),
+        callable_reference_resolutions: Default::default(),
+        family_applications: Default::default(),
         sequence_literals: Default::default(),
         match_resolutions: Default::default(),
         pattern_site_resolutions: Default::default(),

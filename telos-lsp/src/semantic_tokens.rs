@@ -1042,6 +1042,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
         }
         Expr::CallableReference(reference) => match &reference.target {
             telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+            | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
             | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. }
             | telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => collect_decl_names_in_expr(receiver, out),
         },

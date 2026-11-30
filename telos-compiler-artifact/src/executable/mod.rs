@@ -52,6 +52,8 @@ pub const EXECUTABLE_SCHEMA_V14: u32 = 14;
 /// Executable image schema 15. Proven send sites retain compiler-owned argument
 /// and result contracts in addition to the schema-14 caller surface.
 pub const EXECUTABLE_SCHEMA_V15: u32 = 15;
+/// Proof-directed live Family acquisition inventories.
+pub const EXECUTABLE_SCHEMA_V16: u32 = 16;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -68,6 +70,8 @@ pub const PORTABLE_BYTECODE_ABI_V5: u32 = 5;
 pub const PORTABLE_BYTECODE_ABI_V6: u32 = 6;
 /// Portable instruction set adding `RetainRuntimeType`. Paired with schema 9.
 pub const PORTABLE_BYTECODE_ABI_V7: u32 = 7;
+/// Adds MakeAcquiredFamily.
+pub const PORTABLE_BYTECODE_ABI_V8: u32 = 8;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

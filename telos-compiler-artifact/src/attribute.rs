@@ -546,14 +546,42 @@ record!(PortableModuleDeclarationReflectionsV1 {
     declarations: Vec<PortableDeclarationReflectionSpecV1>,
 });
 
-record!(PortableExecutableAttributeSectionV1 {
-    semantic_pool: PortableSemanticPoolV1,
-    hidden_layouts: Vec<PortableClassHiddenLayoutV1>,
-    method_chains: Vec<PortableMethodAttributeChainEntryV1>,
-    representations: Vec<PortableModuleAttributeRepresentationsV1>,
-    registrations: Vec<PortableModuleAttributeRegistrationsV1>,
-    reflections: Vec<PortableModuleDeclarationReflectionsV1>,
-});
+// ATTRIBUTES schema 1 embeds the pre-acquisition executable-pool wire
+// layout. It is not a prototype pool: acquired Family instructions cannot
+// address it. Keep this boundary independent of executable schema upgrades.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableExecutableAttributeSectionV1 {
+    pub semantic_pool: PortableSemanticPoolV1,
+    pub hidden_layouts: Vec<PortableClassHiddenLayoutV1>,
+    pub method_chains: Vec<PortableMethodAttributeChainEntryV1>,
+    pub representations: Vec<PortableModuleAttributeRepresentationsV1>,
+    pub registrations: Vec<PortableModuleAttributeRegistrationsV1>,
+    pub reflections: Vec<PortableModuleDeclarationReflectionsV1>,
+}
+
+impl Wire for PortableExecutableAttributeSectionV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        crate::executable::semantic::PortableSemanticPoolPreAcquisitionV1::try_from(&self.semantic_pool)?.write(out)?;
+        self.hidden_layouts.write(out)?;
+        self.method_chains.write(out)?;
+        self.representations.write(out)?;
+        self.registrations.write(out)?;
+        self.reflections.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                semantic_pool: crate::executable::semantic::PortableSemanticPoolPreAcquisitionV1::read(input)?.into(),
+                hidden_layouts: Vec::read(input)?,
+                method_chains: Vec::read(input)?,
+                representations: Vec::read(input)?,
+                registrations: Vec::read(input)?,
+                reflections: Vec::read(input)?,
+            })
+        })
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AttributeArtifactSectionV1 {

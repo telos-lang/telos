@@ -5,7 +5,7 @@ use telos_modules::identity::ModuleId;
 use telos_semantic::AssociatedMemberId;
 use telos_semantic::analyze_single_module;
 use telos_semantic::checker::{AssociatedResolutionKind, CallableReferenceResolutionKind};
-use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, VariantId};
+use telos_semantic::identity::{CallableId, DataComponentId, DeclarationId, DispatchSide, InvocationTargetId, VariantId};
 use telos_semantic::types::denotation::{AssociatedValueDenotation, SemanticDenotation};
 
 #[test]
@@ -94,15 +94,18 @@ class Probe {
 }
 
 #[test]
-fn bound_and_associated_data_component_references_share_target_and_getter_shape() {
+fn data_component_getter_references_resolve_to_behavioral_methods() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-data Version(_ major: Int, minor: Int)
+data Version(major: Int, minor: Int, _build: String)
+impl Version {
+  sum -> Int { self._major + self.major + major }
+  buildText -> String { self._build }
+}
 class Probe {
   Self.inspect(_ value: Version) -> Unit {
     let boundRef = &value.major
-    let assocRef = &Version::major
   }
 }
 "#,
@@ -110,13 +113,13 @@ class Probe {
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    assert!(
-        !analysis.snapshot.has_errors(),
-        "unexpected errors: {:#?}",
-        analysis.snapshot.diagnostics
-    );
+    assert!(!analysis.snapshot.has_errors(), "unexpected errors: {:#?}", analysis.snapshot.diagnostics);
     let probe = DeclarationId::new(module.clone(), "Probe".into());
-    let inspect = CallableId::new(probe, Selector::method("inspect", [SelectorSlot::Positional]).expect("inspect selector"), DispatchSide::Class);
+    let inspect = CallableId::new(
+        probe,
+        Selector::method("inspect", [SelectorSlot::Positional]).expect("inspect selector"),
+        DispatchSide::Class,
+    );
     let callable = analysis.snapshot.callable_analyses.get(&inspect).expect("Probe.inspect analysis");
 
     let bound_expr = callable
@@ -124,39 +127,138 @@ class Probe {
         .values()
         .find(|candidate| source.get(candidate.range.start..candidate.range.end) == Some("&value.major"))
         .expect("bound component reference expression");
-    let assoc_expr = callable
-        .expressions
-        .values()
-        .find(|candidate| source.get(candidate.range.start..candidate.range.end) == Some("&Version::major"))
-        .expect("associated component reference expression");
-
     let bound_res = callable.callable_reference_resolutions.get(&bound_expr.id).expect("bound resolution");
-    let assoc_res = callable.callable_reference_resolutions.get(&assoc_expr.id).expect("associated resolution");
 
     let CallableReferenceResolutionKind::BoundFamily { members, .. } = &bound_res.kind else {
         panic!("expected bound family resolution, got {:?}", bound_res.kind);
     };
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].operation, telos_semantic::types::family::FamilyOperationShape::getter());
-    let telos_semantic::identity::InvocationTargetId::DataComponent(bound_component) = &members[0].target else {
-        panic!("expected DataComponent target, got {:?}", members[0].target);
-    };
-
-    let CallableReferenceResolutionKind::Associated(assoc_res) = &assoc_res.kind else {
-        panic!("expected associated resolution, got {:?}", assoc_res.kind);
-    };
-    let AssociatedResolutionKind::ExactCallable {
-        member: AssociatedMemberId::DataComponent(assoc_component),
-        target: telos_semantic::identity::InvocationTargetId::DataComponent(assoc_target),
-        callable_type,
-    } = &assoc_res.kind
-    else {
-        panic!("expected ExactCallable(DataComponent), got {:?}", assoc_res.kind);
-    };
-    assert_eq!(bound_component, assoc_component);
-    assert_eq!(bound_component, assoc_target);
+    let getter = CallableId::new(
+        DeclarationId::new(module.clone(), "Version".into()),
+        Selector::getter("major").expect("generated getter selector"),
+        DispatchSide::Instance,
+    );
+    assert_eq!(members[0].target, InvocationTargetId::Behavioral(getter.clone()));
+    let signature = analysis.snapshot.callable_signatures.get(&getter).expect("generated getter is a canonical callable");
+    assert!(signature.is_final, "generated component getters are final");
+    let definition = analysis.snapshot.callable_definitions.get(&getter).expect("generated getter definition");
     assert!(matches!(
-        analysis.snapshot.store.get(*callable_type),
-        telos_semantic::types::store::TypeData::Callable(call) if call.parameters.len() == 1
+        &definition.body_provenance,
+        telos_semantic::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component }
+            if component == &DataComponentId::new(DeclarationId::new(module.clone(), "Version".into()), 0)
     ));
+
+    let sum = CallableId::new(
+        DeclarationId::new(module.clone(), "Version".into()),
+        Selector::getter("sum").expect("sum getter selector"),
+        DispatchSide::Instance,
+    );
+    let sum_body = analysis.snapshot.callable_analyses.get(&sum).expect("Version.sum analysis");
+    let backing_read = sum_body
+        .expressions
+        .values()
+        .find(|candidate| source.get(candidate.range.start..candidate.range.end) == Some("self._major"))
+        .expect("direct backing-slot expression");
+    assert!(matches!(
+        sum_body.associated_resolutions.get(&backing_read.id).map(|resolution| &resolution.kind),
+        Some(AssociatedResolutionKind::ExactValue {
+            member: AssociatedMemberId::DataComponent(component),
+            ..
+        }) if component == &DataComponentId::new(DeclarationId::new(module.clone(), "Version".into()), 0)
+    ));
+    for read in ["self.major", "major"] {
+        let expression = sum_body
+            .expressions
+            .values()
+            .find(|candidate| source.get(candidate.range.start..candidate.range.end) == Some(read))
+            .unwrap_or_else(|| panic!("missing getter read {read}"));
+        assert_eq!(expression.callable.as_ref(), Some(&getter), "{read} must use the generated getter Method");
+    }
+    let build_text = CallableId::new(
+        DeclarationId::new(module.clone(), "Version".into()),
+        Selector::getter("buildText").expect("buildText getter selector"),
+        DispatchSide::Instance,
+    );
+    let build_body = analysis.snapshot.callable_analyses.get(&build_text).expect("Version.buildText analysis");
+    assert!(
+        build_body
+            .expressions
+            .values()
+            .any(|candidate| source.get(candidate.range.start..candidate.range.end) == Some("self._build")),
+        "underscored logical storage remains directly readable in the owning impl"
+    );
+
+    let version = DeclarationId::new(module, "Version".into());
+    let component_info = analysis.snapshot.data_semantics.data_info(&version).expect("Version components");
+    assert_eq!(component_info.components[2].local_name.as_ref(), "_build");
+    for name in ["_build", "build"] {
+        assert!(
+            analysis
+                .snapshot
+                .callable_signatures
+                .get(&CallableId::new(
+                    version.clone(),
+                    Selector::getter(name).expect("underscored component selector"),
+                    DispatchSide::Instance,
+                ))
+                .is_none(),
+            "an explicitly underscored component has no synthesized `{name}` getter"
+        );
+    }
+}
+
+#[test]
+fn data_components_do_not_enter_the_associated_callable_namespace() {
+    let source: Arc<str> = Arc::from(
+        r#"
+data Version(major: Int)
+class Probe {
+  Self.lookup() -> Unit { let missing = Version::major }
+  Self.reference() -> Unit { let missing = &Version::major }
+}
+"#,
+    );
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+    let analysis = analyze_single_module(ModuleId::universe_root(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+
+    let missing = analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::AssociatedFamilyMissing)
+        .collect::<Vec<_>>();
+    assert_eq!(missing.len(), 2, "both associated lookup forms must reject data components: {missing:#?}");
+    for expression in ["Version::major", "&Version::major"] {
+        let expression_start = source.find(expression).expect("source expression");
+        let expression_end = expression_start + expression.len();
+        assert!(
+            missing
+                .iter()
+                .any(|diagnostic| { diagnostic.primary_range.start >= expression_start && diagnostic.primary_range.end <= expression_end }),
+            "expected an associated-member diagnostic for {expression}"
+        );
+    }
+}
+
+#[test]
+fn colliding_data_component_backing_names_are_rejected() {
+    let source: Arc<str> = Arc::from(
+        r#"
+data TupleCollision(major: Int, _major: Int)
+data RecordCollision {
+  major: Int,
+  _major: Int,
+}
+"#,
+    );
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+    let analysis = analyze_single_module(ModuleId::universe_root(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+    let duplicate = analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::DataDuplicateComponent)
+        .collect::<Vec<_>>();
+    assert_eq!(duplicate.len(), 2, "both product shapes collide on logical slot `_major`: {duplicate:#?}");
 }

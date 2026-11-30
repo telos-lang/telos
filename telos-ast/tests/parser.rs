@@ -1822,6 +1822,22 @@ fn parse_named_static_domain_binder_kind() {
 }
 
 #[test]
+fn data_tuple_shape_accepts_a_defaulted_value_property_body() {
+    let source = "data Version(major: Int) { other: Int = 10 }\n";
+    let program = parse_source(source, 0).expect("data declaration with a defaulted value property should parse");
+    let [Statement::Data(data)] = program.statements.as_slice() else {
+        panic!("expected one data declaration, got {:?}", program.statements);
+    };
+
+    assert_eq!(data.name, "Version");
+    let declaration = &source[data.range.start..data.range.end];
+    assert!(
+        declaration.contains("other: Int = 10"),
+        "the declaration range should include its value property body: {declaration:?}"
+    );
+}
+
+#[test]
 fn parse_associated_static_domain_kind_as_type_form() {
     let p = parse_source("data Holder<T: Container<Int>::State>()\n", 0).expect("associated static-domain kind should use an ordinary type form");
     let Statement::Data(data) = &p.statements[0] else { panic!() };
@@ -2508,6 +2524,72 @@ fn parses_type_member_projections() {
         }
         other => panic!("expected TypeMemberProjection, got {other:?}"),
     }
+}
+
+#[test]
+fn type_member_selector_arguments_preserve_shape_and_structural_hash() {
+    use std::hash::Hasher;
+    use telos_ast::StructuralHash;
+    use telos_common::selector::{SelectorKind, SelectorKindPattern, SelectorSlot};
+    use telos_type_meta::stable_hash::StableHasher;
+
+    fn projection_argument(source: &str) -> (TypeMemberArgumentSyntax, u64) {
+        let program = parse_source(source, 0).expect("selector-valued type-member projection should parse");
+        let Statement::TypeDefinition(alias) = &program.statements[0] else {
+            panic!("expected type alias");
+        };
+        let body = alias.type_form_body().expect("projection type form");
+        let TypeAnnotationExpr::TypeMemberProjection {
+            selector, arguments, ..
+        } = &body.expr
+        else {
+        panic!("expected type-member projection, got {:?}", body.expr);
+        };
+        assert!(matches!(selector, TypeMemberSelectorSyntax::Named { name, .. } if name == "Pick"));
+        assert_eq!(arguments.len(), 1);
+
+        let mut hasher = StableHasher::new();
+        body.hash_structure(&mut hasher);
+        (arguments[0].clone(), hasher.finish())
+    }
+
+    let exact_source = "type Picked = S::Pick<#render(_)>\n";
+    let (exact_argument, exact_hash) = projection_argument(exact_source);
+    let TypeMemberArgumentSyntax::Selector { selector, range } = exact_argument else {
+        panic!("expected selector-valued type-member argument");
+    };
+    assert_eq!(&exact_source[range.start..range.end], "#render(_)");
+    assert!(matches!(
+        selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(exact)
+            if exact.kind == SelectorKind::Method
+                && exact.base == "render"
+                && exact.slots.iter().map(|slot| slot.slot.clone()).collect::<Vec<_>>() == [SelectorSlot::Positional]
+    ));
+
+    let broad_source = "type Broad = S::Pick<#render(...)>\n";
+    let (broad_argument, broad_hash) = projection_argument(broad_source);
+    let TypeMemberArgumentSyntax::Selector { selector, range } = broad_argument else {
+        panic!("expected selector-valued type-member argument");
+    };
+    assert_eq!(&broad_source[range.start..range.end], "#render(...)");
+    assert!(matches!(
+        selector,
+        telos_ast::ast::SelectorSpecSyntax::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::Exact(SelectorKind::Method)
+                && pattern.base == "render"
+                && pattern.prefix.is_empty()
+                && pattern.suffix.is_empty()
+    ));
+    assert_ne!(
+        exact_hash,
+        broad_hash,
+        "an exact selector and its broad pattern have distinct structural hashes"
+    );
+
+    let shifted_source = "\ntype Picked = S::Pick<#render(_)>\n";
+    let (_, shifted_hash) = projection_argument(shifted_source);
+    assert_eq!(exact_hash, shifted_hash, "source ranges do not affect the projection's structural hash");
 }
 
 #[test]

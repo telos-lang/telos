@@ -37,6 +37,113 @@ pub struct Selector {
     pub slots: Box<[SelectorSlot]>,
 }
 
+/// A declared operation domain, independent of an implementation or receiver.
+/// The fixed selector describes the minimum shape; rest lanes extend only
+/// that lane. An exact acquisition always uses `exact`, even if its selected
+/// implementation accepts additional shapes.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SelectorDomain {
+    fixed: Selector,
+    positional_rest: bool,
+    labeled_rest: bool,
+}
+
+impl SelectorDomain {
+    pub fn exact(selector: Selector) -> Self {
+        Self {
+            fixed: selector,
+            positional_rest: false,
+            labeled_rest: false,
+        }
+    }
+
+    pub fn with_rest(selector: Selector, positional_rest: bool, labeled_rest: bool) -> Self {
+        assert_eq!(selector.kind, SelectorKind::Method, "only methods admit rest lanes");
+        Self {
+            fixed: selector,
+            positional_rest,
+            labeled_rest,
+        }
+    }
+
+    pub fn fixed(&self) -> &Selector {
+        &self.fixed
+    }
+    pub fn positional_rest(&self) -> bool {
+        self.positional_rest
+    }
+    pub fn labeled_rest(&self) -> bool {
+        self.labeled_rest
+    }
+
+    pub fn contains(&self, selector: &Selector) -> bool {
+        if self.fixed == *selector {
+            return true;
+        }
+        if !(self.positional_rest || self.labeled_rest) || self.fixed.base != selector.base || self.fixed.kind != selector.kind {
+            return false;
+        }
+        let fixed_pos = self.fixed.slots.iter().take_while(|s| **s == SelectorSlot::Positional).count();
+        let pos = selector.slots.iter().take_while(|s| **s == SelectorSlot::Positional).count();
+        let fixed_labels = &self.fixed.slots[fixed_pos..];
+        let labels = &selector.slots[pos..];
+        (if self.positional_rest { pos >= fixed_pos } else { pos == fixed_pos })
+            && (if self.labeled_rest {
+                labels.starts_with(fixed_labels)
+            } else {
+                labels == fixed_labels
+            })
+    }
+
+    /// Determine whether any exact selector in this symbolic domain satisfies
+    /// the pattern, without enumerating selectors or manufacturing labels.
+    pub fn intersects(&self, pattern: &SelectorPattern) -> bool {
+        if pattern.matches(&self.fixed) {
+            return true;
+        }
+        if !(self.positional_rest || self.labeled_rest)
+            || self.fixed.base != pattern.base
+            || !matches!(pattern.kind, SelectorKindPattern::AnyNamed | SelectorKindPattern::Exact(SelectorKind::Method))
+        {
+            return false;
+        }
+        let fixed_pos = self.fixed.slots.iter().take_while(|s| **s == SelectorSlot::Positional).count();
+        let fixed_labels = &self.fixed.slots[fixed_pos..];
+        let min_len = pattern.prefix.len() + pattern.suffix.len();
+        let first_len = min_len.max(self.fixed.slots.len());
+        let last_len = if pattern.has_gap { u8::MAX as usize } else { min_len };
+        for len in first_len..=last_len {
+            let constraints = pattern
+                .prefix
+                .iter()
+                .enumerate()
+                .chain(pattern.suffix.iter().enumerate().map(|(i, slot)| (len - pattern.suffix.len() + i, slot)));
+            let (mut min_pos, mut max_pos) = (fixed_pos, len - fixed_labels.len());
+            if !self.positional_rest {
+                max_pos = max_pos.min(fixed_pos);
+            }
+            if !self.labeled_rest {
+                min_pos = min_pos.max(len - fixed_labels.len());
+            }
+            for (index, slot) in constraints.clone() {
+                match slot {
+                    SelectorSlot::Positional => min_pos = min_pos.max(index + 1),
+                    SelectorSlot::Label(_) => max_pos = max_pos.min(index),
+                }
+            }
+            for pos in min_pos..=max_pos {
+                if constraints.clone().all(|(index, slot)| match slot {
+                    SelectorSlot::Positional => true,
+                    SelectorSlot::Label(_) => fixed_labels.get(index - pos).is_none_or(|fixed| fixed == slot),
+                }) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SelectorKindPattern {
     AnyNamed,
@@ -1021,5 +1128,39 @@ mod tests {
             rebase_selector_pattern(&subscript_pattern, "new"),
             Err(SelectorError::SubscriptAliasUnsupported)
         );
+    }
+}
+
+#[cfg(test)]
+mod selector_domain_tests {
+    use super::*;
+
+    #[test]
+    fn symbolic_rest_domain_preserves_ordered_lanes() {
+        let selector = |text| Selector::try_decode_exact(text).unwrap();
+        let fixed = selector("route(_,mode,format)");
+        let domain = SelectorDomain::with_rest(fixed.clone(), true, true);
+        assert!(domain.contains(&fixed));
+        assert!(domain.contains(&selector("route(_,_,mode,format,extra)")));
+        assert!(!domain.contains(&selector("route(_,format,mode)")));
+        assert!(!domain.contains(&selector("route(_,extra,mode,format)")));
+        assert!(!domain.contains(&selector("route(mode,format)")));
+        assert!(!domain.contains(&selector("other(_,mode,format)")));
+        assert!(!SelectorDomain::exact(fixed).contains(&selector("route(_,_,mode,format)")));
+        let pattern = |text| SelectorPattern::try_decode_pattern(text).unwrap();
+        assert!(domain.intersects(&pattern("route(_,_,...,extra)")));
+        assert!(!domain.intersects(&pattern("route(_,format,...)")));
+    }
+
+    #[test]
+    fn symbolic_rest_domain_never_widens_an_unopened_lane() {
+        let selector = |text| Selector::try_decode_exact(text).unwrap();
+        let fixed = selector("route(_,mode)");
+        let positional = SelectorDomain::with_rest(fixed.clone(), true, false);
+        let labeled = SelectorDomain::with_rest(fixed, false, true);
+        assert!(positional.contains(&selector("route(_,_,mode)")));
+        assert!(!positional.contains(&selector("route(_,mode,extra)")));
+        assert!(labeled.contains(&selector("route(_,mode,extra)")));
+        assert!(!labeled.contains(&selector("route(_,_,mode)")));
     }
 }

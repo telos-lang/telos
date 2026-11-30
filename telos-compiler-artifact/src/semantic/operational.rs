@@ -4,7 +4,7 @@ use crate::module_world::{Decode, Wire, invalid, record, tagged};
 use crate::semantic::static_value::ArtifactStaticValueId;
 use crate::semantic::type_store::ArtifactTypeId;
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
-use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableProjectRef};
 
 tagged!(ProofPredicateGoalV1 {
     0 => Equivalent { left: ArtifactTypeId, right: ArtifactTypeId },
@@ -82,7 +82,7 @@ macro_rules! operational_op_v1 {
             fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
                 input.nested(|input| match input.reader.read_u8()? {
                     $(
-                        $tag => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
+                        $tag if $tag < 25 || input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V26) => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
                     )*
                     24 if input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V10) => Ok(Self::ProofPredicate {
                         goal: ProofPredicateGoalV1::read(input)?,
@@ -121,6 +121,8 @@ operational_op_v1! {
     21 => Continue,
     22 => Match { scrutinee: Box<OperationalOpV1>, arms: Vec<OperationalMatchArmV1> },
     23 => Raise,
+    25 => BoundFamily { provenance: u32, receiver: Box<OperationalOpV1>, receiver_type: ArtifactTypeId, family_type: ArtifactTypeId, spec: super::world::BehavioralFamilySpecV1, viewer: StableModuleRef, members: Vec<StableCallableRef> },
+    26 => FamilyCall { provenance: u32, site: u32, family: Box<OperationalOpV1>, family_type: ArtifactTypeId, operation: super::world::FamilyOperationShapeV1, arguments: Vec<OperationalOpV1> },
 }
 
 record!(OperationalMatchArmV1 {
@@ -132,6 +134,7 @@ record!(OperationalMatchArmV1 {
 pub(crate) struct OperationalValidationContext<'a> {
     pub type_graph: &'a super::type_store::TypeGraphV1,
     pub trait_surfaces: &'a [super::world::TraitSurfaceRecordV1],
+    pub(super) callable: Option<(super::world::CallableAnalysisValidationView<'a>, &'a [super::world::StaticCallableCallSiteV1])>,
 }
 
 pub(crate) fn validate_op(
@@ -459,6 +462,80 @@ pub(crate) fn validate_op(
                     limits,
                     context,
                 )?;
+            }
+        }
+        OperationalOpV1::BoundFamily { provenance, receiver, receiver_type, family_type, spec, viewer, members } => {
+            use super::world::{CallableReferenceResolutionKindV1, InvocationTargetV1, SemanticDenotationV1};
+            let (analysis, _) = context.callable.ok_or_else(|| invalid("operational Family acquisition lacks a checked callable owner"))?;
+            let owner_module = match &analysis.callable.owner {
+                telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => &owner.module,
+                telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) => &owner.owner.module,
+                telos_type_meta::identity::StableCallableOwnerRef::Conformance(owner) => &owner.module,
+            };
+            if owner_module != viewer {
+                return Err(invalid("operational Family acquisition viewer differs from its checked owner"));
+            }
+            let expression = analysis.expressions.get(*provenance as usize)
+                .ok_or_else(|| invalid("operational Family acquisition references an absent expression"))?;
+            let row = analysis.callable_reference_resolutions
+                .binary_search_by_key(provenance, |row| row.expression)
+                .ok().map(|index| &analysis.callable_reference_resolutions[index])
+                .ok_or_else(|| invalid("operational Family acquisition has no checked reference resolution"))?;
+            let CallableReferenceResolutionKindV1::BoundFamily { family_type: checked_type, spec: checked_spec, members: checked_members } = &row.kind else {
+                return Err(invalid("operational Family acquisition references a different capability kind"));
+            };
+            let Some(SemanticDenotationV1::BehavioralFamily { family: denotation }) = &expression.denotation else {
+                return Err(invalid("operational Family acquisition lacks behavioral denotation"));
+            };
+            if *checked_type != *family_type || checked_spec != spec || denotation.receiver_type != *receiver_type || &denotation.spec != spec
+                || checked_members.len() != members.len()
+                || checked_members.iter().zip(members).any(|(checked, member)| {
+                    !matches!(&checked.target, InvocationTargetV1::Behavioral { callable } if callable == member)
+                        || checked.conditional.is_some() || checked.conditional_capability.is_some() || checked.trait_dispatch.is_some()
+                })
+            {
+                return Err(invalid("operational Family acquisition disagrees with checked capability authority"));
+            }
+            validate_type_id(*receiver_type, context.type_graph)?;
+            validate_type_id(*family_type, context.type_graph)?;
+            super::world::validate_behavioral_family_spec(spec, limits)?;
+            validate_module(viewer, limits)?;
+            if members.len() > limits.max_semantic_entries_per_family {
+                return Err(invalid("operational Family member inventory exceeds its limit"));
+            }
+            for member in members {
+                if member.selector.is_empty() || member.selector.len() > limits.max_string_bytes {
+                    return Err(invalid("operational Family member selector is invalid"));
+                }
+            }
+            validate_op(receiver, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+        }
+        OperationalOpV1::FamilyCall { provenance, site, family, family_type, operation, arguments } => {
+            use super::world::{CallableFamilyApplicationKindV1, CallableFamilyApplicationSelectionV1, InvocationTargetV1, StaticCallableDispatchV1};
+            let (analysis, calls) = context.callable.ok_or_else(|| invalid("operational Family activation lacks a checked callable owner"))?;
+            let call = calls.get(*site as usize).ok_or_else(|| invalid("operational Family activation has no checked call site"))?;
+            let expression = analysis.expressions.get(*provenance as usize)
+                .ok_or_else(|| invalid("operational Family activation references an absent expression"))?;
+            let row = analysis.family_applications.binary_search_by_key(provenance, |row| row.expression)
+                .ok().map(|index| &analysis.family_applications[index])
+                .ok_or_else(|| invalid("operational Family activation has no checked application resolution"))?;
+            let CallableFamilyApplicationSelectionV1::Static { operation: checked_operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, .. } = &row.selection else {
+                return Err(invalid("operational Family activation has no exact behavioral application"));
+            };
+            if row.kind != CallableFamilyApplicationKindV1::Behavioral || row.family_type != *family_type
+                || checked_operation != operation || callable != &call.target || call.result_type != Some(*result_type)
+                || call.source != expression.range || !matches!(call.dispatch, StaticCallableDispatchV1::Exact) || call.conditional_capability.is_some()
+            {
+                return Err(invalid("operational Family activation disagrees with checked application authority"));
+            }
+            if *site as usize >= call_count || arguments.len() > limits.max_semantic_entries_per_family {
+                return Err(invalid("operational Family activation references an absent call row or exceeds its argument budget"));
+            }
+            validate_type_id(*family_type, context.type_graph)?;
+            super::world::validate_family_operation_shape(operation, limits)?;
+            validate_op(family, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            for argument in arguments {
+                validate_op(argument, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::ComponentProjection { target, .. } => {

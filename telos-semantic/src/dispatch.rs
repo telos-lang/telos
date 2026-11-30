@@ -221,69 +221,23 @@ impl CallableSignature {
         self.return_type.ty().is_some() && self.parameters.iter().all(|parameter| parameter.ty.ty().is_some())
     }
 
-    /// Returns whether this callable signature accepts the incoming selector,
-    /// either via exact match or by accepting remaining slots through rest parameters.
+    /// Symbolic declaration domain shared by acquisition and selector matching.
+    pub fn selector_domain(&self) -> telos_common::selector::SelectorDomain {
+        let positional = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
+        let labeled = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
+        if positional || labeled {
+            telos_common::selector::SelectorDomain::with_rest(self.selector.clone(), positional, labeled)
+        } else {
+            telos_common::selector::SelectorDomain::exact(self.selector.clone())
+        }
+    }
+
+    pub fn intersects_selector_pattern(&self, pattern: &telos_common::selector::SelectorPattern) -> bool {
+        self.selector_domain().intersects(pattern)
+    }
+
     pub fn accepts_selector(&self, selector: &Selector) -> bool {
-        if self.selector == *selector {
-            return true;
-        }
-        if !self.parameters.iter().any(|p| p.is_rest()) {
-            return false;
-        }
-        if self.selector.base != selector.base {
-            return false;
-        }
-        use telos_common::selector::{SelectorKind, SelectorSlot};
-        if !matches!((&self.selector.kind, &selector.kind), (SelectorKind::Method, SelectorKind::Method)) {
-            return false;
-        }
-        let positional_rest = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
-        let labeled_rest = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
-
-        let fixed_positional_count = self
-            .parameters
-            .iter()
-            .filter(|p| p.rest == RestMode::None && p.external_label.is_none())
-            .count();
-        let fixed_labels = self
-            .parameters
-            .iter()
-            .filter_map(|p| if p.rest == RestMode::None { p.external_label.as_deref() } else { None })
-            .collect::<Vec<_>>();
-
-        let positional_count = selector.slots.iter().filter(|s| matches!(s, SelectorSlot::Positional)).count();
-        let labels: Vec<&str> = selector
-            .slots
-            .iter()
-            .filter_map(|s| match s {
-                SelectorSlot::Label(l) => Some(l.as_str()),
-                _ => None,
-            })
-            .collect();
-
-        if positional_rest {
-            if positional_count < fixed_positional_count {
-                return false;
-            }
-        } else if positional_count != fixed_positional_count {
-            return false;
-        }
-
-        for fixed_label in &fixed_labels {
-            if !labels.contains(fixed_label) {
-                return false;
-            }
-        }
-
-        if labeled_rest {
-            if labels.len() < fixed_labels.len() {
-                return false;
-            }
-        } else if labels.len() != fixed_labels.len() {
-            return false;
-        }
-
-        true
+        self.selector_domain().contains(selector)
     }
 }
 
@@ -850,6 +804,44 @@ pub(crate) enum FrozenDispatchImportError {
 #[cfg(test)]
 mod parent_tests {
     use super::*;
+
+    #[test]
+    fn selector_pattern_intersects_symbolic_rest_lanes() {
+        use crate::types::evidence::EvidenceOrigin;
+        use telos_common::selector::{SelectorPattern, SelectorSlot};
+        let ty = TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature);
+        let fixed = CallableParameter::new("head", ty.clone());
+        let label = CallableParameter::new("mode", ty.clone()).with_label("mode");
+        let rest = |mode| CallableParameter::new("rest", ty.clone()).with_rest(mode);
+        let signature = |parameters| {
+            CallableSignature::new(
+                Selector::method("select", [SelectorSlot::Positional, SelectorSlot::Label("mode".into())]).unwrap(),
+                parameters,
+                ty.clone(),
+            )
+        };
+        let positional = signature(vec![fixed.clone(), label.clone(), rest(RestMode::Positional)]);
+        let labeled = signature(vec![fixed.clone(), label.clone(), rest(RestMode::Labeled)]);
+        let complete = signature(vec![fixed.clone(), label.clone(), rest(RestMode::Complete)]);
+        let fixed = signature(vec![fixed, label]);
+        let pattern = |prefix, suffix| SelectorPattern::named_method("select", prefix, suffix, true).unwrap();
+        let pos = SelectorSlot::Positional;
+        let extra = SelectorSlot::Label("extra".into());
+        let more_positionals = pattern(vec![pos.clone(), pos.clone()], vec![]);
+        let more_labels = pattern(vec![], vec![extra.clone()]);
+        let both = pattern(vec![pos.clone(), pos], vec![extra.clone()]);
+        let wrong_fixed_prefix = pattern(vec![SelectorSlot::Positional, extra], vec![]);
+        assert!(positional.intersects_selector_pattern(&more_positionals));
+        assert!(!labeled.intersects_selector_pattern(&more_positionals));
+        assert!(labeled.intersects_selector_pattern(&more_labels));
+        assert!(!positional.intersects_selector_pattern(&more_labels));
+        assert!(complete.intersects_selector_pattern(&both));
+        assert!(!positional.intersects_selector_pattern(&both));
+        assert!(!labeled.intersects_selector_pattern(&both));
+        assert!(!fixed.intersects_selector_pattern(&both));
+        assert!(!complete.intersects_selector_pattern(&wrong_fixed_prefix));
+        assert!(!complete.intersects_selector_pattern(&SelectorPattern::named_method("other", [], [], true).unwrap()));
+    }
 
     #[test]
     fn effective_route_is_the_authoritative_dispatch_row() {

@@ -6539,6 +6539,28 @@ impl SemanticWorkspaceSession {
         for field in &contribution_delta.field_signatures_removed {
             field_signatures.remove(field);
         }
+        let retired_data_getters = callable_definitions
+            .values()
+            .filter(|definition| {
+                (structural_work_modules.contains(definition.callable.module()) || removed_modules.contains(definition.callable.module()))
+                    && matches!(
+                        definition.body_provenance,
+                        crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+                    )
+            })
+            .map(|definition| definition.callable.clone())
+            .collect::<Vec<_>>();
+        for callable in retired_data_getters {
+            callable_definitions.remove(&callable);
+            callable_signatures.remove(&callable);
+            for key in [
+                QueryKey::CallableDefinition(callable.clone()),
+                QueryKey::CallableDeclarationContract(callable.clone()),
+                QueryKey::CallableSignature(callable),
+            ] {
+                self.db.discard_for_recompute(&key);
+            }
+        }
         for module in &structural_work_modules {
             dispatch.remove_inherent_impl_domains_for_module(module);
         }
@@ -8652,11 +8674,26 @@ impl SemanticWorkspaceSession {
                     .or_default()
                     .push(contribution.clone());
             }
+            // Data roots require an effective behavioral surface even when no
+            // inherent impl contributes members.
+            for (owner, info) in data_semantics.iter_module(module_id) {
+                if info.static_data.is_none() {
+                    contributions_by_target.entry(owner.clone()).or_default();
+                }
+            }
             for (target, contributions) in contributions_by_target {
-                let mut primary_surface = dispatch
-                    .get_surface(&target)
-                    .cloned()
-                    .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(target.clone())));
+                // Product declarations have no class-style primary behavior
+                // members (the declaration-surface query publishes an empty
+                // primary surface). Retained dispatch is the *effective* surface
+                // and may already contain generated getters and impl members.
+                let mut primary_surface = if data_semantics.data_info(&target).is_some() {
+                    crate::surface::DeclarationSurface::new(Some(target.clone()))
+                } else {
+                    dispatch
+                        .get_surface(&target)
+                        .cloned()
+                        .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(target.clone())))
+                };
                 let primary_signatures = callable_signatures
                     .iter()
                     .filter(|(callable, _)| callable.try_declaration_owner() == Some(&target))
@@ -8732,7 +8769,23 @@ impl SemanticWorkspaceSession {
                     }
                 }
 
+                for signature in effective.generated_data_getters.values() {
+                    match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
+                        QueryOutcome::Ready(signature) => callable_signatures.insert((*signature).clone()),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                    }
+                }
                 for definition in effective.definitions.values() {
+                    if matches!(
+                        definition.body_provenance,
+                        crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+                    ) {
+                        callable_definitions.insert(definition.callable.clone(), definition.clone());
+                        publish_admitted_inherent_definition(&mut self.db, &self.store, definition)?;
+                    }
                     if matches!(definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)) {
                         callable_definitions.insert(definition.callable.clone(), definition.clone());
                         publish_admitted_inherent_definition(&mut self.db, &self.store, definition)?;
@@ -12530,7 +12583,7 @@ impl SemanticWorkspaceSession {
                     // and seed constant names only from their published checked
                     // result types.
                     checked_constants.remove(&id);
-                    let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, Some(&static_constants_table));
+                    let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, Some((&static_constants_table, &self.static_values)));
                     let (expected, key_expressions) = if decl.has_computed_record_keys {
                         let annotation = decl.annotation.expect("computed key annotation");
                         let owner = QueryKey::StaticConstant(id.clone());
@@ -13228,7 +13281,7 @@ impl SemanticWorkspaceSession {
                 context.attach_conformance_semantics(&conformance_semantics);
                 context.attach_constructor_initializations(&constructor_initializations);
                 context.attach_callable_signatures(&callable_signatures);
-                let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, Some(&static_constants_table));
+                let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, Some((&static_constants_table, &self.static_values)));
                 let constant_id =
                     crate::static_constant::StaticConstantId::new(module_id.clone(), format!("<attribute @{}#{}>", id.attribute_name, id.occurrence));
                 let checked = crate::checker::static_body::analyze_static_constant_initializer(
@@ -14554,7 +14607,9 @@ fn collect_type_annotation_declarations(
                     telos_ast::ast::TypeMemberArgumentSyntax::TypeForm(ty) => {
                         collect_type_annotation_declarations(ty, module, resolver, dependencies);
                     }
-                    telos_ast::ast::TypeMemberArgumentSyntax::IntLiteral { .. } | telos_ast::ast::TypeMemberArgumentSyntax::Name { .. } => {}
+                    telos_ast::ast::TypeMemberArgumentSyntax::IntLiteral { .. }
+                    | telos_ast::ast::TypeMemberArgumentSyntax::Name { .. }
+                    | telos_ast::ast::TypeMemberArgumentSyntax::Selector { .. } => {}
                 }
             }
         }
@@ -16775,7 +16830,7 @@ fn static_constant_outcome_diagnostics(
     let code = match error {
         E::StaticRaise { .. } => DiagnosticCode::StaticRaise,
         E::CallableBlocked(block) if block.reason == crate::static_callable::StaticBlockReason::CrossPackageNonConst => DiagnosticCode::StaticCalleeNotConst,
-        E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => DiagnosticCode::ConstBodyNotStatic,
+        E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) | E::RuntimeOnlyData(_) => DiagnosticCode::ConstBodyNotStatic,
         E::UnsupportedExpression if checked.diagnostics.is_empty() => DiagnosticCode::ConstBodyNotStatic,
         _ => return checked.diagnostics.clone(),
     };
@@ -16798,7 +16853,7 @@ fn static_constant_outcome_diagnostics(
 pub(crate) fn static_constant_binding_states(
     catalog: &crate::module_bindings::ModuleStaticBindingCatalog,
     runtime_states: &BTreeMap<telos_modules::linker::SymbolId, crate::checker::analysis::BindingState>,
-    constants: Option<&crate::static_constant::StaticConstantTable>,
+    constants: Option<(&crate::static_constant::StaticConstantTable, &crate::static_value::StaticValueStore)>,
 ) -> BTreeMap<telos_modules::linker::SymbolId, crate::checker::analysis::BindingState> {
     let mut states = BTreeMap::new();
     for (visible_name, binding) in catalog.visible_bindings() {
@@ -16809,15 +16864,26 @@ pub(crate) fn static_constant_binding_states(
             continue;
         }
 
-        let result_type = constants
-            .and_then(|constants| constants.get(&crate::static_constant::StaticConstantId(binding.symbol.clone())))
-            .and_then(|product| {
-                product
-                    .checked
-                    .as_ref()
-                    .and_then(|checked| checked.result_type)
-                    .or_else(|| product.authority.as_ref().and_then(|authority| authority.result_type))
-            });
+        let product = constants.and_then(|(constants, _)| constants.get_by_symbol(&binding.symbol));
+        let result_type = product.and_then(|product| {
+            product.checked.as_ref().and_then(|checked| checked.result_type)
+                .or_else(|| product.authority.as_ref().and_then(|authority| authority.result_type))
+        });
+        // Recover the acquisition denotation from the actual reduced capability,
+        // including for imported constants and aliases. The checked expression
+        // is not the authority for an escaped value's captured members.
+        let denotation = product.and_then(|product| {
+            let (_, values) = constants?;
+            let crate::static_eval::StaticEvalOutcome::Reduced(value) = product.outcome else { return None };
+            if product.value != Some(value) {
+                return None;
+            }
+            let crate::static_value::StaticValueData::BoundFamily(family) = values.get(value).ok()? else { return None };
+            if Some(family.family_type) != result_type {
+                return None;
+            }
+            family.instance_denotation()
+        });
         let current = result_type.map_or_else(
             || crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
             |ty| crate::types::evidence::TypeKnowledge::established(ty, crate::types::evidence::EvidenceOrigin::Flow),
@@ -16828,7 +16894,7 @@ pub(crate) fn static_constant_binding_states(
             range: binding.binding_range,
             contract: None,
             current: current.clone(),
-            denotation: None,
+            denotation,
             causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
             mutable: false,
             initialization: crate::checker::flow::InitializationState::DefinitelyInitialized,

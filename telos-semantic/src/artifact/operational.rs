@@ -814,6 +814,8 @@ pub fn register_operational_template_roots(
             OperationalNode::Raise => {}
             OperationalNode::ReadReceiver
             | OperationalNode::Call { .. }
+            | OperationalNode::BoundFamily { .. }
+            | OperationalNode::FamilyCall { .. }
             | OperationalNode::ComponentProjection { .. }
             | OperationalNode::While { .. }
             | OperationalNode::Break
@@ -920,6 +922,24 @@ pub(crate) fn register_static_callable_program_roots(
                     walk(value, static_context, type_context, owner, ordinal)?;
                 }
             }
+            OperationalNode::BoundFamily { receiver, receiver_type, family_type, .. } => {
+                type_context.register_type_root(type_context.expected_lineage(), key, *receiver_type)?;
+                let family_key = CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::StaticDefAndBinding,
+                    owner: owner.clone(),
+                    product_subkey: *ordinal,
+                };
+                *ordinal = ordinal.checked_add(1).ok_or_else(|| referential("static callable root ordinal overflow"))?;
+                type_context.register_type_root(type_context.expected_lineage(), family_key, *family_type)?;
+                walk(receiver, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::FamilyCall { family, family_type, arguments, .. } => {
+                type_context.register_type_root(type_context.expected_lineage(), key, *family_type)?;
+                walk(family, static_context, type_context, owner, ordinal)?;
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
+            }
             OperationalNode::Call { receiver, arguments, .. } => {
                 if let Some(receiver) = receiver {
                     walk(receiver, static_context, type_context, owner, ordinal)?;
@@ -999,6 +1019,14 @@ pub(crate) fn static_callable_artifact_lanes(
         if signature.implementation != ImplementationKind::Telos {
             // `const native` targets are authorized by the registry and have
             // no Telos static body to publish here.
+            continue;
+        }
+        if snapshot.callable_definitions.get(callable).is_some_and(|definition| matches!(
+            definition.body_provenance,
+            crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+        )) {
+            // Generated projections execute from canonical declaration provenance,
+            // not an invented source body or a second callable definition.
             continue;
         }
         let Some(StaticCallableLowering::Program(_)) = snapshot.static_callable_programs.get(callable) else {
@@ -1103,7 +1131,17 @@ pub(crate) fn static_callable_artifact_lanes(
             let Some(signature) = snapshot.callable_signatures.get(&target) else {
                 return Err(referential("static callable artifact edge has no canonical callable signature"));
             };
-            let has_source_body = snapshot.callable_definitions.get(&target).is_some();
+            let definition = snapshot.callable_definitions.get(&target);
+            if definition.is_some_and(|definition| matches!(
+                definition.body_provenance,
+                crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+            )) {
+                if signature.static_call_contract != StaticCallContract::DeclaredConst {
+                    return Err(referential("static callable edge activates a runtime-only generated getter"));
+                }
+                continue;
+            }
+            let has_source_body = definition.is_some();
             match snapshot.static_callable_programs.get(&target) {
                 Some(StaticCallableLowering::Program(_)) => {
                     lanes.insert(target.clone(), Lane::ReachableHelper);
@@ -1296,6 +1334,30 @@ pub(crate) fn export_op(
                 .map(|argument| export_op(argument, static_context, type_context))
                 .collect::<Result<Vec<_>, _>>()?,
         },
+        OperationalNode::BoundFamily { provenance, receiver, receiver_type, family_type, spec, viewer, members } => OperationalOpV1::BoundFamily {
+            provenance: *provenance,
+            receiver: Box::new(export_op(receiver, static_context, type_context)?),
+            receiver_type: type_context.ty(*receiver_type)?,
+            family_type: type_context.ty(*family_type)?,
+            spec: match spec {
+                crate::checker::associated::BehavioralFamilySpec::Exact(selector) => telos_compiler_artifact::semantic::world::BehavioralFamilySpecV1::Exact {
+                    selector: super::export::export_exact_selector(selector),
+                },
+                crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => telos_compiler_artifact::semantic::world::BehavioralFamilySpecV1::Pattern {
+                    pattern: super::export::export_selector_pattern(pattern),
+                },
+            },
+            viewer: to_stable_module_with_context(viewer, type_context.identity_context()),
+            members: members.iter().map(|member| to_stable_callable_with_context(member, type_context.identity_context())).collect(),
+        },
+        OperationalNode::FamilyCall { provenance, site, family, family_type, operation, arguments } => OperationalOpV1::FamilyCall {
+            provenance: *provenance,
+            site: *site,
+            family: Box::new(export_op(family, static_context, type_context)?),
+            family_type: type_context.ty(*family_type)?,
+            operation: super::export::export_family_operation_shape(operation),
+            arguments: arguments.iter().map(|argument| export_op(argument, static_context, type_context)).collect::<Result<Vec<_>, _>>()?,
+        },
         OperationalNode::ComponentProjection { target, index } => OperationalOpV1::ComponentProjection {
             target: Box::new(export_op(target, static_context, type_context)?),
             index: *index,
@@ -1475,6 +1537,29 @@ pub(crate) fn import_op(
                 .as_ref()
                 .map(|receiver| import_boxed_op(receiver, static_relocation, type_relocation, allocations))
                 .transpose()?,
+            arguments: import_ops(arguments, static_relocation, type_relocation, allocations)?,
+        },
+        OperationalOpV1::BoundFamily { provenance, receiver, receiver_type, family_type, spec, viewer, members } => {
+            let mut imported = allocations.vector(members.len())?;
+            for member in members {
+                imported.push(super::import::import_stable_callable_with_allocation_budget(member, allocations)?);
+            }
+            OperationalNode::BoundFamily {
+                provenance: *provenance,
+                receiver: import_boxed_op(receiver, static_relocation, type_relocation, allocations)?,
+                receiver_type: type_relocation.ty(*receiver_type)?,
+                family_type: type_relocation.ty(*family_type)?,
+                spec: super::import::import_behavioral_family_spec_with_allocation_budget(spec, allocations)?,
+                viewer: import_stable_module_with_allocation_budget(viewer, allocations)?,
+                members: allocations.boxed_slice(imported)?,
+            }
+        }
+        OperationalOpV1::FamilyCall { provenance, site, family, family_type, operation, arguments } => OperationalNode::FamilyCall {
+            provenance: *provenance,
+            site: *site,
+            family: import_boxed_op(family, static_relocation, type_relocation, allocations)?,
+            family_type: type_relocation.ty(*family_type)?,
+            operation: super::import::import_family_operation_shape_with_allocation_budget(operation, allocations)?,
             arguments: import_ops(arguments, static_relocation, type_relocation, allocations)?,
         },
         OperationalOpV1::ComponentProjection { target, index } => OperationalNode::ComponentProjection {

@@ -5701,6 +5701,26 @@ impl<'a> CheckingContext<'a> {
             if let Some(result) = self.resolve_evidenced_trait_target(dispatch_receiver, selector, fallback_side) {
                 return result;
             }
+            // A type parameter constrained below one nominal type supports
+            // that type's ordinary instance behavior. Preserve trait evidence
+            // above, and do not guess when several nominal bounds compete.
+            if fallback_side == DispatchSide::Instance
+                && matches!(lookup, crate::dispatch::DispatchLookup::Normal)
+                && matches!(self.store.get(dispatch_receiver), TypeData::Parameter(_))
+            {
+                use crate::types::parameter::{GenericConstraint, TypeTerm};
+                let evidence = self.effective_generic_evidence();
+                let mut bounds = evidence.constraints().iter().filter_map(|constraint| match constraint {
+                    GenericConstraint::Subtype { lower: TypeTerm::Canonical(lower), upper: TypeTerm::Canonical(upper) }
+                        if *lower == dispatch_receiver && self.store.nominal_origin_declaration(*upper).is_some() => Some(*upper),
+                    _ => None,
+                }).collect::<Vec<_>>();
+                bounds.sort_unstable();
+                bounds.dedup();
+                if let [bound] = bounds.as_slice() {
+                    return self.resolve_dispatch_target_with_specialization(*bound, Some(*bound), fallback_side, selector, lookup);
+                }
+            }
             return ResolvedDispatchResult::Missing { visited_owners: Box::new([]) };
         };
 

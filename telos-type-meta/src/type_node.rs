@@ -204,9 +204,28 @@ pub enum TypeMemberSelectorRef {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum SelectorKindRef { Getter, Setter, Method, SubscriptGet, SubscriptSet }
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum SelectorKindPatternRef { AnyNamed, NamedAccessors, AnySubscript, Exact(SelectorKindRef) }
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum SelectorSlotRef { Positional, Label(Box<str>) }
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct SelectorPatternRef {
+    pub base: TypeMemberSelectorRef,
+    pub kind: SelectorKindPatternRef,
+    pub prefix: Box<[SelectorSlotRef]>,
+    pub suffix: Box<[SelectorSlotRef]>,
+    pub has_gap: bool,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum TypeMemberArgumentRef {
     Type(TypeNodeId),
     ConstInt(StaticInt),
+    SelectorPattern(SelectorPatternRef),
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

@@ -2418,7 +2418,9 @@ impl SourceScopeBuilder<'_> {
                 self.visit_pack_items(scope, &invoke.args);
             }
             Expr::CallableReference(reference) => match &reference.target {
-                telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
+                telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
                     self.visit_expr(scope, receiver)
                 }
                 telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => self.visit_expr(scope, receiver),

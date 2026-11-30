@@ -6,11 +6,14 @@ pub use crate::semantic::type_store::FieldKeyV1;
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::field_key::FieldKeyRef;
-use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableVariantRef};
+use telos_type_meta::fingerprint::Fingerprint128;
+use crate::semantic::world::BehavioralFamilySpecV1;
 use telos_type_meta::scalar::StaticInt;
 use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, StaticValueNodeEntry, StaticValueNodeId, compute_static_value_fingerprint};
 
 pub const STATIC_VALUE_GRAPH_SCHEMA_V1: u32 = 1;
+pub const STATIC_VALUE_GRAPH_SCHEMA_V2: u32 = 2;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
@@ -106,6 +109,18 @@ tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
     12 => Data { id: ArtifactStaticDataId },
     13 => Variant { id: ArtifactStaticVariantId },
     14 => Pack { id: ArtifactStaticPackId },
+    15 => BoundFamily {
+        allocation_module: StableModuleRef,
+        allocation_owner: Fingerprint128,
+        allocation_revision: Fingerprint128,
+        ordinal: u64,
+        receiver: ArtifactStaticValueId,
+        receiver_type: ArtifactTypeId,
+        family_type: ArtifactTypeId,
+        spec: BehavioralFamilySpecV1,
+        viewer: StableModuleRef,
+        members: Vec<StableCallableRef>
+    },
 });
 
 record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
@@ -126,7 +141,7 @@ impl StaticValueGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V1);
+        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V2);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -148,10 +163,14 @@ impl StaticValueGraphV1 {
             depth: 0,
             semantic_world_schema: None,
         };
-        if input.reader.read_u32()? != STATIC_VALUE_GRAPH_SCHEMA_V1 {
+        let schema = input.reader.read_u32()?;
+        if schema != STATIC_VALUE_GRAPH_SCHEMA_V1 && schema != STATIC_VALUE_GRAPH_SCHEMA_V2 {
             return Err(invalid("unsupported static-value graph schema"));
         }
         let graph = Self::read(&mut input)?;
+        if schema < STATIC_VALUE_GRAPH_SCHEMA_V2 && graph.uses_bound_family() {
+            return Err(invalid("static bound families require static-value graph schema V2"));
+        }
         if input.reader.has_remaining() {
             return Err(invalid("trailing static-value graph bytes"));
         }
@@ -163,6 +182,10 @@ impl StaticValueGraphV1 {
     /// Returns dependency-first value order for factory-based reconstruction.
     pub fn validate(&self, limits: &ValidationLimits) -> Result<Vec<ArtifactStaticValueId>, ArtifactError> {
         self.validate_inner(limits, ValidationScratch::Untracked)
+    }
+
+    pub fn uses_bound_family(&self) -> bool {
+        self.values.iter().any(|value| matches!(value, StaticValueV1::BoundFamily { .. }))
     }
 
     /// Validates the graph while charging traversal scratch to the enclosing
@@ -267,6 +290,9 @@ impl StaticValueGraphV1 {
             check_range(pack.positional_start, pack.positional_len, backing.positionals.len())?;
             check_range(pack.labeled_start, pack.labeled_len, backing.labels.len())?;
         }
+        let family_count = self.values.iter().filter(|value| matches!(value, StaticValueV1::BoundFamily { .. })).count();
+        budget.collection::<(&StableModuleRef, Fingerprint128, Fingerprint128, u64)>(family_count, limits.max_static_values)?;
+        let mut family_allocations = scratch.vector::<(&StableModuleRef, Fingerprint128, Fingerprint128, u64)>(family_count)?;
         for value in &self.values {
             match value {
                 StaticValueV1::Unit
@@ -291,7 +317,23 @@ impl StaticValueGraphV1 {
                 StaticValueV1::Data { id } => check_index(id.0, self.data_values.len(), "data")?,
                 StaticValueV1::Variant { id } => check_index(id.0, self.variant_values.len(), "variant")?,
                 StaticValueV1::Pack { id } => check_index(id.0, self.packs.len(), "pack")?,
+                StaticValueV1::BoundFamily { allocation_module, allocation_owner, allocation_revision, ordinal, receiver, spec, members, viewer, .. } => {
+                    check_index(receiver.0, self.values.len(), "family receiver")?;
+                    budget.collection::<StableCallableRef>(members.len(), limits.max_semantic_entries_per_family)?;
+                    crate::semantic::world::validate_behavioral_family_spec(spec, limits)?;
+                    for (module, role) in [(allocation_module, "family allocation module"), (viewer, "family acquisition viewer")] {
+                        crate::identity::validate_persistent_project_ref(&module.project, limits)?;
+                        if module.path.iter().any(|segment| segment.is_empty() || segment.len() > limits.max_string_bytes) {
+                            return Err(malformed(format!("invalid {role}")));
+                        }
+                    }
+                    family_allocations.push((allocation_module, *allocation_owner, *allocation_revision, *ordinal));
+                }
             }
+        }
+        family_allocations.sort_unstable();
+        if family_allocations.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(malformed("duplicate static Family allocation identity"));
         }
         // Traverse structural arenas as graph nodes too. Many slices may share
         // a large backing; following its children once avoids quadratic work.
@@ -377,6 +419,10 @@ impl StaticValueGraphV1 {
             if let StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } = value {
                 check_index(ty.0, type_count, "static type")?;
             }
+            if let StaticValueV1::BoundFamily { receiver_type, family_type, .. } = value {
+                check_index(receiver_type.0, type_count, "family receiver type")?;
+                check_index(family_type.0, type_count, "family type")?;
+            }
         }
         for ty in self
             .sequences
@@ -434,6 +480,11 @@ impl StaticValueGraphV1 {
                     let labeled = &backing.labeled_values[slice.labeled_start as usize..][..slice.labeled_len as usize];
                     children(&mut positionals.iter().chain(labeled).copied())?;
                 }
+                StaticValueV1::BoundFamily { receiver, receiver_type, family_type, .. } => {
+                    children(&mut std::iter::once(*receiver))?;
+                    edge(ordinal, StaticValueEdge::Type(*receiver_type))?;
+                    edge(ordinal, StaticValueEdge::Type(*family_type))?;
+                }
                 StaticValueV1::Unit
                 | StaticValueV1::Bool { .. }
                 | StaticValueV1::Char { .. }
@@ -463,6 +514,7 @@ impl StaticValueGraphV1 {
                 StaticValueV1::Data { id } => Some(offsets[4] + id.0 as usize),
                 StaticValueV1::Variant { id } => Some(offsets[5] + id.0 as usize),
                 StaticValueV1::Pack { id } => Some(offsets[6] + id.0 as usize),
+                StaticValueV1::BoundFamily { receiver, .. } => Some(receiver.0 as usize),
                 _ => None,
             };
             StaticChildren::One(edge)
@@ -957,6 +1009,7 @@ impl StaticValueGraphV1 {
                         labeled: labeled.into_boxed_slice(),
                     }
                 }
+                StaticValueV1::BoundFamily { .. } => return Err(invalid("static Family values are not representable in type metadata")),
             };
             entries.push(StaticValueNodeEntry {
                 node,

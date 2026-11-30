@@ -124,6 +124,7 @@ pub fn build_algebraic_semantics_with_static_products(
 
         let mut seen_names: HashSet<String> = HashSet::new();
         let mut seen_labels: HashSet<String> = HashSet::new();
+        let mut seen_backing_names: HashMap<String, String> = HashMap::new();
         let mut component_semantics = Vec::new();
         let mut constructor_params = Vec::new();
         let mut shape_contributions = Vec::new();
@@ -137,6 +138,24 @@ pub fn build_algebraic_semantics_with_static_products(
                     next_comp_idx += 1;
                     let local_name: Box<str> = comp.local_name.clone().into_boxed_str();
                     let external_label: Option<Box<str>> = comp.external_label.clone().map(String::into_boxed_str);
+                    let backing_name = if comp.local_name.starts_with('_') {
+                        comp.local_name.clone()
+                    } else {
+                        format!("_{}", comp.local_name)
+                    };
+                    if let Some(previous) = seen_backing_names.get(&backing_name) {
+                        // Exact duplicate record names already have a dedicated diagnostic below.
+                        if shape != DataShape::Record || previous != &comp.local_name {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                module_id.clone(),
+                                DiagnosticCode::DataDuplicateComponent,
+                                format!("components `{previous}` and `{}` share logical backing name `{backing_name}`", comp.local_name),
+                                comp.range,
+                            ));
+                        }
+                    } else {
+                        seen_backing_names.insert(backing_name, comp.local_name.clone());
+                    }
 
                     match shape {
                         DataShape::Record => {

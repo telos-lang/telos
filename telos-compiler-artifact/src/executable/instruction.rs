@@ -18,6 +18,7 @@ pub enum OperandDomainV1 {
     ClosureTemplateConstant,
     Component,
     ConditionalFamily,
+    AcquiredFamily,
     Constant,
     Count,
     DataConstruction,
@@ -118,6 +119,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::CallEnvironment
         | Domain::Component
         | Domain::ConditionalFamily
+        | Domain::AcquiredFamily
         | Domain::DataConstruction
         | Domain::DataDeclaration
         | Domain::DataTarget
@@ -161,6 +163,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::AssociatedTarget
         | Domain::CallEnvironment
         | Domain::ConditionalFamily
+        | Domain::AcquiredFamily
         | Domain::DataConstruction
         | Domain::DataDeclaration
         | Domain::DataTarget
@@ -528,6 +531,7 @@ instructions! {
     141 => TypeTestReified => Fallthrough { index: u16 => ReifiedTypeTest, negated: bool => Flag },
     142 => RetainRuntimeType => Fallthrough { index: u16 => ExactValueType },
     143 => BuildFrozenArray => Fallthrough { operand0: u16 => Count },
+    144 => MakeAcquiredFamily => Fallthrough { spec: u16 => SelectorSpecification, kind: PortableFamilyKindV1 => FamilyKind, inventory: u16 => AcquiredFamily },
 }
 
 const _: () = {

@@ -211,14 +211,19 @@ fn value_identified_equal(values: &StaticValueStore, left: StaticValueRef, right
     })
 }
 
-/// Identity sameness for operands whose runtime identity is their value:
-/// immediates and payload-free variants. Heap-identified values are not static.
+/// Identity sameness for immediates, payload-free variants, and static
+/// capabilities with an explicit generative allocation identity.
 pub(crate) fn value_identified_same(
     values: &StaticValueStore,
     types: Option<&crate::types::store::TypeStore>,
     left: StaticValueRef,
     right: StaticValueRef,
 ) -> Option<bool> {
+    if let (StaticValueData::BoundFamily(left), StaticValueData::BoundFamily(right)) =
+        (values.get(left).ok()?, values.get(right).ok()?)
+    {
+        return Some(left.allocation == right.allocation);
+    }
     let immediate = |value: StaticValueRef| match values.get(value).ok() {
         Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_)) => true,
         Some(StaticValueData::Variant(id)) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),

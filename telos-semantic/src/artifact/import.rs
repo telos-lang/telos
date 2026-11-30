@@ -4060,6 +4060,11 @@ fn import_callable_definition(
         CallableDefinitionBodyProvenanceV1::GeneratedDelegation { target_field } => crate::impls::CallableDefinitionBodyProvenance::GeneratedDelegation {
             target_field: allocations.string(target_field).map_err(allocation_error)?.into(),
         },
+        CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { owner, index } => {
+            crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection {
+                component: crate::identity::DataComponentId::new(import_stable_declaration_with_allocation_budget(owner, allocations)?, *index),
+            }
+        }
     };
     let inherent_body_context = record
         .inherent_body_context
@@ -4674,7 +4679,7 @@ fn import_type_member_selector_with_allocation_budget(
     })
 }
 
-fn import_family_operation_shape_with_allocation_budget(
+pub(crate) fn import_family_operation_shape_with_allocation_budget(
     shape: &telos_compiler_artifact::semantic::world::FamilyOperationShapeV1,
     allocations: &mut AllocationBudget,
 ) -> Result<crate::types::family::FamilyOperationShape, ArtifactError> {
@@ -4690,7 +4695,7 @@ fn import_family_operation_shape_with_allocation_budget(
     ))
 }
 
-fn import_behavioral_family_spec_with_allocation_budget(
+pub(crate) fn import_behavioral_family_spec_with_allocation_budget(
     spec: &telos_compiler_artifact::semantic::world::BehavioralFamilySpecV1,
     allocations: &mut AllocationBudget,
 ) -> Result<crate::checker::associated::BehavioralFamilySpec, ArtifactError> {
@@ -7016,7 +7021,7 @@ fn import_static_constant_owners(
             record_key_static_constant_reads.push(import_static_constant_symbol(read, allocations)?);
         }
         let authority = crate::static_constant::StaticConstantAuthority {
-            input_fingerprint: crate::db::InputFingerprint::new(record.input_fingerprint),
+            input_fingerprint: crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(record.input_fingerprint.0.0)),
             dependencies: allocations.arc_slice(dependencies).map_err(allocation_error)?,
             static_constant_reads: allocations.arc_slice(static_constant_reads).map_err(allocation_error)?,
             record_key_static_constant_reads: allocations.arc_slice(record_key_static_constant_reads).map_err(allocation_error)?,
@@ -7364,6 +7369,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_attributes_and_mo
         &EmptyStaticValueContractLookup,
         &[],
         &[],
+        &[],
         limits,
         &mut allocations,
     )?;
@@ -7465,6 +7471,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
         receiving_static_values,
         upstream_witness_fingerprints,
         upstream_static_contracts,
+        &[],
         upstream_dispatch,
         upstream_hierarchies,
         limits,
@@ -7484,6 +7491,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_rou
     receiving_static_values: &mut StaticValueStore,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
+    upstream_callable_signatures: &[Arc<crate::signature::CallableSignatureTable>],
     upstream_dispatch: &[Arc<crate::dispatch::SurfaceDispatchResolver>],
     upstream_hierarchies: &[Arc<MapTypeHierarchy>],
     limits: &ValidationLimits,
@@ -7504,6 +7512,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_rou
         Some(&mut static_candidate),
         upstream_witness_fingerprints,
         upstream_static_contracts,
+        upstream_callable_signatures,
         upstream_dispatch,
         upstream_hierarchies,
         limits,
@@ -7614,6 +7623,7 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes_
         &EmptyStaticValueContractLookup,
         &[],
         &[],
+        &[],
         limits,
         &mut allocations,
     )?;
@@ -7640,6 +7650,7 @@ fn validate_and_import_semantic_world_inner(
     receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
+    upstream_callable_signatures: &[Arc<crate::signature::CallableSignatureTable>],
     upstream_dispatch: &[Arc<crate::dispatch::SurfaceDispatchResolver>],
     upstream_hierarchies: &[Arc<MapTypeHierarchy>],
     limits: &ValidationLimits,
@@ -7657,6 +7668,7 @@ fn validate_and_import_semantic_world_inner(
             receiving_static_values,
             upstream_witness_fingerprints,
             upstream_static_contracts,
+            upstream_callable_signatures,
             upstream_dispatch,
             upstream_hierarchies,
             limits,
@@ -7677,13 +7689,38 @@ fn validate_and_import_semantic_world_inner_scoped(
     mut receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
+    upstream_callable_signatures: &[Arc<crate::signature::CallableSignatureTable>],
     upstream_dispatch: &[Arc<crate::dispatch::SurfaceDispatchResolver>],
     upstream_hierarchies: &[Arc<MapTypeHierarchy>],
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
     record_import_allocation_diagnostic_stage(0, allocations);
-    world.validate_with_allocation_budget(limits, allocations)?;
+    // The wire's deferred references are resolved only against the admitted
+    // prefix, with the exact stable-owner relocation and its allocation budget.
+    let owner_catalog = match (module_world, projects) {
+        (Some(module_world), Some(projects)) => Some(StableOwnerCatalog::new(module_world, projects)?),
+        _ => None,
+    };
+    let validate_upstream = |stable: &StableCallableRef, budget: &mut AllocationBudget| {
+        let catalog = owner_catalog.as_ref().ok_or_else(|| referential("external callable authority requires a module owner catalog"))?;
+        let module = stable_callable_module(stable);
+        if !module_world.is_some_and(|world| world.external_projects.contains(&module.project)) {
+            return Err(referential("external callable owner is not an allowlisted dependency project"));
+        }
+        let callable = catalog.callable_with_allocation_budget(stable, budget)?;
+        if upstream_callable_signatures.iter().any(|table| table.get(&callable).is_some()) {
+            Ok(())
+        } else {
+            Err(referential(format!("external behavioral invocation has no admitted callable authority: {stable:?}")))
+        }
+    };
+    world.validate_with_scoped_callable_authority(
+        limits,
+        allocations,
+        module_world.map(|world| world.external_projects.as_slice()),
+        Some(&validate_upstream),
+    )?;
     ensure_complete_callable_analysis_payload(&world.callable_analyses)?;
     record_import_allocation_diagnostic_stage(1, allocations);
     let (import_phase_products, generated_runtime_requirements) = match module_world {
@@ -7701,15 +7738,9 @@ fn validate_and_import_semantic_world_inner_scoped(
     // Project-qualified type graph nodes require the same exact owner catalog
     // as intrinsic projection rows. Do not resolve them from display names or
     // construct a synthetic project identity during import.
-    let owner_catalog = match (module_world, projects) {
-        (Some(module_world), Some(projects)) => Some(StableOwnerCatalog::new(module_world, projects)?),
-        (None, None) if !has_intrinsic_projection_rows => None,
-        _ => {
-            return Err(referential(
-                "module world and project universe are required to resolve artifact semantic owners",
-            ));
-        }
-    };
+    if owner_catalog.is_none() && (has_intrinsic_projection_rows || module_world.is_some() || projects.is_some()) {
+        return Err(referential("module world and project universe are required to resolve artifact semantic owners"));
+    }
     record_import_allocation_diagnostic_stage(2, allocations);
     // 3. Checked TypeRelocation. Multi-artifact callers may supply a private
     // receiving candidate; legacy callers retain the exact fresh-store path.

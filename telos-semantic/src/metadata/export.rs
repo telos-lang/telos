@@ -89,7 +89,7 @@ pub enum MetadataExportError {
     MissingStaticDomainDeclaration(StableStaticDomainDeclarationRef),
     #[error("cannot export scoped type application with invalid kinding: {0}")]
     InvalidKindApplication(&'static str),
-    #[error("query-only generalized Record projection is not a versioned metadata bundle")]
+    #[error("query-only type projection is not a versioned metadata bundle")]
     QueryOnlyTypeProjection,
     #[error("package metadata projection requires native static-constant products")]
     PackageProjectionRequiresNativeStaticConstants,
@@ -174,6 +174,17 @@ fn write_stable_callable_fingerprint(builder: &mut FingerprintBuilder, callable:
     builder.write_str(&callable.selector);
 }
 
+// Query-only nodes occupy a disjoint token range. No TypeNode is fabricated
+// for a structural Family: only its kind and canonical fingerprint participate
+// in the existing recursive projection. These tokens cannot enter a bundle.
+const QUERY_TYPE_NODE_BASE: u32 = 1 << 31;
+
+#[derive(Clone, Copy)]
+struct QueryTypeNode {
+    kind: KindNodeId,
+    fingerprint: Fingerprint128,
+}
+
 /// Exporter context driving hash-consing and topological node indexing.
 pub struct MetadataExporter<'a> {
     store: &'a TypeStore,
@@ -199,6 +210,8 @@ pub struct MetadataExporter<'a> {
 
     type_map: HashMap<TypeNode, TypeNodeId>,
     types: Vec<TypeNodeEntry>,
+    query_family_map: HashMap<TypeId, TypeNodeId>,
+    query_type_nodes: Vec<QueryTypeNode>,
 
     scoped_map: HashMap<ScopedTypeNode, ScopedTypeNodeId>,
     scoped_types: Vec<ScopedTypeNodeEntry>,
@@ -221,6 +234,84 @@ fn is_legacy_symbol_key_domain(store: &TypeStore, key_type: TypeId) -> bool {
     matches!(store.get(key_type), TypeData::Nominal { declaration } if declaration == &symbol)
 }
 
+fn export_selector_pattern_argument(pattern: &telos_common::selector::SelectorPattern) -> telos_type_meta::type_node::SelectorPatternRef {
+    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
+    use telos_type_meta::type_node::{
+        SelectorKindPatternRef as Pattern, SelectorKindRef as Kind, SelectorPatternRef, SelectorSlotRef as Slot, TypeMemberSelectorRef,
+    };
+    let kind = |value| match value {
+        SelectorKind::Getter => Kind::Getter,
+        SelectorKind::Setter => Kind::Setter,
+        SelectorKind::Method => Kind::Method,
+        SelectorKind::SubscriptGet => Kind::SubscriptGet,
+        SelectorKind::SubscriptSet => Kind::SubscriptSet,
+    };
+    let slots = |values: &[SelectorSlot]| {
+        values
+            .iter()
+            .map(|value| match value {
+                SelectorSlot::Positional => Slot::Positional,
+                SelectorSlot::Label(label) => Slot::Label(label.clone().into_boxed_str()),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    };
+    SelectorPatternRef {
+        base: match &pattern.base {
+            SelectorBase::Named(name) => TypeMemberSelectorRef::Named(name.clone().into_boxed_str()),
+            SelectorBase::Subscript => TypeMemberSelectorRef::Subscript,
+        },
+        kind: match &pattern.kind {
+            SelectorKindPattern::AnyNamed => Pattern::AnyNamed,
+            SelectorKindPattern::NamedAccessors => Pattern::NamedAccessors,
+            SelectorKindPattern::AnySubscript => Pattern::AnySubscript,
+            SelectorKindPattern::Exact(value) => Pattern::Exact(kind(*value)),
+        },
+        prefix: slots(&pattern.prefix),
+        suffix: slots(&pattern.suffix),
+        has_gap: pattern.has_gap,
+    }
+}
+
+fn fingerprint_selector_pattern_argument(hash: &mut FingerprintBuilder, pattern: &telos_type_meta::type_node::SelectorPatternRef) {
+    use telos_type_meta::type_node::{SelectorKindPatternRef as Pattern, SelectorKindRef as Kind, SelectorSlotRef as Slot, TypeMemberSelectorRef as Base};
+    match &pattern.base {
+        Base::Named(name) => {
+            hash.write_u8(0);
+            hash.write_str(name);
+        }
+        Base::Subscript => hash.write_u8(1),
+    }
+    match &pattern.kind {
+        Pattern::AnyNamed => hash.write_u8(0),
+        Pattern::NamedAccessors => hash.write_u8(1),
+        Pattern::AnySubscript => hash.write_u8(2),
+        Pattern::Exact(kind) => {
+            hash.write_u8(3);
+            hash.write_u8(match kind {
+                Kind::Getter => 0,
+                Kind::Setter => 1,
+                Kind::Method => 2,
+                Kind::SubscriptGet => 3,
+                Kind::SubscriptSet => 4,
+            });
+        }
+    }
+    for slots in [&pattern.prefix, &pattern.suffix] {
+        hash.write_u32(slots.len() as u32);
+        for slot in slots.iter() {
+            match slot {
+                Slot::Positional => hash.write_u8(0),
+                Slot::Label(label) => {
+                    hash.write_u8(1);
+                    hash.write_str(label);
+                }
+            }
+        }
+    }
+    hash.write_u8(u8::from(pattern.has_gap));
+}
+
 fn is_scoped_legacy_symbol_key_domain(store: &TypeStore, key_type: ScopedTypeId) -> bool {
     match store.arena().get_scoped(key_type) {
         ScopedTypeData::Free(ty) => is_legacy_symbol_key_domain(store, *ty),
@@ -238,7 +329,9 @@ impl<'a> MetadataExporter<'a> {
                 if is_legacy_symbol_key_domain(self.store, key_type) {
                     Ok(AnonymousRecordRemainderRef::Unconstrained)
                 } else {
-                    Ok(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: self.export_type_form(key_type)? })
+                    Ok(AnonymousRecordRemainderRef::KeyedUnconstrained {
+                        key_type: self.export_type_form(key_type)?,
+                    })
                 }
             }
             crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
@@ -264,12 +357,16 @@ impl<'a> MetadataExporter<'a> {
                 if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
                     Ok(ScopedAnonymousRecordRemainderRef::Unconstrained)
                 } else {
-                    Ok(ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)? })
+                    Ok(ScopedAnonymousRecordRemainderRef::KeyedUnconstrained {
+                        key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
+                    })
                 }
             }
             crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
                 if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
-                    Ok(ScopedAnonymousRecordRemainderRef::Typed(self.export_scoped_type_with_binders(value_type, binder_kinds)?))
+                    Ok(ScopedAnonymousRecordRemainderRef::Typed(
+                        self.export_scoped_type_with_binders(value_type, binder_kinds)?,
+                    ))
                 } else {
                     Ok(ScopedAnonymousRecordRemainderRef::KeyedTyped {
                         key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
@@ -360,6 +457,8 @@ impl<'a> MetadataExporter<'a> {
             kinds: Vec::new(),
             type_map: HashMap::new(),
             types: Vec::new(),
+            query_family_map: HashMap::new(),
+            query_type_nodes: Vec::new(),
             scoped_map: HashMap::new(),
             scoped_types: Vec::new(),
             parameters: Vec::new(),
@@ -497,10 +596,7 @@ impl<'a> MetadataExporter<'a> {
     /// Kind nodes remain representation/type-formation authority, but they do
     /// not independently decide whether an algebraic declaration is runtime or
     /// type-only. That phase is already classified by DataInfo/EnumInfo.
-    fn algebraic_declaration(
-        &self,
-        declaration: &crate::identity::DeclarationId,
-    ) -> Option<AlgebraicDeclarationRecord> {
+    fn algebraic_declaration(&self, declaration: &crate::identity::DeclarationId) -> Option<AlgebraicDeclarationRecord> {
         if let Some(info) = self.algebraic_data.and_then(|table| table.data_info(declaration)) {
             return Some(AlgebraicDeclarationRecord {
                 phase: if info.static_data.is_some() {
@@ -816,7 +912,7 @@ impl<'a> MetadataExporter<'a> {
                 let mut exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(values, context, std::rc::Rc::clone(&self.static_values));
                 let mut export_type = |ty: TypeId| {
                     let id = self.export_type_form(ty)?;
-                    let fp = self.types[id.0 as usize].structural_fingerprint;
+                    let fp = self.type_node_fingerprint(id.to_owned());
                     Ok((id, fp))
                 };
                 Ok(StaticArgumentRef::Value(exporter.export_value(reference, &mut export_type)?))
@@ -849,7 +945,7 @@ impl<'a> MetadataExporter<'a> {
         match argument {
             StaticArgumentRef::Term(term) => {
                 builder.write_u8(1);
-                builder.write_fingerprint(self.types[term.0 as usize].structural_fingerprint);
+                builder.write_fingerprint(self.type_node_fingerprint(term.to_owned()));
             }
             StaticArgumentRef::RecordRow(row) => {
                 builder.write_u8(2);
@@ -860,7 +956,7 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    builder.write_fingerprint(self.types[field.ty.0 as usize].structural_fingerprint);
+                    builder.write_fingerprint(self.type_node_fingerprint(field.ty.to_owned()));
                 }
                 if let Some(tail) = &row.tail {
                     builder.write_u8(1);
@@ -874,16 +970,16 @@ impl<'a> MetadataExporter<'a> {
                         AnonymousRecordRemainderRef::Unconstrained => builder.write_u8(0),
                         AnonymousRecordRemainderRef::Typed(ty) => {
                             builder.write_u8(1);
-                            builder.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                            builder.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                         }
                         AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
                             builder.write_u8(2);
-                            builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                            builder.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
                         }
                         AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
                             builder.write_u8(3);
-                            builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
-                            builder.write_fingerprint(self.types[value_type.0 as usize].structural_fingerprint);
+                            builder.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
+                            builder.write_fingerprint(self.type_node_fingerprint(value_type.to_owned()));
                         }
                     }
                 } else {
@@ -929,7 +1025,7 @@ impl<'a> MetadataExporter<'a> {
                 StructuralMemberPresenceRef::Required => 0,
                 StructuralMemberPresenceRef::Optional => 1,
             });
-            builder.write_fingerprint(self.types[field.ty.0 as usize].structural_fingerprint);
+            builder.write_fingerprint(self.type_node_fingerprint(field.ty.to_owned()));
         }
         match &record.tail {
             GeneralRecordTailRef::Closed => builder.write_u8(0),
@@ -939,12 +1035,12 @@ impl<'a> MetadataExporter<'a> {
             }
             GeneralRecordTailRef::AnonymousUnconstrained { key_type } => {
                 builder.write_u8(2);
-                builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                builder.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
             }
             GeneralRecordTailRef::AnonymousTyped { key_type, value_type } => {
                 builder.write_u8(3);
-                builder.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
-                builder.write_fingerprint(self.types[value_type.0 as usize].structural_fingerprint);
+                builder.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
+                builder.write_fingerprint(self.type_node_fingerprint(value_type.to_owned()));
             }
         }
     }
@@ -1073,7 +1169,7 @@ impl<'a> MetadataExporter<'a> {
             KindNode::Type => fp_b.write_u8(1),
             KindNode::Row { field } => {
                 fp_b.write_u8(3);
-                fp_b.write_fingerprint(self.types[field.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(field.to_owned()));
             }
             KindNode::PackRepr { lane, element } => {
                 let tag = match lane {
@@ -1082,7 +1178,7 @@ impl<'a> MetadataExporter<'a> {
                     telos_type_meta::kind::PackLaneRef::Complete => 6,
                 };
                 fp_b.write_u8(tag);
-                fp_b.write_fingerprint(self.types[element.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(element.to_owned()));
             }
             KindNode::StaticDomain(domain) => {
                 fp_b.write_u8(7);
@@ -1100,9 +1196,9 @@ impl<'a> MetadataExporter<'a> {
                         telos_type_meta::kind::BinderModeRef::Fields => 4,
                     };
                     fp_b.write_u8(mode_tag);
-                    fp_b.write_fingerprint(self.types[p.element.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(p.element.to_owned()));
                 }
-                fp_b.write_fingerprint(self.types[result.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(result.to_owned()));
             }
             KindNode::Bound { level } => {
                 fp_b.write_u8(8);
@@ -1151,9 +1247,9 @@ impl<'a> MetadataExporter<'a> {
                     telos_type_meta::kind::BinderModeRef::Fields => 4,
                 };
                 fingerprint.write_u8(mode_tag);
-                fingerprint.write_fingerprint(self.types[parameter.element.0 as usize].structural_fingerprint);
+                fingerprint.write_fingerprint(self.type_node_fingerprint(parameter.element.to_owned()));
             }
-            fingerprint.write_fingerprint(self.types[result.0 as usize].structural_fingerprint);
+            fingerprint.write_fingerprint(self.type_node_fingerprint(result.to_owned()));
         }
         let id = KindNodeId(self.kinds.len() as u32);
         self.kinds.push(KindNodeEntry {
@@ -1175,7 +1271,8 @@ impl<'a> MetadataExporter<'a> {
         fp_b.write_fingerprint(self.kinds[kind_node.0 as usize].structural_fingerprint);
         let structural_fingerprint = fp_b.finish();
         let kind_id = self.export_kind(KindId::TYPE)?;
-        let id = TypeNodeId(self.types.len() as u32);
+        let id = TypeNodeId(u32::try_from(self.types.len()).expect("type projection index overflow"));
+        assert!(id.0 < QUERY_TYPE_NODE_BASE, "type projection exhausted concrete node IDs");
         self.types.push(TypeNodeEntry {
             kind: kind_id,
             form: form.clone(),
@@ -1207,24 +1304,26 @@ impl<'a> MetadataExporter<'a> {
             return Err(MetadataExportError::InvalidKindApplication("too many arguments"));
         }
         for (arg, param) in arguments.iter().zip(parameters.iter()) {
-            let classifier = &self.types[param.element.0 as usize];
+            let classifier = self.type_node_form(param.element);
             // Scoped application arguments have already been collected into
             // aggregates. An open Pack<Type> classifier has kind Type, but
             // its type-level inhabitants carry a lane-specific PackRepr kind.
-            let canonical_pack_lane = match &classifier.form {
-                TypeNode::Pack(pack) if pack.elements.is_empty() => {
+            let canonical_pack_lane = match classifier {
+                Some(TypeNode::Pack(pack)) if pack.elements.is_empty() => {
                     let type_element = |remainder| match remainder {
                         AnonymousTupleRemainderRef::Typed(element) => matches!(
-                            &self.types[element.0 as usize].form,
-                            TypeNode::TypeForm(kind) if matches!(self.kinds[kind.0 as usize].node, KindNode::Type)
-                        ).then_some(element),
+                            self.type_node_form(element),
+                            Some(TypeNode::TypeForm(kind)) if matches!(self.kinds[kind.0 as usize].node, KindNode::Type)
+                        )
+                        .then_some(element),
                         _ => None,
                     };
                     use telos_type_meta::kind::PackLaneRef;
                     match (pack.positional_remainder, pack.labeled_remainder) {
                         (p, AnonymousTupleRemainderRef::None) => type_element(p).map(|e| (PackLaneRef::Positional, e)),
                         (AnonymousTupleRemainderRef::None, l) => type_element(l).map(|e| (PackLaneRef::Labeled, e)),
-                        (p, l) => type_element(p).zip(type_element(l))
+                        (p, l) => type_element(p)
+                            .zip(type_element(l))
                             .and_then(|(p, l)| (p == l).then_some((PackLaneRef::Complete, p))),
                     }
                 }
@@ -1236,9 +1335,9 @@ impl<'a> MetadataExporter<'a> {
                     KindNode::PackRepr { lane, element } if lane == expected_lane && element == expected_element
                 )
             } else {
-                let expected_kind = match &classifier.form {
-                    TypeNode::TypeForm(k) => *k,
-                    _ => classifier.kind,
+                let expected_kind = match classifier {
+                    Some(TypeNode::TypeForm(k)) => *k,
+                    _ => self.type_node_kind(param.element),
                 };
                 *arg == expected_kind
             };
@@ -1247,8 +1346,8 @@ impl<'a> MetadataExporter<'a> {
             }
         }
         if arguments.len() == parameters.len() {
-            match &self.types[result.0 as usize].form {
-                TypeNode::TypeForm(k) => Ok(*k),
+            match self.type_node_form(result) {
+                Some(TypeNode::TypeForm(k)) => Ok(*k),
                 _ => Ok(KindNodeId(0)),
             }
         } else {
@@ -1549,6 +1648,16 @@ impl<'a> MetadataExporter<'a> {
                 if self.query_fingerprints {
                     return Err(MetadataExportError::QueryOnlyTypeProjection);
                 }
+                if projection.viewer.is_some()
+                    && projection.arguments.iter().any(|argument| {
+                        matches!(
+                            argument,
+                            crate::types::type_lambda::ScopedTypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(_))
+                        )
+                    })
+                {
+                    return Err(MetadataExportError::QueryOnlyTypeProjection);
+                }
                 let subject = match projection.subject {
                     crate::types::type_lambda::ScopedProjectionSubject::Type(subject) => self.export_scoped_type_with_binders(subject, binder_kinds)?,
                     crate::types::type_lambda::ScopedProjectionSubject::RecordRow(_) => return Err(MetadataExportError::QueryOnlyTypeProjection),
@@ -1565,6 +1674,9 @@ impl<'a> MetadataExporter<'a> {
                         }
                         crate::types::type_lambda::ScopedTypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(i)) => {
                             telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::ConstInt(i.clone())
+                        }
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(pattern)) => {
+                            telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::SelectorPattern(export_selector_pattern_argument(pattern))
                         }
                         _ => return Err(MetadataExportError::QueryOnlyTypeProjection),
                     });
@@ -1633,7 +1745,7 @@ impl<'a> MetadataExporter<'a> {
             }
             ScopedTypeNode::Free(t) => {
                 fp_b.write_u8(2);
-                fp_b.write_fingerprint(self.types[t.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(t.to_owned()));
             }
             ScopedTypeNode::Applied { origin, arguments } => {
                 fp_b.write_u8(3);
@@ -1838,7 +1950,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     ScopedRecordRowTailRef::Projection(projection) => {
                         fp_b.write_u8(3);
-                        fp_b.write_fingerprint(self.types[projection.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(projection.to_owned()));
                     }
                     ScopedRecordRowTailRef::Anonymous(rem) => {
                         fp_b.write_u8(4);
@@ -1981,6 +2093,10 @@ impl<'a> MetadataExporter<'a> {
                             fp_b.write_u8(1);
                             fp_b.write_str(&format!("{value:?}"));
                         }
+                        telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::SelectorPattern(pattern) => {
+                            fp_b.write_u8(2);
+                            fingerprint_selector_pattern_argument(&mut fp_b, pattern);
+                        }
                     }
                 }
                 if let Some(source) = &projection.source_declaration {
@@ -2013,7 +2129,7 @@ impl<'a> MetadataExporter<'a> {
                         .unwrap_or(KindId::TYPE);
                     self.export_kind(inferred)
                 }
-                ScopedTypeNode::Free(t) => Ok(self.types[t.0 as usize].kind),
+                ScopedTypeNode::Free(t) => Ok(self.type_node_kind(*t)),
                 ScopedTypeNode::TypePack(_) | ScopedTypeNode::TypePackConcat(_) => self.export_kind(KindId::TYPE_PACK),
                 ScopedTypeNode::LabeledTypePack(_) | ScopedTypeNode::LabeledTypePackConcat(_) => self.export_kind(KindId::LABELED_TYPE_PACK),
                 ScopedTypeNode::CompleteTypePack { .. } => self.export_kind(KindId::COMPLETE_TYPE_PACK),
@@ -2039,6 +2155,9 @@ impl<'a> MetadataExporter<'a> {
     pub fn export_type_form(&mut self, ty: TypeId) -> Result<TypeNodeId, MetadataExportError> {
         if ty.index() >= self.store.type_count() {
             return Err(MetadataExportError::NonExportableForm(ty));
+        }
+        if self.query_fingerprints && matches!(self.store.get(ty), TypeData::Family(_)) {
+            return self.export_query_family(ty);
         }
         let kind_id = self.export_kind(self.store.kind_of(ty));
         let data = self.store.get(ty).clone();
@@ -2269,6 +2388,16 @@ impl<'a> MetadataExporter<'a> {
                 }
             }
             TypeData::TypeMemberProjection(proj) => {
+                if proj.viewer.is_some()
+                    && proj.arguments.iter().any(|argument| {
+                        matches!(
+                            argument,
+                            crate::types::type_member::TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(_))
+                        )
+                    })
+                {
+                    return Err(MetadataExportError::NonExportableForm(ty));
+                }
                 let subject = match &proj.subject {
                     crate::types::type_member::ProjectionSubject::Type(ty) => self.export_type_form(*ty)?,
                     crate::types::type_member::ProjectionSubject::RecordRow(_) => return Err(MetadataExportError::NonExportableForm(ty)),
@@ -2287,6 +2416,9 @@ impl<'a> MetadataExporter<'a> {
                         crate::types::type_member::TypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(i)) => {
                             Ok(telos_type_meta::type_node::TypeMemberArgumentRef::ConstInt(i.clone()))
                         }
+                        crate::types::type_member::TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(pattern)) => Ok(
+                            telos_type_meta::type_node::TypeMemberArgumentRef::SelectorPattern(export_selector_pattern_argument(pattern)),
+                        ),
                         crate::types::type_member::TypeMemberArgument::RecordRow(_) => Err(MetadataExportError::NonExportableForm(ty)),
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -2325,7 +2457,7 @@ impl<'a> MetadataExporter<'a> {
                 let mut exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(values, context, std::rc::Rc::clone(&self.static_values));
                 let mut export_type = |ty: TypeId| {
                     let id = self.export_type_form(ty)?;
-                    let fp = self.types[id.0 as usize].structural_fingerprint;
+                    let fp = self.type_node_fingerprint(id.to_owned());
                     Ok((id, fp))
                 };
                 TypeNode::Exact(exporter.export_value(reference, &mut export_type)?)
@@ -2423,7 +2555,7 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeNode::Applied { origin, arguments } => {
                 fp_b.write_u8(4);
-                fp_b.write_fingerprint(self.types[origin.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(origin.to_owned()));
                 fp_b.write_u32(arguments.len() as u32);
                 for arg in arguments.iter() {
                     self.write_static_argument_fingerprint(&mut fp_b, arg);
@@ -2431,10 +2563,7 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeNode::Union(members) => {
                 fp_b.write_u8(5);
-                let mut member_fingerprints = members
-                    .iter()
-                    .map(|member| self.types[member.0 as usize].structural_fingerprint)
-                    .collect::<Vec<_>>();
+                let mut member_fingerprints = members.iter().map(|member| self.type_node_fingerprint(member.to_owned())).collect::<Vec<_>>();
                 member_fingerprints.sort_unstable();
                 fp_b.write_u32(member_fingerprints.len() as u32);
                 for fingerprint in member_fingerprints {
@@ -2455,7 +2584,7 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[el.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.ty.to_owned()));
                 }
             }
             TypeNode::Record(fields) => {
@@ -2467,7 +2596,7 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[f.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(f.ty.to_owned()));
                 }
             }
             TypeNode::GeneralRecord(record) => {
@@ -2483,7 +2612,7 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[f.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(f.ty.to_owned()));
                 }
                 self.write_stable_parameter_fingerprint(&mut fp_b, &open_rec.tail);
             }
@@ -2501,14 +2630,14 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[el.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.ty.to_owned()));
                 }
                 match &open_tuple.positional_remainder {
                     AnonymousTupleRemainderRef::None => fp_b.write_u8(0),
                     AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
                     AnonymousTupleRemainderRef::Typed(ty) => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                     }
                 }
                 match &open_tuple.labeled_remainder {
@@ -2516,7 +2645,7 @@ impl<'a> MetadataExporter<'a> {
                     AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
                     AnonymousTupleRemainderRef::Typed(ty) => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                     }
                 }
             }
@@ -2529,22 +2658,22 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[f.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(f.ty.to_owned()));
                 }
                 match &anon_rec.remainder {
                     AnonymousRecordRemainderRef::Unconstrained => fp_b.write_u8(0),
                     AnonymousRecordRemainderRef::Typed(ty) => {
                         fp_b.write_u8(1);
-                        fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                     }
                     AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
                     }
                     AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
                         fp_b.write_u8(3);
-                        fp_b.write_fingerprint(self.types[key_type.0 as usize].structural_fingerprint);
-                        fp_b.write_fingerprint(self.types[value_type.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(key_type.to_owned()));
+                        fp_b.write_fingerprint(self.type_node_fingerprint(value_type.to_owned()));
                     }
                 }
             }
@@ -2553,9 +2682,9 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u32(call.parameters.len() as u32);
                 for p in call.parameters.iter() {
                     fp_b.write_u8(if p.rest { 1 } else { 0 });
-                    fp_b.write_fingerprint(self.types[p.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(p.ty.to_owned()));
                 }
-                fp_b.write_fingerprint(self.types[call.return_type.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(call.return_type.to_owned()));
             }
             TypeNode::Parameter(param) => {
                 // The owner is part of the identity: two binders' parameters at
@@ -2599,13 +2728,13 @@ impl<'a> MetadataExporter<'a> {
                 requirement,
             } => {
                 fp_b.write_u8(13);
-                fp_b.write_fingerprint(self.types[subject.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(subject.to_owned()));
                 for c in trait_application.declaration.path.iter() {
                     fp_b.write_str(c);
                 }
                 fp_b.write_u32(trait_application.arguments.len() as u32);
                 for arg in trait_application.arguments.iter() {
-                    fp_b.write_fingerprint(self.types[arg.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(arg.to_owned()));
                 }
                 for c in requirement.owner.path.iter() {
                     fp_b.write_str(c);
@@ -2616,7 +2745,7 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(14);
                 fp_b.write_u32(elements.len() as u32);
                 for el in elements.iter() {
-                    fp_b.write_fingerprint(self.types[el.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.to_owned()));
                 }
             }
             TypeNode::LabeledTypePack(elements) => {
@@ -2624,32 +2753,32 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u32(elements.len() as u32);
                 for el in elements.iter() {
                     fp_b.write_str(&el.label);
-                    fp_b.write_fingerprint(self.types[el.element.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.element.to_owned()));
                 }
             }
             TypeNode::CompleteTypePack { positionals, labeled } => {
                 fp_b.write_u8(18);
-                fp_b.write_fingerprint(self.types[positionals.0 as usize].structural_fingerprint);
-                fp_b.write_fingerprint(self.types[labeled.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(positionals.to_owned()));
+                fp_b.write_fingerprint(self.type_node_fingerprint(labeled.to_owned()));
             }
             TypeNode::TypePackConcat(segments) => {
                 fp_b.write_u8(19);
                 fp_b.write_u32(segments.len() as u32);
                 for segment in segments.iter() {
-                    fp_b.write_fingerprint(self.types[segment.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(segment.to_owned()));
                 }
             }
             TypeNode::LabeledTypePackConcat(segments) => {
                 fp_b.write_u8(20);
                 fp_b.write_u32(segments.len() as u32);
                 for segment in segments.iter() {
-                    fp_b.write_fingerprint(self.types[segment.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(segment.to_owned()));
                 }
             }
             TypeNode::TupleFromPacks { positionals, labeled } => {
                 fp_b.write_u8(16);
-                fp_b.write_fingerprint(self.types[positionals.0 as usize].structural_fingerprint);
-                fp_b.write_fingerprint(self.types[labeled.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(positionals.to_owned()));
+                fp_b.write_fingerprint(self.type_node_fingerprint(labeled.to_owned()));
             }
             TypeNode::CallableFromPacks {
                 positionals,
@@ -2657,13 +2786,13 @@ impl<'a> MetadataExporter<'a> {
                 return_type,
             } => {
                 fp_b.write_u8(21);
-                fp_b.write_fingerprint(self.types[positionals.0 as usize].structural_fingerprint);
-                fp_b.write_fingerprint(self.types[labeled.0 as usize].structural_fingerprint);
-                fp_b.write_fingerprint(self.types[return_type.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(positionals.to_owned()));
+                fp_b.write_fingerprint(self.type_node_fingerprint(labeled.to_owned()));
+                fp_b.write_fingerprint(self.type_node_fingerprint(return_type.to_owned()));
             }
             TypeNode::TypeMemberProjection(proj) => {
                 fp_b.write_u8(17);
-                fp_b.write_fingerprint(self.types[proj.subject.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(proj.subject.to_owned()));
                 if let Some(source) = &proj.source_declaration {
                     fp_b.write_u8(1);
                     write_stable_declaration_fingerprint(&mut fp_b, &source.owner);
@@ -2685,11 +2814,15 @@ impl<'a> MetadataExporter<'a> {
                     match arg {
                         telos_type_meta::type_node::TypeMemberArgumentRef::Type(ty) => {
                             fp_b.write_u8(0);
-                            fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                            fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                         }
                         telos_type_meta::type_node::TypeMemberArgumentRef::ConstInt(i) => {
                             fp_b.write_u8(1);
                             fp_b.write_str(&i.to_string());
+                        }
+                        telos_type_meta::type_node::TypeMemberArgumentRef::SelectorPattern(pattern) => {
+                            fp_b.write_u8(2);
+                            fingerprint_selector_pattern_argument(&mut fp_b, pattern);
                         }
                     }
                 }
@@ -2708,14 +2841,14 @@ impl<'a> MetadataExporter<'a> {
                         StructuralMemberPresenceRef::Required => 0,
                         StructuralMemberPresenceRef::Optional => 1,
                     });
-                    fp_b.write_fingerprint(self.types[el.ty.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.ty.to_owned()));
                 }
                 match &pack.positional_remainder {
                     AnonymousTupleRemainderRef::None => fp_b.write_u8(0),
                     AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
                     AnonymousTupleRemainderRef::Typed(ty) => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                     }
                 }
                 match &pack.labeled_remainder {
@@ -2723,14 +2856,14 @@ impl<'a> MetadataExporter<'a> {
                     AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
                     AnonymousTupleRemainderRef::Typed(ty) => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[ty.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
                     }
                 }
             }
             TypeNode::PackFromPacks { positionals, labeled } => {
                 fp_b.write_u8(27);
-                fp_b.write_fingerprint(self.types[positionals.0 as usize].structural_fingerprint);
-                fp_b.write_fingerprint(self.types[labeled.0 as usize].structural_fingerprint);
+                fp_b.write_fingerprint(self.type_node_fingerprint(positionals.to_owned()));
+                fp_b.write_fingerprint(self.type_node_fingerprint(labeled.to_owned()));
             }
             TypeNode::TypeForm(kind_node) => {
                 fp_b.write_u8(29);
@@ -2749,7 +2882,7 @@ impl<'a> MetadataExporter<'a> {
                 write_stable_declaration_fingerprint(&mut fp_b, &application.definition);
                 fp_b.write_u32(application.arguments.len() as u32);
                 for argument in application.arguments.iter() {
-                    fp_b.write_fingerprint(self.types[argument.0 as usize].structural_fingerprint);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(argument.to_owned()));
                 }
             }
             TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
@@ -2760,7 +2893,7 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_u8(if entry.optional { 1 } else { 0 });
                     fp_b.write_u32(entry.arms.len() as u32);
                     for arm in entry.arms.iter() {
-                        fp_b.write_fingerprint(self.types[arm.signature.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(arm.signature.to_owned()));
                         fp_b.write_u8(if arm.is_final { 1 } else { 0 });
                         fp_b.write_u8(if arm.routable { 1 } else { 0 });
                     }
@@ -2771,7 +2904,7 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_u8(if rest.optional { 1 } else { 0 });
                     fp_b.write_u32(rest.arms.len() as u32);
                     for arm in rest.arms.iter() {
-                        fp_b.write_fingerprint(self.types[arm.signature.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(arm.signature.to_owned()));
                         fp_b.write_u8(if arm.is_final { 1 } else { 0 });
                         fp_b.write_u8(if arm.routable { 1 } else { 0 });
                     }
@@ -2785,7 +2918,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
                         fp_b.write_u8(3);
-                        fp_b.write_fingerprint(self.types[proj.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(proj.to_owned()));
                     }
                 }
             }
@@ -2796,7 +2929,8 @@ impl<'a> MetadataExporter<'a> {
         }
         let structural_fingerprint = fp_b.finish();
 
-        let id = TypeNodeId(self.types.len() as u32);
+        let id = TypeNodeId(u32::try_from(self.types.len()).expect("type projection index overflow"));
+        assert!(id.0 < QUERY_TYPE_NODE_BASE, "type projection exhausted concrete node IDs");
         self.types.push(TypeNodeEntry {
             kind: kind_id?,
             form: form.clone(),
@@ -2853,15 +2987,82 @@ impl<'a> MetadataExporter<'a> {
         })
     }
 
+    /// Registers a query-only Family leaf in the projection. Its children
+    /// use the same recursive fingerprint path as any other type.
+    fn export_query_family(&mut self, ty: TypeId) -> Result<TypeNodeId, MetadataExportError> {
+        if let Some(&id) = self.query_family_map.get(&ty) {
+            return Ok(id);
+        }
+        let TypeData::Family(id) = self.store.get(ty) else {
+            return Err(MetadataExportError::NonExportableForm(ty));
+        };
+        use crate::types::family::FamilyMemberTypeKind;
+        use telos_common::selector::{SelectorKind, SelectorSlot};
+        let members = self.store.get_family(*id).members.clone();
+        let mut hash = FingerprintBuilder::new();
+        hash.write_str("telos.query.structural-family.v1");
+        hash.write_u32(members.len() as u32);
+        for member in members.iter() {
+            hash.write_u8(match member.operation.kind {
+                SelectorKind::Getter => 0,
+                SelectorKind::Setter => 1,
+                SelectorKind::Method => 2,
+                SelectorKind::SubscriptGet => 3,
+                SelectorKind::SubscriptSet => 4,
+            });
+            hash.write_u32(member.operation.slots.len() as u32);
+            for slot in member.operation.slots.iter() {
+                match slot {
+                    SelectorSlot::Positional => hash.write_u8(0),
+                    SelectorSlot::Label(label) => {
+                        hash.write_u8(1);
+                        hash.write_str(label);
+                    }
+                }
+            }
+            hash.write_u8(match member.member_kind {
+                FamilyMemberTypeKind::Value => 0,
+                FamilyMemberTypeKind::Callable => 1,
+            });
+            hash.write_fingerprint(self.type_fingerprint(member.ty)?);
+        }
+        let fingerprint = hash.finish();
+        let kind = self.export_kind(self.store.kind_of(ty))?;
+        let offset = u32::try_from(self.query_type_nodes.len())
+            .ok()
+            .and_then(|n| QUERY_TYPE_NODE_BASE.checked_add(n))
+            .ok_or(MetadataExportError::NonExportableForm(ty))?;
+        let node = TypeNodeId(offset);
+        self.query_type_nodes.push(QueryTypeNode { kind, fingerprint });
+        self.query_family_map.insert(ty, node);
+        Ok(node)
+    }
+
     /// Fingerprints a canonical type using the same projection that owns its
-    /// metadata type graph. Query mode admits generalized Record keys.
+    /// metadata type graph. Query mode also admits structural Family leaves.
     pub fn type_fingerprint(&mut self, ty: TypeId) -> Result<Fingerprint128, MetadataExportError> {
         let id = self.export_type_form(ty)?;
-        Ok(self.types[id.0 as usize].structural_fingerprint)
+        Ok(self.type_node_fingerprint(id))
     }
 
     pub(crate) fn type_node_fingerprint(&self, id: TypeNodeId) -> Fingerprint128 {
-        self.types[id.0 as usize].structural_fingerprint
+        if id.0 >= QUERY_TYPE_NODE_BASE {
+            self.query_type_nodes[(id.0 - QUERY_TYPE_NODE_BASE) as usize].fingerprint
+        } else {
+            self.types[id.0 as usize].structural_fingerprint
+        }
+    }
+
+    fn type_node_kind(&self, id: TypeNodeId) -> KindNodeId {
+        if id.0 >= QUERY_TYPE_NODE_BASE {
+            self.query_type_nodes[(id.0 - QUERY_TYPE_NODE_BASE) as usize].kind
+        } else {
+            self.types[id.0 as usize].kind
+        }
+    }
+
+    fn type_node_form(&self, id: TypeNodeId) -> Option<&TypeNode> {
+        self.types.get(id.0 as usize).map(|entry| &entry.form)
     }
 
     pub(crate) fn record_row_fingerprint(&mut self, row: RecordRowId) -> Result<Fingerprint128, MetadataExportError> {
@@ -2927,7 +3128,8 @@ impl<'a> MetadataExporter<'a> {
                     SelfRole::ReceiverValue => 2,
                 });
                 let structural_fingerprint = fp_b.finish();
-                let id = TypeNodeId(self.types.len() as u32);
+                let id = TypeNodeId(u32::try_from(self.types.len()).expect("type projection index overflow"));
+                assert!(id.0 < QUERY_TYPE_NODE_BASE, "type projection exhausted concrete node IDs");
                 self.types.push(TypeNodeEntry {
                     kind: kind_id,
                     form: self_node.clone(),
@@ -3054,7 +3256,7 @@ impl<'a> MetadataExporter<'a> {
     }
 
     pub fn build_bundle(mut self, runtime_roots: &[(&telos_modules::ModuleId, &str, TypeId)]) -> Result<SemanticMetadataBundle, MetadataExportError> {
-        if self.query_fingerprints || self.supports_general_record_rows() {
+        if self.query_fingerprints || self.supports_general_record_rows() || !self.query_type_nodes.is_empty() {
             return Err(MetadataExportError::QueryOnlyTypeProjection);
         }
         let mut out_declarations = Vec::new();
@@ -3415,7 +3617,7 @@ impl<'a> MetadataExporter<'a> {
                 let val_node_id = {
                     let mut export_type = |ty: TypeId| {
                         let id = self.export_type_form(ty)?;
-                        let fp = self.types[id.0 as usize].structural_fingerprint;
+                        let fp = self.type_node_fingerprint(id.to_owned());
                         Ok((id, fp))
                     };
                     value_exporter.export_value(val_ref, &mut export_type)?
@@ -3504,7 +3706,7 @@ impl<'a> MetadataExporter<'a> {
                         }
                         telos_type_meta::static_value::StaticValueDomainRef::ValueType(t) => {
                             fp_b.write_u8(2);
-                            fp_b.write_fingerprint(self.types[t.0 as usize].structural_fingerprint);
+                            fp_b.write_fingerprint(self.type_node_fingerprint(t.to_owned()));
                         }
                     }
                 }
@@ -3515,7 +3717,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     telos_type_meta::static_value::StaticValueDomainRef::ValueType(t) => {
                         fp_b.write_u8(2);
-                        fp_b.write_fingerprint(self.types[t.0 as usize].structural_fingerprint);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(t.to_owned()));
                     }
                 }
                 let semantic_fingerprint = fp_b.finish();
@@ -3699,9 +3901,7 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::row::RecordRowTail::Parameter(param) => self.check_kind(self.store.type_parameter(param).kind),
                     crate::types::row::RecordRowTail::Anonymous(rem) => match rem {
                         crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => self.check_type(key_type),
-                        crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                            self.check_type(key_type) && self.check_type(value_type)
-                        }
+                        crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => self.check_type(key_type) && self.check_type(value_type),
                     },
                     crate::types::row::RecordRowTail::Projection(_) => false,
                 };
@@ -3828,9 +4028,7 @@ impl<'a> MetadataExporter<'a> {
             fn check_scoped_anonymous_remainder(&mut self, rem: crate::types::type_lambda::ScopedAnonymousRecordRemainder) -> bool {
                 match rem {
                     crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => self.check_scoped(key_type),
-                    crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                        self.check_scoped(key_type) && self.check_scoped(value_type)
-                    }
+                    crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => self.check_scoped(key_type) && self.check_scoped(value_type),
                 }
             }
         }
@@ -4204,10 +4402,115 @@ mod union_fingerprint_tests {
     use telos_type_meta::scoped_type::ScopedTypeNode;
     use telos_type_meta::type_node::TypeNode;
 
+    #[test]
+    fn selector_pattern_projection_metadata_round_trip_and_schema_gate() {
+        use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector};
+        use telos_common::selector::{Selector, SelectorPattern};
+        let mut source = TypeStore::new();
+        let result = source.any();
+        let signature = source.callable(crate::types::store::CallableType {
+            parameters: Box::new([]),
+            return_type: result,
+        });
+        let selector = Selector::getter("render").unwrap();
+        let subject = source.surface(
+            crate::types::row::SurfaceRowData::closed(vec![crate::types::row::SurfaceRowEntry {
+                selector: selector.clone(),
+                optional: false,
+                arms: Box::new([crate::types::row::SurfaceRouteArm {
+                    signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }])
+            .unwrap(),
+        );
+        let pattern = SelectorPattern::exact(&selector);
+        let projection = source.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(subject),
+                selector: TypeMemberSelector::Named("Pick".into()),
+                arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
+                source_declaration: None,
+                viewer: None,
+            },
+            KindId::TYPE,
+        );
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let node = exporter.export_type_form(projection).unwrap();
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        let encoded = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let bundle = telos_type_meta::encode::decode_metadata_json(&encoded, &telos_type_meta::validate::ValidationLimits::default()).unwrap();
+        let mut legacy = bundle.clone();
+        legacy.header.schema_version = 20;
+        assert!(telos_type_meta::validate::validate_metadata_bundle(&legacy, &telos_type_meta::validate::ValidationLimits::default()).is_err());
+        let mut target = TypeStore::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let imported = SemanticMetadataImporter::new(&bundle, &mut values, &mut target, &projects)
+            .resolve_type(node)
+            .unwrap();
+        let TypeData::TypeMemberProjection(imported) = target.get(imported) else {
+            panic!("expected projection");
+        };
+        assert_eq!(imported.arguments.as_ref(), &[TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))]);
+        let ProjectionSubject::Type(imported_subject) = &imported.subject else {
+            panic!("expected surface subject");
+        };
+        let TypeData::Surface(row) = target.get(*imported_subject) else {
+            panic!("expected surface");
+        };
+        let entry = &target.surface_row(*row).entries[0];
+        assert_eq!(entry.selector, selector);
+        assert!(matches!(target.get(entry.arms[0].signature), TypeData::Callable(_)));
+    }
+
     fn fingerprint(store: &TypeStore, ty: TypeId) -> Fingerprint128 {
         MetadataExporter::new(store, None, None, None, MetadataProfile::RuntimePublic)
             .type_fingerprint(ty)
             .expect("export type fingerprint")
+    }
+
+    #[test]
+    fn nested_family_query_fingerprints_are_recursive_and_not_metadata() {
+        use crate::types::family::{FamilyMemberType, FamilyOperationShape};
+        fn fixture(store: &mut TypeStore, reverse: bool) -> (TypeId, TypeId) {
+            let first = if reverse { store.any() } else { store.unit() };
+            let second = if reverse { store.unit() } else { store.any() };
+            let unit = if reverse { second } else { first };
+            let any = if reverse { first } else { second };
+            // Force different arena insertion order, not different structure.
+            let make = |store: &mut TypeStore, ty| store.family_type([FamilyMemberType::value(FamilyOperationShape::getter(), ty)]).unwrap();
+            let (family, other) = if reverse {
+                let other = make(store, any);
+                (make(store, unit), other)
+            } else {
+                (make(store, unit), make(store, any))
+            };
+            let callable = store.callable(crate::types::store::CallableType {
+                parameters: Box::new([crate::types::store::CallableParameterType::new(family)]),
+                return_type: family,
+            });
+            let nested = store.tuple(vec![TupleTypeElement::unlabeled(callable), TupleTypeElement::unlabeled(family)].into_boxed_slice());
+            let changed = store.tuple(vec![TupleTypeElement::unlabeled(callable), TupleTypeElement::unlabeled(other)].into_boxed_slice());
+            (nested, changed)
+        }
+        let mut left = TypeStore::new();
+        let (nested, changed) = fixture(&mut left, false);
+        let mut right = TypeStore::new();
+        let (equivalent, _) = fixture(&mut right, true);
+        let mut query = MetadataExporter::new(&left, None, None, None, MetadataProfile::RuntimePublic).for_query_fingerprints();
+        let actual = query.type_fingerprint(nested).unwrap();
+        assert_ne!(actual, query.type_fingerprint(changed).unwrap());
+        let mut other = MetadataExporter::new(&right, None, None, None, MetadataProfile::RuntimePublic).for_query_fingerprints();
+        assert_eq!(actual, other.type_fingerprint(equivalent).unwrap());
+        assert_eq!(actual, query.type_fingerprint(nested).unwrap());
+        assert!(query.with_query_fingerprints(false).with_general_record_rows(false).build_bundle(&[]).is_err());
+        assert!(
+            MetadataExporter::new(&left, None, None, None, MetadataProfile::RuntimePublic)
+                .export_type_form(nested)
+                .is_err()
+        );
     }
 
     #[test]

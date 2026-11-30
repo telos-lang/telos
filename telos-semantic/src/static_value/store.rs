@@ -235,6 +235,85 @@ pub struct StaticVariantValue {
     pub fields: Box<[(crate::identity::VariantFieldId, StaticValueRef)]>,
 }
 
+/// A live bound Family constructed during static evaluation.
+///
+/// `members` are checked acquisition evidence, not frozen implementation
+/// handles. Runtime activation continues to dispatch through `spec`.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StaticBoundFamily {
+    /// Primary sort key for allocation lookup in the frozen value index.
+    pub allocation: crate::static_eval::StaticAllocationId,
+    pub receiver: StaticValueRef,
+    pub receiver_type: TypeId,
+    pub family_type: TypeId,
+    pub spec: crate::checker::associated::BehavioralFamilySpec,
+    pub viewer: crate::identity::ModuleId,
+    pub members: Box<[crate::identity::CallableId]>,
+}
+
+impl StaticBoundFamily {
+    /// Checks the structural part of an acquisition against its canonical type.
+    /// This is not a visibility proof: the checked producer/import authority
+    /// must separately authenticate the callable identities and viewer.
+    pub(crate) fn validate_shape(&self, types: &TypeStore) -> Result<(), StaticValueStoreError> {
+        use crate::checker::associated::BehavioralFamilySpec;
+        use crate::types::family::FamilyMemberTypeKind;
+        use crate::types::store::TypeData;
+        use telos_common::selector::SelectorKind;
+        let Some(TypeData::Family(id)) = types.try_get(self.family_type) else {
+            return Err(StaticValueStoreError::InvalidBoundFamily);
+        };
+        if types.try_get(self.receiver_type).is_none() || types.kind_of(self.receiver_type) != KindId::TYPE {
+            return Err(StaticValueStoreError::InvalidBoundFamily);
+        }
+        let shape = types.get_family(*id);
+        if shape.members.len() != self.members.len() {
+            return Err(StaticValueStoreError::InvalidBoundFamily);
+        }
+        // Acquisitions enumerate one selector base in canonical selector order;
+        // the structural Family orders the same inventory by kind and slots.
+        for (entry, callable) in shape.members.iter().zip(self.members.iter()) {
+            let selector = &callable.selector;
+            let admitted = match &self.spec {
+                BehavioralFamilySpec::Exact(exact) => exact == selector,
+                BehavioralFamilySpec::Pattern(pattern) => pattern.matches(selector),
+            };
+            let expected_kind = if selector.kind == SelectorKind::Getter { FamilyMemberTypeKind::Value }
+                else { FamilyMemberTypeKind::Callable };
+            if !admitted || entry.operation.kind != selector.kind || entry.operation.slots != selector.slots
+                || entry.member_kind != expected_kind
+            {
+                return Err(StaticValueStoreError::InvalidBoundFamily);
+            }
+        }
+        Ok(())
+    }
+
+    /// Project an instance capability's immutable acquisition facts into the
+    /// ordinary checker. Do not rediscover members from a consumer's scope.
+    /// Class-side acquisition requires explicit receiver-application evidence
+    /// and is not reconstructed by this instance-only projection.
+    pub(crate) fn instance_denotation(&self) -> Option<crate::types::denotation::SemanticDenotation> {
+        use crate::types::denotation::{BehavioralFamilyDenotation, CapturedBehavioralMember, SemanticDenotation};
+        use crate::types::family::FamilyOperationShape;
+        if self.members.iter().any(|member| member.side != crate::identity::DispatchSide::Instance) {
+            return None;
+        }
+        let mut members = self.members.iter().map(|member| CapturedBehavioralMember {
+            operation: FamilyOperationShape::new(member.selector.kind, member.selector.slots.clone()),
+            target: crate::identity::InvocationTargetId::Behavioral(member.clone()),
+            conditional: None,
+        }).collect::<Vec<_>>();
+        members.sort();
+        Some(SemanticDenotation::BehavioralFamily(Box::new(BehavioralFamilyDenotation {
+            receiver_type: self.receiver_type,
+            receiver_application: None,
+            spec: self.spec.clone(),
+            members: members.into(),
+        })))
+    }
+}
+
 /// IEEE-754 binary64 representation retained exactly for materialization.
 ///
 /// Equality and hashing on this wrapper describe representation identity.
@@ -297,6 +376,8 @@ pub enum StaticValueData {
     Variant(StaticVariantValueId),
     /// Immutable first-class Pack value (whole or slice).
     Pack(StaticPackId),
+    /// A live Family with generative identity and a captured receiver.
+    BoundFamily(Box<StaticBoundFamily>),
     /// Compiler-issued hidden layout slot capability handle (`LayoutSlot<R, T>`).
     LayoutSlot(StaticLayoutSlotId),
 }
@@ -337,6 +418,12 @@ pub enum StaticValueStoreError {
     /// Structural record type formation was rejected by the canonical row store.
     #[error("static record could not form a canonical closed record type")]
     InvalidRecordType,
+    /// One allocation identity was imported with conflicting payloads.
+    #[error("static allocation identity has conflicting values")]
+    ConflictingAllocation,
+    /// A retained Family disagrees with its exact structural member inventory.
+    #[error("static bound Family disagrees with its canonical selector and type")]
+    InvalidBoundFamily,
     /// A child ref was allocated by another store lineage.
     #[error("structural child belongs to another static-value store")]
     ForeignChild,
@@ -472,6 +559,7 @@ pub struct StaticValueStore {
     frozen: Option<Arc<FrozenStaticValuePrefix>>,
     values: Vector<StaticValueData>,
     interner: LazyHashMap<StaticValueData, StaticValueId>,
+    family_allocations: LazyHashMap<crate::static_eval::StaticAllocationId, StaticValueId>,
     strings: Vector<Box<str>>,
     string_ids: LazyHashMap<Box<str>, StaticStringId>,
     symbols: Vector<Box<str>>,
@@ -578,6 +666,11 @@ impl StaticValueStore {
             StaticValueData::String(id) => self.intern_string(source.get_string(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::Symbol(id) => self.intern_symbol(source.get_symbol(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::Type(ty) => self.intern(StaticValueData::Type(ty)),
+            StaticValueData::BoundFamily(family) => {
+                let mut family = *family;
+                family.receiver = self.import_value_nested(source, family.receiver, true)?;
+                self.intern_bound_family(family)?
+            }
             StaticValueData::Tuple(id) => {
                 let elements = source
                     .get_tuple(id)?
@@ -636,6 +729,7 @@ impl StaticValueStore {
             frozen: None,
             values: Vector::new(),
             interner: LazyHashMap::default(),
+            family_allocations: LazyHashMap::default(),
             strings: Vector::new(),
             string_ids: LazyHashMap::default(),
             symbols: Vector::new(),
@@ -666,6 +760,7 @@ impl StaticValueStore {
             frozen: Some(prefix),
             values: Vector::new(),
             interner: LazyHashMap::default(),
+            family_allocations: LazyHashMap::default(),
             strings: Vector::new(),
             string_ids: LazyHashMap::default(),
             symbols: Vector::new(),
@@ -1433,6 +1528,11 @@ impl StaticValueStore {
             | StaticValueData::String(_)
             | StaticValueData::Symbol(_) => Vec::new(),
             StaticValueData::Type(ty) => vec![StaticValueEdgeRef::Type(*ty)],
+            StaticValueData::BoundFamily(family) => vec![
+                StaticValueEdgeRef::Value(family.receiver.value_id()),
+                StaticValueEdgeRef::Type(family.receiver_type),
+                StaticValueEdgeRef::Type(family.family_type),
+            ],
             StaticValueData::Tuple(tuple) => values(&mut self.get_tuple(*tuple)?.iter().copied()),
             StaticValueData::Sequence(sequence) => {
                 let sequence = self.get_sequence(*sequence)?;
@@ -1462,6 +1562,35 @@ impl StaticValueStore {
                 vec![StaticValueEdgeRef::Type(slot.result_type)]
             }
         })
+    }
+
+    /// Publishes a family under its generative allocation identity.
+    /// Repeated imports of the same allocation must agree on its payload.
+    pub fn intern_bound_family(&mut self, family: StaticBoundFamily) -> Result<StaticValueRef, StaticValueStoreError> {
+        self.check_store(family.receiver)?;
+        let allocation = family.allocation.clone();
+        let node = StaticValueData::BoundFamily(Box::new(family));
+        let existing = self.family_allocations.get(&allocation).copied().or_else(|| {
+            let prefix = self.frozen.as_ref()?;
+            // BoundFamily sorts first by allocation in the existing frozen
+            // index. Search that prefix key without allocating another table.
+            let index = prefix.value_to_id.binary_search_by(|id| match &prefix.values[id.0 as usize] {
+                StaticValueData::BoundFamily(other) => other.allocation.cmp(&allocation),
+                other => other.cmp(&node),
+            }).ok()?;
+            Some(prefix.value_to_id[index])
+        });
+        if let Some(id) = existing {
+            return if self.get_value(id) == Some(&node) {
+                Ok(StaticValueRef::new(self.id, id))
+            } else {
+                Err(StaticValueStoreError::ConflictingAllocation)
+            };
+        }
+        let id = StaticValueId(self.value_count() as u32);
+        self.values.push_back(node);
+        self.family_allocations.insert(allocation, id);
+        Ok(StaticValueRef::new(self.id, id))
     }
 
     /// Interns a type value reconstructed from a type graph before its paired type store exists.
@@ -1729,6 +1858,10 @@ impl StaticValueStore {
                     .pack(elements.into_boxed_slice())
                     .map_err(|_| StaticValueStoreError::StructuralValueNeedsSemanticProducts)?
             }
+            StaticValueData::BoundFamily(ref family) => {
+                family.validate_shape(types)?;
+                family.family_type
+            }
             StaticValueData::LayoutSlot(id) => {
                 let slot = self.get_layout_slot(id)?;
                 self.checked_kind(slot.result_type, types)?;
@@ -1829,6 +1962,7 @@ impl StaticValueStore {
             | StaticValueData::Data(_)
             | StaticValueData::Variant(_)
             | StaticValueData::Pack(_)
+            | StaticValueData::BoundFamily(_)
             | StaticValueData::LayoutSlot(_) => {
                 return Err(StaticValueStoreError::StructuralValueNeedsSemanticProducts);
             }
@@ -1923,6 +2057,7 @@ impl StaticValueStore {
                 }
                 true
             }
+            (StaticValueData::BoundFamily(a), StaticValueData::BoundFamily(b)) => a.allocation == b.allocation,
             (StaticValueData::LayoutSlot(a), StaticValueData::LayoutSlot(b)) => self.get_layout_slot(*a)? == self.get_layout_slot(*b)?,
             _ => false,
         })
@@ -2025,6 +2160,16 @@ impl StaticValueStore {
                     hash.bytes(spelling.as_bytes());
                     hash.u64(self.content_fingerprint(child)?);
                 }
+            }
+            StaticValueData::BoundFamily(family) => {
+                hash.byte(15);
+                family.allocation.hash(&mut hash);
+                hash.u64(self.content_fingerprint(family.receiver)?);
+                hash.u32(family.receiver_type.0);
+                hash.u32(family.family_type.0);
+                family.spec.hash(&mut hash);
+                family.viewer.hash(&mut hash);
+                family.members.hash(&mut hash);
             }
             StaticValueData::LayoutSlot(id) => {
                 hash.byte(13);
@@ -2134,6 +2279,10 @@ impl StaticValueStore {
                     hash.bytes(spelling.as_bytes());
                     hash.u64(self.semantic_hash(child)?);
                 }
+            }
+            StaticValueData::BoundFamily(family) => {
+                hash.byte(15);
+                family.allocation.hash(&mut hash);
             }
             StaticValueData::LayoutSlot(id) => {
                 hash.byte(13);

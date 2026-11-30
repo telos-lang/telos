@@ -3100,6 +3100,15 @@ impl<'source> Parser<'source> {
                                     },
                                     range,
                                 },
+                                TypeMemberArgumentSyntax::Selector { range, .. } => {
+                                    TypeAnnotation {
+                                        expr: TypeAnnotationExpr::Invalid {
+                                            message: "unexpected selector in enum generic arguments".to_string(),
+                                            range,
+                                        },
+                                        range,
+                                    }
+                                }
                             })
                             .collect();
 
@@ -3243,6 +3252,10 @@ impl<'source> Parser<'source> {
     fn parse_type_member_argument(&mut self) -> ParserResult<TypeMemberArgumentSyntax> {
         self.skip_newlines();
         let start = self.cur_start();
+        if matches!(self.peek(), Token::Hash) {
+            let selector = self.parse_selector_spec_after_hash()?;
+            return Ok(TypeMemberArgumentSyntax::Selector { selector, range: (start..self.prev_end).into() });
+        }
         if self.eat(&Token::Minus) {
             if let Token::Int { digits, radix } = self.peek().clone() {
                 self.advance();
@@ -4890,6 +4903,22 @@ impl<'source> Parser<'source> {
         } else {
             Err(self.error_here(strs(expected)))
         }
+    }
+
+    fn data_component_name(token: &Token) -> Option<&str> {
+        match token {
+            Token::FieldIdentifier(name) => Some(name),
+            _ => Self::label_name(token),
+        }
+    }
+
+    fn expect_data_component_name(&mut self) -> ParserResult<String> {
+        let name = match self.peek() {
+            Token::Identifier(name) | Token::FieldIdentifier(name) => name.clone(),
+            _ => return Err(self.error_here(strs(&["component name"]))),
+        };
+        self.advance();
+        Ok(name)
     }
 
     /// Returns source text for an identifier or reserved keyword when that
@@ -6566,11 +6595,11 @@ impl<'source> Parser<'source> {
             } else {
                 let (local_name, external_label, name_range) = if self.eat(&Token::Underscore) {
                     let name_start = self.cur_start();
-                    let name = self.expect_identifier(&["component name"])?;
+                    let name = self.expect_data_component_name()?;
                     let name_range: SourceRange = (name_start..self.prev_end).into();
                     (name, None, name_range)
                 } else {
-                    let first_ident = if let Some(name) = Self::label_name(self.peek()) {
+                    let first_ident = if let Some(name) = Self::data_component_name(self.peek()) {
                         let name = name.to_string();
                         let start_label = self.cur_start();
                         self.advance();
@@ -6578,9 +6607,9 @@ impl<'source> Parser<'source> {
                     } else {
                         return Err(self.error_here(strs(&["component name", "_", "*", "**", "***"])));
                     };
-                    if matches!(self.peek(), Token::Identifier(_)) {
+                    if matches!(self.peek(), Token::Identifier(_) | Token::FieldIdentifier(_)) {
                         let name_start = self.cur_start();
-                        let local_ident = self.expect_identifier(&["component name"])?;
+                        let local_ident = self.expect_data_component_name()?;
                         let name_range: SourceRange = (name_start..self.prev_end).into();
                         (local_ident, Some(first_ident.0), name_range)
                     } else {
@@ -6653,7 +6682,7 @@ impl<'source> Parser<'source> {
             i += 1;
         }
         match self.peek_at(i) {
-            Token::Identifier(_) => {
+            Token::Identifier(_) | Token::FieldIdentifier(_) => {
                 let mut j = i + 1;
                 while matches!(self.peek_at(j), Token::Newline) {
                     j += 1;
@@ -6661,7 +6690,7 @@ impl<'source> Parser<'source> {
                 if matches!(self.peek_at(j), Token::Colon) {
                     return true;
                 }
-                if matches!(self.peek_at(j), Token::Identifier(_)) {
+                if matches!(self.peek_at(j), Token::Identifier(_) | Token::FieldIdentifier(_)) {
                     let mut k = j + 1;
                     while matches!(self.peek_at(k), Token::Newline) {
                         k += 1;
@@ -6677,7 +6706,7 @@ impl<'source> Parser<'source> {
                 while matches!(self.peek_at(j), Token::Newline) {
                     j += 1;
                 }
-                if matches!(self.peek_at(j), Token::Identifier(_)) {
+                if matches!(self.peek_at(j), Token::Identifier(_) | Token::FieldIdentifier(_)) {
                     let mut k = j + 1;
                     while matches!(self.peek_at(k), Token::Newline) {
                         k += 1;
@@ -6707,11 +6736,11 @@ impl<'source> Parser<'source> {
 
         let (local_name, external_label, name_range) = if self.eat(&Token::Underscore) {
             let name_start = self.cur_start();
-            let name = self.expect_identifier(&["component name"])?;
+            let name = self.expect_data_component_name()?;
             let name_range: SourceRange = (name_start..self.prev_end).into();
             (name, None, name_range)
         } else {
-            let first_ident = if let Some(name) = Self::label_name(self.peek()) {
+            let first_ident = if let Some(name) = Self::data_component_name(self.peek()) {
                 let name = name.to_string();
                 let start_label = self.cur_start();
                 self.advance();
@@ -6719,9 +6748,9 @@ impl<'source> Parser<'source> {
             } else {
                 return Err(self.error_here(strs(&["component name", "_"])));
             };
-            if matches!(self.peek(), Token::Identifier(_)) {
+            if matches!(self.peek(), Token::Identifier(_) | Token::FieldIdentifier(_)) {
                 let name_start = self.cur_start();
-                let local_ident = self.expect_identifier(&["component name"])?;
+                let local_ident = self.expect_data_component_name()?;
                 let name_range: SourceRange = (name_start..self.prev_end).into();
                 (local_ident, Some(first_ident.0), name_range)
             } else {
@@ -10043,7 +10072,7 @@ impl<'source> Parser<'source> {
                 }
                 let continues_postfix = matches!(
                     self.tokens.get(next).map(|lexeme| &lexeme.token),
-                    Some(Token::Dot | Token::QuestionDot | Token::ColonColon)
+                    Some(Token::Dot | Token::QuestionDot | Token::ColonColon | Token::Hash)
                 );
                 let continues_labelled_closure = trailing_target == TrailingTarget::MemberSend
                     && (self.starts_labelled_braced_closure_literal(next) || self.starts_labelled_expression_closure_literal(next));
@@ -10309,7 +10338,7 @@ impl<'source> Parser<'source> {
         if next < self.tokens.len() {
             match &self.tokens[next].token {
                 Token::RBrace | Token::Power | Token::DoubleAsterisk | Token::LBracket => true,
-                _ if Self::label_name(&self.tokens[next].token).is_some() => {
+                _ if Self::data_component_name(&self.tokens[next].token).is_some() => {
                     let mut after_ident = next + 1;
                     while after_ident < self.tokens.len() && matches!(self.tokens[after_ident].token, Token::Newline) {
                         after_ident += 1;
@@ -10336,7 +10365,7 @@ impl<'source> Parser<'source> {
             let entry_start = self.cur_start();
             let label_start = self.cur_start();
             let bare_identifier = matches!(self.peek(), Token::Identifier(_));
-            let label = if let Some(name) = Self::label_name(self.peek()) {
+            let label = if let Some(name) = Self::data_component_name(self.peek()) {
                 let name = name.to_string();
                 self.advance();
                 name
@@ -10440,6 +10469,34 @@ impl<'source> Parser<'source> {
             }
 
             match self.peek() {
+                Token::Hash => {
+                    let separator_start = self.cur_start();
+                    let selector = self.parse_selector_spec_after_hash()?;
+                    let member = match &selector {
+                        SelectorSpecSyntax::Exact(exact) if exact.is_subscript => CallableReferenceMemberSyntax::Subscript(selector),
+                        SelectorSpecSyntax::Pattern(pattern) if pattern.is_subscript => CallableReferenceMemberSyntax::Subscript(selector),
+                        SelectorSpecSyntax::Exact(exact) => CallableReferenceMemberSyntax::Named {
+                            name: exact.base.clone(),
+                            name_range: exact.base_range,
+                            selector: selector.clone(),
+                        },
+                        SelectorSpecSyntax::Pattern(pattern) => CallableReferenceMemberSyntax::Named {
+                            name: pattern.base.clone(),
+                            name_range: pattern.base_range,
+                            selector: selector.clone(),
+                        },
+                    };
+                    let range = (start..self.prev_end).into();
+                    return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
+                        ampersand_range,
+                        target: CallableReferenceTarget::Unbound {
+                            receiver: Box::new(receiver),
+                            member,
+                            separator_range: (separator_start..separator_start + 1).into(),
+                        },
+                        range,
+                    })));
+                }
                 Token::Dot => {
                     let is_target = !self.has_reference_separator_after(self.pos + 1);
                     let separator_start = self.cur_start();
@@ -10685,7 +10742,7 @@ impl<'source> Parser<'source> {
             }
         }
 
-        Err(self.error_here(strs(&["`.` or `::` after `&` receiver"])))
+        Err(self.error_here(strs(&["`.`, `#`, or `::` after `&` receiver"])))
     }
 
     /// Returns whether a later member separator belongs to the receiver
@@ -10718,12 +10775,12 @@ impl<'source> Parser<'source> {
                     }
                     braces -= 1;
                 }
-                Token::Dot | Token::QuestionDot | Token::ColonColon if parens == 0 && brackets == 0 && braces == 0 => return true,
+                Token::Dot | Token::QuestionDot | Token::ColonColon | Token::Hash if parens == 0 && brackets == 0 && braces == 0 => return true,
                 Token::Newline if parens == 0 && brackets == 0 && braces == 0 => {
                     let next = self.skip_newlines_at(index);
                     if !matches!(
                         self.tokens.get(next).map(|token| &token.token),
-                        Some(Token::Dot | Token::QuestionDot | Token::ColonColon)
+                        Some(Token::Dot | Token::QuestionDot | Token::ColonColon | Token::Hash)
                     ) {
                         return false;
                     }
@@ -12139,6 +12196,7 @@ impl<'source> Parser<'source> {
             Token::Hash if self.hash_symbol_has_label_colon() => Some(ProductLabelStart::ExplicitSymbol),
             Token::QuotedSymbol(_) if matches!(self.peek_next(), Token::Colon) => Some(ProductLabelStart::ExplicitSymbol),
             Token::Identifier(name) if matches!(self.peek_next(), Token::Colon) => Some(ProductLabelStart::BareName(name.clone())),
+            Token::FieldIdentifier(name) if matches!(self.peek_next(), Token::Colon) => Some(ProductLabelStart::BareName(name.clone())),
             Token::Identifier(name)
                 if matches!(self.peek_next(), Token::Question) && matches!(self.tokens.get(self.pos + 2).map(|t| &t.token), Some(Token::Colon)) =>
             {

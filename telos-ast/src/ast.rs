@@ -1426,13 +1426,15 @@ pub enum TypeMemberArgumentSyntax {
     TypeForm(TypeAnnotation),
     IntLiteral { value: i64, range: SourceRange },
     Name { name: String, range: SourceRange },
+    /// An exact selector or selector pattern used as a static argument.
+    Selector { selector: SelectorSpecSyntax, range: SourceRange },
 }
 
 impl TypeMemberArgumentSyntax {
     pub fn range(&self) -> SourceRange {
         match self {
             Self::TypeForm(ann) => ann.range,
-            Self::IntLiteral { range, .. } | Self::Name { range, .. } => *range,
+            Self::IntLiteral { range, .. } | Self::Name { range, .. } | Self::Selector { range, .. } => *range,
         }
     }
 }
@@ -3733,6 +3735,15 @@ pub enum CallableReferenceTarget {
         /// The rightmost callable selector component.
         member: CallableReferenceMemberSyntax,
         /// The source range of the `.` separator.
+        separator_range: SourceRange,
+    },
+    /// A live instance family acquired for a receiver type without binding it.
+    Unbound {
+        /// The written receiver type or surface.
+        receiver: Box<Expr>,
+        /// The selected instance behavior.
+        member: CallableReferenceMemberSyntax,
+        /// The source range of the `#` separator.
         separator_range: SourceRange,
     },
     /// A family or selected member in a declaration-associated namespace.

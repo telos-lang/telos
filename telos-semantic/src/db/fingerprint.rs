@@ -531,6 +531,10 @@ pub(crate) fn callable_definition_body_provenance_fingerprint(provenance: &crate
             1u8.hash(&mut hasher);
             target_field.hash(&mut hasher);
         }
+        crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component } => {
+            2u8.hash(&mut hasher);
+            component.hash(&mut hasher);
+        }
     }
     hasher.finish()
 }
@@ -4717,6 +4721,25 @@ fn hash_operational_node(
             hash_operational_optional(receiver.as_deref(), semantic, hasher)?;
             hash_operational_nodes(arguments, semantic, hasher)?;
         }
+        N::BoundFamily { provenance, receiver, receiver_type, family_type, spec, viewer, members } => {
+            25u8.hash(hasher);
+            provenance.hash(hasher);
+            semantic.ty(*receiver_type)?.hash(hasher);
+            semantic.ty(*family_type)?.hash(hasher);
+            spec.hash(hasher);
+            viewer.hash(hasher);
+            members.hash(hasher);
+            hash_operational_node(receiver, semantic, hasher)?;
+        }
+        N::FamilyCall { provenance, site, family, family_type, operation, arguments } => {
+            26u8.hash(hasher);
+            provenance.hash(hasher);
+            site.hash(hasher);
+            semantic.ty(*family_type)?.hash(hasher);
+            operation.hash(hasher);
+            hash_operational_node(family, semantic, hasher)?;
+            hash_operational_nodes(arguments, semantic, hasher)?;
+        }
         N::ComponentProjection { target, index } => {
             18u8.hash(hasher);
             hash_operational_node(target, semantic, hasher)?;
@@ -4871,6 +4894,8 @@ pub fn checked_static_body_product_fingerprint(
         static_constructions,
         member_projections,
         associated_resolutions,
+        callable_reference_resolutions,
+        family_applications,
         sequence_literals,
         match_resolutions,
         pattern_site_resolutions,
@@ -4962,6 +4987,8 @@ pub fn checked_static_body_product_fingerprint(
         hash_member_projection(projection, &identity, hasher);
     }
     hash_associated_resolutions(associated_resolutions, &identity, hasher);
+    hash_callable_reference_resolutions(callable_reference_resolutions, &identity, hasher);
+    hash_family_application_resolutions(family_applications, &identity, hasher);
     hash_sequence_literals(sequence_literals, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_match_resolutions(match_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_pattern_site_resolutions(pattern_site_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
@@ -5863,6 +5890,8 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
         }
         E::StructuralValueNeedsSemanticProducts => 5u8.hash(hasher),
         E::InvalidRecordType => 6u8.hash(hasher),
+        E::ConflictingAllocation => 20u8.hash(hasher),
+        E::InvalidBoundFamily => 21u8.hash(hasher),
         E::ForeignChild => 7u8.hash(hasher),
         E::DuplicateRecordKey(key) => {
             8u8.hash(hasher);

@@ -943,7 +943,7 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
         symbol,
         declaration_source: SpanV1 { start: 0, end: 1 },
         initializer_source: SpanV1 { start: 2, end: 3 },
-        input_fingerprint: 0,
+        input_fingerprint: telos_compiler_artifact::semantic::world::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128::from_u128(0)),
         dependencies: vec![],
         static_constant_reads: vec![missing_read],
         record_key_static_constant_reads: vec![],

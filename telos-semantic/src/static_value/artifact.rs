@@ -9,7 +9,10 @@ use crate::data_semantics::{DataInfo, DataSemanticTable};
 use crate::enum_semantics::{EnumSemanticTable, VariantInfo};
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, VariantId};
-use crate::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context, to_stable_variant_with_context};
+use crate::metadata::stable_identity::{
+    StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context,
+    to_stable_variant_with_context,
+};
 use crate::static_value::store::{
     FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
     StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleId,
@@ -23,7 +26,7 @@ use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
 use telos_compiler_artifact::semantic::type_store::{CanonicalTypeRootKey, FieldKeyV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
-use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableVariantRef};
 
 /// Relocation from artifact-local static identities into one fresh store lineage.
 #[derive(Clone, Debug)]
@@ -232,40 +235,42 @@ impl StaticExportContext {
             }
             let data = store.get_value(value.value_id()).ok_or_else(|| referential("unknown static root"))?;
             let mut children = Vec::new();
-            let ty = match data {
-                StaticValueData::Type(ty) => Some(*ty),
+            let mut type_roots = [None, None];
+            match data {
+                StaticValueData::Type(ty) => type_roots[0] = Some(*ty),
                 StaticValueData::Tuple(id) => {
                     children.extend(store.get_tuple(*id).map_err(store_error)?.iter().copied());
-                    None
                 }
                 StaticValueData::Sequence(id) => {
                     let s = store.get_sequence(*id).map_err(store_error)?;
                     children.extend(s.elements().iter().copied());
-                    Some(s.result_type())
+                    type_roots[0] = Some(s.result_type());
                 }
                 StaticValueData::Record(id) => {
                     children.extend(store.get_record(*id).map_err(store_error)?.iter().map(|f| f.value));
-                    None
                 }
                 StaticValueData::Data(id) => {
                     let d = store.get_data(*id).map_err(store_error)?;
                     children.extend(d.components.iter().map(|(_, v)| *v));
-                    Some(d.result_type)
+                    type_roots[0] = Some(d.result_type);
                 }
                 StaticValueData::Variant(id) => {
                     let v = store.get_variant(*id).map_err(store_error)?;
                     children.extend(v.fields.iter().map(|(_, v)| *v));
-                    Some(v.result_type)
+                    type_roots[0] = Some(v.result_type);
                 }
                 StaticValueData::Pack(id) => {
                     let (_, backing) = store.get_pack(*id).map_err(store_error)?;
                     children.extend(backing.positionals.iter().copied());
                     children.extend(backing.labeled_values.iter().copied());
-                    None
+                }
+                StaticValueData::BoundFamily(family) => {
+                    children.push(family.receiver);
+                    type_roots = [Some(family.receiver_type), Some(family.family_type)];
                 }
                 StaticValueData::LayoutSlot(id) => {
                     let slot = store.get_layout_slot(*id).map_err(store_error)?;
-                    Some(slot.result_type)
+                    type_roots[0] = Some(slot.result_type);
                 }
                 StaticValueData::Unit
                 | StaticValueData::Bool(_)
@@ -273,9 +278,9 @@ impl StaticExportContext {
                 | StaticValueData::Int(_)
                 | StaticValueData::Float(_)
                 | StaticValueData::String(_)
-                | StaticValueData::Symbol(_) => None,
-            };
-            if let Some(ty) = ty {
+                | StaticValueData::Symbol(_) => {}
+            }
+            for ty in type_roots.into_iter().flatten() {
                 let mut key = key.clone();
                 key.family_tag = telos_compiler_artifact::semantic::type_store::CanonicalRootFamilyTag::StaticValue;
                 key.product_subkey = *ordinal;
@@ -455,6 +460,11 @@ impl StaticExportContext {
                             self.context.pack_ids.insert(*pid, wid);
                             self.context.pack_order.push(*pid);
                         }
+                    }
+                    StaticValueData::BoundFamily(family) => {
+                        self.type_export.export_type(family.receiver_type)?;
+                        self.type_export.export_type(family.family_type)?;
+                        self.walk(family.receiver.value_id(), depth + 1)?;
                     }
                     StaticValueData::LayoutSlot(_) => {
                         return Err(referential("layout slot handles cannot be encoded in V1 static value artifacts"));
@@ -710,6 +720,36 @@ impl StaticExportContext {
                     StaticValueData::Pack(pid) => StaticValueV1::Pack {
                         id: *self.pack_ids.get(pid).ok_or_else(|| referential("missing pack id"))?,
                     },
+                    StaticValueData::BoundFamily(family) => {
+                        let identity = type_export.export_identity();
+                        StaticValueV1::BoundFamily {
+                            allocation_module: to_stable_module_with_context(&family.allocation.root.owner_module, &identity),
+                            allocation_owner: family.allocation.root.owner,
+                            allocation_revision: family.allocation.root.revision,
+                            ordinal: family.allocation.ordinal,
+                            receiver: self.value(family.receiver)?,
+                            receiver_type: type_export.export_type(family.receiver_type)?,
+                            family_type: type_export.export_type(family.family_type)?,
+                            spec: match &family.spec {
+                                crate::checker::associated::BehavioralFamilySpec::Exact(selector) => {
+                                    telos_compiler_artifact::semantic::world::BehavioralFamilySpecV1::Exact {
+                                        selector: crate::artifact::export::export_exact_selector(selector),
+                                    }
+                                }
+                                crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => {
+                                    telos_compiler_artifact::semantic::world::BehavioralFamilySpecV1::Pattern {
+                                        pattern: crate::artifact::export::export_selector_pattern(pattern),
+                                    }
+                                }
+                            },
+                            viewer: to_stable_module_with_context(&family.viewer, &identity),
+                            members: family
+                                .members
+                                .iter()
+                                .map(|member| to_stable_callable_with_context(member, &identity))
+                                .collect(),
+                        }
+                    }
                     StaticValueData::LayoutSlot(_) => {
                         return Err(referential("layout slot handles cannot be encoded in V1 static value artifacts"));
                     }
@@ -809,7 +849,7 @@ pub fn import_static_value_graph_with_allocation_budget(
 /// upstream artifacts.
 pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
     graph: &StaticValueGraphV1,
-    _types: &crate::types::store::TypeStore,
+    types: &crate::types::store::TypeStore,
     type_relocation: &TypeRelocation,
     data: &DataSemanticTable,
     enums: &EnumSemanticTable,
@@ -1145,6 +1185,43 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
             StaticValueV1::Data { id } => StaticValueData::Data(StaticDataValueId(id.0)),
             StaticValueV1::Variant { id } => StaticValueData::Variant(StaticVariantValueId(id.0)),
             StaticValueV1::Pack { id } => StaticValueData::Pack(StaticPackId(id.0)),
+            StaticValueV1::BoundFamily {
+                allocation_module,
+                allocation_owner,
+                allocation_revision,
+                ordinal,
+                receiver,
+                receiver_type,
+                family_type,
+                spec,
+                viewer,
+                members,
+            } => {
+                let mut relocated_members = allocations
+                    .vector::<crate::identity::CallableId>(members.len())
+                    .map_err(ArtifactError::Allocation)?;
+                for member in members {
+                    relocated_members.push(crate::artifact::import::import_stable_callable_with_allocation_budget(member, allocations)?);
+                }
+                let family = crate::static_value::StaticBoundFamily {
+                    allocation: crate::static_eval::StaticAllocationId {
+                        root: crate::static_eval::StaticEvaluationRoot {
+                            owner_module: crate::artifact::import::import_stable_module_with_allocation_budget(allocation_module, allocations)?,
+                            owner: *allocation_owner,
+                            revision: *allocation_revision,
+                        },
+                        ordinal: *ordinal,
+                    },
+                    receiver: relocation.value(*receiver)?,
+                    receiver_type: type_relocation.ty(*receiver_type)?,
+                    family_type: type_relocation.ty(*family_type)?,
+                    spec: crate::artifact::import::import_behavioral_family_spec_with_allocation_budget(spec, allocations)?,
+                    viewer: crate::artifact::import::import_stable_module_with_allocation_budget(viewer, allocations)?,
+                    members: allocations.boxed_slice(relocated_members).map_err(ArtifactError::Allocation)?,
+                };
+                family.validate_shape(types).map_err(store_error)?;
+                StaticValueData::BoundFamily(allocations.boxed(family).map_err(ArtifactError::Allocation)?)
+            }
         };
         values_buf.push(data);
     }
@@ -1456,6 +1533,43 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                     })
                     .map_err(store_error)?
             }
+            StaticValueV1::BoundFamily {
+                allocation_module,
+                allocation_owner,
+                allocation_revision,
+                ordinal,
+                receiver,
+                receiver_type,
+                family_type,
+                spec,
+                viewer,
+                members,
+            } => {
+                let mut relocated_members = allocations
+                    .vector::<crate::identity::CallableId>(members.len())
+                    .map_err(ArtifactError::Allocation)?;
+                for member in members {
+                    relocated_members.push(crate::artifact::import::import_stable_callable_with_allocation_budget(member, allocations)?);
+                }
+                let family = crate::static_value::StaticBoundFamily {
+                    allocation: crate::static_eval::StaticAllocationId {
+                        root: crate::static_eval::StaticEvaluationRoot {
+                            owner_module: crate::artifact::import::import_stable_module_with_allocation_budget(allocation_module, allocations)?,
+                            owner: *allocation_owner,
+                            revision: *allocation_revision,
+                        },
+                        ordinal: *ordinal,
+                    },
+                    receiver: relocated(&values, *receiver)?,
+                    receiver_type: type_relocation.ty(*receiver_type)?,
+                    family_type: type_relocation.ty(*family_type)?,
+                    spec: crate::artifact::import::import_behavioral_family_spec_with_allocation_budget(spec, allocations)?,
+                    viewer: crate::artifact::import::import_stable_module_with_allocation_budget(viewer, allocations)?,
+                    members: allocations.boxed_slice(relocated_members).map_err(ArtifactError::Allocation)?,
+                };
+                family.validate_shape(types).map_err(store_error)?;
+                candidate.intern_bound_family(family).map_err(store_error)?
+            }
         };
         values[artifact_id.0 as usize] = Some(value);
     }
@@ -1509,6 +1623,10 @@ pub(crate) trait PairedValueSource {
     fn paired_type(&mut self, id: ArtifactTypeId) -> Result<TypeId, ArtifactError>;
     /// The declaration a data value belongs to.
     fn paired_declaration(&mut self, reference: &StableDeclarationRef) -> Result<DeclarationId, ArtifactError>;
+    /// An authenticated module identity retained by an identity-bearing value.
+    fn paired_module(&mut self, reference: &StableModuleRef) -> Result<crate::identity::ModuleId, ArtifactError>;
+    /// An authenticated callable identity retained as acquisition evidence.
+    fn paired_callable(&mut self, reference: &StableCallableRef) -> Result<crate::identity::CallableId, ArtifactError>;
     /// The variant identity of an enum value.
     fn paired_variant(&mut self, reference: &StableVariantRef) -> Result<VariantId, ArtifactError>;
     /// The allocation budget of the enclosing import.
@@ -1650,6 +1768,55 @@ pub(crate) fn reconstruct_paired_value(
                     positional_len: slice.positional_len,
                     labeled_start: slice.labeled_start,
                     labeled_len: slice.labeled_len,
+                })
+                .map_err(store_error)?
+        }
+        StaticValueV1::BoundFamily {
+            allocation_module,
+            allocation_owner,
+            allocation_revision,
+            ordinal,
+            receiver,
+            receiver_type,
+            family_type,
+            spec,
+            viewer,
+            members,
+        } => {
+            let receiver = source.paired_value(*receiver)?;
+            let receiver_type = source.paired_type(*receiver_type)?;
+            let family_type = source.paired_type(*family_type)?;
+            let allocation_module = source.paired_module(allocation_module)?;
+            let viewer = source.paired_module(viewer)?;
+            let spec = crate::artifact::import::import_behavioral_family_spec_with_allocation_budget(spec, source.paired_budget())?;
+            let mut relocated_members = source
+                .paired_budget()
+                .vector::<crate::identity::CallableId>(members.len())
+                .map_err(ArtifactError::Allocation)?;
+            for member in members {
+                relocated_members.push(source.paired_callable(member)?);
+            }
+            let members = source
+                .paired_budget()
+                .boxed_slice(relocated_members)
+                .map_err(ArtifactError::Allocation)?;
+            source
+                .paired_store()
+                .intern_bound_family(crate::static_value::StaticBoundFamily {
+                    allocation: crate::static_eval::StaticAllocationId {
+                        root: crate::static_eval::StaticEvaluationRoot {
+                            owner_module: allocation_module,
+                            owner: *allocation_owner,
+                            revision: *allocation_revision,
+                        },
+                        ordinal: *ordinal,
+                    },
+                    receiver,
+                    receiver_type,
+                    family_type,
+                    spec,
+                    viewer,
+                    members,
                 })
                 .map_err(store_error)?
         }
@@ -2047,6 +2214,89 @@ mod shared_static_store_tests {
             TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiving_types, &type_graph, None, limits, allocations)
                 .unwrap();
         (receiving_types, type_relocation, static_graph, data_info, variant_info, data_owner, variant)
+    }
+
+    #[test]
+    fn bound_family_graph_round_trip_preserves_allocations_and_aliases() {
+        let module = ModuleId::universe_root();
+        let source: std::sync::Arc<str> = std::sync::Arc::from(r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const first = &counter.count
+const second = &counter.count
+const alias = first
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, std::sync::Arc::new(parsed)).unwrap().snapshot;
+        assert!(!snapshot.has_errors());
+        let root = |name| snapshot.static_constant(&crate::static_constant::StaticConstantId::new(module.clone(), name))
+            .and_then(|product| product.value).expect("reduced Family");
+        let roots = [root("first"), root("second"), root("alias")];
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let types = snapshot.store.as_ref();
+        let values = snapshot.static_values.as_ref();
+        let mut type_export = TypeExportContext::new(types, identity);
+        let mut static_export = StaticExportContext::new(values);
+        let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
+            &DeclarationId::new(module.clone(), "Counter".into()), &identity));
+        for (index, value) in roots.iter().enumerate() {
+            static_export.register_root(CanonicalTypeRootKey {
+                family_tag: CanonicalRootFamilyTag::StaticValue,
+                owner: owner.clone(),
+                product_subkey: index as u32,
+            }, *value).unwrap();
+        }
+        static_export.register_type_roots(values, &mut type_export, &limits).unwrap();
+        type_export.close_graph(types, &limits).unwrap();
+        static_export.close_graph(values, &type_export, &limits).unwrap();
+        let type_graph = type_export.project_graph(types, &limits).unwrap();
+        let graph = static_export.project_graph(values, &type_export, &limits).unwrap();
+        let ids = roots.map(|value| static_export.value(value).unwrap());
+        assert_eq!(ids[0], ids[2]);
+        assert_ne!(ids[0], ids[1]);
+        let bytes = graph.encode().unwrap();
+        let graph = StaticValueGraphV1::decode(&bytes, &limits).unwrap();
+        let mut budget = AllocationBudget::new(16 * 1024 * 1024);
+        let mut receiving_types = types.clone();
+        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiving_types, &type_graph, None, &limits, &mut budget).unwrap();
+        let mut receiving_values = StaticValueStore::new();
+        let import = |receiver: &mut StaticValueStore, budget: &mut AllocationBudget| {
+            import_static_value_graph_into_store_with_allocation_budget(
+                receiver, &graph, &receiving_types, &relocation,
+                &snapshot.data_semantics, &snapshot.enum_semantics,
+                &no_declaration, &no_variant, &limits, budget).unwrap()
+        };
+        let map = import(&mut receiving_values, &mut budget);
+        let relocated = ids.map(|id| map.value(id).unwrap());
+        assert_eq!(relocated[0], relocated[2]);
+        assert_ne!(relocated[0], relocated[1]);
+        for (original, imported) in roots.iter().zip(relocated) {
+            let StaticValueData::BoundFamily(expected) = values.get(*original).unwrap() else { unreachable!() };
+            let StaticValueData::BoundFamily(actual) = receiving_values.get(imported).unwrap() else { unreachable!() };
+            assert_eq!(actual.allocation, expected.allocation);
+            assert_eq!(actual.viewer, expected.viewer);
+            assert_eq!(actual.spec, expected.spec);
+            assert_eq!(actual.members, expected.members);
+            assert_eq!(actual.family_type, expected.family_type);
+            assert_eq!(actual.receiver_type, expected.receiver_type);
+        }
+        let map = import(&mut receiving_values, &mut budget);
+        assert_eq!(ids.map(|id| map.value(id).unwrap()), relocated);
+
+        let (frozen, frozen_map) = import_static_value_graph_with_allocation_budget(
+            &graph, &receiving_types, &relocation, &snapshot.data_semantics, &snapshot.enum_semantics,
+            &no_declaration, &no_variant, &limits, &mut budget,
+        ).unwrap();
+        for (mut store, id) in [(receiving_values, relocated[0]), (frozen, frozen_map.value(ids[0]).unwrap())] {
+            let StaticValueData::BoundFamily(node) = store.get(id).unwrap() else { panic!("expected Family") };
+            let mut family = (**node).clone();
+            assert_eq!(store.intern_bound_family(family.clone()).unwrap(), id);
+            family.receiver = store.intern_unit();
+            assert_eq!(store.intern_bound_family(family), Err(crate::static_value::StaticValueStoreError::ConflictingAllocation));
+        }
     }
 
     #[test]

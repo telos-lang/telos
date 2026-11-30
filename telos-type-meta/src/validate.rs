@@ -920,6 +920,12 @@ pub fn validate_metadata_bundle_with_budget(
             "scoped type-member projections require metadata schema 19 or newer".to_string(),
         ));
     }
+    if bundle.header.schema_version < 21
+        && (bundle.types.iter().any(|entry| matches!(&entry.form, TypeNode::TypeMemberProjection(projection) if projection.arguments.iter().any(|argument| matches!(argument, crate::type_node::TypeMemberArgumentRef::SelectorPattern(_)))))
+            || bundle.scoped_types.iter().any(|entry| matches!(&entry.form, ScopedTypeNode::TypeMemberProjection(projection) if projection.arguments.iter().any(|argument| matches!(argument, crate::scoped_type::ScopedTypeMemberArgumentRef::SelectorPattern(_))))) )
+    {
+        return Err(MetadataValidationError::Malformed("selector-pattern arguments require metadata schema 21 or newer".to_string()));
+    }
     if bundle.header.schema_version < 18
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_some()

@@ -39,7 +39,9 @@ fn callable_reference_selector(source: &str) -> telos_ast::ast::ExactSelectorSyn
         panic!("{source:?} should parse as a callable reference");
     };
     let member = match reference.target {
-        CallableReferenceTarget::Bound { member, .. } | CallableReferenceTarget::Associated { member, .. } => member,
+        CallableReferenceTarget::Bound { member, .. }
+        | CallableReferenceTarget::Unbound { member, .. }
+        | CallableReferenceTarget::Associated { member, .. } => member,
         other => panic!("{source:?} has no explicit member selector: {other:?}"),
     };
     let CallableReferenceMemberSyntax::Named { selector, .. } = member else {
@@ -181,6 +183,78 @@ fn associated_ampersand_reference_and_parenthesized_invocation_parse() {
         panic!("expected invocation of a reference value");
     };
     assert_eq!(call.method, "call");
+}
+
+#[test]
+fn unbound_ampersand_references_preserve_receiver_and_selector_forms() {
+    let source = "&Shape#area";
+    let Expr::CallableReference(reference) = parse_expr_stmt(source) else {
+        panic!("expected unbound getter reference");
+    };
+    let CallableReferenceTarget::Unbound {
+        receiver,
+        member,
+        separator_range,
+    } = reference.target
+    else {
+        panic!("expected unbound target");
+    };
+    assert!(matches!(*receiver, Expr::Var { ref value, .. } if value == "Shape"));
+    assert_eq!(&source[separator_range.start..separator_range.end], "#");
+    let CallableReferenceMemberSyntax::Named { name, selector, .. } = member else {
+        panic!("expected unbound named getter");
+    };
+    assert_eq!(name, "area");
+    assert!(matches!(
+        selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(exact)
+            if exact.kind == SelectorKind::Getter && exact.base == "area" && exact.slots.is_empty()
+    ));
+
+    let source = "&Renderer#render(_)";
+    let Expr::CallableReference(reference) = parse_expr_stmt(source) else {
+        panic!("expected unbound exact method reference");
+    };
+    let CallableReferenceTarget::Unbound {
+        receiver,
+        member,
+        separator_range,
+    } = reference.target
+    else {
+        panic!("expected unbound target");
+    };
+    assert!(matches!(*receiver, Expr::Var { ref value, .. } if value == "Renderer"));
+    assert_eq!(&source[separator_range.start..separator_range.end], "#");
+    let CallableReferenceMemberSyntax::Named { name, selector, .. } = member else {
+        panic!("expected unbound named method");
+    };
+    assert_eq!(name, "render");
+    assert!(matches!(
+        selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(exact)
+            if exact.kind == SelectorKind::Method && slot_values(&exact.slots) == [SelectorSlot::Positional]
+    ));
+
+    let source = "&Router#route(...)";
+    let Expr::CallableReference(reference) = parse_expr_stmt(source) else {
+        panic!("expected unbound method-pattern reference");
+    };
+    let CallableReferenceTarget::Unbound { receiver, member, .. } = reference.target else {
+        panic!("expected unbound target");
+    };
+    assert!(matches!(*receiver, Expr::Var { ref value, .. } if value == "Router"));
+    let CallableReferenceMemberSyntax::Named { name, selector, .. } = member else {
+        panic!("expected unbound named method pattern");
+    };
+    assert_eq!(name, "route");
+    assert!(matches!(
+        selector,
+        telos_ast::ast::SelectorSpecSyntax::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::Exact(SelectorKind::Method)
+                && pattern.base == "route"
+                && pattern.prefix.is_empty()
+                && pattern.suffix.is_empty()
+    ));
 }
 
 #[test]

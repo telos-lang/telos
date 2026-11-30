@@ -669,6 +669,35 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             }
         }
         Expr::Field { value, range, .. } => {
+            if ctx.current_side == DispatchSide::Instance
+                && let Some(owner) = ctx.current_class.clone()
+                && let Some(info) = ctx.data_info(&owner).cloned()
+                && let Some(component) = info.components.iter().find(|component| {
+                    if component.local_name.starts_with('_') {
+                        component.local_name.as_ref() == value
+                    } else {
+                        value.strip_prefix('_') == Some(component.local_name.as_ref())
+                    }
+                })
+                && let Some(receiver_ty) = implicit_receiver_type(ctx, &owner)
+            {
+                let result_type = super::associated::specialize_data_component_type(ctx.store, &info, receiver_ty, component);
+                if let Some(expression) = ctx.current_expression_id() {
+                    ctx.record_associated_resolution(
+                        expression,
+                        AssociatedResolution {
+                            owner_form: receiver_ty,
+                            lookup_owner: owner,
+                            family: None,
+                            kind: AssociatedResolutionKind::ExactValue {
+                                member: AssociatedMemberId::DataComponent(component.id.clone()),
+                                value_type: result_type,
+                            },
+                        },
+                    );
+                }
+                return TypedExpression::new(data_component_read_knowledge(component, result_type).with_range(*range));
+            }
             if let Some(class_decl) = ctx.current_class.clone() {
                 if let Some((_, field_k, field_causal)) = ctx.resolve_current_field(&class_decl, ctx.current_side, value) {
                     let mut typed = TypedExpression::new(field_k.with_range(*range));
@@ -2721,6 +2750,16 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                 })),
             )
         }
+        CallableReferenceTarget::Unbound { receiver, .. } => {
+            let _ = analyze_expression(ctx, receiver, &ExpectedType::None);
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::AnalysisBlocked,
+                "unbound family acquisition is not yet supported by semantic analysis",
+                reference.range,
+            ));
+            TypedExpression::unknown(UnknownReason::InferenceBlocked)
+        }
         CallableReferenceTarget::Associated { receiver, member, .. } => {
             synthesize_associated_callable_reference(ctx, receiver, member, reference.range, expected)
         }
@@ -2827,11 +2866,6 @@ fn synthesize_resolved_associated_callable_reference(
         .map(|family| (family.id.clone(), family.members.to_vec()));
     let (family_id, raw_members) = if let Some((id, members)) = surface_family {
         (Some(id), members)
-    } else if let SelectorBase::Named(name) = &base
-        && let Some(data_info) = ctx.data_info(&owner.lookup_owner)
-        && let Some(component) = data_info.find_component(name)
-    {
-        (None, vec![AssociatedMemberId::DataComponent(component.id.clone())])
     } else {
         let Ok(family) = resolve_effective_associated_family(ctx, &owner, &base, range) else {
             return TypedExpression::unknown(UnknownReason::UncheckedExpression);
@@ -2857,27 +2891,7 @@ fn synthesize_resolved_associated_callable_reference(
                     Some(telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)) => pattern.matches(&dc_selector),
                 }
             }),
-            AssociatedMemberId::DataComponent(dc) => ctx.data_info(&dc.owner).is_some_and(|info| {
-                info.components.iter().find(|c| c.id == *dc).is_some_and(|comp| match &normalized {
-                    None => true,
-                    Some(telos_ast::ast::NormalizedSelectorSpec::Exact(selector)) => {
-                        selector.kind == SelectorKind::Getter
-                            && match &selector.base {
-                                SelectorBase::Named(name) => {
-                                    comp.local_name.as_ref() == name || comp.external_label.as_deref() == Some(name)
-                                }
-                                SelectorBase::Subscript => false,
-                            }
-                    }
-                    Some(telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)) => {
-                        Selector::getter(&*comp.local_name).is_ok_and(|sel| pattern.matches(&sel))
-                            || comp
-                                .external_label
-                                .as_deref()
-                                .is_some_and(|label| Selector::getter(label).is_ok_and(|sel| pattern.matches(&sel)))
-                    }
-                })
-            }),
+            AssociatedMemberId::DataComponent(_) => false,
             AssociatedMemberId::StaticDomain(_) | AssociatedMemberId::TypeMember(_) => false,
         })
         .cloned()
@@ -4409,6 +4423,84 @@ fn independent_callable_return_type(ctx: &CheckingContext<'_>, callable_type: Ty
     (!contains_any_type_parameter(ctx.store, callable.return_type)).then_some(callable.return_type)
 }
 
+fn synthesize_family_getter_activation(
+    ctx: &mut CheckingContext<'_>,
+    family_type: TypeId,
+    denotation: Option<&SemanticDenotation>,
+    premise: &CallPremise,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    let TypeData::Family(family_id) = ctx.store.get(family_type) else {
+        return None;
+    };
+    let operation = FamilyOperationShape::getter();
+    let member = ctx
+        .store
+        .get_family(*family_id)
+        .members
+        .iter()
+        .find(|member| member.member_kind == FamilyMemberTypeKind::Value && member.operation == operation)?
+        .clone();
+    let family_kind = match denotation {
+        Some(SemanticDenotation::BehavioralFamily(_)) => crate::checker::associated::FamilyApplicationKind::Behavioral,
+        Some(SemanticDenotation::AssociatedValue(assoc)) if matches!(&**assoc, AssociatedValueDenotation::Family { .. }) => {
+            crate::checker::associated::FamilyApplicationKind::Associated
+        }
+        _ => return None,
+    };
+    let target = captured_family_target(denotation, &operation);
+
+    // Behavioral Getter families activate the captured operation through the
+    // same canonical dispatch selection used by an ordinary Getter send. The
+    // Family type stores the Getter result type; callable_type below records
+    // the selected Getter's executable contract separately.
+    let Some(SemanticDenotation::BehavioralFamily(behavioral)) = denotation else {
+        return None;
+    };
+    let captured = behavioral.members.iter().find(|member| member.operation == operation)?;
+    let InvocationTargetId::Behavioral(callable) = &captured.target else {
+        return None;
+    };
+    let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+        behavioral.receiver_type,
+        behavioral.receiver_application,
+        behavioral.receiver_application.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
+        &callable.selector,
+        crate::dispatch::DispatchLookup::Normal,
+    ) else {
+        return None;
+    };
+    if resolved.callable != *callable {
+        return None;
+    }
+    let callable_type = super::associated::callable_type_from_signature(ctx, &resolved.signature)?;
+    let application_target = specialize_class_side_target(
+        ctx,
+        CallableApplicationTarget::from_dispatch(resolved),
+        behavioral.receiver_application,
+    );
+    let fallback_result_type = member.ty;
+    let result = apply_resolved_callable(ctx, &application_target, premise, &[], expected, range);
+    let result_type = result.knowledge.ty().unwrap_or(fallback_result_type);
+    if let Some(expression) = ctx.current_expression_id() {
+        ctx.record_family_application(
+            expression,
+            FamilyApplicationResolution {
+                family_type,
+                kind: family_kind,
+                selection: FamilyApplicationSelection::Static {
+                    operation,
+                    target,
+                    callable_type,
+                    result_type,
+                },
+            },
+        );
+    }
+    Some(result.into())
+}
+
 fn synthesize_family_value_call(
     ctx: &mut CheckingContext<'_>,
     family_type: TypeId,
@@ -4836,6 +4928,14 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         };
         return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
     };
+    if call.method == "get"
+        && call.type_arguments.is_empty()
+        && arguments.is_empty()
+        && matches!(ctx.store.get(receiver_ty), TypeData::Family(_))
+        && let Some(result) = synthesize_family_getter_activation(ctx, receiver_ty, recv_typed.denotation.as_ref(), &premise, expected, call.range)
+    {
+        return result;
+    }
     let receiver_form = receiver_type_form(&recv_typed);
 
     let (slots, expansion_fallback) = match super::call::static_call_shape(&arguments) {
@@ -5647,33 +5747,10 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
         return None;
     };
 
-    // Data components are semantic product slots, not synthesized getters.
-    // Resolve them before ordinary dispatch so a bare component read uses
-    // the same canonical component/expansion metadata as `self.name`.
+    // Expansion-only fields retain their specialization-local projection path.
     if ctx.current_side == DispatchSide::Instance
         && let Some(data_info) = ctx.data_info(&class_decl).cloned()
     {
-        if let Some(component) = data_info.find_component(name) {
-            let result_type = super::associated::specialize_data_component_type(ctx.store, &data_info, receiver_ty, component);
-            let knowledge = data_component_read_knowledge(component, result_type);
-            let typed = TypedExpression::new(knowledge);
-            if let Some(expression) = ctx.current_expression_id() {
-                ctx.record_associated_resolution(
-                    expression,
-                    AssociatedResolution {
-                        owner_form: receiver_ty,
-                        lookup_owner: class_decl.clone(),
-                        family: None,
-                        kind: AssociatedResolutionKind::ExactValue {
-                            member: AssociatedMemberId::DataComponent(component.id.clone()),
-                            value_type: result_type,
-                        },
-                    },
-                );
-            }
-            return Some(typed);
-        }
-
         if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, receiver_ty)
             && shape.state == crate::data_semantics::DataProductShapeState::Concrete
             && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
@@ -7190,6 +7267,12 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
         };
         return analyze_unresolved_application(ctx, &premise, &[], reason).into();
     };
+    if get.property == "value"
+        && matches!(ctx.store.get(recv_ty), TypeData::Family(_))
+        && let Some(result) = synthesize_family_getter_activation(ctx, recv_ty, recv_typed.denotation.as_ref(), &premise, expected, get.range)
+    {
+        return result;
+    }
     let receiver_form = receiver_type_form(&recv_typed);
     // 0. Check Data Component on nominal data instance. A type parameter
     // whose generic evidence bounds it by a nominal data type reads that
@@ -7197,28 +7280,6 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     let data_receiver = data_component_receiver(ctx, recv_ty);
     if let Some(decl_id) = ctx.store.nominal_origin_declaration(data_receiver).cloned() {
         if let Some(data_info) = ctx.data_info(&decl_id).cloned() {
-            if let Some(component) = data_info.find_component(&get.property) {
-                let specialized_ty = super::associated::specialize_data_component_type(ctx.store, &data_info, data_receiver, component);
-                let knowledge = data_component_read_knowledge(component, specialized_ty);
-                let mut typed = TypedExpression::new(knowledge);
-                typed.causal_invalidity = recv_typed.causal_invalidity;
-                if let (Some(result_type), Some(expression)) = (Some(specialized_ty), ctx.current_expression_id()) {
-                    ctx.record_associated_resolution(
-                        expression,
-                        AssociatedResolution {
-                            owner_form: recv_ty,
-                            lookup_owner: decl_id.clone(),
-                            family: None,
-                            kind: AssociatedResolutionKind::ExactValue {
-                                member: AssociatedMemberId::DataComponent(component.id.clone()),
-                                value_type: result_type,
-                            },
-                        },
-                    );
-                }
-                return typed;
-            }
-
             // Expansion-only fields have no declaration-owned component ID.
             // Resolve them from the receiver's exact canonical specialization
             // and publish a direct logical-slot fact for lowering.

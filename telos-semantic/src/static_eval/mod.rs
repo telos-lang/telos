@@ -1,3 +1,4 @@
+pub mod allocation;
 pub mod application;
 pub mod budget;
 mod const_native_cost;
@@ -8,6 +9,7 @@ pub mod residual;
 pub mod specialize;
 pub(crate) mod value_cost;
 
+pub use allocation::{StaticAllocationId, StaticAllocationState, StaticEvaluationRoot};
 pub use application::{
     CanonicalStaticProofFact, StaticApplicationEnvironmentKey, StaticApplicationKey, StaticArgumentIdentity, StaticArgumentSummary, StaticCycle,
     StaticCycleFrame, StaticMemoResult, StaticSpecializationArgument, StaticSpecializationEnvironmentError, StaticSpecializationEnvironmentKey,

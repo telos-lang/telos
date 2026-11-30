@@ -116,6 +116,15 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v16(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.acquired_families.is_empty())
+            || self
+                .prototypes
+                .iter()
+                .flat_map(|p| &p.code)
+                .any(|op| matches!(op, PortableInstructionV1::MakeAcquiredFamily { .. }))
+    }
+
     pub fn requires_executable_schema_v15(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
             prototype
@@ -290,6 +299,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreVariantConstructionsV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V16 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreAcquisitionV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -353,6 +368,7 @@ impl ExecutableImageV1 {
             | EXECUTABLE_SCHEMA_V13
             | EXECUTABLE_SCHEMA_V14
             | super::EXECUTABLE_SCHEMA_V15 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
+            super::EXECUTABLE_SCHEMA_V16 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V8,
             _ => false,
         };
         if !compatible_abi
@@ -405,6 +421,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V16 && self.requires_executable_schema_v16() {
+            return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V15
             && self
@@ -558,6 +577,19 @@ impl ExecutableImageV1 {
             prototype.validate_structure(&caps.prototypes)?;
             self.source_map(prototype.source.0, "prototype source map")?;
             let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
+            for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+                if let PortableInstructionV1::MakeAcquiredFamily { spec, kind, inventory } = instruction {
+                    let pattern_constant = prototype.constants.get(*spec as usize).and_then(|id| self.constants.get(id.0 as usize));
+                    if !matches!(kind, super::instruction::PortableFamilyKindV1::Pattern)
+                        || !matches!(pattern_constant, Some(ConstantRecipeV1::SelectorPattern { .. }))
+                        || semantic_pool.acquired_families.get(*inventory as usize).is_none()
+                    {
+                        return Err(invalid(format!(
+                            "prototype row {index} instruction {instruction_index} has an invalid acquired Family operand"
+                        )));
+                    }
+                }
+            }
             for surface in prototype.send_sites.iter().filter_map(|site| site.caller_surface) {
                 if semantic_pool.exact_value_types.get(surface as usize).is_none() {
                     return Err(invalid(format!("prototype row {index} references absent caller surface {surface}")));
@@ -1020,6 +1052,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V13
             | EXECUTABLE_SCHEMA_V14
             | super::EXECUTABLE_SCHEMA_V15
+            | super::EXECUTABLE_SCHEMA_V16
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1086,6 +1119,11 @@ fn decode_inner(
             .collect()
     } else if schema < EXECUTABLE_SCHEMA_V13 {
         read_vec_with_cap::<PortableSemanticPoolPreVariantConstructionsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V16 {
+        read_vec_with_cap::<PortableSemanticPoolPreAcquisitionV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1426,6 +1464,7 @@ impl PortableSemanticPoolV1 {
             self.associated_targets.len(),
             self.family_descriptors.len(),
             self.conditional_families.len(),
+            self.acquired_families.len(),
             self.family_operations.len(),
             self.family_candidate_sets.len(),
             self.trait_invocations.len(),
@@ -1522,6 +1561,9 @@ impl PortableSemanticPoolV1 {
         }
         for family in &self.conditional_families {
             add(family.entries.len())?;
+        }
+        for family in &self.acquired_families {
+            add(family.members.len())?;
         }
         for operation in &self.family_operations {
             add(operation.slots.len())?;
@@ -1670,6 +1712,22 @@ impl PortableSemanticPoolV1 {
                     check_env_ref(environment, env_len)?;
                 }
                 check_constant_ref(entry.fallback_method, constant_len)?;
+            }
+        }
+        for family in &self.acquired_families {
+            if family.conditional.is_some_and(|index| index as usize >= self.conditional_families.len()) {
+                return Err(invalid("acquired Family conditional index is out of bounds"));
+            }
+            let mut domains = std::collections::BTreeSet::new();
+            for member in &family.members {
+                let selector = telos_common::selector::Selector::try_decode_exact(&member.selector).map_err(|_| invalid("invalid acquired Family selector"))?;
+                if selector.encode() != member.selector
+                    || member.selector.as_str() != member.callable.selector.as_ref()
+                    || ((member.positional_rest || member.labeled_rest) && selector.kind != telos_common::selector::SelectorKind::Method)
+                    || !domains.insert((selector, member.positional_rest, member.labeled_rest))
+                {
+                    return Err(invalid("invalid or duplicate acquired Family declaration domain"));
+                }
             }
         }
         for environment in &self.call_environments {

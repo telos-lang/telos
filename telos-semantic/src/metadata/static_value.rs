@@ -187,6 +187,9 @@ impl<'a> StaticValueTableExporter<'a> {
                     labeled: lab_pairs.into_boxed_slice(),
                 }
             }
+            StaticValueData::BoundFamily(_) => {
+                return Err(MetadataExportError::StaticValue("bound Family values require executable graph transport".into()));
+            }
             StaticValueData::LayoutSlot(_) => {
                 return Err(MetadataExportError::StaticValue("layout slot handles cannot be exported as metadata".into()));
             }

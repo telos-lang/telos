@@ -491,6 +491,15 @@ fn hash_static_value(value: StaticValueRef, store: &StaticValueStore, type_store
                 }
             }
         }
+        StaticValueData::BoundFamily(family) => {
+            family.allocation.hash(hasher);
+            family.spec.hash(hasher);
+            family.viewer.hash(hasher);
+            family.members.hash(hasher);
+            hash_type_structure(family.receiver_type, type_store, hasher, depth + 1);
+            hash_type_structure(family.family_type, type_store, hasher, depth + 1);
+            hash_static_value(family.receiver, store, type_store, hasher, depth + 1);
+        }
         StaticValueData::LayoutSlot(id) => {
             if let Ok(slot) = store.get_layout_slot(*id) {
                 slot.application.name.hash(hasher);

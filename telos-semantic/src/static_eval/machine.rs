@@ -112,6 +112,15 @@ impl<'a> EvaluatorBody<'a> {
             .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::AnalysisInternalFailure)
     }
 
+    fn source_module(&self) -> Option<crate::identity::ModuleId> {
+        match self {
+            Self::Definition(body) => Some(body.owner.0.module.clone()),
+            Self::CanonicalDefinition { definition, .. } => Some(definition.id.module.clone()),
+            Self::Constant(body) => Some(body.id.module().clone()),
+            Self::Expression(_) => None,
+        }
+    }
+
     pub fn expressions(&self) -> &'a ExpressionAnalysisIndex {
         match self {
             Self::Definition(d) => &d.expressions,
@@ -185,6 +194,30 @@ impl<'a> EvaluatorBody<'a> {
             }
             Self::Constant(c) => &c.sequence_literals,
             Self::Expression(expression) => &expression.sequence_literals,
+        }
+    }
+
+    pub fn callable_reference_resolutions(&self) -> &'a crate::checker::associated::CallableReferenceResolutionIndex {
+        match self {
+            Self::Definition(body) => &body.callable_reference_resolutions,
+            Self::Constant(body) => &body.callable_reference_resolutions,
+            Self::Expression(body) => &body.callable_reference_resolutions,
+            Self::CanonicalDefinition { .. } => {
+                static EMPTY: std::sync::OnceLock<crate::checker::associated::CallableReferenceResolutionIndex> = std::sync::OnceLock::new();
+                EMPTY.get_or_init(crate::checker::associated::CallableReferenceResolutionIndex::new)
+            }
+        }
+    }
+
+    pub fn family_applications(&self) -> &'a crate::checker::associated::FamilyApplicationResolutionIndex {
+        match self {
+            Self::Definition(body) => &body.family_applications,
+            Self::Constant(body) => &body.family_applications,
+            Self::Expression(body) => &body.family_applications,
+            Self::CanonicalDefinition { .. } => {
+                static EMPTY: std::sync::OnceLock<crate::checker::associated::FamilyApplicationResolutionIndex> = std::sync::OnceLock::new();
+                EMPTY.get_or_init(crate::checker::associated::FamilyApplicationResolutionIndex::new)
+            }
         }
     }
 
@@ -369,6 +402,8 @@ pub struct StaticEvaluator<'a> {
     // independent limits. Nested evaluators transfer this same meter.
     static_budget: StaticEvalBudget,
     memo_query_markers: Vec<Option<u64>>,
+    memo_allocation_markers: Vec<Option<u64>>,
+    allocation_state: Option<crate::static_eval::StaticAllocationState>,
     cancellation: &'a CancellationToken,
     locals: Vec<Option<StaticValueRef>>,
     canonical_arguments: Vec<StaticArgument>,
@@ -889,9 +924,24 @@ enum Work<'a> {
     AbortStaticApplication(StaticApplicationId),
     /// Receiver (when present) and arguments are on the stack; enter the call.
     EnterStaticCall(std::borrow::Cow<'a, crate::static_callable::StaticCallSite>, bool, usize),
+    EnterBoundFamilyCall {
+        site: crate::static_callable::StaticCallSite,
+        family_type: TypeId,
+        operation: crate::types::family::FamilyOperationShape,
+        target: crate::identity::CallableId,
+        argc: usize,
+    },
     FinishStaticCall(StaticCallKey, usize),
     FinishComponentProjection(u32),
     FinishDeclaredComponentProjection(crate::identity::DataComponentId),
+    FinishBoundFamily {
+        receiver_type: TypeId,
+        family_type: TypeId,
+        spec: crate::checker::associated::BehavioralFamilySpec,
+        viewer: crate::identity::ModuleId,
+        members: Box<[crate::identity::CallableId]>,
+    },
+
     AfterOperationalWhileCondition(&'a OperationalNode, &'a OperationalNode, usize),
     AfterOperationalWhileBody(&'a OperationalNode, &'a OperationalNode, usize),
     AfterOperationalMatchScrutinee(&'a [crate::static_definition::OperationalMatchArm]),
@@ -1007,6 +1057,10 @@ impl<'a> StaticEvaluator<'a> {
             budget,
             static_budget: StaticEvalBudget::default(),
             memo_query_markers: Vec::new(),
+            memo_allocation_markers: Vec::new(),
+            allocation_state: Some(crate::static_eval::StaticAllocationState::new(
+                crate::static_eval::StaticEvaluationRoot::checked_definition(body),
+            )),
             cancellation,
             locals,
             canonical_arguments: arguments.to_vec(),
@@ -1098,6 +1152,10 @@ impl<'a> StaticEvaluator<'a> {
             budget,
             static_budget: StaticEvalBudget::default(),
             memo_query_markers: Vec::new(),
+            memo_allocation_markers: Vec::new(),
+            allocation_state: Some(crate::static_eval::StaticAllocationState::new(
+                crate::static_eval::StaticEvaluationRoot::canonical_definition(program),
+            )),
             cancellation,
             locals,
             canonical_arguments: arguments.to_vec(),
@@ -1166,6 +1224,10 @@ impl<'a> StaticEvaluator<'a> {
             budget,
             static_budget: StaticEvalBudget::default(),
             memo_query_markers: Vec::new(),
+            memo_allocation_markers: Vec::new(),
+            allocation_state: Some(crate::static_eval::StaticAllocationState::new(
+                crate::static_eval::StaticEvaluationRoot::static_constant(body),
+            )),
             cancellation,
             locals,
             canonical_arguments: Vec::new(),
@@ -1235,6 +1297,8 @@ impl<'a> StaticEvaluator<'a> {
             budget,
             static_budget: StaticEvalBudget::default(),
             memo_query_markers: Vec::new(),
+            memo_allocation_markers: Vec::new(),
+            allocation_state: None,
             cancellation,
             locals,
             canonical_arguments: Vec::new(),
@@ -1305,6 +1369,13 @@ impl<'a> StaticEvaluator<'a> {
             memo_replayed_fuel: self.memo_replayed_fuel,
             const_native_fuel: self.const_native_fuel,
         }
+    }
+
+    /// Attaches durable identity supplied by the owning evaluation query.
+    /// Nested evaluators share this allocation sequence with their parent.
+    pub fn with_evaluation_root(mut self, root: crate::static_eval::StaticEvaluationRoot) -> Self {
+        self.allocation_state = Some(crate::static_eval::StaticAllocationState::new(root));
+        self
     }
 
     pub fn with_specialization_environment(self, environment: StaticSpecializationEnvironmentKey) -> Self {
@@ -2479,6 +2550,8 @@ impl<'a> StaticEvaluator<'a> {
         // resource pool. Move the meter for the duration of the sub-evaluation.
         sub_evaluator.static_budget = std::mem::take(&mut self.static_budget);
         sub_evaluator.memo_query_markers = std::mem::take(&mut self.memo_query_markers);
+        sub_evaluator.memo_allocation_markers = std::mem::take(&mut self.memo_allocation_markers);
+        sub_evaluator.allocation_state = self.allocation_state.take();
 
         if let Some(defs) = self.definitions {
             sub_evaluator = sub_evaluator.with_static_definitions(defs);
@@ -2527,6 +2600,8 @@ impl<'a> StaticEvaluator<'a> {
 
         self.static_budget = std::mem::take(&mut sub_evaluator.static_budget);
         self.memo_query_markers = std::mem::take(&mut sub_evaluator.memo_query_markers);
+        self.memo_allocation_markers = std::mem::take(&mut sub_evaluator.memo_allocation_markers);
+        self.allocation_state = sub_evaluator.allocation_state.take();
         self.application_memo = sub_evaluator.application_memo;
         self.memo_hits = self.memo_hits.saturating_add(sub_evaluator.memo_hits);
         self.memo_replayed_fuel = self.memo_replayed_fuel.saturating_add(sub_evaluator.memo_replayed_fuel);
@@ -3085,6 +3160,7 @@ impl<'a> StaticEvaluator<'a> {
         let saved_scopes = self.static_budget.scope_depth();
         let saved_depth = self.static_budget.usage().current_call_depth;
         let saved_markers = self.memo_query_markers.len();
+        let saved_allocation_markers = self.memo_allocation_markers.len();
         let outcome = match self.run() {
             Ok(StaticEvalResult::Value(value)) => StaticEvalOutcome::Reduced(value),
             Ok(StaticEvalResult::KindedTerm(term)) => {
@@ -3112,6 +3188,7 @@ impl<'a> StaticEvaluator<'a> {
         };
         self.static_budget.unwind_to(saved_scopes, saved_depth);
         self.memo_query_markers.truncate(saved_markers);
+        self.memo_allocation_markers.truncate(saved_allocation_markers);
         outcome
     }
 
@@ -3221,6 +3298,43 @@ impl<'a> StaticEvaluator<'a> {
                             self.charge_variable_work(spelling.len())?;
                             self.charge_value_size(crate::static_eval::value_cost::symbol_shallow_bytes(spelling.len()))?;
                             stack.push(self.values.intern_symbol(spelling));
+                        }
+                        Expr::CallableReference(reference) => {
+                            use crate::checker::associated::CallableReferenceResolutionKind;
+                            let telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } = &reference.target else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let id = self.expression_id(reference.range)?;
+                            let Some(resolution) = self.body.callable_reference_resolutions().get(&id) else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } = &resolution.kind else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let Some(crate::types::denotation::SemanticDenotation::BehavioralFamily(denotation)) = self
+                                .find_expression_analysis(id).and_then(|analysis| analysis.denotation.as_ref()) else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let mut callables = Vec::with_capacity(members.len());
+                            for member in members.iter() {
+                                if member.conditional.is_some() || member.conditional_capability.is_some() || member.trait_dispatch.is_some() {
+                                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                }
+                                let crate::identity::InvocationTargetId::Behavioral(callable) = &member.target else {
+                                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                };
+                                callables.push(callable.clone());
+                            }
+                            let viewer = self.body.source_module().or_else(|| self.static_call_authority.map(|(module, _)| module.clone()))
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            work.push(Work::FinishBoundFamily {
+                                receiver_type: denotation.receiver_type,
+                                family_type: *family_type,
+                                spec: spec.clone(),
+                                viewer,
+                                members: callables.into_boxed_slice(),
+                            });
+                            work.push(Work::Evaluate(receiver));
                         }
                         Expr::Var { .. } => {
                             let id = self.expression_id(expression.range())?;
@@ -4788,12 +4902,7 @@ impl<'a> StaticEvaluator<'a> {
                         stack.push(*val);
                     }
                     OperationalNode::ReadStaticConstant(symbol) => {
-                        let constant = self
-                            .constants
-                            .and_then(|constants| constants.get_by_symbol(symbol))
-                            .and_then(|constant| constant.value)
-                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        stack.push(constant);
+                        stack.push(self.read_static_constant_value(symbol)?);
                     }
                     OperationalNode::ReadParameter(index) if self.callable_frame.is_some() => {
                         let Some(StaticArgument::Value(value)) = self.canonical_arguments.get(*index as usize).copied() else {
@@ -5007,6 +5116,34 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::EvaluateOperational(receiver));
                         }
                     }
+                    OperationalNode::BoundFamily { receiver, receiver_type, family_type, spec, viewer, members, .. } => {
+                        self.charge_variable_work(members.len())?;
+                        work.push(Work::FinishBoundFamily {
+                            receiver_type: *receiver_type,
+                            family_type: *family_type,
+                            spec: spec.clone(),
+                            viewer: viewer.clone(),
+                            members: members.clone(),
+                        });
+                        work.push(Work::EvaluateOperational(receiver));
+                    }
+                    OperationalNode::FamilyCall { site, family, family_type, operation, arguments, .. } => {
+                        self.charge_variable_work(arguments.len())?;
+                        let call_site = self.callable_frame.as_ref()
+                            .and_then(|frame| frame.program.calls.get(*site as usize))
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        work.push(Work::EnterBoundFamilyCall {
+                            site: call_site.clone(),
+                            family_type: *family_type,
+                            operation: operation.clone(),
+                            target: call_site.target.clone(),
+                            argc: arguments.len(),
+                        });
+                        for argument in arguments.iter().rev() {
+                            work.push(Work::EvaluateOperational(argument));
+                        }
+                        work.push(Work::EvaluateOperational(family));
+                    }
                     OperationalNode::ComponentProjection { target, index } => {
                         work.push(Work::FinishComponentProjection(*index));
                         work.push(Work::EvaluateOperational(target));
@@ -5039,6 +5176,38 @@ impl<'a> StaticEvaluator<'a> {
                     let receiver = if has_receiver { Some(arguments.remove(0)) } else { None };
                     self.enter_static_call(&site, receiver, arguments, &mut work, &mut stack)?;
                 }
+                Work::EnterBoundFamilyCall { site, family_type, operation, target, argc } => {
+                    if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    let Some(start) = stack.len().checked_sub(argc.saturating_add(1)) else {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    };
+                    let mut operands = stack.split_off(start);
+                    let family_value = operands.remove(0);
+                    let family_type = self.specialize_active_family_type(family_type)?;
+                    let (receiver, viewer) = match self.values.get(family_value).map_err(Stop::from)? {
+                        StaticValueData::BoundFamily(family) => {
+                            if family.family_type != family_type
+                                || !family.members.iter().any(|member| member == &target)
+                                || operation.kind != target.selector.kind
+                                || operation.slots.as_ref() != target.selector.slots.as_ref()
+                            {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            let admitted = match &family.spec {
+                                crate::checker::associated::BehavioralFamilySpec::Exact(selector) => selector == &target.selector,
+                                crate::checker::associated::BehavioralFamilySpec::Pattern(pattern) => pattern.matches(&target.selector),
+                            };
+                            if !admitted {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            (family.receiver, family.viewer.clone())
+                        }
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
+                    self.enter_static_call_with_authority(&site, Some(receiver), operands, Some(&viewer), &mut work, &mut stack)?;
+                }
                 Work::FinishStaticCall(key, stack_base) => {
                     let result = match pending_control.take() {
                         Some(EvalControl::Return(StaticEvalResult::Value(value))) => value,
@@ -5062,6 +5231,22 @@ impl<'a> StaticEvaluator<'a> {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let component = self.project_component(value, index, None)?;
                     stack.push(component);
+                }
+                Work::FinishBoundFamily { receiver_type, family_type, spec, viewer, members } => {
+                    let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let receiver_type = self.specialize_active_family_type(receiver_type)?;
+                    let family_type = self.specialize_active_family_type(family_type)?;
+                    let allocation = self.allocation_state.as_mut()
+                        .and_then(|state| state.allocate())
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    self.charge_value_size(crate::static_eval::value_cost::tuple_shallow_bytes(members.len().saturating_add(1)))?;
+                    let family = crate::static_value::StaticBoundFamily {
+                        allocation, receiver, receiver_type, family_type, spec, viewer, members,
+                    };
+                    let types = evaluator_type_store_ref(&self.canonical_types)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    family.validate_shape(types).map_err(Stop::from)?;
+                    stack.push(self.values.intern_bound_family(family).map_err(Stop::from)?);
                 }
                 Work::FinishDeclaredComponentProjection(component) => {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -5620,6 +5805,48 @@ impl<'a> StaticEvaluator<'a> {
             // the site unless its exact operation row authorized execution.
             return Ok(false);
         }
+        if let Some(application) = body.family_applications().get(&id)
+            && application.kind == crate::checker::associated::FamilyApplicationKind::Behavioral
+        {
+            let crate::checker::associated::FamilyApplicationSelection::Static {
+                operation,
+                target: Some(crate::identity::InvocationTargetId::Behavioral(target)),
+                ..
+            } = &application.selection
+            else {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            };
+            let Some(receiver_operand) = object.as_ref() else {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            };
+            let crate::static_callable::CheckedCall::Site(site) = crate::static_callable::checked_call(analysis, range).map_err(|reason| {
+                Stop::invalid(StaticEvalError::CallableBlocked(Box::new(crate::static_callable::StaticBlock {
+                    callable: analysis.callable.clone().unwrap_or_else(|| target.clone()),
+                    range,
+                    reason,
+                })))
+            })? else {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            };
+            if site.target != *target {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            work.push(Work::EnterBoundFamilyCall {
+                site,
+                family_type: application.family_type,
+                operation: operation.clone(),
+                target: target.clone(),
+                argc: arguments.len(),
+            });
+            for argument in arguments.iter().rev() {
+                work.push(Work::Evaluate(argument));
+            }
+            match receiver_operand {
+                Operand::Expression(receiver) => work.push(Work::Evaluate(receiver)),
+                Operand::Binding(binding) => work.push(Work::EvaluateBinding(*binding)),
+            }
+            return Ok(true);
+        }
         if let Some(resolution) = body.associated_resolutions().get(&id)
             && let crate::checker::associated::AssociatedResolutionKind::ExactValue {
                 member: crate::associated::AssociatedMemberId::DataComponent(component),
@@ -5732,6 +5959,18 @@ impl<'a> StaticEvaluator<'a> {
             }
         }
         Ok(true)
+    }
+
+    /// Acquisition and activation both consume the executing frame's exact
+    /// specialization, not the template TypeIds captured during lowering.
+    fn specialize_active_family_type(&mut self, ty: TypeId) -> Result<TypeId, Stop> {
+        let environment = self.callable_frame.as_ref().map(|frame| frame.environment.clone())
+            .unwrap_or_else(|| self.inherited_specialization_environment.clone());
+        if environment.type_bindings().is_empty() && environment.argument_bindings().is_empty() {
+            return Ok(ty);
+        }
+        let specialized = self.substitute_specialization_type(ty, &environment)?;
+        self.normalize_specialized_type(specialized)
     }
 
     /// Normalizes the associated projections of a specialized type through
@@ -5910,6 +6149,23 @@ impl<'a> StaticEvaluator<'a> {
         work: &mut Vec<Work<'a>>,
         stack: &mut Vec<StaticValueRef>,
     ) -> Result<(), Stop> {
+        self.enter_static_call_with_authority(site, receiver, arguments, None, work, stack)
+    }
+
+    /// Same execution path as `enter_static_call`, but an already-acquired
+    /// capability may supply its immutable acquisition viewer. The selected
+    /// target must still be proven separately by the capability before this
+    /// function is entered; this override only preserves the authority under
+    /// which that operation was legitimately acquired.
+    fn enter_static_call_with_authority(
+        &mut self,
+        site: &crate::static_callable::StaticCallSite,
+        receiver: Option<StaticValueRef>,
+        arguments: Vec<StaticValueRef>,
+        authority_viewer: Option<&crate::identity::ModuleId>,
+        work: &mut Vec<Work<'a>>,
+        stack: &mut Vec<StaticValueRef>,
+    ) -> Result<(), Stop> {
         use crate::impls::RequirementSelectionTemplate as Witness;
         use crate::static_callable::{StaticBlock, StaticBlockReason, StaticCallDispatch, StaticCallableLowering};
 
@@ -5973,10 +6229,25 @@ impl<'a> StaticEvaluator<'a> {
             return Ok(());
         }
         if let Some((origin, authority)) = self.static_call_authority {
-            let caller = self.static_call_caller_module(origin);
+            let caller = authority_viewer.unwrap_or_else(|| self.static_call_caller_module(origin));
             if !authority(caller, &callable) {
                 return Err(blocked(StaticBlockReason::CrossPackageNonConst));
             }
+        }
+
+        // A generated getter remains an ordinary callable. Its definition
+        // supplies the exact structural projection used to execute it.
+        if let Some(crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component }) = self
+            .callable_definitions
+            .and_then(|lookup| lookup(&callable))
+            .map(|definition| &definition.body_provenance)
+        {
+            if !arguments.is_empty() {
+                return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+            }
+            let receiver = receiver.ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            stack.push(self.project_component(receiver, component.index, Some(component))?);
+            return Ok(());
         }
 
         if let Some(operation) = crate::const_native::ConstNativeRegistry::canonical().operation(&callable) {
@@ -7242,6 +7513,24 @@ impl<'a> StaticEvaluator<'a> {
         self.body.proof_predicates().get(&expression)
     }
 
+    /// A checked static constant read is not a lexical binding lookup.
+    /// Preserve the dependency's invalid outcome rather than disguising it
+    /// as an unbound local; never use a last-known-good value for execution.
+    fn read_static_constant_value(&self, symbol: &telos_modules::linker::SymbolId) -> Result<StaticValueRef, Stop> {
+        let constant = self.constants
+            .and_then(|constants| constants.get_by_symbol(symbol))
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        if let StaticEvalOutcome::Reduced(value) = &constant.outcome
+            && constant.value == Some(*value)
+        {
+            return Ok(*value);
+        }
+        match &constant.outcome {
+            StaticEvalOutcome::Invalid(error) => Err(Stop::invalid(error.clone())),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+
     fn read_binding_value(&self, id: ExpressionId) -> Result<StaticEvalTerm, Stop> {
         let binding = self
             .find_expression_analysis(id)
@@ -7254,15 +7543,7 @@ impl<'a> StaticEvaluator<'a> {
             return Ok(StaticEvalTerm::Residual(*residual));
         }
         if let Some(symbol) = self.body.static_constant_bindings().get(&binding) {
-            if let Some(constants) = self.constants {
-                let const_id = crate::static_constant::StaticConstantId(symbol.clone());
-                if let Some(constant) = constants.get(&const_id) {
-                    if let Some(value) = constant.value {
-                        return Ok(StaticEvalTerm::Value(value));
-                    }
-                }
-            }
-            return Err(Stop::invalid(StaticEvalError::UnboundBinding(binding)));
+            return self.read_static_constant_value(symbol).map(StaticEvalTerm::Value);
         }
         if let Some(slot) = self.body.local_slots().get(&binding) {
             return self
@@ -7479,10 +7760,12 @@ impl<'a> StaticEvaluator<'a> {
 
     fn begin_memo_scope(&mut self) -> Result<(), Stop> {
         self.memo_query_markers.push(self.budget.activity_marker());
+        self.memo_allocation_markers.push(self.allocation_state.as_ref().map(|state| state.marker()));
         self.static_budget.begin_cost_scope();
         if let Err(report) = self.static_budget.enter_call() {
             self.static_budget.finish_cost_scope();
             self.memo_query_markers.pop();
+            self.memo_allocation_markers.pop();
             return Err(Stop::Budget(report));
         }
         Ok(())
@@ -7506,10 +7789,15 @@ impl<'a> StaticEvaluator<'a> {
             .memo_query_markers
             .pop()
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        // Query costs have their own policies (including resettable SCC
-        // rounds), so only memoize bodies proven not to have touched them.
+        let allocation_before = self
+            .memo_allocation_markers
+            .pop()
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let allocation_after = self.allocation_state.as_ref().map(|state| state.marker());
+        // Memo replay cannot reuse the result of a generative acquisition.
+        // Query costs also have independent policies, including SCC rounds.
         Ok(match (before, self.budget.activity_marker()) {
-            (Some(before), Some(after)) if before == after => Some(cost),
+            (Some(before), Some(after)) if before == after && allocation_before == allocation_after => Some(cost),
             _ => None,
         })
     }

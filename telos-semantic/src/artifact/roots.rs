@@ -1919,6 +1919,11 @@ fn register_static_value_type_roots(
                 }
             }
         }
+        StaticValueData::BoundFamily(family) => {
+            roots.ty(family.receiver_type)?;
+            roots.ty(family.family_type)?;
+            register_static_value_type_roots(roots, store, family.receiver, seen, depth + 1)?;
+        }
         StaticValueData::LayoutSlot(id) => {
             if let Ok(slot) = store.get_layout_slot(*id) {
                 roots.ty(slot.result_type)?;

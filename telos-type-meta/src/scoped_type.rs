@@ -205,6 +205,8 @@ pub enum ScopedTypeMemberArgumentRef {
     Type(ScopedTypeNodeId),
     /// Integer constant argument.
     ConstInt(crate::scalar::StaticInt),
+    /// Canonical selector-pattern value argument.
+    SelectorPattern(crate::type_node::SelectorPatternRef),
 }
 
 /// Open type-member projection (`S::Surface::MapResults<F>`) inside a type lambda.

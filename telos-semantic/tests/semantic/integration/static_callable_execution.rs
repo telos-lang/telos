@@ -181,7 +181,7 @@ fn generic_receiver_values_execute_their_checked_call_target() {
 const data Generic<T>(_ kind: T, _ value: Int)
 
 impl<T> Generic<T> {
-  call(_ value: Int) -> Generic<T> { Generic(self.kind, value) }
+  self(_ value: Int) -> Generic<T> { Generic(self.kind, value) }
 }
 
 const unit = Generic(1, 2)
@@ -826,7 +826,7 @@ fn string_memory_cost_is_independent_of_value_store_interning() {
 }
 
 #[test]
-fn component_references_reduce_for_const_data_and_reject_runtime_data_statically() {
+fn bound_data_getter_families_reduce_for_const_data_and_reject_runtime_data_statically() {
     let fixture = Fixture::new(
         r#"
 data PlainVersion(_ major: Int, minor: Int)
@@ -835,39 +835,239 @@ const data ConstVersion(_ major: Int, minor: Int)
 impl ConstVersion {
   const sumRefs -> Int {
     let boundRef = &self.major
-    let assocRef = &ConstVersion::minor
-    boundRef.value + assocRef(self)
+    let secondBoundRef = &self.minor
+    boundRef.value + secondBoundRef.get()
   }
 }
 
 const cv = ConstVersion(2, minor: 5)
 const pv = PlainVersion(1, minor: 2)
 const directBound = (&cv.major).value + (&cv.minor).get()
-const directAssoc = (&ConstVersion::major)(ConstVersion(7, minor: 9))
 const helperSum = ConstVersion(4, minor: 6).sumRefs
 const badRuntimeBound = (&pv.major).value
-const badRuntimeAssoc = (&PlainVersion::minor)(PlainVersion(1, minor: 2))
 "#,
     );
 
     assert_eq!(reduced(&fixture, "directBound"), "7");
-    assert_eq!(reduced(&fixture, "directAssoc"), "7");
     assert_eq!(reduced(&fixture, "helperSum"), "10");
 
-    for bad in ["badRuntimeBound", "badRuntimeAssoc"] {
-        let id = StaticConstantId::new(fixture.module.clone(), bad);
-        let product = fixture
-            .analysis
-            .snapshot
-            .static_constant(&id)
-            .unwrap_or_else(|| panic!("missing constant `{bad}`"));
-        assert!(
-            !matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
-            "`const {bad}` must not statically reduce runtime-only data component references: {product:?}"
-        );
-        assert!(
-            !product.diagnostics.is_empty(),
-            "`const {bad}` should emit a static error diagnostic"
-        );
+    let id = StaticConstantId::new(fixture.module.clone(), "badRuntimeBound");
+    let product = fixture.analysis.snapshot.static_constant(&id).expect("rejected constant product");
+    assert!(
+        !matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
+        "`const badRuntimeBound` must not statically reduce a runtime-only getter family: {product:?}"
+    );
+    assert!(
+        matches!(&product.outcome, StaticEvalOutcome::Invalid(telos_semantic::static_eval::StaticEvalError::RuntimeOnlyData(owner)) if owner.name.as_ref() == "PlainVersion"),
+        "runtime-only receiver must retain the actual dependency rejection: {:?}", product.outcome
+    );
+    assert!(product.diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::ConstBodyNotStatic),
+        "`const badRuntimeBound` should emit a static error diagnostic: {:?}", product.outcome);
+}
+
+#[test]
+fn local_static_bound_family_acquisitions_preserve_generative_identity_and_aliases() {
+    let fixture = Fixture::new(
+        r#"
+const data Counter(_ count: Int)
+impl Counter {
+  const distinctRefs -> Bool {
+    let first = &self.count
+    let second = &self.count
+    let alias = first
+    (first === alias) and not (first === second)
+  }
+}
+const answer = Counter(42).distinctRefs
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "answer"), "true");
+}
+
+#[test]
+fn static_bound_family_acquisitions_preserve_generative_identity_and_aliases() {
+    let fixture = Fixture::new(
+        r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const first = &counter.count
+const second = &counter.count
+const alias = first
+const activation = alias.value + second.get()
+const same = first === alias
+const different = first === second
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "activation"), "84");
+    assert_eq!(reduced(&fixture, "same"), "true");
+    assert_eq!(reduced(&fixture, "different"), "false");
+    let snapshot = &fixture.analysis.snapshot;
+    let family = |name: &str| {
+        let id = StaticConstantId::new(fixture.module.clone(), name);
+        let product = snapshot.static_constant(&id).expect("family constant");
+        let StaticEvalOutcome::Reduced(value) = product.outcome else {
+            panic!("family constant {name} did not reduce: {:?}", product.outcome);
+        };
+        let StaticValueData::BoundFamily(family) = snapshot.static_values.get(value).expect("family value") else {
+            panic!("constant {name} was not a bound Family");
+        };
+        (value, family.allocation.clone(), family.receiver)
+    };
+    let (first, first_allocation, receiver) = family("first");
+    let (second, second_allocation, second_receiver) = family("second");
+    let (alias, alias_allocation, alias_receiver) = family("alias");
+    assert_ne!(first, second);
+    assert_ne!(first_allocation, second_allocation);
+    assert_eq!(first, alias);
+    assert_eq!(first_allocation, alias_allocation);
+    assert_eq!(receiver, second_receiver);
+    assert_eq!(receiver, alias_receiver);
+}
+
+#[test]
+fn static_bound_family_getter_authority_checks_producer_and_alias_bindings() {
+    use telos_semantic::static_constant::getter::certified_static_getter_constants;
+    let fixture = Fixture::new(
+        r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const first = &counter.count
+const second = &counter.count
+const alias = first
+const again = alias
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let id = |name: &str| StaticConstantId::new(fixture.module.clone(), name);
+    let proofs = certified_static_getter_constants(&fixture.module, snapshot).expect("both getters and their aliases");
+    assert_eq!(proofs.len(), 4);
+    assert_eq!(proofs[&id("again")], proofs[&id("first")]);
+    assert_ne!(proofs[&id("first")], proofs[&id("second")]);
+
+    // Both values have the same receiver, selector and structural type. Only
+    // the checked allocation root or the exact lexical read distinguishes them.
+    for (binding, reason) in [("first", "allocation"), ("alias", "alias")] {
+        let mut table = snapshot.static_constants().as_ref().clone();
+        let mut product = table.get(&id(binding)).unwrap().as_ref().clone();
+        if binding == "first" {
+            let authority = product.authority.as_mut().unwrap();
+            authority.input_fingerprint = telos_semantic::db::InputFingerprint::new(authority.input_fingerprint.raw() ^ 1);
+        } else {
+            let stale = proofs[&id("second")];
+            product.value = Some(stale);
+            product.outcome = StaticEvalOutcome::Reduced(stale);
+        }
+        table.insert(Arc::new(product));
+        let inconsistent = snapshot.as_ref().clone().with_static_constants(Arc::new(table));
+        let error = certified_static_getter_constants(&fixture.module, &inconsistent).expect_err("binding must agree with its own initializer");
+        assert!(error.contains(reason), "{binding}: {error}");
     }
+}
+
+#[test]
+fn static_bound_family_type_validation_rejects_inconsistent_acquisition_inventory() {
+    use telos_semantic::static_value::StaticValueStoreError;
+
+    let fixture = Fixture::new(
+        r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const bound = &counter.count
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let id = StaticConstantId::new(fixture.module.clone(), "bound");
+    let product = snapshot.static_constant(&id).expect("bound constant");
+    let StaticEvalOutcome::Reduced(value) = product.outcome else {
+        panic!("bound Family did not reduce");
+    };
+    let StaticValueData::BoundFamily(family) = snapshot.static_values.get(value).expect("family value") else {
+        panic!("expected bound Family");
+    };
+
+    let mut values = snapshot.static_values.as_ref().clone();
+    let mut types = snapshot.store.as_ref().clone();
+    let data = snapshot.data_semantics.as_ref();
+    let enums = snapshot.enum_semantics.as_ref();
+    assert_eq!(
+        values.static_value_type(value, &mut types, data, enums).unwrap(),
+        family.family_type
+    );
+
+    let mut wrong_type = (**family).clone();
+    wrong_type.allocation.ordinal = u64::MAX;
+    wrong_type.family_type = types.unit();
+    let mut missing_member = (**family).clone();
+    missing_member.allocation.ordinal = u64::MAX - 1;
+    missing_member.members = Box::new([]);
+    let mut duplicate_member = (**family).clone();
+    duplicate_member.allocation.ordinal = u64::MAX - 2;
+    duplicate_member.members = vec![family.members[0].clone(), family.members[0].clone()].into_boxed_slice();
+
+    for forged in [wrong_type, missing_member, duplicate_member] {
+        let value = values.intern_bound_family(forged).expect("intern raw acquisition");
+        assert!(matches!(
+            values.static_value_type(value, &mut types, data, enums),
+            Err(StaticValueStoreError::InvalidBoundFamily)
+        ));
+    }
+}
+
+#[test]
+fn generic_static_bound_family_activation_uses_the_executing_specialization() {
+    let fixture = Fixture::new(
+        r#"
+const data Cell<T>(_ value: T)
+impl<T> Cell<T> {
+  const readRef -> T {
+    let bound = &self.value
+    bound.get()
+  }
+}
+const intResult = Cell(42).readRef
+const stringResult = Cell("answer").readRef
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "intResult"), "42");
+    assert_eq!(reduced(&fixture, "stringResult"), r#""answer""#);
+}
+
+#[test]
+fn generated_data_getter_methods_reduce_in_const_initializers() {
+    let fixture = Fixture::new(
+        r#"
+const data ConstVersion(_ major: Int, minor: Int)
+impl ConstVersion {
+  const combined -> Int { self.major + self.minor }
+}
+
+const directGetter = ConstVersion(7, minor: 9).major + ConstVersion(7, minor: 9).minor
+const methodGetter = ConstVersion(4, minor: 5).combined
+"#,
+    );
+
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "directGetter"), "16");
+    assert_eq!(reduced(&fixture, "methodGetter"), "9");
+}
+
+#[test]
+fn data_components_do_not_resolve_as_associated_values_or_references() {
+    let fixture = Fixture::new(
+        r#"
+data Version(major: Int)
+class Probe {
+  Self.lookup() -> Unit { let missing = Version::major }
+  Self.reference() -> Unit { let missing = &Version::major }
+}
+"#,
+    );
+
+    let missing = diagnostics(&fixture, DiagnosticCode::AssociatedFamilyMissing);
+    assert_eq!(missing.len(), 2, "both associated forms must reject data components: {missing:#?}");
 }

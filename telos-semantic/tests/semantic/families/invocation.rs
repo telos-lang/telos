@@ -838,6 +838,92 @@ class Probe {
 }
 
 #[test]
+fn behavioral_family_acquisition_rejects_missing_and_inaccessible_exact_operations() {
+    for (reference, diagnostic) in [
+        ("&service.secret", telos_semantic::diagnostic::DiagnosticCode::MemberInaccessible),
+        ("&service.absent", telos_semantic::diagnostic::DiagnosticCode::AssociatedMemberMissing),
+    ] {
+        let source = format!(r#"
+class Service {{
+  private secret -> Int = 42
+}}
+class Probe {{
+  Self.run(_ service: Service) -> Unit {{
+    let captured = {reference}
+  }}
+}}
+"#);
+        let analysis = analyze_source(ModuleId::universe_root(), Arc::from(source));
+        assert!(analysis.snapshot.diagnostics.values().flat_map(|entries| entries.iter()).any(|entry| entry.code == diagnostic), "{reference}: {:?}", analysis.snapshot.diagnostics);
+    }
+}
+
+#[test]
+fn behavioral_pattern_family_inventory_excludes_inaccessible_members() {
+    let source: Arc<str> = Arc::from(r#"
+class Service {
+  private select -> Int = 42
+  select(_ value: Int) -> Int = value
+}
+class Probe {
+  Self.run(_ service: Service) -> Unit {
+    let captured = &service.select...
+  }
+}
+"#);
+    let module = ModuleId::universe_root();
+    let analysis = analyze_source(module.clone(), source.clone());
+    assert!(!analysis.snapshot.has_errors(), "diagnostics: {:?}", analysis.snapshot.diagnostics);
+    let run = CallableId::new(
+        DeclarationId::new(module, "Probe".into()),
+        telos_common::selector::Selector::method("run", [SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let callable = analysis.snapshot.callable_analyses.get(&run).unwrap();
+    let capture = callable.expressions.values().find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select...")).unwrap();
+    let resolution = callable.callable_reference_resolutions.get(&capture.id).unwrap();
+    let CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
+        panic!("expected behavioral Family acquisition");
+    };
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].operation.kind, SelectorKind::Method);
+}
+
+#[test]
+fn behavioral_pattern_family_inventory_matches_kind_and_slots() {
+    let source: Arc<str> = Arc::from(r#"
+class Service {
+  select -> Int = 0
+  select() -> Int = 1
+  select(_ value: Int) -> Int = value
+  select(label value: Int) -> Int = value
+}
+class Probe {
+  Self.run(_ service: Service) -> Unit {
+    let captured = &service.select(_, ...)
+  }
+}
+"#);
+    let module = ModuleId::universe_root();
+    let analysis = analyze_source(module.clone(), source.clone());
+    assert!(!analysis.snapshot.has_errors(), "diagnostics: {:?}", analysis.snapshot.diagnostics);
+    let run = CallableId::new(
+        DeclarationId::new(module, "Probe".into()),
+        telos_common::selector::Selector::method("run", [SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let callable = analysis.snapshot.callable_analyses.get(&run).unwrap();
+    let capture = callable.expressions.values().find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select(_, ...)")).unwrap();
+    let resolution = callable.callable_reference_resolutions.get(&capture.id).unwrap();
+    let CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
+        panic!("expected behavioral Family acquisition");
+    };
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].operation.kind, SelectorKind::Method);
+    assert_eq!(members[0].operation.slots.as_ref(), &[SelectorSlot::Positional]);
+}
+
+#[test]
 fn behavioral_family_source_preserves_pattern_storage_and_dispatch_side() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(

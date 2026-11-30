@@ -277,6 +277,54 @@ impl<'a> StaticValueImporter<'a> {
                     .intern_pack_slice(base, pack.positional_start, pack.positional_len, pack.labeled_start, pack.labeled_len)
                     .map_err(|error| referential(error.to_string()))?
             }
+            StaticValueV1::BoundFamily {
+                allocation_module,
+                allocation_owner,
+                allocation_revision,
+                ordinal,
+                receiver,
+                receiver_type,
+                family_type,
+                spec,
+                viewer,
+                members,
+            } => {
+                let receiver = self.value_ref(receiver)?;
+                let receiver_type = self.type_id(receiver_type)?;
+                let family_type = self.type_id(family_type)?;
+                let allocation_module = self
+                    .owners
+                    .module_parts_with_allocation_budget(&allocation_module.project, &allocation_module.path, self.allocations)?;
+                let viewer = self
+                    .owners
+                    .module_parts_with_allocation_budget(&viewer.project, &viewer.path, self.allocations)?;
+                let spec = crate::artifact::import::import_behavioral_family_spec_with_allocation_budget(&spec, self.allocations)?;
+                let mut relocated_members = self
+                    .allocations
+                    .vector::<crate::identity::CallableId>(members.len())
+                    .map_err(ArtifactError::Allocation)?;
+                for member in &members {
+                    relocated_members.push(self.owners.callable_with_allocation_budget(member, self.allocations)?);
+                }
+                let family = crate::static_value::StaticBoundFamily {
+                    allocation: crate::static_eval::StaticAllocationId {
+                        root: crate::static_eval::StaticEvaluationRoot {
+                            owner_module: allocation_module,
+                            owner: allocation_owner,
+                            revision: allocation_revision,
+                        },
+                        ordinal,
+                    },
+                    receiver,
+                    receiver_type,
+                    family_type,
+                    spec,
+                    viewer,
+                    members: self.allocations.boxed_slice(relocated_members).map_err(ArtifactError::Allocation)?,
+                };
+                family.validate_shape(&self.types.store).map_err(|error| referential(error.to_string()))?;
+                self.store.intern_bound_family(family).map_err(|error| referential(error.to_string()))?
+            }
         };
         let slot = self
             .values

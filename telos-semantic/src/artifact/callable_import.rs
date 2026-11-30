@@ -166,6 +166,11 @@ fn reconstruct_callable_definition(
         CallableDefinitionBodyProvenanceV1::GeneratedDelegation { target_field } => CallableDefinitionBodyProvenance::GeneratedDelegation {
             target_field: allocations.boxed_str(target_field).map_err(ArtifactError::Allocation)?,
         },
+        CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { owner, index } => {
+            CallableDefinitionBodyProvenance::GeneratedDataComponentProjection {
+                component: crate::identity::DataComponentId::new(owners.declaration(owner)?, *index),
+            }
+        }
     };
     let inherent_body_context = record
         .inherent_body_context

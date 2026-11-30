@@ -30,7 +30,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// v9 adds scoped heterogeneous `RecordFields` arguments; v8 adds a
 /// typed static-domain catalog and v7 retains selected source member identity.
 /// Schema v20 adds explicit key domains to canonical and scoped Record remainders.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 20;
+/// Schema v21 adds selector-pattern values in type-member arguments.
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 21;
 pub const SEMANTIC_MODEL_VERSION: u32 = 1;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;
 

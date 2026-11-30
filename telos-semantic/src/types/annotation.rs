@@ -1945,6 +1945,15 @@ fn lower_scoped_derived_projection(
     diagnostics.extend(probe_diagnostics);
     let mut scoped_arguments = Vec::with_capacity(arguments.len());
     for argument in arguments {
+        if let telos_ast::ast::TypeMemberArgumentSyntax::Selector { selector, .. } = argument {
+            let Some(pattern) = canonical_selector_pattern(selector) else {
+                return Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax));
+            };
+            scoped_arguments.push(crate::types::type_lambda::ScopedTypeMemberArgument::Const(
+                crate::types::type_member::ConstTerm::SelectorPattern(pattern),
+            ));
+            continue;
+        }
         let scoped = match argument {
             telos_ast::ast::TypeMemberArgumentSyntax::TypeForm(annotation) => {
                 match lower_scoped_type_form(store, declarations, resolver, site, binders, annotation, diagnostics) {
@@ -1971,6 +1980,7 @@ fn lower_scoped_derived_projection(
                 let exact = store.exact_int(*value);
                 intern_scoped_free(store, exact)
             }
+            telos_ast::ast::TypeMemberArgumentSyntax::Selector { .. } => unreachable!(),
         };
         scoped_arguments.push(crate::types::type_lambda::ScopedTypeMemberArgument::Type(scoped));
     }
@@ -1986,6 +1996,13 @@ fn lower_scoped_derived_projection(
     Some(TypeFormationOutcome::Ready(
         store.arena_mut().intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(projection))),
     ))
+}
+
+fn canonical_selector_pattern(selector: &telos_ast::ast::SelectorSpecSyntax) -> Option<telos_common::selector::SelectorPattern> {
+    match selector {
+        telos_ast::ast::SelectorSpecSyntax::Exact(exact) => exact.normalize().ok().map(|selector| telos_common::selector::SelectorPattern::exact(&selector)),
+        telos_ast::ast::SelectorSpecSyntax::Pattern(pattern) => pattern.normalize().ok(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5941,6 +5958,12 @@ fn resolve_type_member_projection(
                 };
                 canonical_args.push(TypeMemberArgument::Type(arg_ty));
             }
+            telos_ast::ast::TypeMemberArgumentSyntax::Selector { selector, .. } => {
+                let Some(pattern) = canonical_selector_pattern(selector) else {
+                    return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                };
+                canonical_args.push(TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(pattern)));
+            }
         }
     }
 
@@ -5990,6 +6013,9 @@ fn resolve_type_member_projection(
             canonical_args.as_slice(),
             [TypeMemberArgument::Type(argument)]
                 if store.kind_of(*argument) == KindId::TYPE || matches!(store.get_kind(store.kind_of(*argument)), KindData::StaticDomain(_))
+        ) || matches!(
+            (intrinsic, canonical_args.as_slice()),
+            (Some(IntrinsicTypeOperation::ProtocolPick), [TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(_))])
         )
     } else if at_operation {
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some())
