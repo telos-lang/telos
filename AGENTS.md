@@ -60,7 +60,7 @@ workflow document by default.
 
 ## Specification and implementation authority
 
-- Follow `docs/specs/README.md` for specification authority and migration rules.
+- Follow `docs/spec/README.md` for specification authority and migration rules.
   Follow topic indexes to the effective normative specification.
 - A proposal, historical plan, stale test, or current implementation defect does
   not override an accepted language rule.

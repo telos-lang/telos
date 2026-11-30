@@ -4,8 +4,7 @@ Status: **authoritative root for Telos NEXT**, established 2026-11-16.
 
 `docs/spec/` is the home of accepted, normative Telos specifications. New
 semantic authority lands here. A document elsewhere may be design history,
-implementation evidence, a migration source, or a fallback for a domain that
-has not yet been promoted, but it does not override an owner under
+implementation evidence, or a historical migration source, but it does not override an owner under
 `docs/spec/`.
 
 ## Authority and precedence
@@ -14,10 +13,10 @@ When documents overlap, apply these rules in order:
 
 1. A `docs/spec/` document that explicitly owns a semantic concept governs
    that concept.
-2. `docs/specs/` is the legacy specification corpus during migration. A
-   legacy page may remain the current fallback only where no `docs/spec/`
-   owner has been established for that semantic domain.
-3. `docs/buildwork/` contains proposals, decision history, probes, and design
+2. Candidate specifications under `docs/spec/next/` are not accepted contracts
+   merely by relocation. Retained older language contracts are subordinate to
+   explicitly superseding owners.
+3. `docs/work/history/buildwork/` contains proposals, decision history, probes, and design
    work. A buildwork decision becomes current language authority only when it is
    adopted into `docs/spec/`.
 4. Implementation plans, checkpoints, tests, and source code are evidence about
@@ -26,8 +25,7 @@ When documents overlap, apply these rules in order:
 5. Where implementation and an accepted specification disagree, record the
    discrepancy explicitly rather than creating a second normative owner.
 
-A promoted specification supersedes conflicting legacy text for its owned
-domain even when old links remain during migration.
+The retired historical corpus is not a second source of normative authority.
 
 ## Current accepted areas
 
@@ -57,22 +55,20 @@ domain even when old links remain during migration.
 This table is an index, not an exhaustive ownership registry. Individual
 specification pages state their semantic ownership.
 
-## Legacy migration
+## Consolidated domains
 
-`docs/specs/` still contains substantial current material for domains not yet
-promoted, including the deeper type algebra/solver registry, static evaluation,
-full structural product/sum typing, generic constraints, I/O, text, numerics,
-randomness, and VM semantics. Those pages remain migration inputs and fallback owners only until a
-corresponding accepted owner is established here.
+The former legacy specification directory is retired. Existing semantic
+contracts have been relocated, preserving their scope and status. Historical
+superseded structural-product/sum texts, old VM documents and registry
+migration records are retained in
+[legacy history](../work/history/legacy-specs/README.md). They are not active
+contracts. Relocation is not ratification of draft language proposals, nor
+proof of full implementation compliance.
 
-Do not add new normative documents to `docs/specs/`. When a legacy domain is
-resolved sufficiently to become authoritative:
-
-1. move or rewrite its semantic owner under `docs/spec/`;
-2. remove proposal-only claims that are not part of the accepted contract;
-3. update cross-references to the new owner;
-4. replace unavoidable legacy entry points with a short non-normative redirect;
-5. remove obsolete buildwork copies when no unresolved proposal residue remains.
+- [Type algebra law registry](lang/typing/type/README.md), [generic constraints](lang/typing/generic-constraints.md), [static evaluation](lang/typing/static-evaluation.md), [type tests](lang/typing/type-tests.md).
+- [Universe](universe/README.md), [text](universe/text.md), [I/O](universe/io.md), [mathematics](universe/math.md), [randomness](universe/random.md), [numerics](packages/numerics/README.md).
+- [Numeric implementation inventory](lang/numeric/implemented-surface.md) and [VM architecture](arch/vm/README.md).
+- [Collection literals](lang/collection/literals.md) and [structural typing](lang/typing/tuple-and-record-typing.md).
 
 ## Promotion standard
 

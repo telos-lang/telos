@@ -5,7 +5,7 @@
 **Semantic ownership:** homogeneous bracket syntax, collection-family selection,
 contextual element inference, and runtime/static sequence defaults. Static
 evaluation details and runtime materialization are owned by
-[`static-evaluation.md`](../../../specs/static-evaluation.md) and the VM
+[`static-evaluation.md`](../typing/static-evaluation.md) and the VM
 specifications.
 
 ## 1. Sequence families
@@ -70,7 +70,7 @@ the program must provide a family context or explicit literal head.
 constructor. A bare literal does not default to List.
 
 The phase of a binding is specified by
-[`bindings-and-fields.md`](../../../specs/bindings-and-fields.md): runtime `let`/`let mut`
+[`bindings-and-fields.md`](../objects/bindings-and-fields.md): runtime `let`/`let mut`
 expressions use the runtime default, and `const` initializers use the static
 default.
 
@@ -110,7 +110,7 @@ type when no element or contextual evidence provides one.
 ## 5. Static sequence values
 
 Static evaluation and constant materialization follow
-[`static-evaluation.md`](../../../specs/static-evaluation.md). A static bare literal selects
+[`static-evaluation.md`](../typing/static-evaluation.md). A static bare literal selects
 `Vector<T, N>`. A contextual or explicit `Array<T>` may also be evaluated as a
 constant Array; its runtime materialization preserves the frozen const-Array
 rule owned by static evaluation.

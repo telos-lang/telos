@@ -592,7 +592,7 @@ requests an associated callable reference from `Owner`.
 
 An associated name may expose different semantic surfaces, such as a type, a
 type-level member, a value, and callable behavior. Type-level projection is
-not a callable reference and is governed by [Type Members](../../../specs/type-members.md).
+not a callable reference and is governed by [Type Members](../typing/type-members.md).
 
 These forms are therefore not interchangeable:
 

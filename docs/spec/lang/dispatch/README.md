@@ -43,6 +43,7 @@ override the semantic ownership defined here.
 | [forwarding.md](forwarding.md) | source-level compile-time forwarding |
 | [representation.md](representation.md) | mediation argument views, allocation, escape promotion and GC lifetime |
 | [soundness.md](soundness.md) | cross-document proof obligations and closure theorems |
+| [formal-core.md](formal-core.md) | informative finite-region calculus, proof scope and implementation limits |
 
 [typed-interception.md](typed-interception.md) is retained only as a
 **non-normative compatibility index** for historical links.

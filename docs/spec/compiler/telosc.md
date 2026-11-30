@@ -161,7 +161,7 @@ Source-built images may retain it without requiring it for formal authority.
 
 ### Static bodies for `const` callables
 
-A declared `const` callable ([Static Evaluation §15](../../specs/static-evaluation.md))
+A declared `const` callable ([Static Evaluation §15](../lang/typing/static-evaluation.md))
 publishes its checked body as **static IR**: the normalized semantic program
 over deterministic artifact-local ordinals qualified by the stable callable
 owner, with no raw syntax, evaluator frames, VM values, or process-local
@@ -420,7 +420,7 @@ or const-native catalog mismatches reject the section fail-closed.
 
 Portable bottom-intrinsic operations and bilateral probe instructions follow
 the semantics in [Bottom Intrinsics](../lang/intrinsics/README.md) and
-[VM Bytecodes](../../specs/vm/bytecodes.md). Their executable tags and ABI changes are
+[VM Bytecodes](../arch/vm/bytecodes.md). Their executable tags and ABI changes are
 versioned here; live ControlIds and decline outcomes are never artifact data.
 
 EXECUTABLE has an independently versioned header: executable schema,

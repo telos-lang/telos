@@ -6,7 +6,7 @@ Semantic ownership: the boundary between ordinary static evaluation,
 compiler-staged attribute elaboration, and runtime behavior.
 
 This document depends on the current static-evaluation owner
-[Static Evaluation](../../../specs/static-evaluation.md). Attribute staging
+[Static Evaluation](../../lang/typing/static-evaluation.md). Attribute staging
 reuses that evaluator and its value, call, budget, dependency, and
 materialization rules. It adds only scoped compiler-issued attribute
 capabilities; it does not define another compile-time language or static value

@@ -1,7 +1,7 @@
 //! Package registry abstraction, typed coordinates, and local filesystem registry.
 //!
 //! Aligned with `docs/implementation-spec/toolchain/registry-backend.md` and
-//! `docs/specs/toolchain/local-registry.md`.
+//! `docs/spec/toolchain/local-registry.md`.
 
 use std::collections::BTreeMap;
 use std::fmt;

@@ -15,9 +15,11 @@ completion. Ratified language contracts remain independently owned by
 | Attributes | [attributes](attributes/README.md) |
 | Dispatch | [typed dispatch](typed-dispatch/README.md) |
 | Testing | [testing](testing/README.md) |
+| Virtual machine | [VM](vm/README.md) |
+| Runtime data representation | [data representation](data-representation/README.md) |
 
 Historical designs, requirements, handoffs and prospective verification
 matrices are preserved in [architecture planning history](../../implementation-spec/architecture-history/README.md)
-and [buildwork](../../buildwork/README.md). Incomplete slices belong there or
+and [buildwork](../../work/history/buildwork/README.md). Incomplete slices belong there or
 in implementation tracking; they are not current architecture by virtue of
 a ratification or planned acceptance gate.

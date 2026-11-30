@@ -16,7 +16,7 @@ grow or shrink after construction.
   relative to the end; direct reads and writes require a valid index.
 - Element assignment changes only the selected value.
 - `iter` traverses elements in increasing index order and conforms to the
-  canonical [`Iterate` and `Iter` contracts](../../../specs/iterator.md).
+  canonical [`Iterate` and `Iter` contracts](../../next/iteration/iterator.md).
 - `slice(range)` returns a read-only [`Slice<T>`](Slice.md) view over the
   selected elements.
 - Equality is structural and order-sensitive. Because an Array is mutable,
@@ -35,7 +35,7 @@ An Array may also be formed as a static value where static evaluation permits
 it. A const Array is frozen when materialized as a runtime value; static
 evaluation owns that rule and prevents a mutable runtime alias from changing
 the constant. See
-[`static-evaluation.md`](../../../specs/static-evaluation.md).
+[`static-evaluation.md`](../../lang/typing/static-evaluation.md).
 
 The source contract does not prescribe a contiguous representation, allocation
 strategy, or primitive.

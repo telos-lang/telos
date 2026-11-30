@@ -1,7 +1,7 @@
 # Planned data-error taxonomy
 
 Status: **non-normative accepted migration design**, migrated 2026-11-16 from
-the former `docs/buildwork/ratified/core-errors.md`.
+the former `docs/work/history/buildwork/ratified/core-errors.md`.
 
 This page preserves the ratified target error taxonomy without claiming that it
 is the current runtime surface. Current behavior is owned by the other

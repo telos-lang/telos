@@ -186,8 +186,8 @@ redundant implied parent conformances for multi-capability attributes.
 | callable descriptors and executable acquisition | [Callable reflection](../../lang/dispatch/callable-reflection.md) |
 | surfaces, routes and interception | [Dispatch](../../lang/dispatch/README.md) |
 | Product/Sum structure | [Structural reflection](../../lang/reflection/structural.md) |
-| declaration modifiers/origin | [Source declarations](../../../specs/source-declarations.md) |
-| static values/calls/materialization | [Static evaluation](../../../specs/static-evaluation.md) |
+| declaration modifiers/origin | [Source declarations](../../lang/objects/source-declarations.md) |
+| static values/calls/materialization | [Static evaluation](../../lang/typing/static-evaluation.md) |
 | numeric suffix call sugar | ordinary lexical/name/call semantics; attributes add no suffix-specific lookup or evaluator |
 
 The detailed reflection integration is specified in [reflection.md](reflection.md).

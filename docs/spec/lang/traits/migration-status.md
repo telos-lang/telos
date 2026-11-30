@@ -1,7 +1,7 @@
 # Core-trait migration status
 
 Status: **non-normative implementation/design residue**, migrated 2026-11-16
-from the former `docs/buildwork/ratified/core-traits.md`.
+from the former `docs/work/history/buildwork/ratified/core-traits.md`.
 
 The authoritative trait contracts are the sibling files in this directory.
 This page preserves ratified-but-not-yet-promotable decisions and known

@@ -1,7 +1,7 @@
 # Planned raisable values, catching, and Result extraction
 
 Status: **non-normative accepted future design**, decomposed 2026-11-16 from
-`docs/buildwork/ratified/errors.md`. This page owns the *target design only*.
+`docs/work/history/buildwork/ratified/errors.md`. This page owns the *target design only*.
 It does not supersede the currently normative
 [Error model](error-model.md), [Result](result.md),
 [Type errors](type-errors.md), or

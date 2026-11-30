@@ -22,8 +22,8 @@ not certified by omission.
 
 ## Migration limits
 
-The historical [typed-dispatch packet](../../../buildwork/arch/typed-dispatch/README.md)
-and [dispatch/reflection packet](../../../buildwork/arch/dispatch-reflection/README.md)
+The historical [typed-dispatch packet](../../../work/history/buildwork/arch/typed-dispatch/README.md)
+and [dispatch/reflection packet](../../../work/history/buildwork/arch/dispatch-reflection/README.md)
 remain non-normative research, proposed amendments and implementation history.
 Their older maps must not be treated as current code inventories.
 

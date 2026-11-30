@@ -22,7 +22,7 @@ reserving capacity and requires a nonnegative `n`.
   operations do not change the identity of the List.
 - `iter` returns a fresh iterator beginning at the first current element.
   The canonical `Iter`/`Iterate` laws are owned by
-  [`../../../specs/iterator.md`](../../../specs/iterator.md).
+  [`../../../specs/iterator.md`](../../next/iteration/iterator.md).
 
 `join` builds a String by calling each element's string conversion, with an
 optional separator. `toMap(merging:)` delegates entry construction and duplicate

@@ -7,7 +7,7 @@ This specification defines the source-language value and literal semantics of
 from a `String` containing one scalar. This specification owns scalar identity,
 character literal syntax, and the minimum classification operations; UTF-8
 storage, decoding, boundaries, and iteration over text are owned by the
-[Text and String Model](../../../specs/text.md).
+[Text and String Model](../../universe/text.md).
 
 ## Character values
 
@@ -111,5 +111,5 @@ is represented as `\u{0}` because `\0` is not a character-literal escape.
 `String` owns UTF-8 encoding/decoding and byte-boundary operations. Consumers
 may use a Char's code point when a numeric scalar is explicitly needed, but may
 not reinterpret arbitrary Int values as characters. Character iteration over
-String is defined by the [Text and String Model](../../../specs/text.md) and yields Char
+String is defined by the [Text and String Model](../../universe/text.md) and yields Char
 values.

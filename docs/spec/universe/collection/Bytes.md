@@ -3,7 +3,7 @@
 `Bytes` is a mutable, indexed sequence of octets in `[0, 256)`. Its size is an
 Int byte count, independent of Unicode character count. Text encoding and
 decoding rules are owned by
-[`../../../specs/text.md`](../../../specs/text.md); a Bytes value is not a
+[`../../../specs/text.md`](../text.md); a Bytes value is not a
 String and does not promise valid UTF-8.
 
 ## Value operations
@@ -32,7 +32,7 @@ String and does not promise valid UTF-8.
 The `universe.collection.bytes` module also exports `Path`, `OpenMode`,
 `BytesReader`, `BytesWriter`, `BufferedReader`, `BufferedWriter`, and the
 associated stream errors. These resource and filesystem APIs are specified in
-[`../../../specs/io.md`](../../../specs/io.md); they are not implied by the
+[`../../../specs/io.md`](../io.md); they are not implied by the
 `Bytes` sequence rules on this page.
 
 ## Byte data and text

@@ -224,8 +224,8 @@ observable bilateral semantics are preserved.
 
 ## 7. Retired proposals and implementation lag
 
-The former `docs/buildwork/ratified/operators.md` and
-`docs/buildwork/ratified/reflected-operators.md` have been retired after
+The former `docs/work/history/buildwork/ratified/operators.md` and
+`docs/work/history/buildwork/ratified/reflected-operators.md` have been retired after
 their accepted semantic rules were assigned to the normative owners linked
 above. An auditable, **non-normative**
 [migration matrix](../../../implementation/spec-consolidation/bilateral-operators-2026-11-16.md)

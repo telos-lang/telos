@@ -1,7 +1,7 @@
 # Diagnostic migration status
 
 Status: **non-normative implementation/design residue**, migrated 2026-11-16
-from the former `docs/buildwork/ratified/core-errors.md`.
+from the former `docs/work/history/buildwork/ratified/core-errors.md`.
 
 ## Current versus target model
 

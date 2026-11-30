@@ -97,8 +97,8 @@ An unguarded inherent implementation may also contribute an associated
 a declaration is semantically owned by the target declaration, and the
 implementation fragment is provenance only. For a runtime `data` target this
 is the source site for the associated declaration; it does not extend the
-representation body. The rule is specified by [Type Members](../../../specs/type-members.md)
-and [Type-Level Domains](../../../specs/type-level-domains.md).
+representation body. The rule is specified by [Type Members](../typing/type-members.md)
+and [Type-Level Domains](../typing/type-level-domains.md).
 
 Only an unguarded covering inherent implementation for the nominal target may
 introduce an associated static domain. Conditional/guarded and partial-target
@@ -134,7 +134,7 @@ It establishes a conformance rather than contributing an ordinary inherent fragm
 The trait specification defines requirement satisfaction, witness selection, defaults, associated bindings, coherence, and conformance evidence.
 An implementation cannot supply a witness that replaces a final member of the
 trait or one of its supertraits. Finality rules are owned by
-[Source Declarations](../../../specs/source-declarations.md).
+[Source Declarations](source-declarations.md).
 
 ## Combined conformance implementations
 
@@ -331,8 +331,8 @@ impls for arbitrary structural types. For example:
 (Int, String)::Map<Option>
 ```
 
-uses the domain-native type-member mechanism defined by [Type Members](../../../specs/type-members.md)
-and [Structural Products](../../../specs/structural-products.md). It does not imply that
+uses the domain-native type-member mechanism defined by [Type Members](../typing/type-members.md)
+and [Structural Products](../product/recognized-products.md). It does not imply that
 other structural shapes are inherent `impl` targets. Tuple and Record are the
 only structural families granted inherent behavior ownership by this rule.
 
@@ -638,7 +638,7 @@ If no such proof exists, the member is not part of the receiver's available surf
 
 ## Constraint language
 
-Implementation constraints use the general generic-constraint system defined by [Generic Constraints](../../../specs/generic-constraints.md).
+Implementation constraints use the general generic-constraint system defined by [Generic Constraints](../typing/generic-constraints.md).
 
 This specification does not redefine parameter-domain classification (`:`),
 trait conformance (`|=`), subtyping (`<:`), type equivalence (`==`), associated

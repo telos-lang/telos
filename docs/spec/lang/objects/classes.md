@@ -36,7 +36,7 @@ ordinary read of that field surfaces `None`; this field rule does not make an
 uninitialized local or global binding read as `None`.
 
 Public stored-property syntax and its backing-storage rules are owned by
-[Bindings and Fields §5](../../../specs/bindings-and-fields.md#5-fields).
+[Bindings and Fields §5](bindings-and-fields.md#5-fields).
 
 ## Primary class headers
 
@@ -311,4 +311,4 @@ already allocated object and does not allocate a separate parent instance.
 
 The object becomes source-visible only after initialization completes. VM
 cardinality and allocation enforcement are detailed in the proposed
-[Singleton Objects](../../../specs/vm/singleton-objects.md).
+[Singleton Objects](../../../work/history/legacy-specs/vm/singleton-objects.md).
