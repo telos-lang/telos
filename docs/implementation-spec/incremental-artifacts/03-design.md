@@ -1,7 +1,7 @@
 # 03 — Design
 
 Normative behavior is in
-[docs/specs/toolchain/incremental-compilation.md](../../specs/toolchain/incremental-compilation.md).
+[docs/spec/toolchain/incremental-compilation.md](../../spec/toolchain/incremental-compilation.md).
 This document fixes the implementation shape. Type names are proposals; they
 follow existing crate conventions when implemented.
 

@@ -1,0 +1,39 @@
+{
+  "id": "TASK-0057",
+  "area": "semantic",
+  "title": "Invoked closure leaves a stale established Int fact",
+  "kind": "bug",
+  "status": "done",
+  "severity": "critical",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-SEM-002"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md",
+      "section": "",
+      "note": "**Severity:** Critical. **Category:** Soundness. **Status:** Confirmed; see the evidence qualification below. Audited HEAD `b84da68fededc4b9e5b6e4841f0e1cb74ffcf7ad`, 2026-09-09. No implementation fix.\nLater checkpoint records scoped repairs; consult its scope. Current checkout not rerun.",
+      "original_path": "docs/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md"
+    },
+    {
+      "source": "evidence/imported/audit/type-system-2026-09-09/AUDIT-CHECKPOINT.md",
+      "section": "AUD-SEM-002",
+      "note": "Later repair/verification checkpoint.",
+      "original_path": "docs/audit/type-system-2026-09-09/AUDIT-CHECKPOINT.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0057-invoked-closure-leaves-a-stale-established-int-fact"
+}

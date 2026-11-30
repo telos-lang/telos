@@ -63,8 +63,8 @@ Before editing code, read:
 
 1. `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-materialization-architecture-ruling-2026-10-15.md`
 2. `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-map-accounting-incident-2026-10-15.md`
-3. `docs/perf003-p7-audit/FINDINGS.md`
-4. `docs/perf003-p7-audit/MEMORY.md`
+3. `docs/perf/runs/2026-10-19-perf003-p7/FINDINGS.md`
+4. `docs/perf/runs/2026-10-19-perf003-p7/MEMORY.md`
 5. `telos-type-meta/src/allocation.rs`
 6. `telos-semantic/src/checker/analysis_map.rs`
 7. `telos-semantic/src/checker/analysis_set.rs`
@@ -1492,17 +1492,17 @@ Do not infer workspace speedup from the 113 artifact tests.
 Update:
 
 ```text
-docs/perf003-p7-audit/REPORT.md
-docs/perf003-p7-audit/FINDINGS.md
-docs/perf003-p7-audit/FAILURES.md
-docs/perf003-p7-audit/MEMORY.md
-docs/perf003-p7-audit/COMMANDS.md
-docs/perf003-p7-audit/ENVIRONMENT.md
-docs/perf003-p7-audit/ARTIFACT.json
-docs/perf003-p7-audit/RAW-COLD.csv
-docs/perf003-p7-audit/RAW-WARM.csv
-docs/perf003-p7-audit/RAW-RUNTIME.csv
-docs/perf003-p7-audit/RAW-TESTING.csv
+docs/perf/runs/2026-10-19-perf003-p7/REPORT.md
+docs/perf/runs/2026-10-19-perf003-p7/FINDINGS.md
+docs/perf/runs/2026-10-19-perf003-p7/FAILURES.md
+docs/perf/runs/2026-10-19-perf003-p7/MEMORY.md
+docs/perf/runs/2026-10-19-perf003-p7/COMMANDS.md
+docs/perf/runs/2026-10-19-perf003-p7/ENVIRONMENT.md
+docs/perf/runs/2026-10-19-perf003-p7/ARTIFACT.json
+docs/perf/runs/2026-10-19-perf003-p7/RAW-COLD.csv
+docs/perf/runs/2026-10-19-perf003-p7/RAW-WARM.csv
+docs/perf/runs/2026-10-19-perf003-p7/RAW-RUNTIME.csv
+docs/perf/runs/2026-10-19-perf003-p7/RAW-TESTING.csv
 ```
 
 Add a PATCH5 implementation/walkthrough record under the existing P7 implementation directory.
@@ -1649,7 +1649,7 @@ packages/slotmap/tests/runtime/src/main.telos    # only if required
 ## Evidence
 
 ```text
-docs/perf003-p7-audit/*
+docs/perf/runs/2026-10-19-perf003-p7/*
 docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/*
 ```
 

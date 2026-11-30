@@ -1,0 +1,43 @@
+{
+  "id": "TASK-0018",
+  "area": "stdlib",
+  "title": "String raw byte accessor contract mismatch",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-010",
+    "RUNTIME-L21"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-010-string-raw-byte-contract.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Confirmed source-contract mismatch and repaired with focused",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-010-string-raw-byte-contract.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md",
+      "section": "## L21 — String byte accessor result shape",
+      "note": "Earlier lead; later incident is primary.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md",
+      "section": "",
+      "note": "Follow-up investigation of the same reported behavior.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0018-string-raw-byte-accessor-contract-mismatch"
+}

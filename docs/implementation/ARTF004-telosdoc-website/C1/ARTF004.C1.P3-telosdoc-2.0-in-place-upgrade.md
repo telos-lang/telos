@@ -80,9 +80,9 @@ Prepared against:
 - `docs/workflow/implementation-record-lifecycle-convention.md`
 - `docs/workflow/luna-patch-grade-plan-schema.md`
 - `docs/implementation/ARTF004-telosdoc-website/C1/CHECKPOINT.md`
-- `docs/specs/telosdoc/README.md`
-- `docs/specs/telosdoc/artifact-retention.md`
-- `docs/specs/telosdoc/attachment-and-ownership.md`
+- `docs/spec/telosdoc/README.md`
+- `docs/spec/telosdoc/artifact-retention.md`
+- `docs/spec/telosdoc/attachment-and-ownership.md`
 - `docs/implementation-spec/telosdoc/presentation-artifact.md` (implementation reference)
 - `telos-modules/src/manifest.rs`
 - `telos-compiler-artifact/src/presentation.rs`
@@ -95,8 +95,8 @@ Prepared against:
 
 | Authority | Document / Reference | Normative Requirement |
 |---|---|---|
-| Documentation retention | `docs/specs/telosdoc/artifact-retention.md` | PRESENTATION is optional, lazy-decoded presentation data. Retention must not alter executable or semantic authority. |
-| Documentation ownership | `docs/specs/telosdoc/attachment-and-ownership.md` | Modules, declarations, members, and conformances attach to canonical semantic identities; display names are not identity. |
+| Documentation retention | `docs/spec/telosdoc/artifact-retention.md` | PRESENTATION is optional, lazy-decoded presentation data. Retention must not alter executable or semantic authority. |
+| Documentation ownership | `docs/spec/telosdoc/attachment-and-ownership.md` | Modules, declarations, members, and conformances attach to canonical semantic identities; display names are not identity. |
 | Portable presentation implementation reference | `docs/implementation-spec/telosdoc/presentation-artifact.md` | Proposed wire design reuses existing stable artifact identities; it remains subordinate to normative Telosdoc ownership and retention rules. |
 | Static Semantic Authority | `telos-semantic/src/` | Canonical type expressions, generic parameters, callable selectors, bounds, and conformances reside in the semantic layer. |
 | Toolchain & Universe | `telos-modules/src/toolchain.rs` | Universe is compiler-owned built-in infrastructure, not an unprivileged user package. |

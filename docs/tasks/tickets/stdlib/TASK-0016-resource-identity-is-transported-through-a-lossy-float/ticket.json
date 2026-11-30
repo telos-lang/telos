@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0016",
+  "area": "stdlib",
+  "title": "Resource identity is transported through a lossy Float",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-008"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md",
+      "section": "",
+      "note": "Severity: High at the resource identity boundary; normal-workload frequency unmeasured. **Confirmed by source and representability analysis; not executed.** HEAD `1e22b57ff8cd0c61b12aeca4128671c9fabdef6e`.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0016-resource-identity-is-transported-through-a-lossy-float"
+}

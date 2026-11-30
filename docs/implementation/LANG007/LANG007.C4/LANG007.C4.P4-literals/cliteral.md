@@ -97,13 +97,13 @@ The repository's numeric architecture records identify the following characteris
 - The `math` package uses exported method-family captures and implementation modules rather than a universal mathematical object.
 - The existing numerical design explicitly discourages unrestricted implicit numeric promotion.
 
-These observations are documented in [the repository's numerical evidence ledger](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/02-repository-findings.md).
+These observations are documented in [the repository's numerical evidence ledger](https://github.com/aureat/telos-lang/blob/9c848a004/docs/math-proposals/02-repository-findings.md).
 
 Two existing design documents are particularly relevant.
 
-**[Complex-number architecture](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/06-complex-numbers.md)** recommends keeping `Complex<T>` as a distinct nominal type and imposing operation-specific scalar requirements. It also identifies complex division, branch cuts, IEEE behavior, and exact arithmetic as separate contracts.
+**[Complex-number architecture](https://github.com/aureat/telos-lang/blob/9c848a004/docs/math-proposals/06-complex-numbers.md)** recommends keeping `Complex<T>` as a distinct nominal type and imposing operation-specific scalar requirements. It also identifies complex division, branch cuts, IEEE behavior, and exact arithmetic as separate contracts.
 
-**[Numerical package architecture](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/08-package-architecture.md)** recommends keeping numerical representations and capabilities separate from higher-level mathematical algorithms, preserving the existing `universe.math` facade.
+**[Numerical package architecture](https://github.com/aureat/telos-lang/blob/9c848a004/docs/math-proposals/08-package-architecture.md)** recommends keeping numerical representations and capabilities separate from higher-level mathematical algorithms, preserving the existing `universe.math` facade.
 
 I agree with both directions.
 
@@ -2977,16 +2977,16 @@ I recommend:
 
 | Specification | Required change |
 |---|---|
-| `docs/specs/README.md` | Register the new language feature and its normative owner |
+| `docs/spec/README.md` | Register the new language feature and its normative owner |
 | Numeric lexical specification / TDR-0070 successor | Define `i`, `j`, `k` suffix grammar |
 | `docs/specs/typing/` | Define contextual realization and related typing judgments |
-| `docs/specs/generic-constraints.md` | Specify realization obligations across generic contexts |
-| `docs/specs/objects/traits.md` | Clarify realization conformance coherence |
-| `docs/specs/bindings-and-fields.md` | Clarify basis-valued bindings versus realized assignments |
-| `docs/specs/static-evaluation.md` | Define static realization eligibility |
-| `docs/specs/callables/dispatch.md` | Clarify interaction between contextual elaboration and normal operator dispatch |
-| `docs/specs/universe.md` | Establish ownership of canonical basis declarations and numeric types |
-| `docs/math-proposals/` | Reconcile the older complex proposal with the new approved design |
+| `docs/spec/lang/typing/generic-constraints.md` | Specify realization obligations across generic contexts |
+| `docs/spec/lang/objects/traits.md` | Clarify realization conformance coherence |
+| `docs/spec/lang/objects/bindings-and-fields.md` | Clarify basis-valued bindings versus realized assignments |
+| `docs/spec/lang/typing/static-evaluation.md` | Define static realization eligibility |
+| `docs/spec/lang/dispatch/README.md` | Clarify interaction between contextual elaboration and normal operator dispatch |
+| `docs/spec/universe/README.md` | Establish ownership of canonical basis declarations and numeric types |
+| `docs/spec/lang/numeric/implemented-surface.md` (historical proposal retired) | Reconcile the older complex proposal with the new approved design |
 
 I would also require a dedicated normative specification covering:
 

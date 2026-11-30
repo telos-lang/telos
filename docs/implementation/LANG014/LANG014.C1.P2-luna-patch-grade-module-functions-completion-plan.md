@@ -289,7 +289,7 @@ Current normative and accepted records conflict with the intended and partly
 implemented architecture:
 
 ```text
-docs/specs/callables/functions.md
+docs/spec/lang/callables/functions.md
     line ~7       uses "receiverless"
     line ~206     base-name duplicate-name rule
     line ~212     activation wording
@@ -529,7 +529,7 @@ Read:
 ```text
 docs/implementation/LANG014/CHECKPOINT.md
 docs/implementation/LANG014/module-functions-implementation-plan-v3-patch-grade.md
-docs/specs/callables/functions.md
+docs/spec/lang/callables/functions.md
 docs/decisions/accepted/0099-*.md
 docs/decisions/accepted/0100-*.md
 docs/decisions/accepted/0102-*.md
@@ -629,7 +629,7 @@ with accepted language text.
 Primary:
 
 ```text
-docs/specs/callables/functions.md
+docs/spec/lang/callables/functions.md
 docs/implementation/LANG014/CHECKPOINT.md
 docs/implementation-spec/type-system-and-callables/module-functions.md
 docs/decisions/accepted/0099-*.md
@@ -2651,7 +2651,7 @@ The user's current request is to implement `unsupported()`, `unreachable()`,
 and `unimplemented()`. Their source, semantic, runtime, and artifact contracts
 belong to the separate
 [P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) and its
-canonical [specification](../../specs/bottom-intrinsics.md). P2 owns module
+canonical [specification](../../spec/lang/intrinsics/README.md). P2 owns module
 function route and incrementality work; it must not model these reserved calls
 as module functions or reintroduce the old unsupported singleton. P3 must
 complete before P2 or P14 can claim final Universe or checkpoint certification.
@@ -2744,7 +2744,7 @@ This amendment supersedes the 2026-11-10 reference to adding intrinsic
 implementation to P2 and the earlier `unsupported()` deferral in §0 and
 §17.5. The user requested implementation of all three bottom forms. Their
 canonical semantics are specified in
-[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md), and
+[`docs/spec/lang/intrinsics/README.md`](../../spec/lang/intrinsics/README.md), and
 their implementation contract is
 [`LANG014.C1.P3`](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md).
 P3 is a separate lane in `LANG014.C1`; P2 continues to own module-function
@@ -3831,7 +3831,7 @@ set.
 ## Governance/docs
 
 ```text
-docs/specs/callables/functions.md
+docs/spec/lang/callables/functions.md
 docs/decisions/accepted/<new-amendment>.md
 docs/implementation/LANG014/CHECKPOINT.md
 docs/implementation-spec/type-system-and-callables/module-functions.md

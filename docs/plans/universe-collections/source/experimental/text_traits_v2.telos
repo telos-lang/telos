@@ -1,0 +1,46 @@
+//! Experimental R004 source draft: general versus contiguous text capabilities.
+//!
+//! The current Universe `Text` trait includes `asSubstring -> Substring`,
+//! requiring every Text to be backed by one contiguous String. This draft
+//! separates streaming/general text from the ability to expose a zero-copy
+//! contiguous Substring. It is not production-authorized until R004 is ratified.
+
+from universe.text.substring import Substring
+
+/// General UTF-8 text capability independent of physical contiguity.
+///
+/// Implementations provide logical byte/character metrics and streaming
+/// character/byte sequences. They need not materialize one contiguous String.
+export trait GeneralText {
+  /// Iterable Unicode-scalar sequence type.
+  type Chars
+
+  /// Iterable UTF-8 byte sequence type.
+  type Bytes
+
+  /// Number of UTF-8 encoded bytes.
+  byteCount -> Int
+
+  /// Whether the text contains zero UTF-8 bytes.
+  isEmpty -> Bool
+
+  /// Number of Unicode scalar values.
+  charCount -> Int
+
+  /// Streaming Unicode scalar sequence.
+  chars -> Self::Chars
+
+  /// Streaming raw UTF-8 byte sequence.
+  utf8 -> Self::Bytes
+}
+
+/// Text whose complete contents can be viewed as one nonallocating Substring.
+///
+/// String and Substring are intended conformances. Segmented structures such
+/// as Rope conform only to the general text capability.
+export trait ContiguousText
+  where Self |= GeneralText
+{
+  /// Returns a zero-copy contiguous view spanning this text.
+  asSubstring -> Substring
+}

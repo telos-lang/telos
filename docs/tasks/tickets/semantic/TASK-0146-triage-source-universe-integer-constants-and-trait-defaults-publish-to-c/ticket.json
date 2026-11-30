@@ -1,0 +1,54 @@
+{
+  "id": "TASK-0146",
+  "area": "semantic",
+  "title": "Triage source_universe_integer_constants_and_trait_defaults_publish_to_clients",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients` | `telos-semantic/src/session.rs:123:33` | failed to symbolically link canonical Universe semantic baseline: module universe:random does not export 'SecureRandom' | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "Appendix",
+      "note": "Partial gate at ff67c633e; unattributed, no baseline.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0146-triage-source-universe-integer-constants-and-trait-defaults-publish-to-c"
+}

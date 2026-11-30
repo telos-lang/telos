@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0287",
+  "area": "runtime",
+  "title": "Triage temporary_current_loaded_publication_allocation_census",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "section": "lib failures",
+      "note": "| `modules::canonical_artifact::temporary_loaded_publication_allocation_census::temporary_current_loaded_publication_allocation_census` | `query census allocator boundary must be zero` (left `0`, right `434810`) | unreached. The [ARTF005 checkpoint](../implementation/ARTF005-telosdoc-semantic-docsite/C1-semantic-docsite/CHECKPOINT.md) records this census failing on main tip `23a38e316`, under a different assertion. The global allocator counts other threads too, so parallel runs can disturb it |",
+      "original_path": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-core --lib modules::canonical_artifact::temporary_loaded_publication_allocation_census::temporary_current_loaded_publication_allocation_census -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-core",
+    "target": "lib",
+    "name": "modules::canonical_artifact::temporary_loaded_publication_allocation_census::temporary_current_loaded_publication_allocation_census",
+    "command": "cargo test -p telos-core --lib modules::canonical_artifact::temporary_loaded_publication_allocation_census::temporary_current_loaded_publication_allocation_census -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0287-triage-temporary-current-loaded-publication-allocation-census"
+}

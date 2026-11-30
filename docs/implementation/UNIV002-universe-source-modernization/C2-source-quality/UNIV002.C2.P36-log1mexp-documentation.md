@@ -46,11 +46,11 @@ source SHA-256 at plan start: 83b7ecddb142e4116306b712859b68b3c35dd48aeb22698529
 
 The live implementation propagates NaN, returns NaN for positive input,
 returns negative infinity for zero, and returns zero for negative infinity.
-These cases match the `log1mexp` row in `docs/specs/numeric-math.md` §3.
+These cases match the `log1mexp` row in `docs/spec/universe/math.md` §3.
 
 ## 4. Normative authority
 
-`docs/specs/numeric-math.md` §3 specifies stable `ln(1 - exp(x))` for
+`docs/spec/universe/math.md` §3 specifies stable `ln(1 - exp(x))` for
 `x <= 0`, NaN for `x > 0`, NaN propagation, negative infinity at zero, and
 zero for negative infinity. This plan changes one summary comment only and
 makes no new numerical promise.

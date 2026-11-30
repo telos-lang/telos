@@ -137,7 +137,7 @@ Every concept shared by current-main durability and P7 artifact persistence is a
 ### 5.4 HISTORICAL (Historical Evidence Only)
 1. **P7 exact allocation N = 373,069,634 bytes**: Historical evidence from old tree. Mainline artifact will measure its own exact allocation N.
 2. **P7 container digest `b91ccc4e...`**: Historical evidence.
-3. **P7 benchmark results in `docs/perf003-p7-audit/`**: Archived as reference baseline.
+3. **P7 benchmark results in `docs/perf/runs/2026-10-19-perf003-p7/`**: Archived as reference baseline.
 
 ---
 

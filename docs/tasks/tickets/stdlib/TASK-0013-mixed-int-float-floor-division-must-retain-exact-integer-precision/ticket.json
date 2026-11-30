@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0013",
+  "area": "stdlib",
+  "title": "Mixed Int/Float floor division must retain exact integer precision",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-006"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md",
+      "section": "Mixed floor division",
+      "note": "- Severity: High for arithmetic correctness.\n- Confidence: Confirmed through valid-arity public VM sends to shipping native methods.\nThe normative [numeric tower](../../spec/library/numbers/numeric-tower.md), sections 5.2 and 6.2, explicitly requires exact represented-value floor division, including mixed operands beyond 2^53, and floor remainder with the divisor's sign. These are implementation divergences from those rules; specification status is not evidence of implementation completion.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0013-mixed-int-float-floor-division-must-retain-exact-integer-precision"
+}

@@ -1,0 +1,51 @@
+{
+  "id": "TASK-0021",
+  "area": "runtime",
+  "title": "Raw module rerun can retain stale open captures",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-013",
+    "RUNTIME-L05"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0006",
+    "TASK-0007",
+    "TASK-0008",
+    "TASK-0009",
+    "TASK-0010",
+    "TASK-0011",
+    "TASK-0012"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-013-raw-run-capture-reuse.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Source-confirmed hazard; runtime sequence pending.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-013-raw-run-capture-reuse.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md",
+      "section": "### L05 — Raw execution reuse after an error",
+      "note": "Earlier lead; later incident is primary.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUDIT-L05-raw-run-reuse-and-capture-lifetime.md",
+      "section": "",
+      "note": "Follow-up investigation of the same reported behavior.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUDIT-L05-raw-run-reuse-and-capture-lifetime.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0021-raw-module-rerun-can-retain-stale-open-captures"
+}

@@ -36,7 +36,7 @@ This checkpoint contains soundness-critical semantic changes. An implementation 
 6. Current source/tests as evidence of implementation behavior, not normative overrides.
 7. Audit reports and historical plans as incident evidence/provenance, not independent semantic authority.
 
-Read `docs/specs/README.md` before resolving language-semantic conflicts. A source/spec conflict is an incident to repair or escalate, never an excuse to silently edit the specification.
+Read `docs/spec/README.md` before resolving language-semantic conflicts. A source/spec conflict is an incident to repair or escalate, never an excuse to silently edit the specification.
 
 ## 1. Canonical directory and read order
 
@@ -58,7 +58,7 @@ AGENTS.md
 docs/workflow/implementation-record-lifecycle-convention.md
 docs/workflow/luna-patch-grade-plan-schema.md
 docs/workflow/shared-consultation-escalation-protocol.md
-docs/specs/README.md
+docs/spec/README.md
 docs/wiki/semantic/workspace-incrementality.md
 
 TYPEAUD001/PROGRAM.md

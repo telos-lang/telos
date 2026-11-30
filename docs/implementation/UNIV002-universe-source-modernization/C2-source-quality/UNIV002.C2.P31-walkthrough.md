@@ -34,7 +34,7 @@ No executable source, signature, declaration, import, or owner changed.
 
 ## Decisions and residual work
 
-- `docs/specs/numeric-math.md` defines the exact rising product and boundary
+- `docs/spec/universe/math.md` defines the exact rising product and boundary
   cases; the live method agrees and raises `ArgumentError` for negative inputs.
 - P31 makes no semantic or runtime claim. Shadow linking remains unverified,
   runtime parity remains blocked, and STDL001.C9.P1 source/runtime acceptance

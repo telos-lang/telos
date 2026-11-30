@@ -2575,7 +2575,7 @@ This will expose missing construction sites rapidly.
 | Invoke | `telos-core/src/vm/dispatch.rs` | Probe key before `Value::class` |
 | Raw representation | product/trace/debug code | Permit and preserve key bits |
 | Equality | `value/repr.rs`, `value/mod.rs` | Confirm `==`, `Hash`, `===` contracts |
-| VM spec | `docs/specs/vm/values-and-objects.md` | Replace “reserved=zero” with normative key field |
+| VM spec | `docs/spec/arch/data-representation/01-value-representation.md` | Replace “reserved=zero” with normative key field |
 | Performance | benchmark/perf-log infrastructure | A/B measurement and profile |
 
 ---

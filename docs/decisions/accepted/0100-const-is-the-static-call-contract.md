@@ -7,7 +7,7 @@
 - Supersedes: none
 - Amends: [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md) ("C4 does not add const functions or const methods"); [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md) §8 (eligible Telos-bodied callables run in static evaluation; the intrinsic operation set stays closed); [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) and [TDR-0094](./0094-primitive-is-a-declaration-classification.md) (modifier slot order)
 - Depends on: [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0098](./0098-static-data-is-decided-per-value.md), [TDR-0099](./0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md)
-- Related specifications: [Static Evaluation](../../specs/static-evaluation.md), [Module Functions](../../specs/callables/functions.md), [Source Declarations](../../specs/source-declarations.md), [`.telosc`](../../specs/compiler-artifacts/telosc.md), [`type.static-value`](../../specs/typing/type/type.static-value.md)
+- Related specifications: [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Module Functions](../../spec/lang/callables/functions.md), [Source Declarations](../../spec/lang/objects/source-declarations.md), [`.telosc`](../../spec/compiler/telosc.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md)
 - Implementation draft: [Static data and the `const` contract](../../implementation-spec/type-system-and-callables/static-data-and-const-contract.md)
 
 ## Context

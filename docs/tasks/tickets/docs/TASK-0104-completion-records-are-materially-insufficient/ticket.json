@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0104",
+  "area": "docs",
+  "title": "Completion records are materially insufficient",
+  "kind": "investigation",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "P5-AUD-012"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/LANG005.C6.P5-full-implementation-audit.md",
+      "section": "## P5-AUD-012 — Completion records are materially insufficient",
+      "note": "",
+      "original_path": "docs/audit/LANG005.C6.P5-full-implementation-audit.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/docs/TASK-0104-completion-records-are-materially-insufficient"
+}

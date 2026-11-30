@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-08  
 **Worktree Directory:** `/Users/altunhasanli/telos-lang/.worktrees/next`  
-**Specification Reference:** `docs/buildwork/impl/telos-buildwork-b2-corrected.md` (Section 24: LANG013.C1.P4)  
+**Specification Reference:** `docs/work/history/buildwork/impl/telos-buildwork-b2-corrected.md` (Section 24: LANG013.C1.P4)
 **Owning Checkpoint Record:** `docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/CHECKPOINT.md`  
 **Active Plan:** `LANG013.C1.P4`  
 **Preceding Completed Plans:** `P0`, `P1`, `P2`, `P3` (all completed and focused-tested).  

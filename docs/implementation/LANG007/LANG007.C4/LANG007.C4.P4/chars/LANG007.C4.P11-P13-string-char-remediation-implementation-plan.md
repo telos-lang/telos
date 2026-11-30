@@ -2775,7 +2775,7 @@ telos-core/tests/fixtures/language/...
 telos-native-meta/src/universe.rs
 telos-native-surface/src/generated.rs
 
-docs/specs/objects/characters.md
+docs/spec/lang/objects/characters.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P11-char-and-literals-plan.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P11-walkthrough.md

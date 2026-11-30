@@ -264,11 +264,11 @@ docs/implementation/LANG007/LANG007.C3/
     03-nested-derived-conformance-runtime-layout.md
     04-semantic-regression-classification.md
 
-docs/specs/README.md
-docs/specs/structural-products.md
-docs/specs/tuple-and-record-typing.md
-docs/specs/generic-constraints.md
-docs/specs/objects/data-objects.md
+docs/spec/README.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/tuple-and-record-typing.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/product/README.md
 
 telos-ast/src/ast.rs
 telos-semantic/src/types/row.rs
@@ -303,11 +303,11 @@ premise false.
 
 | Authority | P5 dependency |
 |---|---|
-| `docs/specs/README.md` | one semantic concept has one primary owner; conflicting current specs must be reconciled |
-| `docs/specs/structural-products.md` | Tuple/Record formation, pack/row domains, closed structural operations |
-| `docs/specs/tuple-and-record-typing.md` | source model for explicit openness, remainders, optional labeled members; P5 reconciles it into the primary owner |
-| `docs/specs/generic-constraints.md` | `<:` applies to proper Type terms; associated projections consume declared evidence; generic bodies are checked under declared constraints |
-| `docs/specs/objects/data-objects.md` | exact applied type identity, runtime-observable type information, Dynamic boundary does not erase already-established exact type |
+| `docs/spec/README.md` | one semantic concept has one primary owner; conflicting current specs must be reconciled |
+| `docs/spec/lang/product/recognized-products.md` | Tuple/Record formation, pack/row domains, closed structural operations |
+| `docs/spec/lang/typing/tuple-and-record-typing.md` | source model for explicit openness, remainders, optional labeled members; P5 reconciles it into the primary owner |
+| `docs/spec/lang/typing/generic-constraints.md` | `<:` applies to proper Type terms; associated projections consume declared evidence; generic bodies are checked under declared constraints |
+| `docs/spec/lang/product/README.md` | exact applied type identity, runtime-observable type information, Dynamic boundary does not erase already-established exact type |
 | adopted INC-C3-21/22/24/25 rulings | canonical inferred-result authority, conformance refresh, bounded SCC barrier, no general result fixpoint |
 | P5 rulings in §0.1 | exact closed structural products; presence semantics; anonymous remainder identity rules; Dynamic applied-argument semantics; durability and use-site materialization |
 
@@ -647,10 +647,10 @@ P5 does not:
 
 ### 11.1 Expected source areas
 
-- `docs/specs/README.md` — structural authority map/cross-reference cleanup.
-- `docs/specs/structural-products.md` — normative exact/open/presence/remainder
+- `docs/spec/README.md` — structural authority map/cross-reference cleanup.
+- `docs/spec/lang/product/recognized-products.md` — normative exact/open/presence/remainder
   semantics.
-- `docs/specs/tuple-and-record-typing.md` — subordinate/synchronized syntax
+- `docs/spec/lang/typing/tuple-and-record-typing.md` — subordinate/synchronized syntax
   specification or de-duplication.
 - `telos-ast/src/ast.rs` — optional presence and anonymous remainder AST.
 - parser sources under `telos-ast` — parse new structural forms.
@@ -1157,18 +1157,18 @@ subtype laws
 **Read:**
 
 ```text
-docs/specs/README.md
-docs/specs/structural-products.md
-docs/specs/tuple-and-record-typing.md
-docs/specs/generic-constraints.md
+docs/spec/README.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/tuple-and-record-typing.md
+docs/spec/lang/typing/generic-constraints.md
 ```
 
 **Modify:**
 
 ```text
-docs/specs/README.md
-docs/specs/structural-products.md
-docs/specs/tuple-and-record-typing.md
+docs/spec/README.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/tuple-and-record-typing.md
 ```
 
 **Create:** none unless the repository's spec ownership convention requires a
@@ -3005,9 +3005,9 @@ final normative spec convergence
 
 ```text
 docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
-docs/specs/README.md
-docs/specs/structural-products.md
-docs/specs/tuple-and-record-typing.md
+docs/spec/README.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/tuple-and-record-typing.md
 ```
 
 only if post-implementation wording needs exact symbol/test references.

@@ -36,7 +36,7 @@ title: "Canonical Inferred Result Contracts"
 - Keep the checkpoint current at meaningful gates. Run only focused selectors
   named here; preserve unrelated staged/unstaged/untracked work.
 - Stop and consult on any trigger in §12. The user-owned `AM`
-  `docs/specs/tuple-and-record-typing.md` is outside scope: do not edit, stage,
+  `docs/spec/lang/typing/tuple-and-record-typing.md` is outside scope: do not edit, stage,
   or commit it.
 
 ## 1. Objective

@@ -1,0 +1,109 @@
+//! Deterministic structural fixtures for BTreeMap.
+//!
+//! These tests should live in a package-internal Universe test target so they
+//! can call the internal `validateInvariants` debug hook.
+
+from universe.collection.btree_map import BTreeMap
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn ascendingInsertExercisesRepeatedRightSplits() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 4096 {
+    map = map.setting(i * 3, for: i)
+    map.validateInvariants
+    i = i + 1
+  }
+
+  expectEqual(map.size, 4096)
+  expectEqual(map.firstEntry.unwrap.key, 0)
+  expectEqual(map.lastEntry.unwrap.key, 4095)
+}
+
+@test
+fn descendingInsertExercisesRepeatedLeftSplits() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 4095
+  while i >= 0 {
+    map = map.setting(i, for: i)
+    map.validateInvariants
+    i = i - 1
+  }
+
+  expectEqual(map.size, 4096)
+  expectEqual(map.firstEntry.unwrap.key, 0)
+  expectEqual(map.lastEntry.unwrap.key, 4095)
+}
+
+@test
+fn alternatingExtremesExerciseBothEdges() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut low = 0
+  let mut high = 2047
+
+  while low <= high {
+    map = map.setting(low, for: low)
+    map.validateInvariants
+    if low != high {
+      map = map.setting(high, for: high)
+      map.validateInvariants
+    }
+    low = low + 1
+    high = high - 1
+  }
+
+  expectEqual(map.size, 2048)
+}
+
+@test
+fn ascendingDeletionExercisesLeftmostRepairs() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 2048 {
+    map = map.setting(i, for: i)
+    i = i + 1
+  }
+
+  i = 0
+  while i < 2048 {
+    map = map.removing(i)
+    map.validateInvariants
+    expectEqual(map.size, 2047 - i)
+    i = i + 1
+  }
+  expect(map.isEmpty, message: "all ascending keys removed")
+}
+
+@test
+fn descendingDeletionExercisesRightmostRepairs() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 2048 {
+    map = map.setting(i, for: i)
+    i = i + 1
+  }
+
+  i = 2047
+  while i >= 0 {
+    map = map.removing(i)
+    map.validateInvariants
+    expectEqual(map.size, i)
+    i = i - 1
+  }
+  expect(map.isEmpty, message: "all descending keys removed")
+}
+
+@test
+fn replacementNeverCreatesDuplicateKeyClass() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 256 {
+    map = map.setting(i, for: 17)
+    map.validateInvariants
+    expectEqual(map.size, 1)
+    i = i + 1
+  }
+  expectEqual(map.get(17), Option::Some(255))
+}

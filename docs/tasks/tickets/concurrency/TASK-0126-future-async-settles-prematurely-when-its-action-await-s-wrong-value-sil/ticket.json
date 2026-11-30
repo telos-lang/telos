@@ -1,0 +1,36 @@
+{
+  "id": "TASK-0126",
+  "area": "concurrency",
+  "title": "`Future.async` settles prematurely when its action `await`s — wrong value, silently",
+  "kind": "bug",
+  "status": "superseded",
+  "severity": "blocker",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E007"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0050"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E007-async-await-missettle.md",
+      "section": "",
+      "note": "- **Status:** FIXED — verified by C4/C5 terminal-completion regressions on 2026-09-09\n- **Severity:** **blocker** — the canonical `async { … await … }` composition returns garbage (`Some(None)`) with no error; wrong data propagates downstream",
+      "original_path": "docs/work/errors/E007-async-await-missettle.md"
+    }
+  ],
+  "acceptance": "Follow the canonical ticket; retain original error record.",
+  "resolution": {
+    "kind": "duplicate",
+    "ticket": "TASK-0050",
+    "note": "Same historically repaired invariant; keep original error identity and evidence."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0126-future-async-settles-prematurely-when-its-action-await-s-wrong-value-sil"
+}

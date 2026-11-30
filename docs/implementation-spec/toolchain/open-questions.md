@@ -11,14 +11,14 @@ claim.
 
 | Topic | Proposed contract | Owner |
 |---|---|---|
-| macOS storage convention | Use the same Unix-style user paths on supported macOS and Linux by default; honor XDG and Archon overrides. A package manager may choose another prefix while preserving lifecycle separation. | [`host-storage-and-installation.md`](../../specs/toolchain/host-storage-and-installation.md) |
-| Project selector filename | Use `Archon.toolchain.toml`, separate from package publication metadata. | [`toolchain-selection-and-channels.md`](../../specs/toolchain/toolchain-selection-and-channels.md) |
-| Version forms and dirty-source rules | Stable `MAJOR.MINOR.PATCH`; clean dev and nightly versions include UTC date and source revision; dirty local builds use a dev version with source-snapshot fingerprint; stable and nightly require clean trees. | [`toolchain-publication.md`](../../specs/toolchain/toolchain-publication.md) |
-| Executable compatibility identity | Derive portable executable compatibility from the versioned executable compatibility record, including bytecode/emitter/runtime/native-anchor/profile/operand-frame dimensions. | [`toolchain-compatibility.md`](../../specs/toolchain/toolchain-compatibility.md) |
-| BuildKey dependency granularity | Bind the exact dependency artifact digest and interface digest; do not substitute a package name or compatibility class. | [`builds-artifacts-and-caches.md`](../../specs/toolchain/builds-artifacts-and-caches.md) |
-| Package publication policy | V1 rejects path dependencies in both normal and development dependency declarations. | [`package-publication.md`](../../specs/toolchain/package-publication.md) |
-| Inspection protocol | Use `telos.artifact-inspection/v1` with a stable outer envelope and typed topic data. | [`artifact-inspection.md`](../../specs/toolchain/artifact-inspection.md) |
-| Diagnostic protocol | Use `telos.diagnostic/v1` NDJSON for structured diagnostics. | [`diagnostics-and-output.md`](../../specs/toolchain/diagnostics-and-output.md) |
+| macOS storage convention | Use the same Unix-style user paths on supported macOS and Linux by default; honor XDG and Archon overrides. A package manager may choose another prefix while preserving lifecycle separation. | [`host-storage-and-installation.md`](../../spec/toolchain/host-storage-and-installation.md) |
+| Project selector filename | Use `Archon.toolchain.toml`, separate from package publication metadata. | [`toolchain-selection-and-channels.md`](../../spec/toolchain/toolchain-selection-and-channels.md) |
+| Version forms and dirty-source rules | Stable `MAJOR.MINOR.PATCH`; clean dev and nightly versions include UTC date and source revision; dirty local builds use a dev version with source-snapshot fingerprint; stable and nightly require clean trees. | [`toolchain-publication.md`](../../spec/toolchain/toolchain-publication.md) |
+| Executable compatibility identity | Derive portable executable compatibility from the versioned executable compatibility record, including bytecode/emitter/runtime/native-anchor/profile/operand-frame dimensions. | [`toolchain-compatibility.md`](../../spec/toolchain/toolchain-compatibility.md) |
+| BuildKey dependency granularity | Bind the exact dependency artifact digest and interface digest; do not substitute a package name or compatibility class. | [`builds-artifacts-and-caches.md`](../../spec/toolchain/builds-artifacts-and-caches.md) |
+| Package publication policy | V1 rejects path dependencies in both normal and development dependency declarations. | [`package-publication.md`](../../spec/toolchain/package-publication.md) |
+| Inspection protocol | Use `telos.artifact-inspection/v1` with a stable outer envelope and typed topic data. | [`artifact-inspection.md`](../../spec/toolchain/artifact-inspection.md) |
+| Diagnostic protocol | Use `telos.diagnostic/v1` NDJSON for structured diagnostics. | [`diagnostics-and-output.md`](../../spec/toolchain/diagnostics-and-output.md) |
 
 These choices close the product-level questions for planning, subject to
 ratification. Their implementation and acceptance evidence remain open in the

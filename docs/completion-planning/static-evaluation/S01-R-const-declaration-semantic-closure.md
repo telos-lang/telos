@@ -59,8 +59,8 @@ This is not yet the complete C00 C-01 gate.
 
 Primary specifications:
 
-- `docs/specs/source-declarations.md`;
-- `docs/specs/static-evaluation.md`, especially §15;
+- `docs/spec/lang/objects/source-declarations.md`;
+- `docs/spec/lang/typing/static-evaluation.md`, especially §15;
 - relevant class/member/implementation specifications.
 
 The established source contract is:

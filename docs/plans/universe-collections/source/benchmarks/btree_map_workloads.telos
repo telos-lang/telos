@@ -1,0 +1,171 @@
+//! Architectural benchmark workload source for BTreeMap.
+//!
+//! This file defines deterministic setup/work units but does not own timing.
+//! The perf harness should prepare fixtures outside the measured closure and
+//! record samples according to docs/perf/METHODOLOGY.md.
+
+from universe.collection.btree_map import BTreeMap
+from universe.collection.mutable_btree_map import MutBTreeMap
+from universe.collection.interval import Interval
+
+data BTreeLookupFixture(
+  map: BTreeMap<Int, Int>,
+  hits: Vector<Int, 16>,
+  misses: Vector<Int, 16>
+)
+
+class BTreeBenchData {
+  /// Ascending unique map with deterministic values.
+  Self.ascending(_ size: Int) -> BTreeMap<Int, Int> {
+    let mut map = BTreeMap<Int, Int>()
+    let mut i = 0
+    while i < size {
+      map = map.setting(i * 7 + 3, for: i)
+      i = i + 1
+    }
+    return map
+  }
+
+  /// Deterministic permutation of 0..<size using Fisher-Yates.
+  Self.permutation(_ size: Int, seed: Int) -> List<Int> {
+    let values = List<Int>.withCapacity(size)
+    let mut i = 0
+    while i < size {
+      values.append(i)
+      i = i + 1
+    }
+
+    let mut state = seed
+    i = size - 1
+    while i > 0 {
+      state = (state * 1103515245 + 12345) % 2147483647
+      let j = state % (i + 1)
+      values.swap(first: i, second: j).unwrap
+      i = i - 1
+    }
+    return values
+  }
+
+  Self.shuffled(_ size: Int, seed: Int) -> BTreeMap<Int, Int> {
+    let order = BTreeBenchData.permutation(size, seed: seed)
+    let mut map = BTreeMap<Int, Int>()
+    let mut i = 0
+    while i < order.size {
+      let key = order[i]
+      map = map.setting(key * 7 + 3, for: key)
+      i = i + 1
+    }
+    return map
+  }
+
+  Self.lookupFixture(_ size: Int) -> BTreeLookupFixture {
+    let map = BTreeBenchData.shuffled(size, seed: 17)
+    let step = if size < 16 { 1 } else { size ~/ 16 }
+
+    let hits: Vector<Int, 16> = [
+      0 * step, 1 * step, 2 * step, 3 * step,
+      4 * step, 5 * step, 6 * step, 7 * step,
+      8 * step, 9 * step, 10 * step, 11 * step,
+      12 * step, 13 * step, 14 * step, size - 1
+    ]
+
+    let misses: Vector<Int, 16> = [
+      -1, size + 1, size + 3, size + 5,
+      size + 7, size + 11, size + 13, size + 17,
+      size + 19, size + 23, size + 29, size + 31,
+      size + 37, size + 41, size + 43, size + 47
+    ]
+
+    return BTreeLookupFixture(map: map, hits: hits, misses: misses)
+  }
+}
+
+/// Measured bodies return a checksum so the caller can keep results observable.
+class BTreeBenchWork {
+  Self.lookupHits(_ fixture: BTreeLookupFixture) -> Int {
+    let mut checksum = 0
+    let mut i = 0
+    while i < fixture.hits.size {
+      match fixture.map.get(fixture.hits[i]) {
+        Option::Some(value) => { checksum = checksum + value }
+        Option::None => { checksum = checksum - 1 }
+      }
+      i = i + 1
+    }
+    return checksum
+  }
+
+  Self.lookupMisses(_ fixture: BTreeLookupFixture) -> Int {
+    let mut checksum = 0
+    let mut i = 0
+    while i < fixture.misses.size {
+      if fixture.map.get(fixture.misses[i]).isNone {
+        checksum = checksum + 1
+      }
+      i = i + 1
+    }
+    return checksum
+  }
+
+  Self.fullIteration(_ map: BTreeMap<Int, Int>) -> Int {
+    let mut checksum = 0
+    let cursor = map.iter
+    while let Option::Some(entry) = cursor.next {
+      checksum = checksum + entry.key + entry.value
+    }
+    return checksum
+  }
+
+  Self.rangeTenPercent(_ map: BTreeMap<Int, Int>) -> Int {
+    let low = map.size * 45 ~/ 100
+    let high = map.size * 55 ~/ 100
+    let cursor = map.entries(in: Interval<Int>.halfOpenRight(low, high))
+    let mut checksum = 0
+    while let Option::Some(entry) = cursor.next {
+      checksum = checksum + entry.value
+    }
+    return checksum
+  }
+
+  Self.persistentReplace(_ map: BTreeMap<Int, Int>, _ key: Int) -> BTreeMap<Int, Int> {
+    return map.setting(-1, for: key)
+  }
+
+  Self.persistentInsert(_ map: BTreeMap<Int, Int>, _ key: Int) -> BTreeMap<Int, Int> {
+    return map.setting(key * 7 + 3, for: key)
+  }
+
+  Self.persistentRemove(_ map: BTreeMap<Int, Int>, _ key: Int) -> BTreeMap<Int, Int> {
+    return map.removing(key)
+  }
+
+  Self.buildAscending(_ size: Int) -> BTreeMap<Int, Int> {
+    return BTreeBenchData.ascending(size)
+  }
+
+  Self.buildShuffled(_ size: Int, seed: Int) -> BTreeMap<Int, Int> {
+    return BTreeBenchData.shuffled(size, seed: seed)
+  }
+
+  Self.mutableUpdateBatch(_ size: Int, _ rounds: Int) -> Int {
+    let map = MutBTreeMap<Int, Int>()
+    let mut i = 0
+    while i < size {
+      map.insert(i, for: i)
+      i = i + 1
+    }
+
+    let mut checksum = 0
+    let mut r = 0
+    while r < rounds {
+      i = 0
+      while i < size {
+        map.insert(r + i, for: i)
+        i = i + 1
+      }
+      checksum = checksum + map.size
+      r = r + 1
+    }
+    return checksum
+  }
+}

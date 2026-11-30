@@ -125,8 +125,8 @@ docs/workflow/sol-principal-architect-project-doctrine.md   # if present live
 Begin with:
 
 ```text
-docs/specs/README.md
-docs/specs/generic-constraints.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
 ```
 
 Then read the authoritative live equivalents for:

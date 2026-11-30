@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0362",
+  "area": "artifact",
+  "title": "Triage static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "G-1",
+      "note": "Gate failure; baseline unknown.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-compiler-artifact",
+    "target": "semantic_world_callable_analysis_test",
+    "name": "static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set",
+    "command": "cargo test -p telos-compiler-artifact --test semantic_world_callable_analysis_test static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0362-triage-static-budget-kinds-round-trip-in-schema-v9-and-v8-keeps-its-old"
+}

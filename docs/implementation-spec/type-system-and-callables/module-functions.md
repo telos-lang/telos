@@ -4,7 +4,7 @@
 
 **Implements:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), as amended by [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md) and [TDR-0107](../../decisions/accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md)
 
-**Normative owners:** [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md), [Execution Contexts](../../specs/callables/execution-contexts.md), [Methods](../../specs/callables/methods.md)
+**Normative owners:** [Module Functions](../../spec/lang/callables/functions.md), [Dispatch](../../spec/lang/dispatch/README.md), [Execution Contexts](../../spec/lang/callables/execution-contexts.md), [Methods](../../spec/lang/dispatch/typed-callables.md)
 
 ## 1. Current state
 
@@ -18,7 +18,7 @@
 | Unqualified calls | local binding, then implicit `self` dispatch | [`telos-semantic/src/checker/expression.rs:4738`](../../../telos-semantic/src/checker/expression.rs) (`synthesize_unqualified_call`) |
 | Module globals | `ModuleObject::globals` / `name_to_slot` | [`telos-core/src/chunk.rs:370`](../../../telos-core/src/chunk.rs) |
 | Workaround in use | `let erf = &SpecialKernel.erf(_)`; `data Gamma()` plus `@class` methods | [`packages/numerics/src/special/.telos:6`](../../../packages/numerics/src/special/.telos) |
-| Name resolution | lexical value binding first, then implicit receiver (`DSP-NAME-RESOLUTION-BEFORE-APPLICATION`) | [Dispatch](../../specs/callables/dispatch.md) |
+| Name resolution | lexical value binding first, then implicit receiver (`DSP-NAME-RESOLUTION-BEFORE-APPLICATION`) | [Dispatch](../../spec/lang/dispatch/README.md) |
 
 ## 2. Syntax and AST
 
@@ -73,7 +73,7 @@ environment only.
 
 ## 5. Resolution
 
-Extend the unqualified-call resolver with step 2 ([Module Functions, resolution](../../specs/callables/functions.md)):
+Extend the unqualified-call resolver with step 2 ([Module Functions, resolution](../../spec/lang/callables/functions.md)):
 
 ```text
 resolve(name, σ, scope):
@@ -147,7 +147,7 @@ does not rewrite provenance.
 
 1. `packages/numerics/src/special/.telos`: replace function-like aliases such as `erf`, `erfc`, `logErfc`, `logFactorial`, and `logChoose` with ordinary Telos `fn` declarations whose bodies call `SpecialKernel`. These remain Telos implementations even if optimized to direct calls or inlined. Keep the `Gamma`/`Beta`/`Normal`/`Combinatorics` namespaces as data with class-side methods, since the spec defines them as family namespaces.
 2. Search Universe and examples for `let name = &X.method(...)` aliases exported as functions; convert those that are documented as functions.
-3. The spec claim "no source-level free functions" is gone ([Generic Constraints](../../specs/generic-constraints.md)); remove matching statements in tooling docs as they come up.
+3. The spec claim "no source-level free functions" is gone ([Generic Constraints](../../spec/lang/typing/generic-constraints.md)); remove matching statements in tooling docs as they come up.
 
 ## 10. Tests
 

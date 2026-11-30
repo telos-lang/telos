@@ -196,11 +196,11 @@ Predecessor:
 - docs/implementation/LANG006/LANG006.C1/LANG006.C1.P3-handoff.md
 
 Normative/current semantic authority:
-- docs/specs/callables/arguments.md
-- docs/specs/iterator.md
-- docs/specs/objects/traits.md
-- docs/specs/generic-constraints.md
-- docs/specs/source-declarations.md
+- docs/spec/lang/callables/arguments.md
+- docs/spec/next/iteration/iterator.md
+- docs/spec/lang/objects/traits.md
+- docs/spec/lang/typing/generic-constraints.md
+- docs/spec/lang/objects/source-declarations.md
 - the effective subscript/index specification or accepted decision named by the live source
 - the effective semantic evidence/analysis-status specification used by SEMA
 - accepted index/subscript and iteration decision records referenced by those specs
@@ -251,7 +251,7 @@ The implementation must preserve these accepted rules.
 
 #### Argument expansion
 
-`docs/specs/callables/arguments.md` owns the `*` contract:
+`docs/spec/lang/callables/arguments.md` owns the `*` contract:
 
 ```text
 Unit
@@ -271,7 +271,7 @@ A real iterator's own errors/control effects propagate normally.
 
 #### Iteration
 
-`docs/specs/iterator.md` and accepted `LANG005.C6` state:
+`docs/spec/next/iteration/iterator.md` and accepted `LANG005.C6` state:
 
 ```text
 semantic analysis
@@ -290,7 +290,7 @@ A value does not become canonically iterable merely by exposing members named `i
 
 #### Traits and conformances
 
-`docs/specs/objects/traits.md` requires structured conformance evidence including:
+`docs/spec/lang/objects/traits.md` requires structured conformance evidence including:
 
 ```text
 selected conformance
@@ -307,7 +307,7 @@ Trait requirements, defaults, witnesses, and conformances retain distinct semant
 
 #### Visibility
 
-`docs/specs/source-declarations.md` and completed `LANG006.C1` own visibility. TEST002 must preserve:
+`docs/spec/lang/objects/source-declarations.md` and completed `LANG006.C1` own visibility. TEST002 must preserve:
 
 ```text
 default visibility = Public

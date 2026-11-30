@@ -5,7 +5,7 @@
 - Date: 2026-10-11
 - Supersedes: none
 - Amends: [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md)
-- Related: [TDR-0028](./0028-collections-representation-and-literals.md), [TDR-0033](./0033-amend-floor-admit-collection-container-primitives.md), [TDR-0063](./0063-admit-bytes-native-octet-buffer.md), and [`collection-families.md`](../../specs/collection-families.md)
+- Related: [TDR-0028](./0028-collections-representation-and-literals.md), [TDR-0033](./0033-amend-floor-admit-collection-container-primitives.md), [TDR-0063](./0063-admit-bytes-native-octet-buffer.md), and [`collection-families.md`](../../spec/universe/collection/collection-families.md)
 - Implementation record: [`COLL006.C1.P6-native-floor-consultation.md`](../../implementation/COLL006/COLL006.C1/COLL006.C1.P6-native-floor-consultation.md)
 
 The user accepted this amendment as written on 2026-10-11. It is the scoped

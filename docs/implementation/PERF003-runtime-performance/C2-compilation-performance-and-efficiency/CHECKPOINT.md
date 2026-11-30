@@ -71,7 +71,7 @@ source-free VM execution is not implemented or verified.
   publication by recursively stable member keys; scoped unions remain
   unchanged; final type-recipe IDs and their references do not depend on
   first-seen traversal. The executable type-recipe contract is recorded in
-  `docs/specs/compiler-artifacts/telosc.md`.
+  `docs/spec/compiler/telosc.md`.
 - The prior cross-process mismatch was caused by runtime root resolution, not
   by unstable semantic input or metadata fingerprints. In the two-process
   discriminator, both source inputs and the `Interval` exact metadata root
@@ -220,7 +220,7 @@ P7 remains `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`. Independent certification 
 - R.G7 test revision: `c1524361b9606dc537671997fe5069f2aa66035b`.
 - Artifact: 15,936,496 bytes; BLAKE3-256 `b91ccc4e6011c2789c6e20861e6d6d98908074bb45461d54b5bd8885ca9665bf`.
 - Whole-load allocation N: 373,069,634 bytes; independent request count matches; N−1 fails typed; retry succeeds.
-- R.G6/R.G7 reports: [audit report](../../../perf003-p7-audit/REPORT.md), [certification matrix](../../../perf003-p7-audit/R.G6-R.G7-CERTIFICATION.md), [T6 report](P7-R1/PERF003.C2.P7-R.T6-performance-report.md).
+- R.G6/R.G7 reports: [audit report](../../../perf/runs/2026-10-19-perf003-p7/REPORT.md), [certification matrix](../../../perf/runs/2026-10-19-perf003-p7/R.G6-R.G7-CERTIFICATION.md), [T6 report](P7-R1/PERF003.C2.P7-R.T6-performance-report.md).
 - Evidence publication revision: `99768ecfed6b5d0f33ac9b2a6239a5af07aeec96`.
 - Workspace commands remain baseline-blocked by 412 stale semantic API fixtures, reproduced at clean predecessor `08e2b2f5`; this does not block the focused P7 gates.
 - Runtime suite: 20/20 attempts have `RUNTIME_ERROR`; the harness output field is empty. No runtime speed or cause is claimed.
@@ -1635,7 +1635,7 @@ must survive. Global-empty table assertions are stale fixture assumptions.
   alias dependents, cached shells/static definitions, and retained resolver forms.
   Unaffected canonical and valid local aliases survive, including valid→cycle→valid.
 - Adviser confirmed foreign inherent implementations of canonical declarations
-  are forbidden by `docs/specs/objects/impl.md`; strict parent collisions remain.
+  are forbidden by `docs/spec/lang/objects/impl.md`; strict parent collisions remain.
 - Independent focused review found a computed-key readiness consumer; corrected
   to exact dependency evidence. No remaining actionable review findings.
 

@@ -3245,8 +3245,8 @@ phase reasoning, if current public compiler architecture still needs them.
 ### T10.6 No overload tie-break
 
 Current language specifications state that parameter/result types do not create
-same-selector overloads (`docs/specs/objects/impl.md` and
-`docs/specs/objects/traits.md`). Therefore the requested Array/Vector,
+same-selector overloads (`docs/spec/lang/objects/impl.md` and
+`docs/spec/lang/objects/traits.md`). Therefore the requested Array/Vector,
 List/Array, List/Vector, and three-family type-overload matrix is not expressible
 in the current language. Do not introduce a new overload model for P4.
 

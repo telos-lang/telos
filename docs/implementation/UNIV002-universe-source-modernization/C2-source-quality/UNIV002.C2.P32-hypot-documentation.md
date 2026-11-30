@@ -52,13 +52,13 @@ behavior. No method-level comment currently documents this contract.
 
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P31 walkthrough and handoff.
-- `docs/specs/numeric-math.md` §2.
+- `docs/spec/universe/math.md` §2.
 - `packages/universe/src/math/float_kernel.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` §2 is normative. It places `hypot(x, y)` in the
+`docs/spec/universe/math.md` §2 is normative. It places `hypot(x, y)` in the
 binary Float function set and specifies Rust `f64` IEEE binary64 behavior for
 Float functions, without promising identical final bits across hosts. This
 plan documents only that backend contract and does not amend the spec.

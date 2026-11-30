@@ -34,7 +34,7 @@ verification: UNVERIFIED
 
 ### Constructor authority
 
-`docs/specs/objects/classes.md` says `@constructor` provides the ordinary class-side factory and instance initializer. `RangeMap` keeps its `@constructor new()` and overloaded `@constructor new(root:, size:)`; the redundant `@class new()` had the same zero-argument selector and is removed.
+`docs/spec/lang/objects/classes.md` says `@constructor` provides the ordinary class-side factory and instance initializer. `RangeMap` keeps its `@constructor new()` and overloaded `@constructor new(root:, size:)`; the redundant `@class new()` had the same zero-argument selector and is removed.
 
 ### Not established
 

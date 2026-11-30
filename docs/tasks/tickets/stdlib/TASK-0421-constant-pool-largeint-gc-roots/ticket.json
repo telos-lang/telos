@@ -1,0 +1,28 @@
+{
+  "id": "TASK-0421",
+  "area": "stdlib",
+  "title": "Constant-pool `LargeInt` GC roots",
+  "kind": "investigation",
+  "status": "deferred",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/deferred/numeric-followups.md",
+      "section": "Constant-pool `LargeInt` GC roots",
+      "note": "| Constant-pool `LargeInt` GC roots | Must be verified against the compiled-constant lifetime; guessing risks dangling heap references. | Before compile-time LargeInt constants ship: prove tracing or add a root and a GC-stress golden. |",
+      "original_path": "docs/work/deferred/numeric-followups.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0421-constant-pool-largeint-gc-roots"
+}

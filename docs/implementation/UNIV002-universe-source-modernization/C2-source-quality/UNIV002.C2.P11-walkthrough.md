@@ -20,7 +20,7 @@ Added one documentation comment immediately above `Reader.map` in
 The deferred closure runs the original Reader with the supplied environment,
 then applies `f` to the produced value. The comment adds no eager-execution,
 callback-count, purity, exception, or memoization promise. The general
-value-call protocol appears in `docs/specs/callables/callable-values.md`
+value-call protocol appears in `docs/spec/lang/callables/callable-values.md`
 §Value application.
 
 ## Scope review

@@ -6,7 +6,7 @@
 | Phases | 2b (per-value static `data`; static terms leave the type store), 7 (the `const` contract) |
 | Depends on | Phase 2b: P1 phase 1 (T2, T5, T6). Phase 7: phase 2b, P3 (module functions, for `const fn`), P5 (static `is` and type patterns share the membership plans) |
 | Unblocks | P1 phase 3 (static `Kind` values), P4 phase 4 (static data for `Kind`, `TypeShape`, `Argument`), P4 phase 5 (`const native` protocol registration) |
-| Normative authority | [Static Evaluation](../../../specs/static-evaluation.md) §1–§20; [`type.data`](../../../specs/typing/type/type.data.md) T0850–T0875; [`type.static-value`](../../../specs/typing/type/type.static-value.md) T0250–T0264; [Source Declarations](../../../specs/source-declarations.md) §1 (modifier order); [`.telosc`](../../../specs/compiler-artifacts/telosc.md) "Static bodies for `const` callables"; [Data Objects](../../../specs/objects/data-objects.md); [Type Members](../../../specs/type-members.md) (associated `data`) |
+| Normative authority | [Static Evaluation](../../../spec/lang/typing/static-evaluation.md) §1–§20; [`type.data`](../../../spec/lang/typing/type/type.data.md) T0850–T0875; [`type.static-value`](../../../spec/lang/typing/type/type.static-value.md) T0250–T0264; [Source Declarations](../../../spec/lang/objects/source-declarations.md) §1 (modifier order); [`.telosc`](../../../spec/compiler/telosc.md) "Static bodies for `const` callables"; [Data Objects](../../../spec/lang/product/README.md); [Type Members](../../../spec/lang/typing/type-members.md) (associated `data`) |
 | Decisions | [TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md), [TDR-0100](../../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0101](../../../decisions/accepted/0101-classifiers-are-proper-types.md) §1 (vocabulary) |
 | Draft input | [static-data-and-const-contract.md](../static-data-and-const-contract.md) |
 | Shared decisions | [README](../README.md) AD-1, AD-2, AD-8, AD-9, AD-10 |
@@ -140,7 +140,7 @@ Rules: `Int`/`Float`/`String`/`Symbol`/`Bool`/`Char`/`Unit` values by their cano
 
 ### 5.2 `type data` and associated static domains
 
-`type data D { … }` parses as `data D { … }` and emits `data.retired-type-data` (error) with the fix-it that deletes `type `. `AlgebraicPhase::Static` and `parse_type_data` are deleted. An associated `type data` member becomes an associated `data` member: `StaticDomainData::Associated { declaration, owner_arguments }` becomes the applied type `Applied { origin: Nominal(associated data declaration), arguments: owner_arguments }`, using the owner and placement checks of [Type Members](../../../specs/type-members.md) unchanged (`TypeMemberDomain` for those members points at the data declaration).
+`type data D { … }` parses as `data D { … }` and emits `data.retired-type-data` (error) with the fix-it that deletes `type `. `AlgebraicPhase::Static` and `parse_type_data` are deleted. An associated `type data` member becomes an associated `data` member: `StaticDomainData::Associated { declaration, owner_arguments }` becomes the applied type `Applied { origin: Nominal(associated data declaration), arguments: owner_arguments }`, using the owner and placement checks of [Type Members](../../../spec/lang/typing/type-members.md) unchanged (`TypeMemberDomain` for those members points at the data declaration).
 
 ### 5.3 Static construction and materialization (phase 2b)
 
@@ -365,7 +365,7 @@ hash includes every semantic input that can change execution or static results.
 #### T1. Close the P2 specification gaps
 
 - **Goal.** Resolve SG-P2-1 … SG-P2-5 (§11) by amending the owning specifications; rerun `registry`.
-- **Files.** `docs/specs/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/specs/typing/type/type.data.md` (`data.retired-type-data`), `docs/specs/compiler-artifacts/telosc.md` (static-body semantic hash and source-map separation; use normative `STATIC_BODIES` section tag 8 and schema 1), `docs/specs/vm/bytecodes.md` (none for P2).
+- **Files.** `docs/spec/lang/typing/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/spec/lang/typing/type/type.data.md` (`data.retired-type-data`), `docs/spec/compiler/telosc.md` (static-body semantic hash and source-map separation; use normative `STATIC_BODIES` section tag 8 and schema 1), `docs/spec/arch/vm/bytecodes.md` (none for P2).
 
 #### T2. Static values leave the type store
 

@@ -63,7 +63,7 @@ Verified at plan start:
   classifier and already includes P5 Array/Slice/Buffer work.
 - Public Map/Set implementations live in
   `telos-core/core/universe/src/collections/{map,set}.telos`.
-- `docs/specs/README.md` is the current specification authority index; it has
+- `docs/spec/README.md` is the current specification authority index; it has
   no Map/Set or new ordered-hash collection specification. The accepted TDR
   records and C1 architecture documents supply the extant implementation
   direction, but do not fully specify the new public selector surfaces.

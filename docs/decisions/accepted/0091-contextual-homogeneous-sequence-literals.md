@@ -5,7 +5,7 @@
 - Date: 2026-10-09
 - Supersedes: none
 - Amends: [TDR-0025](./0025-list-literal-syntax.md) and [TDR-0028](./0028-collections-representation-and-literals.md) for bracket-literal family selection, defaults, and lowering authority
-- Related: `COLL006.C1`; [Sequence Literals](../../specs/sequence-literals.md); [Static Evaluation](../../specs/static-evaluation.md); [TDR-0049](./0049-index-operator-as-real-selector.md); [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)
+- Related: `COLL006.C1`; [Sequence Literals](../../spec/lang/collection/sequence-literals.md); [Static Evaluation](../../spec/lang/typing/static-evaluation.md); [TDR-0049](./0049-index-operator-as-real-selector.md); [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)
 
 ## Context
 
@@ -43,7 +43,7 @@ literal's spreads are resolved. Element type and extent are never invented
 from an empty literal: ordinary inference must provide their evidence.
 
 Static sequence evaluation follows the static-value and materialization rules
-owned by `docs/specs/static-evaluation.md`. A closed static `Vector<T, N>` value
+owned by `docs/spec/lang/typing/static-evaluation.md`. A closed static `Vector<T, N>` value
 requires exact extent evidence. If a required Vector identity spread retains a
 symbolic extent, static evaluation remains symbolic and publishes no closed
 sequence value; reduction may proceed once the extent is a closed static

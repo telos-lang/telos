@@ -1,0 +1,31 @@
+{
+  "id": "TASK-0118",
+  "area": "semantic",
+  "title": "An unannotated `let mut` local read after an opaque call carried no type, so a closure returning it under-constrained its generic call",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/mut-local-literal-underconstrains-closure.md",
+      "section": "",
+      "note": "**Status:** fixed in `reconcile_binding_contract_for_opaque_current` (`telos-semantic/src/checker/binding.rs`). `packages/parse/tests/clients/dsl-test.telos` no longer annotates its `let mut` locals.\nBudget exhaustion and an under-constrained closure result in generic call inference still produce no diagnostic when the call status is otherwise unrecorded.",
+      "original_path": "docs/audit/mut-local-literal-underconstrains-closure.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0118-an-unannotated-let-mut-local-read-after-an-opaque-call-carried-no-type-s"
+}

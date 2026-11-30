@@ -14,7 +14,7 @@
 
 Telos strings previously supported only single-line interpreted literals delimited by `"..."` with interpolation `\(expr)`. Physical newlines inside `"..."` were rejected with `string.raw_newline`.
 
-Multiline text blocks were deferred in PDR-0029 and tracked in `docs/work/deferred/multiline-string-literals.md` and analyzed in `docs/work/analyses/multiline-string-literals.md`.
+Multiline text blocks were deferred in PDR-0029 and tracked in `docs/tasks/evidence/imported/deferred/multiline-string-literals.md` and analyzed in `docs/work/analyses/multiline-string-literals.md`.
 
 ## Decision
 

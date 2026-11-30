@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0137",
+  "area": "toolchain",
+  "title": "`archon doc --dependencies` fails: telos-docs prerender 404",
+  "kind": "failure",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-004"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/issues/F-004-archon-doc-prerender-404.md",
+      "section": "",
+      "note": "**Status:** resolved.\narchon: documentation failed: the telos-docs build failed (exit status: 1)",
+      "original_path": "docs/failures/issues/F-004-archon-doc-prerender-404.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/toolchain/TASK-0137-archon-doc-dependencies-fails-telos-docs-prerender-404"
+}

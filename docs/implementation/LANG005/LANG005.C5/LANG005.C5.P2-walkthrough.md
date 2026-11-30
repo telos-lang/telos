@@ -59,7 +59,7 @@ runtime projection solving, or broader projection syntax.
 - `telos-semantic/src/source_index`: canonical projection occurrence
   attachment through existing source-index machinery.
 - semantic capability, query, incremental, and editor integration tests.
-- `docs/specs/objects/traits.md`, C5 checkpoint/guidance, and these P2 records.
+- `docs/spec/lang/objects/traits.md`, C5 checkpoint/guidance, and these P2 records.
 
 ## 5. Durable interfaces and invariants
 

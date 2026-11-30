@@ -1,0 +1,36 @@
+{
+  "id": "TASK-0226",
+  "area": "compiler",
+  "title": "Triage test_dispatch_setter_name_put_value",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [
+    "TASK-0141"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "section": "Appendix",
+      "note": "Partial run; panic text absent for most rows, no baseline comparison.",
+      "original_path": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-core --test core compiler_declaration_dispatch::test_dispatch_setter_name_put_value -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-core",
+    "target": "core",
+    "name": "compiler_declaration_dispatch::test_dispatch_setter_name_put_value",
+    "command": "cargo test -p telos-core --test core compiler_declaration_dispatch::test_dispatch_setter_name_put_value -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/compiler/TASK-0226-triage-test-dispatch-setter-name-put-value"
+}

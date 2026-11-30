@@ -54,13 +54,13 @@ changing the implementation.
 
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P32 walkthrough and handoff.
-- `docs/specs/numeric-math.md` §3.
+- `docs/spec/universe/math.md` §3.
 - `packages/universe/src/math/reduction.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative. It specifies `mean(values)` as the
+`docs/spec/universe/math.md` is normative. It specifies `mean(values)` as the
 finite-Float mean and says empty input raises `ArgumentError`. It also
 specifies that reductions consume inputs once in encounter order. This plan
 updates one summary comment to state the mean and empty-input contract; it

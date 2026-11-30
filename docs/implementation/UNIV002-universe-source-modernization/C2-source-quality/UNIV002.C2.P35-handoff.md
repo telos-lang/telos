@@ -13,7 +13,7 @@ verification: FOCUSED_TESTED
 
 P35 is complete at source commit `465ee0ce3bd1663c77976bb95f03e4521ab549ed`.
 It changed only the `FloatReduction.logAddExp` summary comment to state the
-existing NaN and infinity behavior from `docs/specs/numeric-math.md` §3.
+existing NaN and infinity behavior from `docs/spec/universe/math.md` §3.
 
 The exact diff, scoped whitespace check, and committed-tree inventory
 reconciliation passed. The source tree retains 174 MOD1 `.telos` paths and 21

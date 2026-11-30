@@ -14,7 +14,7 @@ benchmarks
 docs/__unstructured__
 docs/.obsidian
 docs/work
-docs/perf003-p7-audit
+docs/perf/runs/2026-10-19-perf003-p7
 .worktrees
 .agents
 .cargo

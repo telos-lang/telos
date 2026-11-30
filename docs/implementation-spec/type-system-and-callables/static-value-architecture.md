@@ -4,7 +4,7 @@
 **Repository:** `telos-lang/telos`  
 **Observed revision:** `d70b637c841a82deff47f92c19f16b25e8ba805b` (`main`, 2026-10-31)  
 **Implements:** [TDR-0098 — Static `data` is decided per value](../../decisions/accepted/0098-static-data-is-decided-per-value.md), [TDR-0100 — `const` is the static-call contract](../../decisions/accepted/0100-const-is-the-static-call-contract.md)  
-**Normative owners:** [Static Evaluation](../../specs/static-evaluation.md), [`type.static-value`](../../specs/typing/type/type.static-value.md), [`type.data`](../../specs/typing/type/type.data.md), [Sequence Literals](../../specs/sequence-literals.md), [Type Tests](../../specs/typing/type-tests.md), [Telosc](../../specs/compiler-artifacts/telosc.md)  
+**Normative owners:** [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md), [`type.data`](../../spec/lang/typing/type/type.data.md), [Sequence Literals](../../spec/lang/collection/sequence-literals.md), [Type Tests](../../spec/lang/typing/type-tests.md), [Telosc](../../spec/compiler/telosc.md)
 **Related implementation program:** [P2 — Static data and the `const` contract](plans/P2-static-data-and-const.md)
 
 ---

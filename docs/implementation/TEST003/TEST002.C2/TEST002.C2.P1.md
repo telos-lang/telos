@@ -260,22 +260,22 @@ docs/implementation/test/TEST002-baseline-stabilization/C1-semantic-core-baselin
 ### Retained runtime audits
 
 ```text
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md
-docs/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md
+docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md
 ```
 
 ### Normative / accepted behavioral authority
 
 ```text
-docs/specs/callables/dispatch.md
-docs/specs/vm/bytecodes.md
-docs/specs/vm/vm-execution-model.md
+docs/spec/lang/dispatch/README.md
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/vm/execution.md
 docs/spec/library/numbers/numeric-tower.md
 docs/spec/library/numbers/float-protocol.md
 docs/spec/current/stdlib/stream-protocol.md
@@ -365,9 +365,9 @@ This plan fixes the following architectural choices:
 
 ### 5.4 Known specification conflict
 
-`docs/specs/callables/dispatch.md` describes stable Method-definition-owned lexical `super` identity.
+`docs/spec/lang/dispatch/README.md` describes stable Method-definition-owned lexical `super` identity.
 
-Current `docs/specs/vm/bytecodes.md` still describes a `definingClass` operand resolved at runtime.
+Current `docs/spec/arch/vm/bytecodes.md` still describes a `definingClass` operand resolved at runtime.
 
 For C2, callable dispatch semantics win. T3 must change VM bytecode documentation to the stable-anchor design.
 
@@ -899,8 +899,8 @@ Private GC/frame tests may correctly live as `#[cfg(test)]` unit tests inside ru
 ### 11.3 Expected specification/state docs
 
 ```text
-docs/specs/vm/bytecodes.md
-docs/specs/vm/vm-execution-model.md        # only if old super/native wording is affected
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/vm/execution.md        # only if old super/native wording is affected
 docs/implementation/test/TEST002-baseline-stabilization/PROGRAM.md
 docs/implementation/test/TEST002-baseline-stabilization/C2-runtime-correctness-remediation/CHECKPOINT.md
 .../TEST002.C2.P1-runtime-correctness-remediation.md
@@ -1646,14 +1646,14 @@ telos-core/src/diagnostics/disassembly*        bytecode display if applicable
 telos-core/tests/core/repl/session.rs
 telos-core/tests/core/observability/super_disassembly.rs
 telos-core/tests/core/collections/outgoing_packs_completion.rs
-docs/specs/vm/bytecodes.md
+docs/spec/arch/vm/bytecodes.md
 ```
 
 Search all:
 
 ```sh
 rg -n 'ClosureObject \{' telos-core/src
-rg -n 'SuperSend|SuperSendPack|defining_class' telos-core/src telos-core/tests docs/specs/vm
+rg -n 'SuperSend|SuperSendPack|defining_class' telos-core/src telos-core/tests docs/spec/arch/vm
 ```
 
 ### Source of truth
@@ -1746,7 +1746,7 @@ If a current production path intentionally clones a Method closure, clone the an
 
 ### Required documentation change
 
-Update `docs/specs/vm/bytecodes.md` to describe anchor-carried super.
+Update `docs/spec/arch/vm/bytecodes.md` to describe anchor-carried super.
 
 Only update `vm-execution-model.md` if it explicitly retains the old defining-name operand.
 
@@ -3385,8 +3385,8 @@ Prove the integrated C2 correction, remove stale authority paths, update durable
 ### Files
 
 ```text
-docs/specs/vm/bytecodes.md
-docs/specs/vm/vm-execution-model.md             # only if affected
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/vm/execution.md             # only if affected
 docs/implementation/test/TEST002-baseline-stabilization/PROGRAM.md
 docs/implementation/test/TEST002-baseline-stabilization/C2-runtime-correctness-remediation/CHECKPOINT.md
 .../TEST002.C2.P1-runtime-correctness-remediation-walkthrough.md
@@ -3852,7 +3852,7 @@ rg -n 'defining_class|defining_idx' \
   telos-core/src/bytecode.rs \
   telos-core/src/compiler \
   telos-core/src/vm/dispatch.rs \
-  docs/specs/vm/bytecodes.md
+  docs/spec/arch/vm/bytecodes.md
 ```
 
 Expected: zero references representing lexical super authority.

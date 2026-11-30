@@ -1,0 +1,13 @@
+// Research probe: current bounded mutable and immutable exact-extent storage.
+// Not a production test. Run through ../scripts/run-source-probes.sh.
+
+let buffer = Buffer<Int>(8)
+buffer.push(10)
+buffer.push(20)
+buffer.push(30)
+print(buffer.size)
+print(buffer.at(1))
+
+let fixed: Vector<Int, 4> = [1, 2, 3, 4]
+print(fixed.size)
+print(fixed[2])

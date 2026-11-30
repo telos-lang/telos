@@ -66,8 +66,8 @@ checker/expression.rs::apply_binary_operation_from_typed
   -> no conditional selected-call lowering product
 ```
 
-`docs/specs/objects/impl.md` requires proven applicability before a conditional
-member enters the available surface. `docs/specs/callables/dispatch.md` separately
+`docs/spec/lang/objects/impl.md` requires proven applicability before a conditional
+member enters the available surface. `docs/spec/lang/dispatch/README.md` separately
 defines ordinary terminal misses and `doesNotUnderstand`. Neither establishes
 that the word unavailable universally means compile-time rejection.
 

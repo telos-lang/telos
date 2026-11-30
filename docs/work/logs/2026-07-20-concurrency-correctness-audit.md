@@ -18,12 +18,12 @@ queue, no fixed resumer). Six defects filed/updated in `docs/errors/`:
 
 | ID | One line | Severity |
 |----|----------|----------|
-| [E002](../errors/E002-fiber-floor-upvalue-crash.md) (re-confirmed) | Fiber failure drops open upvalues → deterministic VM panic (`dispatch.rs:1094`) | blocker |
-| [E007](../errors/E007-async-await-missettle.md) (new) | `Future.async { … await … }` settles `Some(None)`; real result delivered to the pump and discarded | blocker |
-| [E008](../errors/E008-double-schedule-kills-run.md) (new) | Double-`System.schedule` of one fiber kills the run via the resume-refusal channel | major |
-| [E009](../errors/E009-return-in-fiber-entry-deadframe.md) (new) | Explicit `return` in a fiber entry always `DeadFrameError`s | major |
-| [E003](../errors/E003-schedule-pump-arity.md) (re-confirmed, sharpened) | Arity-1 scheduled entry detonates at drain, misattributed to `try`, drops the rest of the queue | major |
-| [E010](../errors/E010-pump-swallows-task-errors.md) (new) | Pumps swallow captured task errors; `await`'s quiescence diagnostic masks the cause | major |
+| [E002](../../tasks/evidence/imported/errors/E002-fiber-floor-upvalue-crash.md) (re-confirmed) | Fiber failure drops open upvalues → deterministic VM panic (`dispatch.rs:1094`) | blocker |
+| [E007](../../tasks/evidence/imported/errors/E007-async-await-missettle.md) (new) | `Future.async { … await … }` settles `Some(None)`; real result delivered to the pump and discarded | blocker |
+| [E008](../../tasks/evidence/imported/errors/E008-double-schedule-kills-run.md) (new) | Double-`System.schedule` of one fiber kills the run via the resume-refusal channel | major |
+| [E009](../../tasks/evidence/imported/errors/E009-return-in-fiber-entry-deadframe.md) (new) | Explicit `return` in a fiber entry always `DeadFrameError`s | major |
+| [E003](../../tasks/evidence/imported/errors/E003-schedule-pump-arity.md) (re-confirmed, sharpened) | Arity-1 scheduled entry detonates at drain, misattributed to `try`, drops the rest of the queue | major |
+| [E010](../../tasks/evidence/imported/errors/E010-pump-swallows-task-errors.md) (new) | Pumps swallow captured task errors; `await`'s quiescence diagnostic masks the cause | major |
 
 ## Root-cause families (three, not six)
 

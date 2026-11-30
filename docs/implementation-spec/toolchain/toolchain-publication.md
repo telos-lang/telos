@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 
-**Product contract:** [`docs/specs/toolchain/toolchain-publication.md`](../../specs/toolchain/toolchain-publication.md)
+**Product contract:** [`docs/spec/toolchain/toolchain-publication.md`](../../spec/toolchain/toolchain-publication.md)
 
 This document defines the implementation of local toolchain candidate construction, verification, atomic installation, and optional channel promotion.
 

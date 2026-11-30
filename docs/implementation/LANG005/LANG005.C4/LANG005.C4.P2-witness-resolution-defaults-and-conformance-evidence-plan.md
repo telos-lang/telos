@@ -308,9 +308,9 @@ Read these in order before T1.
 
 ## 4.1 Normative language authority
 
-1. `docs/specs/objects/traits.md`
-2. `docs/specs/objects/impl.md`
-3. `docs/specs/objects/enums.md`
+1. `docs/spec/lang/objects/traits.md`
+2. `docs/spec/lang/objects/impl.md`
+3. `docs/spec/lang/objects/enums.md`
 4. authoritative callable/member specification
 5. authoritative visibility/access-control specification
 6. relevant generic-callable and type-relation specifications

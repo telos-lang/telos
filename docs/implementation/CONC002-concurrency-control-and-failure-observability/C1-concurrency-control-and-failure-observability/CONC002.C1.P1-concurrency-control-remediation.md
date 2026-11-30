@@ -114,9 +114,9 @@ The requested work is almost entirely owned by `telos-core/`.
 | `../../../__unstructured__/spec/current/system.md` | canonical `System` scheduler surface |
 | `../../../__unstructured__/spec/current/core/floor-census.md` | native floor inventory |
 | `docs/decisions/accepted/0030-fibers-and-futures-cooperative-concurrency.md` | accepted architectural rationale that must be amended where its Future-forward-compat assumption is no longer true |
-| `docs/work/errors/E007-async-await-missettle.md` | existing blocker for premature `Future.async` settlement |
-| `docs/work/errors/E008-double-schedule-kills-run.md` | existing high-severity duplicate queue failure |
-| `docs/work/errors/E010-scheduler-pump-swallows-task-errors.md` | adjacent open issue; compatibility constraint only, not part of this program |
+| `docs/tasks/evidence/imported/errors/E007-async-await-missettle.md` | existing blocker for premature `Future.async` settlement |
+| `docs/tasks/evidence/imported/errors/E008-double-schedule-kills-run.md` | existing high-severity duplicate queue failure |
+| `docs/tasks/evidence/imported/errors/E010-scheduler-pump-swallows-task-errors.md` | adjacent open issue; compatibility constraint only, not part of this program |
 
 ### Explicitly out of repository scope
 
@@ -446,7 +446,7 @@ Update comments that claim stronger equivalence than the runtime actually provid
 
 ## D-11 — `E010` remains outside this program
 
-`docs/work/errors/E010-scheduler-pump-swallows-task-errors.md` is a separate error-observation policy problem.
+`docs/tasks/evidence/imported/errors/E010-scheduler-pump-swallows-task-errors.md` is a separate error-observation policy problem.
 
 The new scheduler resume path must not accidentally make E010 worse or silently declare it fixed.
 
@@ -985,7 +985,7 @@ Primary:
 Secondary:
 
 - `telos-core/src/vm/gc.rs` — verify queue rooting remains correct.
-- `docs/work/errors/E008-double-schedule-kills-run.md` — reproducer.
+- `docs/tasks/evidence/imported/errors/E008-double-schedule-kills-run.md` — reproducer.
 
 Out of scope:
 

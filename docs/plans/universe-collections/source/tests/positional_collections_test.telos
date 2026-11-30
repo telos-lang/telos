@@ -1,0 +1,85 @@
+//! Public-semantic fixtures for incremental IndexedDict/OrderedSet index repair.
+
+from universe.collection.indexed_dict import IndexedDict
+from universe.collection.ordered_set import OrderedSet
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn indexedDictPositionalMutationsPreserveKeyLookupAndOrder() -> Unit {
+  let dict = IndexedDict<String, Int>()
+  dict.insert(10, for: "a")
+  dict.insert(30, for: "c")
+
+  dict.insert((key: "b", value: 20), at: 1).unwrap
+  expectEqual(dict.size, 3)
+  expectEqual(dict.entryAt(0), Option::Some((key: "a", value: 10)))
+  expectEqual(dict.entryAt(1), Option::Some((key: "b", value: 20)))
+  expectEqual(dict.entryAt(2), Option::Some((key: "c", value: 30)))
+
+  dict.move(0, to: 2).unwrap
+  expectEqual(dict.entryAt(0), Option::Some((key: "b", value: 20)))
+  expectEqual(dict.entryAt(1), Option::Some((key: "c", value: 30)))
+  expectEqual(dict.entryAt(2), Option::Some((key: "a", value: 10)))
+
+  expectEqual(dict.get("a"), Option::Some(10))
+  expectEqual(dict.get("b"), Option::Some(20))
+  expectEqual(dict.get("c"), Option::Some(30))
+
+  let removed = dict.removeAt(1).unwrap
+  expectEqual(removed, (key: "c", value: 30))
+  expectEqual(dict.size, 2)
+  expect(dict.get("c").isNone, message: "removed key absent")
+  expectEqual(dict.indexOfKey("a"), Option::Some(1))
+}
+
+@test
+fn indexedDictValueOverwriteDoesNotMoveRepresentative() -> Unit {
+  let dict = IndexedDict<String, Int>()
+  dict.insert(1, for: "x")
+  dict.insert(2, for: "y")
+
+  expectEqual(dict.insert(99, for: "x"), Option::Some(1))
+  expectEqual(dict.entryAt(0), Option::Some((key: "x", value: 99)))
+  expectEqual(dict.entryAt(1), Option::Some((key: "y", value: 2)))
+}
+
+@test
+fn orderedSetPositionalMutationsPreserveMembershipAndOrder() -> Unit {
+  let set = OrderedSet<String>()
+  set.add("a")
+  set.add("c")
+  set.insert("b", at: 1).unwrap
+
+  expectEqual(set.size, 3)
+  expectEqual(set.at(0), Option::Some("a"))
+  expectEqual(set.at(1), Option::Some("b"))
+  expectEqual(set.at(2), Option::Some("c"))
+
+  set.move(2, to: 0).unwrap
+  expectEqual(set.at(0), Option::Some("c"))
+  expectEqual(set.at(1), Option::Some("a"))
+  expectEqual(set.at(2), Option::Some("b"))
+
+  let previous = set.replaceAt(1, with: "d").unwrap
+  expectEqual(previous, "a")
+  expect(not set.contains("a"), message: "replaced member absent")
+  expect(set.contains("d"), message: "replacement present")
+  expectEqual(set.indexOf("d"), Option::Some(1))
+
+  expectEqual(set.removeAt(0).unwrap, "c")
+  expectEqual(set.at(0), Option::Some("d"))
+  expectEqual(set.at(1), Option::Some("b"))
+}
+
+@test
+fn orderedSetEqualReplacementIsPositionAndRepresentativeNoop() -> Unit {
+  let set = OrderedSet<String>()
+  set.add("same")
+  set.add("other")
+
+  let previous = set.replaceAt(0, with: "same").unwrap
+  expectEqual(previous, "same")
+  expectEqual(set.at(0), Option::Some("same"))
+  expectEqual(set.at(1), Option::Some("other"))
+}

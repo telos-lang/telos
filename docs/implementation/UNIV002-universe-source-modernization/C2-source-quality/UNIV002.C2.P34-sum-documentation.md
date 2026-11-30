@@ -51,7 +51,7 @@ sum contract in the numeric math specification.
 
 ## 4. Normative authority
 
-`docs/specs/numeric-math.md` §3 specifies a compensated finite-Float sum,
+`docs/spec/universe/math.md` §3 specifies a compensated finite-Float sum,
 zero for empty input, `ArgumentError` for non-finite input, and
 `NumericalRangeError` when the finite result is outside the binary64 range.
 This plan changes only a summary comment and makes no new numerical guarantee.

@@ -202,7 +202,7 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P10/LANG007.C4.P10-legacy-onto
 
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P5-implementation-plan.md
 
-docs/specs/static-evaluation.md
+docs/spec/lang/typing/static-evaluation.md
 docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md
 docs/decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md
 ```

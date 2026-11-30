@@ -21,7 +21,7 @@ verification: FOCUSED_TESTED
 
 ## Inherited decisions and limits
 
-- `docs/specs/numeric-math.md` is normative for `universe.math` integer
+- `docs/spec/universe/math.md` is normative for `universe.math` integer
   algorithms. The live LCM implementation agrees with the nonnegative result
   and zero-input contract.
 - Shadow Universe remains non-production. C2 owns source-only modernization;
@@ -46,7 +46,7 @@ handoff alone.
 ## Must-read files
 
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
-- `docs/specs/numeric-math.md`
+- `docs/spec/universe/math.md`
 - `packages/universe/src/math/integer.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

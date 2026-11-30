@@ -173,7 +173,7 @@ The analysis is grounded primarily in the following live sources.
 | Constructor decision at analysis time | `docs/decisions/retired/0051-constructors-are-ordinary-class-side-methods.md`; superseded by TDR-0105 |
 | Current binding/static decision | `docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md` |
 | Data value semantics | `docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md` |
-| Type/static domains | `docs/specs/type-level-domains.md` |
+| Type/static domains | `docs/spec/lang/typing/type-level-domains.md` |
 | Existing literal decisions | `docs/decisions/accepted/0025-list-literal-syntax.md`, `docs/decisions/accepted/0028-collections-representation-and-literals.md` |
 | Static value arena | `telos-semantic/src/static_value/store.rs` |
 | Static materialization | `telos-semantic/src/materialization.rs` |

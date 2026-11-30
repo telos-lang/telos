@@ -86,17 +86,17 @@ The recommended C1 deliverables are:
 
 - a ratified formal semantic contract for the domains and operations above;
 - three new authoritative language specifications:
-  - `docs/specs/type-level-domains.md`;
-  - `docs/specs/type-members.md`;
-  - `docs/specs/structural-products.md`;
+  - `docs/spec/lang/typing/type-level-domains.md`;
+  - `docs/spec/lang/typing/type-members.md`;
+  - `docs/spec/lang/product/recognized-products.md`;
 - targeted amendments to:
-  - `docs/specs/README.md`;
-  - `docs/specs/generic-constraints.md`;
-  - `docs/specs/associated-types.md`;
-  - `docs/specs/source-declarations.md`;
-  - `docs/specs/objects/impl.md`;
-  - `docs/specs/objects/traits.md`;
-  - `docs/specs/universe.md`;
+  - `docs/spec/README.md`;
+  - `docs/spec/lang/typing/generic-constraints.md`;
+  - `docs/spec/lang/typing/associated-types.md`;
+  - `docs/spec/lang/objects/source-declarations.md`;
+  - `docs/spec/lang/objects/impl.md`;
+  - `docs/spec/lang/objects/traits.md`;
+  - `docs/spec/universe/README.md`;
 - a cross-specification conformance matrix demonstrating that the new model does not contradict:
   - current Tuple/Record runtime semantics;
   - current `Unit` normalization;
@@ -152,7 +152,7 @@ If C1 leaves any of these questions to C2–C5, later implementation plans will 
 
 # 3. Current Authoritative Specification Baseline
 
-The current `docs/specs/README.md` establishes two critical rules:
+The current `docs/spec/README.md` establishes two critical rules:
 
 1. `docs/specs/` is the authoritative current semantic corpus.
 2. one semantic concept should have one primary owner; implementation plans and VM mechanisms may realize semantics but must not silently redefine them.
@@ -1457,7 +1457,7 @@ C1 should create three new semantic owners.
 
 ---
 
-## 16.1 `docs/specs/type-level-domains.md`
+## 16.1 `docs/spec/lang/typing/type-level-domains.md`
 
 ### Purpose
 
@@ -1510,7 +1510,7 @@ This new spec fills a current ownership gap: `generic-constraints.md` refers to 
 
 ---
 
-## 16.2 `docs/specs/type-members.md`
+## 16.2 `docs/spec/lang/typing/type-members.md`
 
 ### Purpose
 
@@ -1562,7 +1562,7 @@ These axes should remain orthogonal.
 
 ---
 
-## 16.3 `docs/specs/structural-products.md`
+## 16.3 `docs/spec/lang/product/recognized-products.md`
 
 ### Purpose
 
@@ -1610,25 +1610,25 @@ The following table is the recommended C1 specification-change matrix.
 
 | Specification | Required? | Amendment class | Reason |
 |---|---:|---|---|
-| `docs/specs/README.md` | **Yes** | ownership/index | Add new semantic owners and update cross-spec map. |
-| `docs/specs/generic-constraints.md` | **Yes** | normative semantic change | `:` currently means only kind classification; generic argument grammar assumes ordinary type arguments in several places. |
-| `docs/specs/associated-types.md` | **Yes** | ownership/refactor | Currently excludes generic/higher-kinded associated declarations and restricts associated values to proper types. |
-| `docs/specs/source-declarations.md` | **Yes** | normative semantic generalization | `native` currently speaks specifically of native runtime implementation. |
-| `docs/specs/objects/impl.md` | **Yes** | clarification/boundary | Preserve anonymous structural target prohibition while acknowledging compiler/domain type members. |
-| `docs/specs/objects/traits.md` | **Yes, narrow** | delegation/consistency | Trait type requirements should delegate general type-member parameter/result-domain rules to `type-members.md`. |
-| `docs/specs/universe.md` | **Yes, narrow** | platform integration | Clarify source-owned native type members and compiler/semantic native implementation. |
-| `docs/specs/objects/values.md` | Recommended | cross-reference only | Point structural typing to `structural-products.md`; do not move rules into values spec. |
-| `docs/specs/callables/arguments.md` | Review; likely no semantic change | terminology/cross-reference only | Ensure Tuple lanes and Unit complete-product terminology remain consistent. |
-| `docs/specs/callables/selectors.md` | **No**, unless grammar shares selector machinery | no semantic ownership | Type-member selectors should not be conflated with callable selector identity. |
-| `docs/specs/vm/products.md` | Review; no C1 language change | consistency witness | Existing ordered Tuple/unordered Record rules should remain; add cross-link only if useful. |
-| `docs/specs/vm/values-and-objects.md` | Review; no C1 language change | consistency witness | Existing zero-arity Tuple -> Unit rule should remain. |
+| `docs/spec/README.md` | **Yes** | ownership/index | Add new semantic owners and update cross-spec map. |
+| `docs/spec/lang/typing/generic-constraints.md` | **Yes** | normative semantic change | `:` currently means only kind classification; generic argument grammar assumes ordinary type arguments in several places. |
+| `docs/spec/lang/typing/associated-types.md` | **Yes** | ownership/refactor | Currently excludes generic/higher-kinded associated declarations and restricts associated values to proper types. |
+| `docs/spec/lang/objects/source-declarations.md` | **Yes** | normative semantic generalization | `native` currently speaks specifically of native runtime implementation. |
+| `docs/spec/lang/objects/impl.md` | **Yes** | clarification/boundary | Preserve anonymous structural target prohibition while acknowledging compiler/domain type members. |
+| `docs/spec/lang/objects/traits.md` | **Yes, narrow** | delegation/consistency | Trait type requirements should delegate general type-member parameter/result-domain rules to `type-members.md`. |
+| `docs/spec/universe/README.md` | **Yes, narrow** | platform integration | Clarify source-owned native type members and compiler/semantic native implementation. |
+| `docs/spec/lang/objects/values.md` | Recommended | cross-reference only | Point structural typing to `structural-products.md`; do not move rules into values spec. |
+| `docs/spec/lang/callables/arguments.md` | Review; likely no semantic change | terminology/cross-reference only | Ensure Tuple lanes and Unit complete-product terminology remain consistent. |
+| `docs/spec/lang/dispatch/selectors.md` | **No**, unless grammar shares selector machinery | no semantic ownership | Type-member selectors should not be conflated with callable selector identity. |
+| `docs/spec/arch/data-representation/README.md` | Review; no C1 language change | consistency witness | Existing ordered Tuple/unordered Record rules should remain; add cross-link only if useful. |
+| `docs/spec/arch/data-representation/01-value-representation.md` | Review; no C1 language change | consistency witness | Existing zero-arity Tuple -> Unit rule should remain. |
 | metadata/LSP specs | **No in C1** | deferred | Owned by later LANG007 checkpoints. |
 
 ---
 
 # 18. Detailed Required Amendments
 
-## 18.1 `docs/specs/README.md`
+## 18.1 `docs/spec/README.md`
 
 The specification index must add the new owners.
 
@@ -1667,7 +1667,7 @@ This is important because otherwise `type-members.md` and `associated-types.md` 
 
 ---
 
-## 18.2 `docs/specs/generic-constraints.md`
+## 18.2 `docs/spec/lang/typing/generic-constraints.md`
 
 This file requires one of the most substantial C1 amendments.
 
@@ -1775,7 +1775,7 @@ This avoids forcing `TraitRef.arguments` and all nominal applications to migrate
 
 ---
 
-## 18.3 `docs/specs/associated-types.md`
+## 18.3 `docs/spec/lang/typing/associated-types.md`
 
 This document should be refactored, not replaced.
 
@@ -1839,7 +1839,7 @@ while allowing future explicit domains.
 
 ---
 
-## 18.4 `docs/specs/source-declarations.md`
+## 18.4 `docs/spec/lang/objects/source-declarations.md`
 
 ### Existing rule
 
@@ -1895,7 +1895,7 @@ This distinction should be explicit.
 
 ---
 
-## 18.5 `docs/specs/objects/impl.md`
+## 18.5 `docs/spec/lang/objects/impl.md`
 
 The current prohibition on anonymous structural inherent targets should remain.
 
@@ -1931,7 +1931,7 @@ This protects coherence and keeps LANG007 independent from the inherent-implemen
 
 ---
 
-## 18.6 `docs/specs/objects/traits.md`
+## 18.6 `docs/spec/lang/objects/traits.md`
 
 This should receive a narrow delegation amendment.
 
@@ -1952,7 +1952,7 @@ It should not duplicate the type-member calculus.
 
 ---
 
-## 18.7 `docs/specs/universe.md`
+## 18.7 `docs/spec/universe/README.md`
 
 Universe should state that source-owned native declarations can include compiler/semantic type members.
 
@@ -1971,7 +1971,7 @@ C1 should extend that principle to native type operations.
 
 ---
 
-## 18.8 `docs/specs/objects/values.md`
+## 18.8 `docs/spec/lang/objects/values.md`
 
 Only a cross-reference is required.
 
@@ -2805,9 +2805,9 @@ Gate:
 Must create:
 
 ```text
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
 ```
 
 Must amend the existing specs listed in this analysis.
@@ -3064,10 +3064,10 @@ The checkpoint should therefore be considered successful when the next implement
 # Appendix A — Proposed Specification Ownership After C1
 
 ```text
-docs/specs/README.md
+docs/spec/README.md
     global authority and ownership index
 
-docs/specs/type-level-domains.md
+docs/spec/lang/typing/type-level-domains.md
     Type
     RecordRow
     TypePack
@@ -3077,7 +3077,7 @@ docs/specs/type-level-domains.md
     type forms
     compile-time parameter domains
 
-docs/specs/type-members.md
+docs/spec/lang/typing/type-members.md
     type-member declarations
     member parameters
     result domains
@@ -3087,7 +3087,7 @@ docs/specs/type-members.md
     symbolic projection
     native/alias/requirement semantic categories
 
-docs/specs/structural-products.md
+docs/spec/lang/product/recognized-products.md
     Unit as zero product
     Tuple static typing
     Record static typing
@@ -3098,39 +3098,39 @@ docs/specs/structural-products.md
     Map
     ordered/unordered structural laws
 
-docs/specs/generic-constraints.md
+docs/spec/lang/typing/generic-constraints.md
     where propositions
     generic constraint relations
     use of projections in constraints
     parameter-domain syntax integration
 
-docs/specs/associated-types.md
+docs/spec/lang/typing/associated-types.md
     trait-owned associated requirements
     conformance bindings
     evidence-based associated normalization
     contextual and qualified trait projection
 
-docs/specs/source-declarations.md
+docs/spec/lang/objects/source-declarations.md
     visibility
     native/foreign implementation origin
     native type-member declaration origin
 
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
     trait requirements/conformance
     delegates general type-member declaration rules
 
-docs/specs/objects/impl.md
+docs/spec/lang/objects/impl.md
     inherent/conformance impl
     structural anonymous impl prohibition
 
-docs/specs/universe.md
+docs/spec/universe/README.md
     canonical builtin declaration ownership
     native compiler/runtime associations
 
-docs/specs/vm/products.md
+docs/spec/arch/data-representation/README.md
     runtime product realization only
 
-docs/specs/vm/values-and-objects.md
+docs/spec/arch/data-representation/01-value-representation.md
     runtime Unit/Tuple representation only
 ```
 
@@ -3287,16 +3287,16 @@ The requirements analysis was checked against the current repository sources bel
 
 ## Authoritative specifications
 
-- [`docs/specs/README.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/README.md)
-- [`docs/specs/generic-constraints.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/generic-constraints.md)
-- [`docs/specs/associated-types.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/associated-types.md)
-- [`docs/specs/source-declarations.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/source-declarations.md)
-- [`docs/specs/objects/values.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/values.md)
-- [`docs/specs/objects/impl.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/impl.md)
-- [`docs/specs/objects/traits.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/traits.md)
-- [`docs/specs/universe.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/universe.md)
-- [`docs/specs/vm/products.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/products.md)
-- [`docs/specs/vm/values-and-objects.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/values-and-objects.md)
+- [`docs/spec/README.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/README.md)
+- [`docs/spec/lang/typing/generic-constraints.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/generic-constraints.md)
+- [`docs/spec/lang/typing/associated-types.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/associated-types.md)
+- [`docs/spec/lang/objects/source-declarations.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/source-declarations.md)
+- [`docs/spec/lang/objects/values.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/values.md)
+- [`docs/spec/lang/objects/impl.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/impl.md)
+- [`docs/spec/lang/objects/traits.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/traits.md)
+- [`docs/spec/universe/README.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/universe.md)
+- [`docs/spec/arch/data-representation/README.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/products.md)
+- [`docs/spec/arch/data-representation/01-value-representation.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/values-and-objects.md)
 
 ## Current semantic/compiler implementation
 

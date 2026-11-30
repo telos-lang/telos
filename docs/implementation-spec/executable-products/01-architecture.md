@@ -6,7 +6,7 @@ A program built from several packages must run from artifacts alone:
 
 - each package's bytecode is frozen once, into that package's own `.telosc`,
   next to its compiler sections (one atomic artifact per package generation,
-  as `docs/specs/toolchain/README.md` §7 requires);
+  as `docs/spec/toolchain/README.md` §7 requires);
 - that bytecode refers to code and data in its dependencies (Universe and
   other packages) by stable identity, and those references are resolved
   when the chain is loaded into one VM;

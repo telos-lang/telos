@@ -14,7 +14,7 @@
 - Supersedes: none
 - Amends: none
 - Depends on: [TDR-0081](../accepted/0081-tuple-and-record-are-transparent-structural-value-products.md)
-- Related: LANG007; `docs/specs/generic-constraints.md`; `docs/specs/associated-types.md`; `docs/specs/structural-products.md`; `docs/specs/type-level-domains.md`
+- Related: LANG007; `docs/spec/lang/typing/generic-constraints.md`; `docs/spec/lang/typing/associated-types.md`; `docs/spec/lang/product/recognized-products.md`; `docs/spec/lang/typing/type-level-domains.md`
 - Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
 ## Context

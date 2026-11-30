@@ -1183,10 +1183,10 @@ working tree cleanliness
 Re-open:
 
 ```text
-docs/specs/type-members.md
-docs/specs/associated-types.md
-docs/specs/structural-products.md
-docs/specs/structural-sums.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/product/sums-and-variants.md
 
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 P4 completion plan/handoff

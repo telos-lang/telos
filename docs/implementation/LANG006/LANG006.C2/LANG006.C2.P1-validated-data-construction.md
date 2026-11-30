@@ -141,8 +141,8 @@ relevant predecessor: LANG006.C1.P2
 Important verified repository facts:
 
 - `docs/specs/` is the authoritative specification corpus.
-- `docs/specs/source-declarations.md` owns the general `Visibility` access relation.
-- `docs/specs/objects/data-objects.md` owns data-object and primary-constructor semantics and currently leaves primary-constructor visibility explicitly reserved.
+- `docs/spec/lang/objects/source-declarations.md` owns the general `Visibility` access relation.
+- `docs/spec/lang/product/README.md` owns data-object and primary-constructor semantics and currently leaves primary-constructor visibility explicitly reserved.
 - `telos-common/src/modifier.rs::Visibility` already defines `Public`, `Private`, `Protected`, `Module`, `Package`, and `Internal`.
 - `telos-semantic/src/access.rs::is_member_accessible` already implements the canonical identity-based access relation.
 - `telos-semantic/src/checker/context.rs` already projects the current declaration/module/package/project context and authorizes ordinary dispatch after target selection.
@@ -181,10 +181,10 @@ Read these in order before making code changes:
 4. docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-corrective-access-provenance-and-implementation-kind-closure.md
 5. docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-walkthrough.md
 6. docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-handoff.md
-7. docs/specs/README.md
-8. docs/specs/source-declarations.md
-9. docs/specs/objects/data-objects.md
-10. docs/specs/objects/impl.md
+7. docs/spec/README.md
+8. docs/spec/lang/objects/source-declarations.md
+9. docs/spec/lang/product/README.md
+10. docs/spec/lang/objects/impl.md
 11. docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md
 12. docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
 13. telos-common/src/modifier.rs
@@ -221,7 +221,7 @@ Avoid broad repository exploration unless one of these files contradicts the pla
 
 ### 5.1 Current authoritative specifications
 
-`docs/specs/source-declarations.md` owns the general access relation:
+`docs/spec/lang/objects/source-declarations.md` owns the general access relation:
 
 ```text
 Public    any caller
@@ -232,7 +232,7 @@ Package   exact declaring package
 Internal  exact declaring project
 ```
 
-`docs/specs/objects/data-objects.md` owns data constructor semantics:
+`docs/spec/lang/product/README.md` owns data constructor semantics:
 
 - a primary data constructor belongs to the `data` declaration;
 - it is not syntactic sugar for `.new`;
@@ -690,8 +690,8 @@ validated construction policy controlled by user code
 
 - create `docs/implementation/LANG006/LANG006.C2/LANG006.C2-CHECKPOINT.md` if absent;
 - place this plan as `docs/implementation/LANG006/LANG006.C2/LANG006.C2.P1-validated-data-construction.md`;
-- update `docs/specs/objects/data-objects.md`;
-- update `docs/specs/source-declarations.md` only if a short delegation sentence is required; do not duplicate data-specific rules there;
+- update `docs/spec/lang/product/README.md`;
+- update `docs/spec/lang/objects/source-declarations.md` only if a short delegation sentence is required; do not duplicate data-specific rules there;
 - create `LANG006.C2.P1-walkthrough.md`;
 - create `LANG006.C2.P1-handoff.md`.
 
@@ -1178,7 +1178,7 @@ Close the source-language contract and normalize constructor visibility into `Da
 
 **Modify:**
 
-- `docs/specs/objects/data-objects.md`
+- `docs/spec/lang/product/README.md`
   - `# Construction`
   - current reserved `## Primary-constructor visibility`
 - `telos-ast/src/ast.rs`
@@ -1190,11 +1190,11 @@ Close the source-language contract and normalize constructor visibility into `Da
 
 **Inspect but avoid changing unless delegation text is necessary:**
 
-- `docs/specs/source-declarations.md`
+- `docs/spec/lang/objects/source-declarations.md`
 
 ### Source of truth
 
-- language semantics: `docs/specs/objects/data-objects.md`;
+- language semantics: `docs/spec/lang/product/README.md`;
 - normalized source visibility category: `telos_common::modifier::Visibility`.
 
 ### Current implementation
@@ -2487,7 +2487,7 @@ Run the planned focused evidence once, reconcile the specification and repositor
 **Modify:**
 
 - `docs/implementation/LANG006/LANG006.C2/LANG006.C2-CHECKPOINT.md`
-- `docs/specs/objects/data-objects.md` if implementation discovered a wording correction
+- `docs/spec/lang/product/README.md` if implementation discovered a wording correction
 
 **Create:**
 
@@ -2932,7 +2932,7 @@ Before closing C2:
 
 4. Confirm `DataConstructorId` definition was not changed to include visibility.
 
-5. Confirm `docs/specs/objects/data-objects.md` no longer says primary-constructor visibility is an unresolved/reserved question.
+5. Confirm `docs/spec/lang/product/README.md` no longer says primary-constructor visibility is an unresolved/reserved question.
 
 ---
 
@@ -2963,6 +2963,6 @@ After importing this plan into the repository:
 1. read T0 required files;
 2. record the actual local revision in LANG006.C2-CHECKPOINT.md;
 3. verify the five primary symbol groups with the T0 rg commands;
-4. begin T1 in docs/specs/objects/data-objects.md + DataDef + parse_data;
+4. begin T1 in docs/spec/lang/product/README.md + DataDef + parse_data;
 5. do not run broad tests.
 ```

@@ -26,7 +26,7 @@ integration, or production cutover.
 | `UNIV002.C2.P1` | Validation module docs and compact `ensure` formatting | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Category A only; focused source review and `git diff --check` passed; no behavior tests required or run. |
 | `UNIV002.C2.P2` | Either API docs and compact match formatting | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Category A only; exact parser/unlinked-interface test passed and scoped diff review confirmed unchanged arms. |
 | `UNIV002.C2.P3` | StringIndex comparison documentation | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Comments only; source/spec review and `git diff --check` passed; no tests required or run. |
-| `UNIV002.C2.P4` | Utf8Error offset documentation | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Comments only; wording matches `docs/specs/text.md` §6 and `git diff --check` passed; no tests required or run. |
+| `UNIV002.C2.P4` | Utf8Error offset documentation | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Comments only; wording matches `docs/spec/universe/text.md` §6 and `git diff --check` passed; no tests required or run. |
 | `UNIV002.C2.P5` | Gregorian leap-year predicate expression | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Exact shadow parser/interface test passed; source-level divisibility review passed. Semantic linking remains unverified and shadow runtime remains blocked. A separate Boolean corpus attempt failed before fixture execution during canonical import resolution; classified unrelated to P5 and left with concurrent MODL001 P4 work. |
 | `UNIV002.C2.P6` | ZoneTransition type documentation | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Added one type-level comment describing the transition timestamp and offsets before/after. No executable code changed; `git diff --check` passed. |
 | `UNIV002.C2.P7` | UtcOffset.seconds documentation | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Added two method documentation lines before `@class`; source body/signature unchanged. Scoped diff check passed; independent inventory reconciliation retained 174 paths and records 11 changed source hashes. Semantic status remains unverified; shadow runtime remains blocked. |
@@ -115,11 +115,11 @@ expanded matches retain the original signatures and arms. `git diff --check`
 passed. This does not establish semantic linking or runtime behavior.
 
 P3's five comments match the existing byte-offset operations and
-`docs/specs/text.md` §2. Review and `git diff --check` passed. No tests were run
+`docs/spec/universe/text.md` §2. Review and `git diff --check` passed. No tests were run
 for the comments-only change; no semantic or runtime claim is made.
 
 P4's getter comments match the valid-prefix and optional-error-length rules in
-`docs/specs/text.md` §6. Getter signatures and bodies are unchanged;
+`docs/spec/universe/text.md` §6. Getter signatures and bodies are unchanged;
 `git diff --check` passed. No tests were run for the comments-only change.
 
 P5 replaces `Gregorian.isLeapYear`'s two early returns with the equivalent
@@ -441,7 +441,7 @@ parity remains blocked.
 
 P28 added one comment above `IntegerMath.factorial`, documenting the exact
 product and negative-input `ArgumentError` contract from
-`docs/specs/numeric-math.md`. The source diff contained only that comment;
+`docs/spec/universe/math.md`. The source diff contained only that comment;
 scoped `git diff --check` passed and no tests were run. Comparison of the
 committed tree at `7c4ca3f98fd8b950b858980dfeade6a00e30e823` with MOD1
 confirmed 174 matching paths, no additions or removals, and 20 changed
@@ -452,7 +452,7 @@ from the committed-tree comparison. No semantic or runtime claim is made.
 
 P30 added one comment above `IntegerMath.fallingFactorial`, documenting the
 exact falling product, negative-argument `ArgumentError`, and zero result when
-`k > n`, matching `docs/specs/numeric-math.md`. The exact source diff contained
+`k > n`, matching `docs/spec/universe/math.md`. The exact source diff contained
 only that comment; scoped `git diff --check` passed and no tests were run.
 Comparing the committed source tree at
 `a64f4725f5e9ca54cac13502e157f03d5f910389` with MOD1 confirmed 174 matching
@@ -464,7 +464,7 @@ from the committed-tree comparison. No semantic or runtime claim is made.
 
 P31 added one comment above `IntegerMath.risingFactorial`, documenting the
 exact rising product, negative-argument `ArgumentError`, and one when `k == 0`,
-matching `docs/specs/numeric-math.md`. The exact source diff contained only
+matching `docs/spec/universe/math.md`. The exact source diff contained only
 that comment; scoped `git diff --check` passed and no tests were run.
 Comparing the committed source tree at
 `4645c926365758f1c3127e2b4ff755cf97dd8fe5` with MOD1 confirmed 174 matching
@@ -476,7 +476,7 @@ from the committed-tree comparison. No semantic or runtime claim is made.
 
 P32 added one comment above the native `FloatMathKernel.hypot` declaration
 in `math/float_kernel.telos`, documenting the Float backend's binary64 contract
-from `docs/specs/numeric-math.md` §2. The source diff contained only that
+from `docs/spec/universe/math.md` §2. The source diff contained only that
 comment; scoped `git diff --check` passed and no tests were run. Comparing the
 committed source tree at `a351b6a7a286b14d5ece32928153cccd4474bcc0` with MOD1
 confirmed 174 matching paths, no additions or removals, and 21 changed hashes;
@@ -487,7 +487,7 @@ from the committed-tree comparison. No semantic or runtime claim is made.
 
 P33 replaced one summary comment above `FloatReduction.mean` with the
 finite-Float mean and empty-input `ArgumentError` contract from
-`docs/specs/numeric-math.md` §3. The source diff contained only that comment;
+`docs/spec/universe/math.md` §3. The source diff contained only that comment;
 `git show --check` passed and no tests were run. Comparing the committed source
 tree at `e013305787c37873a08bbf24ba57150e60109b41` with MOD1 confirmed 174
 matching paths, no additions or removals, and 21 changed hashes. The updated
@@ -507,7 +507,7 @@ through commit `9ecf607c4395a7be119c992d99fbf1e1e0004d8f`. No semantic or
 runtime claim is made.
 
 P35 replaced the `FloatReduction.logAddExp` summary comment with the existing
-NaN propagation and infinity behavior from `docs/specs/numeric-math.md` §3.
+NaN propagation and infinity behavior from `docs/spec/universe/math.md` §3.
 The committed source diff contains only that comment change; `git show
 --check` passed and no tests were run. The source tree retains all 174 MOD1
 `.telos` paths and 21 changed hashes. `math/reduction.telos` is recorded at SHA-256
@@ -516,7 +516,7 @@ source commit `465ee0ce3bd1663c77976bb95f03e4521ab549ed`. No semantic or
 runtime claim is made.
 
 P36 replaced the `FloatReduction.log1mexp` summary comment with the accepted
-domain and special cases from `docs/specs/numeric-math.md` §3. The committed
+domain and special cases from `docs/spec/universe/math.md` §3. The committed
 source diff contains only that comment change; `git show --check` passed and
 no tests were run. The source tree retains all 174 MOD1 `.telos` paths and 21
 changed hashes. `math/reduction.telos` is recorded at SHA-256
@@ -525,7 +525,7 @@ source commit `0fb428dd36208dad578e53f090f0f68efbebeb0a`. No semantic or
 runtime claim is made.
 
 P37 replaced the `NumericalRangeError` type comment with the normative
-valid-argument-or-result contract from `docs/specs/numeric-math.md` §Errors.
+valid-argument-or-result contract from `docs/spec/universe/math.md` §Errors.
 The committed diff contains only that comment change; `git show --check` passed
 and no tests were run. All 174 MOD1 `.telos` paths remain, and the changed-hash
 overlay contains 22 files. `math/numerical_errors.telos` is recorded at SHA-256
@@ -534,7 +534,7 @@ source commit `b2dc59cc07394a85affb6f10159991247cfca8a3`. No semantic or
 runtime claim is made.
 
 P38 replaced the `NumericalEvaluationError` comment with the bounded
-numerical-evaluation convergence contract from `docs/specs/numeric-math.md`
+numerical-evaluation convergence contract from `docs/spec/universe/math.md`
 §Errors. The committed diff contains only that comment change;
 `git show --check` passed and no tests were run. All 174 MOD1 `.telos` paths
 remain, and the changed-hash overlay contains 22 files.
@@ -545,7 +545,7 @@ runtime claim is made.
 
 P29 added one comment above `IntegerMath.choose`, documenting the exact
 binomial coefficient, negative-`n` `ArgumentError`, and zero result when `k`
-is outside `0..n`, matching `docs/specs/numeric-math.md`. The exact source diff
+is outside `0..n`, matching `docs/spec/universe/math.md`. The exact source diff
 contained only that comment; scoped `git diff --check` passed and no tests
 were run. Comparing the committed source tree at
 `3d8ca28971a55212611c1ab17a431324ddb02bba` with MOD1 confirmed 174 matching

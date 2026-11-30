@@ -14,7 +14,7 @@ Source revision: `69df3ee46` on `main`.
 
 Recorded in this pass:
 
-- New normative spec `docs/specs/toolchain/incremental-compilation.md`.
+- New normative spec `docs/spec/toolchain/incremental-compilation.md`.
 - Implementation-spec family `docs/implementation-spec/incremental-artifacts/`.
 - Toolchain specs amended: generated state is `.telos/` (was `.archon/`),
   package-local per HOST-I1; `builds-artifacts-and-caches.md` sections on

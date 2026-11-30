@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0040",
+  "area": "perf",
+  "title": "Profile capture-close allocation",
+  "kind": "probe",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "RUNTIME-L18"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md",
+      "section": "### L18 — Capture closing, object-category checks and cold metadata costs",
+      "note": "",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/perf/TASK-0040-profile-capture-close-allocation"
+}

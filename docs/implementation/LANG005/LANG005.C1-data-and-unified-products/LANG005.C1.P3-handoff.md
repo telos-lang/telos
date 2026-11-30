@@ -34,7 +34,7 @@ docs/implementation/LANG005/LANG005.C1-/
 docs/decisions/
   PDR-0035 or the final landed filename for the `data` value-product ruling
 
-docs/internals/data-representation/
+docs/spec/arch/data-representation/
 ```
 
 The P3 plan is the implementation checklist.

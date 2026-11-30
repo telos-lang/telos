@@ -27,7 +27,7 @@ planning_revision: 14352f3824e8dcfc9f5b3f46d9f4a4bb5cf48709
 
 **Tech stack:** Rust workspace (`telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-type-syntax`, `telos-native-meta`, `telos-core`, `telos-lsp`), semantic DB/incremental products, stable metadata, compiler/bytecode/VM integration, Telos source fixtures, Cargo integration tests.
 
-**Primary specification:** `docs/specs/generic-constraints.md`
+**Primary specification:** `docs/spec/lang/typing/generic-constraints.md`
 
 **Target repository path when landed:**
 
@@ -239,9 +239,9 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5.P3-handoff.md
 ### 4.3 Normative language authority
 
 ```text
-docs/specs/README.md
-docs/specs/generic-constraints.md
-docs/specs/objects/traits.md                     # or live authoritative equivalent
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/objects/traits.md                     # or live authoritative equivalent
 authoritative associated-types specification
 authoritative generic/type-formation/kind specification
 authoritative subtyping/equivalence specification

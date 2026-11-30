@@ -49,7 +49,7 @@ source SHA-256 at plan start: 99d58f46c7ae2b4dbd2591c16dec903e443c45037b1c0761bb
 The live method consumes a held iterator, returns a NaN input immediately,
 tracks positive infinity, and returns its initial negative-infinity maximum
 for empty or all-negative-infinity input. The source path and
-`docs/specs/numeric-math.md` are not concurrently modified. Re-read both before
+`docs/spec/universe/math.md` are not concurrently modified. Re-read both before
 editing. Adapt only mechanical drift; treat behavior or ownership drift as a
 stop condition.
 
@@ -58,13 +58,13 @@ stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, `CHECKPOINT.md`, and the P23 walkthrough and handoff.
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`.
-- `docs/specs/numeric-math.md`, “Reductions and log-domain operations”.
+- `docs/spec/universe/math.md`, “Reductions and log-domain operations”.
 - `packages/universe/src/math/reduction.telos` and its scoped diff.
 - Live `git status --short`.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its reduction
+`docs/spec/universe/math.md` is normative for `universe.math`. Its reduction
 table says `logSumExp` is the stable log of the sum of exponentials; empty and
 all-negative-infinity inputs return negative infinity; NaN propagates; and
 otherwise positive infinity dominates. The same section states reductions
@@ -136,7 +136,7 @@ contract.
 ## 10. Non-goals
 
 - No algorithm rewrite, executable source modernization, API change, or test.
-- No edit to `docs/specs/numeric-math.md`; the accepted contract is sufficient.
+- No edit to `docs/spec/universe/math.md`; the accepted contract is sufficient.
 - No change to C9 status or certification.
 - No broad inventory rescan or source-quality heuristic audit.
 

@@ -342,14 +342,14 @@ the accepted type-level-domains specification
 the accepted type-members specification
 the accepted structural-products specification
 
-docs/specs/README.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/vm/products.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/arch/data-representation/README.md
 
 docs/decisions/accepted/0081-tuple-and-record-are-transparent-structural-value-products.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
@@ -1743,9 +1743,9 @@ live LANG007.C1 record/spec files
 docs/specs/type-level-domains*.md           # exact live name
 docs/specs/type-members*.md                 # exact live name
 docs/specs/structural-products*.md          # exact live name
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
 docs/decisions/accepted/0081-*.md
 ```
 

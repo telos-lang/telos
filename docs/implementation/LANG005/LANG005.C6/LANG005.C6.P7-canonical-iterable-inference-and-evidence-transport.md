@@ -209,7 +209,7 @@ conformance and a uniquely determining associated equality provide `T`, infer
 `List<T>` and transport its ordinary canonical evidence. Do not search for an
 arbitrary iterable subject or invent evidence. Without enough context to
 determine `T`, the expression remains underconstrained. This rule is now
-recorded in `docs/specs/generic-constraints.md`, §13.
+recorded in `docs/spec/lang/typing/generic-constraints.md`, §13.
 
 T3 must verify constrained `[]`, a bare Iterable bound with no item evidence,
 and an uncontextualized `[]`. Continue to separate semantic specialization

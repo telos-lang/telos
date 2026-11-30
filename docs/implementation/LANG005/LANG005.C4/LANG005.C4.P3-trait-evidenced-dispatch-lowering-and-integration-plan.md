@@ -30,7 +30,7 @@ next_checkpoint: LANG005.C5
 
 **Tech Stack:** Rust workspace; `telos-semantic`; `telos-core`; Telos AST/compiler/VM; semantic snapshots and incremental DB; runtime type-environment registry; existing callable/selector and associated-lowering infrastructure; Rust integration tests and executable Telos fixtures.
 
-**Spec:** `docs/specs/objects/traits.md`, `docs/specs/objects/impl.md`, `docs/specs/objects/enums.md`, relevant callable/visibility specs, `docs/specs/vm/bytecodes.md`, `docs/specs/vm/vm-execution-model.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-GUIDANCE.md`, and `docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-handoff.md`.
+**Spec:** `docs/spec/lang/objects/traits.md`, `docs/spec/lang/objects/impl.md`, `docs/spec/lang/objects/enums.md`, relevant callable/visibility specs, `docs/spec/arch/vm/bytecodes.md`, `docs/spec/arch/vm/execution.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-CHECKPOINT.md`, `docs/implementation/LANG005/LANG005.C4/LANG005.C4-GUIDANCE.md`, and `docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-handoff.md`.
 
 ## Luna Patch-Grade Implementation Plan
 

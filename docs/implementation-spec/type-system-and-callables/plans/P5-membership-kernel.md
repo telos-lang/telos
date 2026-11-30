@@ -21,7 +21,7 @@ This plan is based on a live read-only GitHub connector audit of `telos-lang/tel
 
 ### Authority and reading order
 
-1. Normative `docs/specs/typing/type-tests.md`, `type-values.md`, `runtime-reflection.md`; `type/type.type-value.md`, `type.exact.md`, union/intersection/subtype/reflection-pattern specifications; objects/data/static-evaluation, callables, VM and artifact specifications.
+1. Normative `docs/spec/lang/typing/type-tests.md`, `type-values.md`, `runtime-reflection.md`; `type/type.type-value.md`, `type.exact.md`, union/intersection/subtype/reflection-pattern specifications; objects/data/static-evaluation, callables, VM and artifact specifications.
 2. Ratified TDR-0096, TDR-0097, TDR-0101 and TDR-0103; integrated amendments and corresponding implementation architecture.
 3. Current P1–P3 plans and **P4 when actually present**; current implementation proves existence only, not semantics.
 
@@ -45,7 +45,7 @@ Do not create another runtime type algebra or allow the VM to decide semantic te
 
 | Layer | Observed source anchor | Migration |
 |---|---|---|
-| Type test normative status | `docs/specs/typing/type-tests.md` introductory implementation-status section | Marks nominal/union path implemented; generic, structural, exact cases deferred; catch still selector-based. Use later normative sections as authority. |
+| Type test normative status | `docs/spec/lang/typing/type-tests.md` introductory implementation-status section | Marks nominal/union path implemented; generic, structural, exact cases deferred; catch still selector-based. Use later normative sections as authority. |
 | Ledger | `docs/implementation-spec/type-system-and-callables/implementation-state.md` §2, §3, P5 row ~55 and phase 6 row ~70 | Record tasks/gates honestly and correct outstanding P4 dependency. |
 | Existing kernel | `telos-core/src/typing/membership.rs`, `value_in_class_ancestry`, ~18 | Keep ancestry as one low-level plan primitive, not sole semantic relation. |
 | Semantic-to-compiler lowering | `telos-core/src/modules/semantic_lowering.rs`, `ModuleLoweringSemantics.type_tests` ~675, `TypeTestLoweringSpec` ~684, `TypeTestLoweringOperation` ~693 | Replace fixed `Constant`/nominal lowering with semantic certified plan reference and runtime-Testable operand form. |
@@ -58,7 +58,7 @@ Do not create another runtime type algebra or allow the VM to decide semantic te
 | Handler control | `telos-core/src/vm/control.rs`, `ControlPhase::OnBody` ~75, `OnMatch` ~77, selector send ~415 | Stop sending `error.is(class)`; test directly against certified plan and maintain GC roots. |
 | Handler primitive | `telos-core/src/primitive/block.rs`, `Closure.on(_,_)` ~337–374 | Replace class-shaped matcher acceptance with normative Testable-bound input and evidence. |
 | Proper type algebra | `telos-semantic/src/types/store.rs` (`TypeData`), `telos-semantic/src/diagnostic.rs` | Normalize/close proper types; reuse existing canonical store and diagnostics. |
-| Normative public value surface | `docs/specs/typing/type-values.md`; `type/type.type-value.md`; TDR-0103 | Preserve `Testable<B>` identity and `.testable`, add `Testable<B> |= TypeTest<B>`, and keep runtime `is` RHS statically `Testable<B>`. Generic APIs may use concrete `T` with `T |= TypeTest<B>`; no existential trait value. |
+| Normative public value surface | `docs/spec/lang/typing/type-values.md`; `type/type.type-value.md`; TDR-0103 | Preserve `Testable<B>` identity and `.testable`, add `Testable<B> |= TypeTest<B>`, and keep runtime `is` RHS statically `Testable<B>`. Generic APIs may use concrete `T` with `T |= TypeTest<B>`; no existential trait value. |
 
 **Repository evidence:** [`type-tests.md`](https://github.com/telos-lang/telos/blob/main/docs/specs/typing/type-tests.md), [`membership-kernel.md`](https://github.com/telos-lang/telos/blob/main/docs/implementation-spec/type-system-and-callables/membership-kernel.md), [`semantic_lowering.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/modules/semantic_lowering.rs), [`dispatch.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/vm/dispatch.rs), [`control.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/vm/control.rs), [`instruction.rs`](https://github.com/telos-lang/telos/blob/main/telos-compiler-artifact/src/executable/instruction.rs).
 

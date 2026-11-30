@@ -1,7 +1,7 @@
 # Incremental artifact compilation — implementation specification
 
 Program: [ARTF002](../../implementation/ARTF002-incremental-artifacts/PROGRAM.md).
-Normative spec: [incremental-compilation.md](../../specs/toolchain/incremental-compilation.md).
+Normative spec: [incremental-compilation.md](../../spec/toolchain/incremental-compilation.md).
 Status: **Proposed**. No code in this family is implemented.
 
 ## Goal
@@ -40,7 +40,7 @@ a cold build, and with all build state in the package's own `.telos/`.
 
 ## Related specifications
 
-- [builds-artifacts-and-caches.md](../../specs/toolchain/builds-artifacts-and-caches.md) — amended: package-local `.telos/`, development refresh, persistence via the artifact.
-- [host-storage-and-installation.md](../../specs/toolchain/host-storage-and-installation.md) — amended HOST-I1.
-- [telosc.md](../../specs/compiler-artifacts/telosc.md) — artifact encoding (unchanged).
+- [builds-artifacts-and-caches.md](../../spec/toolchain/builds-artifacts-and-caches.md) — amended: package-local `.telos/`, development refresh, persistence via the artifact.
+- [host-storage-and-installation.md](../../spec/toolchain/host-storage-and-installation.md) — amended HOST-I1.
+- [telosc.md](../../spec/compiler/telosc.md) — artifact encoding (unchanged).
 - [artifact-compilation/](../artifact-compilation/README.md), [executable-products/](../executable-products/README.md) — existing producers this program wraps.

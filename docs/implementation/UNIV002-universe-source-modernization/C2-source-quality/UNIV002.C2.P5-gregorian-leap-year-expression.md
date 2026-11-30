@@ -57,12 +57,12 @@ editing; adapt only mechanical drift.
 - `packages/universe/docs/modernization/GUIDELINES.md`
 - `packages/universe/src/time/calendar/month.telos`
 - `docs/implementation/time.md` §15
-- `docs/specs/README.md` and `docs/specs/numeric-types.md`
+- `docs/spec/README.md` and `docs/spec/lang/numeric/numeric-types.md`
 - `telos-modules/tests/universe_shadow_sources.rs`
 
 ## 5. Normative authority
 
-- `docs/specs/numeric-types.md` owns exact `Int` remainder semantics.
+- `docs/spec/lang/numeric/numeric-types.md` owns exact `Int` remainder semantics.
 - `docs/implementation/time.md` §15 records the implementation's expected
   Gregorian leap-year rule and canonical examples: 2000 and 2024 leap; 1900
   and 2025 common. It is implementation guidance, not a calendar normative
@@ -151,7 +151,7 @@ owners require stopping and escalating.
 
 | Assumption | Where to verify | If false |
 |---|---|---|
-| `%` is exact for `Int` and zero remainder characterizes divisibility | `docs/specs/numeric-types.md` | Stop and report conflict |
+| `%` is exact for `Int` and zero remainder characterizes divisibility | `docs/spec/lang/numeric/numeric-types.md` | Stop and report conflict |
 | The shadow parser accepts the expression | Exact shadow source validator | Repair only mechanical syntax; otherwise stop |
 | `and`/`or` preserve the intended Boolean predicate | Live language contract/implementation plus source-level proof | Stop if semantics conflict |
 

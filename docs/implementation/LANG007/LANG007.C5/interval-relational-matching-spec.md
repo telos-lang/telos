@@ -28,17 +28,17 @@ owns execution.
 
 Existing authorities to preserve:
 
-- [specification authority](../../../specs/README.md);
-- [runtime closed sums](../../../specs/objects/enums.md),
-  [data values](../../../specs/objects/data-objects.md), and
-  [traits](../../../specs/objects/traits.md);
-- [pattern/type coherence laws](../../../specs/typing/type/type.reflection-pattern.md),
+- [specification authority](../../../spec/README.md);
+- [runtime closed sums](../../../spec/lang/objects/enums.md),
+  [data values](../../../spec/lang/product/README.md), and
+  [traits](../../../spec/lang/objects/traits.md);
+- [pattern/type coherence laws](../../../spec/lang/typing/type/type.reflection-pattern.md),
   especially T1063–T1078;
-- [structural products](../../../specs/structural-products.md),
-  [structural sums](../../../specs/structural-sums.md), and
-  [Universe ownership](../../../specs/universe.md);
-- [Range](../../../specs/collections/range.md) and
-  [collection literal authority](../../../specs/collection-literals.md), whose
+- [structural products](../../../spec/lang/product/recognized-products.md),
+  [structural sums](../../../spec/lang/product/sums-and-variants.md), and
+  [Universe ownership](../../../spec/universe/README.md);
+- [Range](../../../spec/universe/collection/range.md) and
+  [collection literal authority](../../../spec/lang/collection/literals.md), whose
   inactive-operator text conflicts with current source and requires G1 resolution.
 
 The historical [TYPE001.C6 matching contract](../../TYPE001-adt-gadt/C6-match-semantics-and-pattern-projection/match-semantics-exhaustiveness-and-gadt-proofs-spec.md)

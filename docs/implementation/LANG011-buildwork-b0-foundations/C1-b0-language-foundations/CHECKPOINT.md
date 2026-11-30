@@ -29,7 +29,7 @@ structural surfaces, route sets, typed dispatch, or B3 reflection descriptors.
 |---|---|---|---|---|---|
 | `LANG011.C1.P1` | Execute the user-provided B0 implementation plan | IN_PROGRESS | PARTIAL | BASELINE_BLOCKED | Broad B0 source, specification, Universe, and regression-test changes are in progress; acceptance gates remain pending |
 
-The detailed plan remains the user-provided file under `docs/buildwork/impl/`;
+The detailed plan remains the user-provided file under `docs/work/history/buildwork/impl/`;
 this checkpoint and its completion records are the lifecycle authority.
 
 ## Starting state
@@ -38,7 +38,7 @@ this checkpoint and its completion records are the lifecycle authority.
   `c578b21e24ac1d19e81bfd741ac7f99decf219b0`. `main` and `next` had no
   divergence at the start.
 - The working tree had no tracked changes. The two untracked files in
-  `docs/buildwork/impl/` are the supplied B0 and B1 plans and remain preserved.
+  `docs/work/history/buildwork/impl/` are the supplied B0 and B1 plans and remain preserved.
 - The tracked `artifacts/universe.telosc` was 33,108,147 bytes with SHA-256
   `39ee28764ee0b5033b45ae1504344f64ad65c8dcbfec2090538062e3a81f68e4`.
   The CLI built from the starting revision reported Universe mode `live`.
@@ -59,12 +59,12 @@ this checkpoint and its completion records are the lifecycle authority.
 
 | B0 rule | Current owner to amend or confirm | Relevant Buildwork authority |
 |---|---|---|
-| Bodyless top-level `intrinsic type` | `docs/specs/source-declarations.md`, `docs/specs/type-level-domains.md`, `docs/specs/typing/type-values.md` | `type-forms.md`: `FORM-INTRINSIC-TYPE`, `FORM-DATA-STAYS` |
-| `final`; intrinsic and native composition | `docs/specs/source-declarations.md`, class and callable member specifications | `final-members.md`: `FIN-TARGETS`, `FIN-HAS-BODY`, `FIN-NO-REDEFINE`, `FIN-ORDER` |
-| Trait supertraits | `docs/specs/objects/traits.md` | `core-traits.md` trait relationships and examples |
-| Dispatchable `any Tr` | `docs/specs/objects/traits.md`, `docs/specs/typing/type-values.md` | `type-forms.md`: `NARROW-EXISTENTIAL`, `NARROW-NOT-AUTHORITY`; `core-traits.md` existential examples |
-| Combined `impl A + B for C` | `docs/specs/objects/impl.md`, `docs/specs/objects/traits.md` | `core-traits.md` combined-conformance examples; `core-errors.md` migration forms |
-| Core/type vocabulary | `docs/specs/universe.md` and the owning trait/type specifications | `core-traits.md`: `NAME-*`, `ITER-*`; `type-forms.md`: `TESTOF-SELECTOR` and `NARROW-*` |
+| Bodyless top-level `intrinsic type` | `docs/spec/lang/objects/source-declarations.md`, `docs/spec/lang/typing/type-level-domains.md`, `docs/spec/lang/typing/type-values.md` | `type-forms.md`: `FORM-INTRINSIC-TYPE`, `FORM-DATA-STAYS` |
+| `final`; intrinsic and native composition | `docs/spec/lang/objects/source-declarations.md`, class and callable member specifications | `final-members.md`: `FIN-TARGETS`, `FIN-HAS-BODY`, `FIN-NO-REDEFINE`, `FIN-ORDER` |
+| Trait supertraits | `docs/spec/lang/objects/traits.md` | `core-traits.md` trait relationships and examples |
+| Dispatchable `any Tr` | `docs/spec/lang/objects/traits.md`, `docs/spec/lang/typing/type-values.md` | `type-forms.md`: `NARROW-EXISTENTIAL`, `NARROW-NOT-AUTHORITY`; `core-traits.md` existential examples |
+| Combined `impl A + B for C` | `docs/spec/lang/objects/impl.md`, `docs/spec/lang/objects/traits.md` | `core-traits.md` combined-conformance examples; `core-errors.md` migration forms |
+| Core/type vocabulary | `docs/spec/universe/README.md` and the owning trait/type specifications | `core-traits.md`: `NAME-*`, `ITER-*`; `type-forms.md`: `TESTOF-SELECTOR` and `NARROW-*` |
 
 Buildwork remains proposal authority until each applicable rule is adopted in
 its current specification owner. The implementation must not introduce the
@@ -89,7 +89,7 @@ out-of-scope class-tower, route-set, proxy, or descriptor rules.
   `CallableId` and one signature/body query per source member, with independent
   per-head witness checks. Signature formation and body checking must consume
   all listed exact trait contexts; associated-name ambiguity follows
-  `docs/specs/type-members.md`. Body dependencies must include the relevant
+  `docs/spec/lang/typing/type-members.md`. Body dependencies must include the relevant
   trait surfaces and source context without creating a witness-plan cycle.
   Source binding plans are staged before the shared signature is normalized;
   the existing source-projection regression and head-order tests pass.
@@ -166,7 +166,7 @@ out-of-scope class-tower, route-set, proxy, or descriptor rules.
     persisted closure and look associated types up by `(owner, index)`.
     Dispatch-site validators consult the local closure; a trait owned by a
     linked artifact is accepted structurally there.
-  - The adopted rules are recorded in `docs/specs/objects/traits.md`
+  - The adopted rules are recorded in `docs/spec/lang/objects/traits.md`
     (Supertraits).
 - `INC-4` — B0.4 Step 6 existential runtime representation. The original proposal
   represented existentials as `<underlying_value: Value, conformance_env: RuntimeConformanceEnvironmentId>`.

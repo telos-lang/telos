@@ -24,9 +24,9 @@ verification: FOCUSED_TESTED
 - C2.P2 updated docs/formatting in `functional/either.telos`; one exact parser/
   unlinked-interface test passed.
 - C2.P3 documented byte-offset comparisons in `scalar/string_index.telos` against
-  `docs/specs/text.md` §2.
+  `docs/spec/universe/text.md` §2.
 - C2.P4 documented `Utf8Error` offsets in `text/errors.telos` against
-  `docs/specs/text.md` §6.
+  `docs/spec/universe/text.md` §6.
 
 ## Inherited architecture and boundaries
 
@@ -60,4 +60,4 @@ ownership, representation, or semantic-authority issue.
 - The C2.P1 through C2.P4 plans, walkthroughs, and handoffs
 - `packages/universe/docs/modernization/GUIDELINES.md`
 - `packages/universe/docs/modernization/INVENTORY.md`
-- `docs/specs/text.md`
+- `docs/spec/universe/text.md`

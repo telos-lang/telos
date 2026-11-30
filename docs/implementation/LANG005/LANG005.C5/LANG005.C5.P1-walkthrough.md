@@ -100,7 +100,7 @@ delegation category or runtime associated-type lookup.
 - `telos-core/src/compiler/lib/class_decl.rs`, `impl_decl.rs`, `mod.rs`, and
   `modules/semantic_lowering.rs`: ordinary accessor code generation and exact
   accepted-definition handoff.
-- `docs/specs/objects/traits.md`: ratified P1 property/associated binding
+- `docs/spec/lang/objects/traits.md`: ratified P1 property/associated binding
   surface.
 
 ## Tests added

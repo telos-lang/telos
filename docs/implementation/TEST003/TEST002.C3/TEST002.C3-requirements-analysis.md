@@ -34,7 +34,7 @@ The fixes should preserve several existing Telos invariants.
 
 ## 2.1 Trait defaults remain trait-owned
 
-`docs/specs/objects/traits.md` explicitly establishes:
+`docs/spec/lang/objects/traits.md` explicitly establishes:
 
 ```text
 trait default

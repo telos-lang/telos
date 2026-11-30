@@ -317,13 +317,13 @@ docs/implementation/LANG007/LANG007.C2/LANG007.C2.P3-handoff.md
 the accepted LANG007.C3 requirements analysis supplied with this plan
 the accepted LANG007.C3 type-data/unified-algebraic specification supplied with this plan
 
-docs/specs/README.md
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/objects/impl.md
-the effective pattern/GADT specifications named by docs/specs/README.md
+docs/spec/README.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/objects/impl.md
+the effective pattern/GADT specifications named by docs/spec/README.md
 
 telos-semantic/tests/semantic/README.md
 telos-core/tests/README.md
@@ -1133,9 +1133,9 @@ docs/implementation/LANG007/PROGRAM.md
 docs/implementation/LANG007/STATUS.md
 docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
 
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md
-docs/specs/type-level-domains.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md
+docs/spec/lang/typing/type-level-domains.md
 
 LANG007.C3.P1-walkthrough.md
 LANG007.C3.P1-handoff.md
@@ -2205,15 +2205,15 @@ handoff.
 Normative docs at minimum:
 
 ```text
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md
-docs/specs/type-level-domains.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md
+docs/spec/lang/typing/type-level-domains.md
 ```
 
 Also update directly contradictory effective sections in:
 
 ```text
-docs/specs/objects/impl.md
+docs/spec/lang/objects/impl.md
 the effective pattern/GADT owner
 ```
 

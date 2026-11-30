@@ -128,8 +128,8 @@ Repository / lifecycle
 - retired PERF003.C2.P8 plan only as historical implementation context
 
 Normative/runtime behavior
-- docs/specs/vm/bytecodes.md
-- docs/specs/compiler-artifacts/telosc.md, if still the canonical artifact spec
+- docs/spec/arch/vm/bytecodes.md
+- docs/spec/compiler/telosc.md, if still the canonical artifact spec
 - any accepted decision/spec directly referenced by the live class/data/enum/native/module-init code being changed
 
 Executable wire / capture / validation

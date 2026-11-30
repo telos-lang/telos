@@ -67,7 +67,7 @@ immediate P4 predecessor, so they are not attributed to P4 changes.
 
 Historical evidence keys:
 
-- **E1** — `docs/audit/type-system-2026-09-09/evidence/semantic-baseline.txt`,
+- **E1** — `docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/semantic-baseline.txt`,
   1180-test recorded PASS output, committed at `9fb98f60` (line per row).
 - **E2** — `LANG007.C2-CHECKPOINT.md:117`, alias PASS, recorded with C2.P2
   commit `7da5b043`.

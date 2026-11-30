@@ -1790,7 +1790,7 @@ The live repository already contains several mature but currently separate syste
 
 ### 30.1 Current runtime product `data`
 
-`docs/specs/objects/data-objects.md` currently defines `data` as a nominal transparent immutable runtime product and explicitly states that a data declaration is **not** a one-case enum.
+`docs/spec/lang/product/README.md` currently defines `data` as a nominal transparent immutable runtime product and explicitly states that a data declaration is **not** a one-case enum.
 
 The current implementation has dedicated data structures and lowering paths including:
 
@@ -1807,7 +1807,7 @@ These are valuable product semantics but the “not an enum” language conflict
 
 ### 30.2 Current `enum`
 
-`docs/specs/objects/enums.md` currently owns:
+`docs/spec/lang/objects/enums.md` currently owns:
 
 - closed nominal sums;
 - variants;
@@ -1837,7 +1837,7 @@ C3 should preserve these semantic products while moving them under the unified `
 
 ### 30.3 Current type-level domains
 
-`docs/specs/type-level-domains.md` currently defines a closed kind/domain grammar centered on:
+`docs/spec/lang/typing/type-level-domains.md` currently defines a closed kind/domain grammar centered on:
 
 ```text
 Type
@@ -1858,7 +1858,7 @@ C3 requires nominal user-defined static domains and therefore cannot encode ever
 
 ### 30.4 Current type members
 
-`docs/specs/type-members.md` already establishes the crucial general rule that a type member's result may belong to any type-level domain, not only `Type`.
+`docs/spec/lang/typing/type-members.md` already establishes the crucial general rule that a type member's result may belong to any type-level domain, not only `Type`.
 
 Existing examples include:
 
@@ -1873,7 +1873,7 @@ C3 should extend this substrate to user-defined type-data domains rather than cr
 
 ### 30.5 Current associated types
 
-`docs/specs/associated-types.md` currently defines associated types as trait-owned requirements supplied by conformance evidence.
+`docs/spec/lang/typing/associated-types.md` currently defines associated types as trait-owned requirements supplied by conformance evidence.
 
 That model must remain valid.
 
@@ -1883,7 +1883,7 @@ The specifications must use terminology carefully so “associated type data” 
 
 ### 30.6 Current `impl`
 
-`docs/specs/objects/impl.md` currently permits inherent targets for data objects, enum roots, exact enum cases, classes, and covering generic applications.
+`docs/spec/lang/objects/impl.md` currently permits inherent targets for data objects, enum roots, exact enum cases, classes, and covering generic applications.
 
 It explicitly separates representation from behavior.
 
@@ -2321,31 +2321,31 @@ Tooling must not infer identity from rendered strings.
 
 The following authoritative areas require coordinated revision.
 
-### `docs/specs/objects/data-objects.md`
+### `docs/spec/lang/product/README.md`
 
 Must be generalized from product-only data objects to unified runtime algebraic data, or split into a general algebraic-data owner plus product-specific subsections.
 
 The statement that `data` is not a one-case enum must be removed/superseded.
 
-### `docs/specs/objects/enums.md`
+### `docs/spec/lang/objects/enums.md`
 
 Its semantic content must migrate to sum-shaped `data` and exact cases.
 
 The `enum` keyword becomes historical/compatibility syntax only.
 
-### `docs/specs/type-level-domains.md`
+### `docs/spec/lang/typing/type-level-domains.md`
 
 Must generalize the fixed `Kind(κ) | Const(τ)` model to admit nominal user-defined static domains without turning each domain into a primitive `KindData` case.
 
-### `docs/specs/type-members.md`
+### `docs/spec/lang/typing/type-members.md`
 
 Must define `type` result domains over user-defined static domains and associated-domain lookup interaction.
 
-### `docs/specs/associated-types.md`
+### `docs/spec/lang/typing/associated-types.md`
 
 Must explicitly preserve trait-associated type requirements as distinct from inherent associated `type data` declarations.
 
-### `docs/specs/objects/impl.md`
+### `docs/spec/lang/objects/impl.md`
 
 Must rename enum-root/exact-enum-case target language to sum-data-root/exact-case semantics and define static type-member impl legality for type-data domains.
 

@@ -20,7 +20,7 @@ verification: FOCUSED_TESTED
 
 ## Inherited decisions and limits
 
-- docs/specs/numeric-math.md is normative for universe.math integer
+- docs/spec/universe/math.md is normative for universe.math integer
   algorithms. The live GCD implementation agrees with its nonnegative result
   and zero/zero contract.
 - Shadow Universe remains non-production. C2 owns source-only modernization;
@@ -41,7 +41,7 @@ packages/universe/src/math/integer.telos:
 
 The live method returns zero when either input is zero and otherwise takes the
 absolute value of the GCD-reduced product. The normative integer algorithm
-table in docs/specs/numeric-math.md specifies the same nonnegative result and
+table in docs/spec/universe/math.md specifies the same nonnegative result and
 zero-argument case. Preserve the algorithm, signature, owner, imports, and
 behavior. The patch-grade plan is
 UNIV002.C2.P27-lcm-documentation.md.
@@ -50,7 +50,7 @@ UNIV002.C2.P27-lcm-documentation.md.
 
 - docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md
 - docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P27-lcm-documentation.md
-- docs/specs/numeric-math.md
+- docs/spec/universe/math.md
 - packages/universe/src/math/integer.telos
 - packages/universe/docs/modernization/INVENTORY.md
 - packages/universe/docs/modernization/VALIDATION-LEDGER.md

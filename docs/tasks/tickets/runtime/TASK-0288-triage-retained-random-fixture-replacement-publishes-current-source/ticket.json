@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0288",
+  "area": "runtime",
+  "title": "Triage retained_random_fixture_replacement_publishes_current_source",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "section": "lib failures",
+      "note": "| `modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source` | `GenericEvidenceLayout(\"missing runtime conformance recipe for semantic slot 0 ...\")` | unreached. Matches a documented incident: [LANG007.C4.P4 stdlib-random](../implementation/LANG007/LANG007.C4/LANG007.C4.P4/random/stdlib-random-implementation-incident.md) |",
+      "original_path": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-core --lib modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-core",
+    "target": "lib",
+    "name": "modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source",
+    "command": "cargo test -p telos-core --lib modules::compile_session::tests::retained_random_fixture_replacement_publishes_current_source -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0288-triage-retained-random-fixture-replacement-publishes-current-source"
+}

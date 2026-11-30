@@ -2,7 +2,7 @@
 
 **Status:** Draft  
 **Implements:** [TDR-0098](../../decisions/accepted/0098-static-data-is-decided-per-value.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md)  
-**Normative owners:** [Static Evaluation §3, §13, §15–§20](../../specs/static-evaluation.md), [`type.data`](../../specs/typing/type/type.data.md) (T0864–T0875), [`type.static-value`](../../specs/typing/type/type.static-value.md) (T0260–T0264), [Source Declarations §1](../../specs/source-declarations.md), [`.telosc`](../../specs/compiler-artifacts/telosc.md)
+**Normative owners:** [Static Evaluation §3, §13, §15–§20](../../spec/lang/typing/static-evaluation.md), [`type.data`](../../spec/lang/typing/type/type.data.md) (T0864–T0875), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md) (T0260–T0264), [Source Declarations §1](../../spec/lang/objects/source-declarations.md), [`.telosc`](../../spec/compiler/telosc.md)
 
 ## 1. Current state
 
@@ -11,7 +11,7 @@
 | Static values | `StaticValueData { Unit, Bool, Char, Int, Float, String, Symbol, Type(TypeId), StaticTerm(TypeId), Tuple, Sequence, Record, Data, Variant, Pack }` | [`telos-semantic/src/static_value/store.rs:263`](../../../telos-semantic/src/static_value/store.rs) |
 | Static terms as types | `TypeData::ConstInt`, `TypeData::StaticData(AlgebraicStaticTerm)` | [`telos-semantic/src/types/store.rs`](../../../telos-semantic/src/types/store.rs) |
 | Evaluator | `application.rs`, `machine.rs`, `pattern.rs`, `residual.rs`, `specialize.rs` | [`telos-semantic/src/static_eval/`](../../../telos-semantic/src/static_eval/) |
-| `type data` | separate declaration category with static-only domains | [`type.data`](../../specs/typing/type/type.data.md) (restated) |
+| `type data` | separate declaration category with static-only domains | [`type.data`](../../spec/lang/typing/type/type.data.md) (restated) |
 | Native intrinsic identity | `NativeIntrinsicId` has three variants (`BoolAnd`, `BoolOr`, `BoolNot`) | [`telos-native-meta/src/primitive.rs:55`](../../../telos-native-meta/src/primitive.rs) |
 | Static operation authorization | `StaticIntrinsicRegistry` keyed by exact `CallableId`; one operation (`NumberAdd`) | [`telos-semantic/src/static_intrinsic.rs:43`](../../../telos-semantic/src/static_intrinsic.rs) |
 | Source-independent static IR | `CanonicalStaticProgram` over `OperationalNode` (constants, parameters, locals, binary/unary ops, static applications, constructions, `if`, blocks, `return`) | [`telos-semantic/src/static_definition.rs:82`](../../../telos-semantic/src/static_definition.rs), `:151` |
@@ -21,7 +21,7 @@
 Findings:
 
 - `StaticValueData::Data` and `Variant` already exist, so per-value static data needs no new value form. It needs (a) eligibility of constructors and (b) removal of the parallel `StaticTerm`/`StaticData` path.
-- Static evaluation already has frames, budgets, memo keys, and residual IR ([Static Evaluation §9–§10](../../specs/static-evaluation.md)). A static call is one more frame kind.
+- Static evaluation already has frames, budgets, memo keys, and residual IR ([Static Evaluation §9–§10](../../spec/lang/typing/static-evaluation.md)). A static call is one more frame kind.
 
 ## 2. Per-value static data
 
@@ -40,7 +40,7 @@ static_eligible(callable) -> Eligibility { Eligible | Blocked(BlockingSite) }
 ```
 
 - Memoized per stable callable identity in the incremental database.
-- Computed by a syntactic and semantic walk of the checked body: every expression must be in the static subset ([Static Evaluation §15.1](../../specs/static-evaluation.md)); every call must resolve exactly (§15.2) to a callable that is itself eligible, or to a `const native`.
+- Computed by a syntactic and semantic walk of the checked body: every expression must be in the static subset ([Static Evaluation §15.1](../../spec/lang/typing/static-evaluation.md)); every call must resolve exactly (§15.2) to a callable that is itself eligible, or to a `const native`.
 - Recursion: compute over strongly connected components of the static call graph, starting from "eligible" and removing members whose bodies block (greatest fixpoint).
 - A declared `const` runs the query eagerly at the definition and reports `const.body-not-static` with the `BlockingSite`. An undeclared callable runs it lazily on first static use.
 - The boundary check: when the caller's package differs from the callee's package and the callee is not declared `const`, report `static.callee-not-const`. Package identity comes from the module's `PackageInfo`.

@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0128",
+  "area": "concurrency",
+  "title": "Explicit `return` in a fiber entry block always raises `DeadFrameError`",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "major",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E009"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E009-return-in-fiber-entry-deadframe.md",
+      "section": "",
+      "note": "- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, isolated by control)\n- **Severity:** **major** — the most natural early-exit form (`if (c) { return x }`) crashes the run on first `.call()`, with a message that never mentions fibers",
+      "original_path": "docs/work/errors/E009-return-in-fiber-entry-deadframe.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0128-explicit-return-in-a-fiber-entry-block-always-raises-deadframeerror"
+}

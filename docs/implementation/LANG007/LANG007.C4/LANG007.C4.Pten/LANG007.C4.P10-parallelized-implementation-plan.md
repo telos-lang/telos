@@ -406,13 +406,13 @@ docs/workflow/luna-patch-grade-plan-schema.md
 
 docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md
 
-docs/specs/structural-products.md
-docs/specs/structural-sums.md
-docs/specs/static-evaluation.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/callables/arguments.md
-docs/specs/vm/products.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/product/sums-and-variants.md
+docs/spec/lang/typing/static-evaluation.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/callables/arguments.md
+docs/spec/arch/data-representation/README.md
 
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-GUIDANCE.md

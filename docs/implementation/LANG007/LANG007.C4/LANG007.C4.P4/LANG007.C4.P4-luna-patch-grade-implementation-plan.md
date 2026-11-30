@@ -151,10 +151,10 @@ docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/LANG007.C4.P3-interim-hando
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/LANG007.C4.P3-interim-walkthrough.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/LANG007.C4.P3-luna-patch-grade-implementation-plan.md
 
-docs/specs/structural-products.md
-docs/specs/type-level-domains.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
 ```
 
 Re-audit, at minimum:

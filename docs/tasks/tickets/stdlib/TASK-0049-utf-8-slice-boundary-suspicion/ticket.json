@@ -1,0 +1,31 @@
+{
+  "id": "TASK-0049",
+  "area": "stdlib",
+  "title": "UTF-8 slice boundary suspicion",
+  "kind": "investigation",
+  "status": "rejected",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md",
+      "section": "Counterevidence: UTF-8 slice admission",
+      "note": "Historical source inspection disproved the specific suspicion.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0049-utf-8-slice-boundary-suspicion"
+}

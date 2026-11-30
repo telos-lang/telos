@@ -105,7 +105,7 @@ At incident capture, the uncommitted T3 worktree diff was limited to:
   conformance-plan discriminator.
 
 No conformance lifecycle change has been made. The user-owned
-`docs/specs/tuple-and-record-typing.md` content was not edited by this task.
+`docs/spec/lang/typing/tuple-and-record-typing.md` content was not edited by this task.
 The incident and checkpoint record were subsequently committed in
 `e5cf4f20`.
 

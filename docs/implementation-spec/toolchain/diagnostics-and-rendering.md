@@ -1,7 +1,7 @@
 # Diagnostics and Rendering Implementation Specification
 
 **Status:** Proposed implementation specification
-**Product contract:** [`docs/specs/toolchain/diagnostics-and-output.md`](../../specs/toolchain/diagnostics-and-output.md)
+**Product contract:** [`docs/spec/toolchain/diagnostics-and-output.md`](../../spec/toolchain/diagnostics-and-output.md)
 
 This document specifies the shared diagnostic data and rendering boundary for
 toolchain-facing failures.
@@ -42,7 +42,7 @@ pub struct DiagnosticDocumentV1 {
 ```
 
 The final Rust decomposition may differ, but the serialized schema must match
-`docs/specs/toolchain/diagnostics-and-output.md`. Domain errors remain typed
+`docs/spec/toolchain/diagnostics-and-output.md`. Domain errors remain typed
 in their owning crates. Adapters preserve their stable codes and exact
 structured fields; renderers do not inspect error strings to recover facts.
 

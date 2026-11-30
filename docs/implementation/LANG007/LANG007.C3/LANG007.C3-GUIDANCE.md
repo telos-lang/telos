@@ -1071,13 +1071,13 @@ Do not rewrite historical implementation records.
 Primary owners:
 
 ```text
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/associated-types.md
-docs/specs/objects/impl.md
-docs/specs/universe.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/impl.md
+docs/spec/universe/README.md
 pattern/GADT owning specs
 ```
 

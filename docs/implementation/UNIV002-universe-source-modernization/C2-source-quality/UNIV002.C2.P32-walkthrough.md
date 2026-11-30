@@ -33,7 +33,7 @@ declaration, signature, import, or owner changed.
 
 ## Decisions and residual work
 
-- `docs/specs/numeric-math.md` §2 places `hypot(x, y)` in the binary Float
+- `docs/spec/universe/math.md` §2 places `hypot(x, y)` in the binary Float
   function set and specifies the Rust `f64` backend's IEEE binary64 behavior.
 - P32 makes no semantic or runtime claim. Shadow linking remains unverified,
   runtime parity remains blocked, and STDL001.C9.P1 source/runtime acceptance

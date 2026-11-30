@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0023",
+  "area": "stdlib",
+  "title": "BufferedWriter fixture depends on missing Bytes each protocol",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-015"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-015-buffered-writer-bytes-iteration.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Confirmed executed failure.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-015-buffered-writer-bytes-iteration.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0023-bufferedwriter-fixture-depends-on-missing-bytes-each-protocol"
+}

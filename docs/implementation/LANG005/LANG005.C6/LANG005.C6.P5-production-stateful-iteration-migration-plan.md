@@ -35,7 +35,7 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 
 **Tech Stack:** Rust workspace; `telos-semantic`; `telos-core`; source-authored Telos Universe; canonical `GenericConformanceEvidence`, `TraitDispatchSite`, associated projection normalization, `ModuleLoweringSemantics`, `TraitInvocationSpec`, `TraitRequirementInvocationSpec`, `InvokeTraitSelected`, `InvokeTraitRequirement`, existing ADT `Option` representation / `GetVariantPayload`, compiler boundedness metadata, ordinary traced `InstanceObject` fields.
 
-**Spec / analysis:** `LANG005.C6.P5-requirements-analysis.md` (final pass 3/3); `docs/specs/iterator.md`; `docs/specs/generic-constraints.md`; `docs/specs/objects/traits.md`; `docs/specs/objects/impl.md`; `docs/specs/associated-types.md`; C6 checkpoint/guidance; P4 walkthrough/handoff.
+**Spec / analysis:** `LANG005.C6.P5-requirements-analysis.md` (final pass 3/3); `docs/spec/next/iteration/iterator.md`; `docs/spec/lang/typing/generic-constraints.md`; `docs/spec/lang/objects/traits.md`; `docs/spec/lang/objects/impl.md`; `docs/spec/lang/typing/associated-types.md`; C6 checkpoint/guidance; P4 walkthrough/handoff.
 
 ## Global constraints
 
@@ -172,7 +172,7 @@ Verified planning facts:
 15. `VM::has_iteration_protocol` still tests cursor selectors for generic positional expansion; cursor deletion is unsafe until that dependency is migrated.
 16. compiler boundedness already recognizes `.iter`, `map`, `filter`, `flatMap`, `skip`, `take`, `takeWhile` through conservative syntax/source facts and must be updated rather than replaced.
 17. `examples/sheetcalc/src/grid/ref-range.telos` is a live repository subclass/use site of the legacy cursor root.
-18. `docs/guide/collections.md`, `../../../__unstructured__/spec/current/iteration.md`, some current comments/LSP text, and historical accepted cursor decisions still contain cursor descriptions; authoritative `docs/specs/iterator.md` is the target language rule.
+18. `docs/guide/collections.md`, `../../../__unstructured__/spec/current/iteration.md`, some current comments/LSP text, and historical accepted cursor decisions still contain cursor descriptions; authoritative `docs/spec/next/iteration/iterator.md` is the target language rule.
 
 > Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
 
@@ -196,12 +196,12 @@ docs/implementation/LANG005/LANG005.C6/LANG005.C6.P4-handoff.md
 
 LANG005.C6.P5-requirements-analysis.md
 
-docs/specs/README.md
-docs/specs/iterator.md
-docs/specs/generic-constraints.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
-docs/specs/associated-types.md
+docs/spec/README.md
+docs/spec/next/iteration/iterator.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/associated-types.md
 
 telos-semantic/tests/semantic/README.md
 telos-core/tests/README.md
@@ -755,7 +755,7 @@ Use existing test registration conventions rather than creating parallel binarie
 ## 11.3 Expected documentation/state
 
 ```text
-docs/specs/iterator.md                           # only if public default surface needs explicit normative catalog wording
+docs/spec/next/iteration/iterator.md                           # only if public default surface needs explicit normative catalog wording
 docs/guide/collections.md
 docs/wiki/collections/traversal.md
 docs/spec/current/iteration.md                   # mark superseded/update current mirror according to specs migration rules
@@ -2844,7 +2844,7 @@ Reconcile current user/developer documentation and tooling with the canonical pr
 ### Files and symbols
 
 **Modify as live hits require:**
-- `docs/specs/iterator.md` only for actual final API/catalog wording, not architecture rewrite
+- `docs/spec/next/iteration/iterator.md` only for actual final API/catalog wording, not architecture rewrite
 - `docs/guide/collections.md`
 - `docs/wiki/collections/traversal.md`
 - `../../../__unstructured__/spec/current/iteration.md` under the repository's specs migration/supersession convention

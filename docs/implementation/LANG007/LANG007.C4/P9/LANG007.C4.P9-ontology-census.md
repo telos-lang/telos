@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-10-14  
 **Scope:** Consolidated specifications, shipped P1–P8 semantics, public reflection vs internal compiler domains.  
-**Authority:** `docs/specs/README.md`; `docs/specs/structural-products.md`; `docs/specs/type-level-domains.md`.
+**Authority:** `docs/spec/README.md`; `docs/spec/lang/product/recognized-products.md`; `docs/spec/lang/typing/type-level-domains.md`.
 
 ---
 

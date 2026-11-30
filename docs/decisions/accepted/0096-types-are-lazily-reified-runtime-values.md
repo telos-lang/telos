@@ -8,7 +8,7 @@
 - Amends: [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md) §9 (semantic type-level domains gain reified runtime values) and its "no second type solver" consequence (one shared algebra serves compiler, static evaluator, and runtime)
 - Depends on: [TDR-0002](./0002-metaclass-tower-parallel-rule.md), [TDR-0009](./0009-tagged-value-enum.md), [TDR-0047](./0047-non-moving-mark-sweep-collector.md), [TDR-0054](./0054-class-declarations-join-the-binding-namespace.md), [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)
 - Companion decisions: [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md)
-- Related specifications: [Type Values](../../specs/typing/type-values.md), [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md), [`type.type-value`](../../specs/typing/type/type.type-value.md), [Universe §13](../../specs/universe.md)
+- Related specifications: [Type Values](../../spec/lang/typing/type-values.md), [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md), [Universe §13](../../spec/universe/README.md)
 - Implementation draft: [Type values at runtime](../../implementation-spec/type-system-and-callables/type-values-runtime.md)
 
 ## Context
@@ -121,7 +121,7 @@ and a runtime `a | b` run one normalizer.
 Construction from type values already held is capability-free, because it reveals nothing.
 Observing private structure through `shape` still requires a `TypingContext` grant. This
 amends the blanket `CONSTRUCT_TYPE_FORMS` requirement in
-[Runtime Typing Reflection §3](../../specs/typing/runtime-reflection.md).
+[Runtime Typing Reflection §3](../../spec/lang/reflection/runtime-typing.md).
 
 The membership method is named `admits`, never `contains`, so `x in t` (collection
 containment) can never become an uncertified alias of `is`.
@@ -156,7 +156,7 @@ descriptors.
 
 ### 9. Generic witnesses are explicit type-value parameters
 
-[Type Tests §8.4](../../specs/typing/type-tests.md) ("no global witness mandate") stays.
+[Type Tests §8.4](../../spec/lang/typing/type-tests.md) ("no global witness mandate") stays.
 Generic code that needs a runtime type takes it as an explicit parameter:
 
 ```telos

@@ -357,8 +357,8 @@ C1 checkpoint
 P8 walkthrough/handoff
 P8 final plan
 P8 TDR/consultation records
-docs/specs/README.md
-docs/specs/iterator.md
+docs/spec/README.md
+docs/spec/next/iteration/iterator.md
 docs/specs/sequence-literals.md
 collection specs
 scripts/verify.sh
@@ -716,8 +716,8 @@ round-trip properties pass
 Re-read constructor authority immediately before edits:
 
 ```text
-docs/specs/objects/classes.md
-docs/specs/source-declarations.md
+docs/spec/lang/objects/classes.md
+docs/spec/lang/objects/source-declarations.md
 accepted construction TDRs
 live parser/semantic constructor implementation
 TELOS-Class-Initialization-DataClass plan status
@@ -802,7 +802,7 @@ docs/specs/collections/list.md
 docs/specs/collections/array.md
 docs/specs/collections/vector.md
 docs/specs/collection-families.md
-docs/specs/iterator.md
+docs/spec/next/iteration/iterator.md
 docs/specs/sequence-literals.md   # audit; edit only if necessary
 ```
 
@@ -1471,7 +1471,7 @@ docs/specs/collections/README.md
 docs/specs/collections/list.md
 docs/specs/collections/array.md
 docs/specs/collections/vector.md
-docs/specs/iterator.md
+docs/spec/next/iteration/iterator.md
 docs/specs/sequence-literals.md      # audit; edit only if needed
 P8 interval/rangemap spec owners
 docs/implementation/COLL006/PROGRAM.md
@@ -1479,7 +1479,7 @@ docs/implementation/COLL006/STATUS.md
 docs/implementation/COLL006/COLL006.C1/COLL006.C1-CHECKPOINT.md
 ```
 
-Update `docs/specs/README.md` only if ownership/index entries change.
+Update `docs/spec/README.md` only if ownership/index entries change.
 
 ---
 

@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0055",
+  "area": "concurrency",
+  "title": "IsRoot misidentifies unstarted Fibers",
+  "kind": "bug",
+  "status": "done",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-CONCURRENCY-006"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Confirmed by live source and executable probes\n- Status: Reproduced; not fixed. No implementation changes in this audit.",
+      "original_path": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md"
+    }
+  ],
+  "acceptance": "Original remediation historically implemented; reopen for a demonstrated recurrence, not merely an old log.",
+  "resolution": {
+    "kind": "historical",
+    "note": "C0 remediation closure; broad gate baseline-blocked; P3 owns recertification.",
+    "repository_source": "docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P1-concurrency-control-remediation.md"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0055-isroot-misidentifies-unstarted-fibers"
+}

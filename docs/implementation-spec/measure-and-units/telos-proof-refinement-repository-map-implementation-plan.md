@@ -2781,10 +2781,10 @@ Reduce use of generic `UnsupportedExpression` for cases with known semantic mean
 Update:
 
 - TDR-0106 implementation status;
-- `docs/specs/generic-constraints.md`;
-- `docs/specs/associated-types.md`;
-- `docs/specs/static-evaluation.md`;
-- `docs/specs/typing/type-tests.md`;
+- `docs/spec/lang/typing/generic-constraints.md`;
+- `docs/spec/lang/typing/associated-types.md`;
+- `docs/spec/lang/typing/static-evaluation.md`;
+- `docs/spec/lang/typing/type-tests.md`;
 - `docs/implementation-spec/measure-and-units/law-table-and-proof-refinement.md`;
 - `docs/implementation/MEASURE-static-evaluation/C1-static-proof/*`.
 

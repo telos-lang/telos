@@ -71,7 +71,7 @@ be presented as if the author wrote it.
    The statement `Object class -> Class` is quoted in the originating brief [R] and is not
    re-derived here. The object-model document that `CLAUDE.md` links
    (`docs/__unstructured__/spec/current/object-model.md`) is absent from this worktree [V],
-   and `docs/specs/vm/values-and-objects.md` lists "metaclass tower semantics in full" as
+   and `docs/spec/arch/data-representation/01-value-representation.md` lists "metaclass tower semantics in full" as
    deferred. Consequently the presentation must **derive** metaclass entities and edges by
    the language rule from superclass edges (a single documented function), and cross-check
    that derivation against the runtime; task D1 establishes how, and whether `Object class`

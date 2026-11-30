@@ -4,18 +4,18 @@
 - Ratified: 2026-10-30
 - Status: Accepted
 - Date: 2026-10-30
-- Supersedes: none (reverses the specification non-feature "no source-level free functions" in [Generic Constraints §1, §18](../../specs/generic-constraints.md))
+- Supersedes: none (reverses the specification non-feature "no source-level free functions" in [Generic Constraints §1, §18](../../spec/lang/typing/generic-constraints.md))
 - Amends: [TDR-0038](./0038-module-import-relative-path-whole-module-binding.md) §4 (module functions are methods of the module's class; `Module#doesNotUnderstand` remains the fallback only for non-function members)
 - Depends on: [TDR-0002](./0002-metaclass-tower-parallel-rule.md), [TDR-0005](./0005-function-as-abstract-callable-root.md), [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md), [TDR-0023](./0023-external-internal-parameter-names.md), [TDR-0036](./0036-no-default-arguments-keep-selector-identity-pristine.md), [TDR-0053](./0053-classes-are-closed.md), [TDR-0054](./0054-class-declarations-join-the-binding-namespace.md), [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md)
 - Companion decisions: [TDR-0100](./0100-const-is-the-static-call-contract.md)
-- Related specifications: [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md), [Execution Contexts](../../specs/callables/execution-contexts.md), [Methods](../../specs/callables/methods.md), [Generic Constraints](../../specs/generic-constraints.md)
+- Related specifications: [Module Functions](../../spec/lang/callables/functions.md), [Dispatch](../../spec/lang/dispatch/README.md), [Execution Contexts](../../spec/lang/callables/execution-contexts.md), [Methods](../../spec/lang/dispatch/typed-callables.md), [Generic Constraints](../../spec/lang/typing/generic-constraints.md)
 - Implementation draft: [Module functions](../../implementation-spec/type-system-and-callables/module-functions.md)
 
 ## Context
 
 Telos specified "no source-level free functions": generic executable behavior is
 method-based. The demand exists anyway.
-[`numerics.special`](../../specs/numerics/special.md) lists "top-level functions" `erf(x)`,
+[`numerics.special`](../../spec/packages/numerics/special.md) lists "top-level functions" `erf(x)`,
 `erfc(x)`, and others, and its source fakes them:
 
 ```telos
@@ -29,7 +29,7 @@ metaclass. It needs a Family type annotation on the exported binding, cannot tak
 static evaluation, and reflects as a Family rather than a function.
 
 Every callable needs a holder: an anchor for lexical access authority, reflection, and
-selector identity ([Methods](../../specs/callables/methods.md)). A module is already a
+selector identity ([Methods](../../spec/lang/dispatch/typed-callables.md)). A module is already a
 first-class `Module` object. A qualified call `math.distance(1, 2)` is already an ordinary
 send of `distance(_:_:)` to it ([TDR-0038 §4](./0038-module-import-relative-path-whole-module-binding.md)),
 answered today by `Module#doesNotUnderstand` with a `Dynamic` result.

@@ -4,7 +4,7 @@
 **Repository:** `telos-lang/telos`  
 **Observed revision:** `d70b637c841a82deff47f92c19f16b25e8ba805b` (`main`, 2026-10-31)  
 **Implements:** [TDR-0100 — `const` is the static-call contract](../../decisions/accepted/0100-const-is-the-static-call-contract.md), with static-data interaction from [TDR-0098](../../decisions/accepted/0098-static-data-is-decided-per-value.md)  
-**Normative owners:** [Static Evaluation](../../specs/static-evaluation.md), [Dispatch](../../specs/callables/dispatch.md), [Methods](../../specs/callables/methods.md), [Module Functions](../../specs/callables/functions.md), [Generic Constraints](../../specs/generic-constraints.md), [Traits and Conformance](../../specs/objects/traits.md), [Inference and Annotations](../../specs/typing/inference-and-annotations.md), [Telosc](../../specs/compiler-artifacts/telosc.md)  
+**Normative owners:** [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Dispatch](../../spec/lang/dispatch/README.md), [Methods](../../spec/lang/dispatch/typed-callables.md), [Module Functions](../../spec/lang/callables/functions.md), [Generic Constraints](../../spec/lang/typing/generic-constraints.md), [Traits and Conformance](../../spec/lang/objects/traits.md), [Inference and Annotations](../../spec/next/typing/inference-and-annotations.md), [Telosc](../../spec/compiler/telosc.md)
 **Related implementation program:** [P2 — Static data and the `const` contract](plans/P2-static-data-and-const.md)  
 **Companion architecture:** [Static Value Architecture](static-value-architecture.md)
 

@@ -1,0 +1,79 @@
+//! Proposed fail-fast iterator fixtures for the versioned MutableBag draft.
+
+from universe.collection.mutable_bag import MutableBag
+from testkit import test
+from testkit.assertions import expect, expectEqual, expectRaises
+
+@test
+fn mutableBagOccurrenceMutationInvalidatesActiveValueIterator() -> Unit {
+  let bag = MutableBag<String>()
+  bag.add("a", count: 3)
+  bag.add("b")
+
+  let cursor = bag.iter
+  expectEqual(cursor.next, Option::Some("a"))
+
+  bag.add("a")
+  let _ = expectRaises(|| { cursor.next }, message: "count increase invalidates iterator")
+}
+
+@test
+fn mutableBagDistinctRemovalInvalidatesActiveEntriesIterator() -> Unit {
+  let bag = MutableBag<String>()
+  bag.add("a")
+  bag.add("b")
+  bag.add("c")
+
+  let cursor = bag.entries.iter
+  expect(cursor.next.isSome, message: "first entry exists")
+
+  bag.remove("b")
+  let _ = expectRaises(|| { cursor.next }, message: "slot shift invalidates entries iterator")
+}
+
+@test
+fn mutableBagSemanticNoopsDoNotInvalidate() -> Unit {
+  let bag = MutableBag<String>()
+  bag.add("a", count: 2)
+  bag.add("b")
+
+  let cursor = bag.iter
+  expectEqual(cursor.next, Option::Some("a"))
+
+  bag.add("a", count: 0)
+  bag.remove("missing")
+  bag.remove("a", count: 0)
+
+  // The second stored occurrence remains readable because every intervening
+  // operation was a semantic no-op.
+  expectEqual(cursor.next, Option::Some("a"))
+}
+
+@test
+fn exhaustedMutableBagIteratorRemainsExhaustedAfterMutation() -> Unit {
+  let bag = MutableBag<Int>()
+  bag.add(1)
+
+  let cursor = bag.iter
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "cursor exhausted")
+
+  bag.add(2)
+  expect(cursor.next.isNone, message: "exhaustion remains terminal")
+}
+
+@test
+fn clearingEmptyBagDoesNotInvalidateButNonemptyClearDoes() -> Unit {
+  let empty = MutableBag<Int>()
+  let emptyCursor = empty.iter
+  empty.clear
+  expect(emptyCursor.next.isNone, message: "empty clear is no-op")
+
+  let bag = MutableBag<Int>()
+  bag.add(1)
+  bag.add(2)
+  let cursor = bag.iter
+  expect(cursor.next.isSome, message: "active cursor")
+  bag.clear
+  let _ = expectRaises(|| { cursor.next }, message: "nonempty clear invalidates")
+}

@@ -157,14 +157,14 @@ native/intrinsic declaration semantics
 Then read relevant authoritative specs, including the live equivalents of:
 
 ```text
-docs/specs/README.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/vm/products.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/arch/data-representation/README.md
 ```
 
 Read the accepted Tuple/Record structural-product and modifier/intrinsic decisions.

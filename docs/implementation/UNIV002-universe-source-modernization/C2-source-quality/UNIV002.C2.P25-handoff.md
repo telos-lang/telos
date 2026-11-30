@@ -21,7 +21,7 @@ verification: FOCUSED_TESTED
 
 ## Inherited decisions and limits
 
-- `docs/specs/numeric-math.md` is normative for `universe.math`.
+- `docs/spec/universe/math.md` is normative for `universe.math`.
 - Exact integer algorithms remain owned by `universe.math`.
 - Shadow Universe remains non-production. No compiler, provider, bootstrap,
   native, or VM ownership changes are part of C2.
@@ -43,7 +43,7 @@ P26 is a one-line Category A documentation slice above `IntegerMath.gcd` in
 ```
 
 The live implementation takes nonnegative magnitudes, runs Euclid's remainder
-loop, and returns zero for `(0, 0)`. `docs/specs/numeric-math.md` § “Integer
+loop, and returns zero for `(0, 0)`. `docs/spec/universe/math.md` § “Integer
 algorithms” states the same public contract. Preserve the algorithm, signature,
 owner, imports, and behavior. Do not edit the spec or claim semantic/runtime
 verification. The patch-grade plan is `UNIV002.C2.P26-gcd-documentation.md`.
@@ -52,7 +52,7 @@ verification. The patch-grade plan is `UNIV002.C2.P26-gcd-documentation.md`.
 
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P26-gcd-documentation.md`
-- `docs/specs/numeric-math.md`
+- `docs/spec/universe/math.md`
 - `packages/universe/src/math/integer.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

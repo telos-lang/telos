@@ -20,7 +20,7 @@ Replaced the comment above `FloatReduction.sum` with:
 /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
 ```
 
-The contract matches `docs/specs/numeric-math.md` §3 and the live algorithm's
+The contract matches `docs/spec/universe/math.md` §3 and the live algorithm's
 empty, invalid-input, and overflow paths. No executable source, declaration,
 signature, owner, API, or behavior changed.
 

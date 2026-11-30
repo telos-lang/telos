@@ -29,7 +29,7 @@ is divisible by 400. The expression states the same truth conditions directly.
 For year zero and negative years, divisibility remains characterized by an
 exact zero remainder; nonzero remainder sign does not affect the predicate.
 All divisors are nonzero, and the arithmetic is exact `Int` remainder as
-specified in `docs/specs/numeric-types.md`.
+specified in `docs/spec/lang/numeric/numeric-types.md`.
 
 `docs/implementation/time.md` §15 lists 2000/2024 as leap years and 1900/2025
 as common years. No calendar-specific normative specification was found, so

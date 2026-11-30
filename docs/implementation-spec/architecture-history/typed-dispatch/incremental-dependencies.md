@@ -9,7 +9,7 @@ This chapter owns the dependency and invalidation boundary for typed dispatch.
 [artifacts.md](artifacts.md) owns portable reconstruction, [behavior-kernel.md](behavior-kernel.md)
 owns route semantics, [execution.md](execution.md) owns lowering/execution, and
 [the artifact specification](../../../spec/compiler/telosc.md) owns wire formats.
-The [buildwork architecture packet](../../../buildwork/arch/typed-dispatch/README.md)
+The [buildwork architecture packet](../../../work/history/buildwork/arch/typed-dispatch/README.md)
 is historical input, not an alternative authority.
 
 ## 1. Independent authorities

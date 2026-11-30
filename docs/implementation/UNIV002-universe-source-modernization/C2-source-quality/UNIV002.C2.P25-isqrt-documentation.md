@@ -55,13 +55,13 @@ mechanical drift; treat semantic or ownership drift as a stop condition.
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, C2 `CHECKPOINT.md`, and the P24 walkthrough and handoff.
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`.
-- `docs/specs/numeric-math.md`, “Integer algorithms”.
+- `docs/spec/universe/math.md`, “Integer algorithms”.
 - `packages/universe/src/math/integer.telos` and its scoped diff.
 - Live `git status --short`.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its integer
+`docs/spec/universe/math.md` is normative for `universe.math`. Its integer
 algorithm table specifies `isqrt(n)` as the floor of the nonnegative square
 root and makes negative input invalid. The live method raises `ArgumentError`
 for negative input. The comment must not add a resource, performance,
@@ -121,7 +121,7 @@ accepted numeric spec remains the authority for the public result contract.
 ## 10. Non-goals
 
 - No algorithm rewrite, executable source modernization, API change, or test.
-- No edit to `docs/specs/numeric-math.md` or C9 status.
+- No edit to `docs/spec/universe/math.md` or C9 status.
 - No broad inventory rescan or source-quality heuristic audit.
 
 ## 11. Expected impact map

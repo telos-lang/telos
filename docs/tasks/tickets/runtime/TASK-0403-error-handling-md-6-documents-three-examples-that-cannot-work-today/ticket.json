@@ -1,0 +1,28 @@
+{
+  "id": "TASK-0403",
+  "area": "runtime",
+  "title": "`error-handling.md` §6 documents three examples that cannot work today",
+  "kind": "investigation",
+  "status": "deferred",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/deferred/error-handling-followups.md",
+      "section": "## 2. `error-handling.md` §6 documents three examples that cannot work today",
+      "note": "",
+      "original_path": "docs/work/deferred/error-handling-followups.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0403-error-handling-md-6-documents-three-examples-that-cannot-work-today"
+}

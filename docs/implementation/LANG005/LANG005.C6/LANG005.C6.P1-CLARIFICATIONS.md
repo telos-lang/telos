@@ -10,7 +10,7 @@ These clarifications override conflicting examples or wording in:
 LANG005.C6.P1-canonical-generic-conformance-evidence-and-runtime-transport-plan.md
 LANG005.C6-CHECKPOINT.md
 LANG005.C6-GUIDANCE.md
-docs/specs/generic-constraints.md
+docs/spec/lang/typing/generic-constraints.md
 ```
 
 where the conflict is specifically identified below.
@@ -63,7 +63,7 @@ The live language model is method-based.
 
 # 2. How to interpret free-function-shaped examples in the generic-constraints spec
 
-`docs/specs/generic-constraints.md` currently contains function-shaped examples and even language suggesting that functions can own `where` clauses.
+`docs/spec/lang/typing/generic-constraints.md` currently contains function-shaped examples and even language suggesting that functions can own `where` clauses.
 
 For the purposes of C6.P1:
 

@@ -21,7 +21,7 @@ verification: FOCUSED_TESTED
 
 ## Inherited decisions and limits
 
-- `docs/specs/numeric-math.md` §2 is normative for the Float backend contract.
+- `docs/spec/universe/math.md` §2 is normative for the Float backend contract.
   P32 states no cross-host last-bit equivalence and makes no runtime claim.
 - Shadow Universe remains non-production. C2 owns source-only modernization;
   do not change provider, bootstrap, native mapping, compiler, semantic, or VM
@@ -38,14 +38,14 @@ verification: FOCUSED_TESTED
 
 P33 may replace the existing `FloatReduction.mean` summary comment with one
 that states the finite-input mean and `ArgumentError` on empty input. The live
-method and `docs/specs/numeric-math.md` agree. Prepare a plan that scopes this
+method and `docs/spec/universe/math.md` agree. Prepare a plan that scopes this
 as one comment replacement, not a new runtime behavior. Keep it separate from
 Option identity, C3 crypto, and MODL001 P4.
 
 ## Must-read files
 
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
-- `docs/specs/numeric-math.md` §2–3
+- `docs/spec/universe/math.md` §2–3
 - `packages/universe/src/math/reduction.telos`
 - `packages/universe/docs/modernization/INVENTORY.md`
 - `packages/universe/docs/modernization/VALIDATION-LEDGER.md`

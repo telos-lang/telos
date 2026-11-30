@@ -430,7 +430,7 @@ Record repository revision, dirty relevant paths, and any drift affecting the pl
 ## Task 2 — Reconfirm current getter/generic behavior
 
 Purpose:
-Prevent stale `docs/work/deferred/generic-on-getter.md` assumptions from entering the implementation.
+Prevent stale `docs/tasks/evidence/imported/deferred/generic-on-getter.md` assumptions from entering the implementation.
 
 Risk:
 - Semantic: MEDIUM
@@ -4049,7 +4049,7 @@ Risk:
 Owned files and symbols:
 - companion technical spec if committed into repository;
 - implementation state file;
-- stale `docs/work/deferred/generic-on-getter.md` classification/removal according to repository documentation policy;
+- stale `docs/tasks/evidence/imported/deferred/generic-on-getter.md` classification/removal according to repository documentation policy;
 - historical specs only where current normative behavior needs an amendment note.
 
 Source of truth:

@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0121",
+  "area": "concurrency",
+  "title": "Fiber-floor failure capture drops the live stack without closing open upvalues",
+  "kind": "bug",
+  "status": "done",
+  "severity": "blocker",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E002"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E002-fiber-floor-upvalue-crash.md",
+      "section": "",
+      "note": "- **Status:** FIXED — `a265684` (2026-07-20). `run_until`'s fiber-floor `Err` arm now closes the originating fiber's live open upvalues (`close_upvalues_from(0)`, against the still-live `VM::stack`, before any switch repoints it) and each intermediate `Call`-mode resumer's parked open upvalues (new fiber-scoped `close_fiber_upvalues_from`, against that resumer's own parked `FiberObject::stack`) before either is cleared. Regression coverage: `tests/lang/concurrency/concurrency_fiber_floor_upvalue_close.telos` (originating fiber) and `concurrency_fiber_floor_upvalue_close_cascade.telos` (intermediate `Call`-mode resumer); both confirmed to panic on the pre-fix tree and pass post-fix.\n- **Severity:** blocker — deterministic crash (`index out of bounds` panic)",
+      "original_path": "docs/work/errors/E002-fiber-floor-upvalue-crash.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0121-fiber-floor-failure-capture-drops-the-live-stack-without-closing-open-up"
+}

@@ -87,7 +87,7 @@ No static-case publication or annotation-selection code has been changed.
 
 ## 9. Evidence
 
-- `docs/specs/type-level-domains.md` classifies `Shape::Scalar` as a static
+- `docs/spec/lang/typing/type-level-domains.md` classifies `Shape::Scalar` as a static
   term; the P2 T5 plan explicitly requires a static alias using it.
 - `types/annotation.rs` forwards zero-payload `ExactEnumCase` to contextual
   trait-associated projection resolution.

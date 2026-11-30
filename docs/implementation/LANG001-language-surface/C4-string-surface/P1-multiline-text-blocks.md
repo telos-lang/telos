@@ -52,7 +52,7 @@ Key current files and observed blob SHAs:
 | `../../../__unstructured__/spec/current/syntax/lexical.md` | current `main` | Canonical lexical grammar; explicitly defers multiline strings |
 | `../../../__unstructured__/spec/current/string-interpolation.md` | current `main` | Accepted interpolation semantics and source-range contract |
 | `docs/decisions/0029-string-literals-and-interpolation-completion.md` | `2ed757b491b7d6573d250d08da0a78d9e1af3624` | Explicitly defers multiline literals |
-| `docs/work/deferred/multiline-string-literals.md` | `b1ff8ac5d4168a2bfca2430545a1c0144934c315` | Deferred-design marker |
+| `docs/tasks/evidence/imported/deferred/multiline-string-literals.md` | `b1ff8ac5d4168a2bfca2430545a1c0144934c315` | Deferred-design marker |
 | `docs/work/analyses/multiline-string-literals.md` | `1c4bc66110769e3f654d36b5978cb2229d4d82a5` | Existing analysis containing the now-approved semantics |
 | `docs/decisions/STATUS.md` | `fce98eb6e567097331c824fe74f0ef9a620e5371` | PDR tracker; latest number is 0033 |
 
@@ -1860,7 +1860,7 @@ Add multiline examples and state interpolation `Expr.source` remains original so
 Edit:
 
 ```text
-docs/work/deferred/multiline-string-literals.md
+docs/tasks/evidence/imported/deferred/multiline-string-literals.md
 ```
 
 Preferred minimal-history approach: retain the file path because PDR-0029 links to it, but replace/add a top-level resolution notice:
@@ -1932,7 +1932,7 @@ Do not specify a formatter that independently normalizes “minimum indentation.
 - Create: `docs/decisions/0034-multiline-string-text-blocks.md`
 - Modify: `docs/decisions/STATUS.md`
 - Modify: `docs/decisions/0029-string-literals-and-interpolation-completion.md`
-- Modify: `docs/work/deferred/multiline-string-literals.md`
+- Modify: `docs/tasks/evidence/imported/deferred/multiline-string-literals.md`
 - Modify: `docs/work/analyses/multiline-string-literals.md`
 
 **Consumes:** approved semantics in existing analysis.

@@ -773,7 +773,7 @@ Run the P1 G3/G4/G5/G6/G7 gates from the active plan with current test names, pl
 
 ```zsh
 RUSTFLAGS='' cargo check -j 2 --workspace --all-targets
-python3 docs/specs/typing/tools/validate_registry.py
+python3 docs/spec/lang/typing/tools/validate_registry.py
 ```
 
 Do not mark P1 phase 3 complete until closed kinds round-trip source-free and incremental fingerprints behave correctly.
@@ -1487,7 +1487,7 @@ cargo test -j 2 -p telos-core --test incremental
 
 # Native surface / registry
 cargo run -j 2 -p telos-native-surface-gen -- --root . --check
-python3 docs/specs/typing/tools/validate_registry.py
+python3 docs/spec/lang/typing/tools/validate_registry.py
 
 # Workspace lint only after tests are stable
 RUSTFLAGS='' cargo clippy -j 2 --workspace --all-targets -- -D warnings

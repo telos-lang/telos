@@ -654,14 +654,14 @@ all available INC-002/003/008/010 reports and relevant audit handoffs
 Normative specs:
 
 ```text
-docs/specs/typing/type/type.subtype.md
-docs/specs/typing/type/type.inference-solver.md
-docs/specs/typing/type/type.union.md
-docs/specs/typing/type/type.never.md
-docs/specs/typing/type/type.tuple.md
-docs/specs/tuple-and-record-typing.md
-docs/specs/structural-products.md
-docs/specs/generic-constraints.md
+docs/spec/lang/typing/type/type.subtype.md
+docs/spec/lang/typing/type/type.inference-solver.md
+docs/spec/lang/typing/type/type.union.md
+docs/spec/lang/typing/type/type.never.md
+docs/spec/lang/typing/type/type.tuple.md
+docs/spec/lang/typing/tuple-and-record-typing.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/generic-constraints.md
 ```
 
 ### Source census

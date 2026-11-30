@@ -50,7 +50,7 @@ See CHECKPOINT.md for adopted Level 1 adviser clarifications. Frozen query
 eligibility and aggregate dependency authority are distinct; never restore a
 Universe-wide bypass or synthesize Ready rows. Parent mutation/collision policy
 stays strict: foreign inherent impls of canonical targets are forbidden by
-`docs/specs/objects/impl.md`. Independent focused review has no remaining
+`docs/spec/lang/objects/impl.md`. Independent focused review has no remaining
 findings after correcting a computed-key readiness consumer.
 
 ## Completed verification

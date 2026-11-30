@@ -18,7 +18,7 @@ Make executable sequence construction facts visible only after every inference o
 
 This is the active implementation supplement to P3 T4, authorized by the user's implementation request. Completion and verification are recorded in the checkpoint and P3 walkthrough. It does not close P3 or create a separate checkpoint/state record.
 
-Fixed authorities: repository AGENTS.md; the C1 checkpoint; P3's solved-only publication contract; `docs/specs/type-level-domains.md` canonical terms; `docs/specs/generic-constraints.md` §13 (all instantiated constraints must be satisfied, solver order is not source semantics); existing causal-invalidity and proof-integrity behavior. This changes checker publication lifetime, not source-language inference or runtime semantics.
+Fixed authorities: repository AGENTS.md; the C1 checkpoint; P3's solved-only publication contract; `docs/spec/lang/typing/type-level-domains.md` canonical terms; `docs/spec/lang/typing/generic-constraints.md` §13 (all instantiated constraints must be satisfied, solver order is not source semantics); existing causal-invalidity and proof-integrity behavior. This changes checker publication lifetime, not source-language inference or runtime semantics.
 
 Required implementation reads: this supplement, current P3 plan/handoff, checkpoint consultation records, implementation-record convention, the exact sources/tests below, and semantic test placement README. Preserve all existing dirty work, including the unrelated Bytes edit.
 

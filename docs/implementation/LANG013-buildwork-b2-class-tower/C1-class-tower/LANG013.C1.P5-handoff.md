@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-08  
 **Worktree Directory:** `/Users/altunhasanli/telos-lang/.worktrees/next`  
-**Specification:** [`docs/buildwork/impl/telos-buildwork-b2-corrected.md`](file:///Users/altunhasanli/telos-lang/.worktrees/next/docs/buildwork/impl/telos-buildwork-b2-corrected.md) (Section 25: `LANG013.C1.P5`)  
+**Specification:** [`docs/work/history/buildwork/impl/telos-buildwork-b2-corrected.md`](file:///Users/altunhasanli/telos-lang/.worktrees/next/docs/work/history/buildwork/impl/telos-buildwork-b2-corrected.md) (Section 25: `LANG013.C1.P5`)
 **Owning Checkpoint Record:** [`docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/CHECKPOINT.md`](file:///Users/altunhasanli/telos-lang/.worktrees/next/docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/CHECKPOINT.md)  
 **Completed Plan:** `LANG013.C1.P4` (`Bool Sum & Exact Generic Sum Specialization`)  
 **Next Active Plan:** `LANG013.C1.P5` (`Complete VALUE-EGAL and Intrinsic Exact Sameness`)  

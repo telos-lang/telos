@@ -51,7 +51,7 @@ the public-name transition is separately planned and verified.
 
 - `LANG005.C6-CHECKPOINT.md`
 - `LANG005.C6.P4-walkthrough.md`
-- `docs/specs/iterator.md`
+- `docs/spec/next/iteration/iterator.md`
 - `telos-core/core/universe/src/collections/iterator_laws.telos`
 - `telos-semantic/src/generic_evidence.rs`
 - `telos-semantic/src/derived_conformance.rs`

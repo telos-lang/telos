@@ -25,7 +25,7 @@ Closed U-CTOR planning, diagnostic, and documentation debt without altering cons
 ### Documentation (`docs/`)
 - `docs/work/pending/ctor/plan.md`: Updated status to `IMPLEMENTATION COMPLETE (CLOSURE WORK PENDING)`, cited spec as authority, updated `ConstructStaticCollision` write-set/text.
 - `docs/spec/current/traceback/output-catalog.md`: Removed `ConstructStaticCollision` from active unrendered error list.
-- `docs/work/deferred/error-handling-followups.md`: Added supersession note for `ConstructStaticCollision`.
+- `docs/tasks/evidence/imported/deferred/error-handling-followups.md`: Added supersession note for `ConstructStaticCollision`.
 
 ## 3. Deferred Verification
 

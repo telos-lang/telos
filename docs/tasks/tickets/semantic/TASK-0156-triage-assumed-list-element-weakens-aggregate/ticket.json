@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0156",
+  "area": "semantic",
+  "title": "Triage assumed_list_element_weakens_aggregate",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `foundations::expression_composition::assumed_list_element_weakens_aggregate` | `tests/semantic/foundations/expression_composition.rs:67:5` | assertion `left == right` failed | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "foundations::expression_composition::assumed_list_element_weakens_aggregate",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "foundations::expression_composition::assumed_list_element_weakens_aggregate",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate",
+    "command": "cargo test -p telos-semantic --test semantic semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0156-triage-assumed-list-element-weakens-aggregate"
+}

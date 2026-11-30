@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0167",
+  "area": "semantic",
+  "title": "Triage infer_generic_method_call_with_associated_specialization",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization` | `tests/semantic/capabilities/generic_associated_constraints.rs:321:5` | expected 0 diagnostics, got: [SemanticDiagnostic { code: AssociatedMemberMissing, severity: Error, message: \"no variant matching `nil` in ex | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0167-triage-infer-generic-method-call-with-associated-specialization"
+}

@@ -34,7 +34,7 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 
 **Tech Stack:** Rust workspace; `telos-ast`; `telos-semantic`; `telos-core`; canonical `GenericSignature`, `TraitRef`, `AssociatedTypeRequirementId`, `TypeData::AssociatedProjection`, `ConformanceProofContext`, `ConformanceIndex`, `GenericConformanceEvidence`, `RuntimeTypeEnvironment`, `RuntimeConformanceEnvironment`; source-authored Telos Universe.
 
-**Spec / analysis:** `LANG005.C6.P4-requirements-analysis.md`, `docs/specs/generic-constraints.md`, `docs/specs/objects/traits.md`, `docs/specs/objects/impl.md`, `docs/specs/associated-types.md`, `docs/specs/iterator.md`.
+**Spec / analysis:** `LANG005.C6.P4-requirements-analysis.md`, `docs/spec/lang/typing/generic-constraints.md`, `docs/spec/lang/objects/traits.md`, `docs/spec/lang/objects/impl.md`, `docs/spec/lang/typing/associated-types.md`, `docs/spec/next/iteration/iterator.md`.
 
 ---
 
@@ -307,7 +307,7 @@ Verified live facts:
     telos-native-meta/src/universe.rs
     ```
 
-17. The normative `docs/specs/iterator.md` already states the target behavior:
+17. The normative `docs/spec/next/iteration/iterator.md` already states the target behavior:
     ```text
     every Iterator is Iterable
     Iterable.Item = Iterator.Item
@@ -316,9 +316,9 @@ Verified live facts:
     ```
     but intentionally leaves the generic evidence mechanism unspecified.
 
-18. `docs/specs/objects/traits.md` says conformance is explicit unless another specification defines derived/synthesized conformance; this is the opening P4 uses.
+18. `docs/spec/lang/objects/traits.md` says conformance is explicit unless another specification defines derived/synthesized conformance; this is the opening P4 uses.
 
-19. `docs/specs/objects/impl.md` currently defines nominal/exact targets. P4 must amend it narrowly for guarded generic-target conformance rules rather than redefining ordinary nominal targets.
+19. `docs/spec/lang/objects/impl.md` currently defines nominal/exact targets. P4 must amend it narrowly for guarded generic-target conformance rules rather than redefining ordinary nominal targets.
 
 20. Telos has no source-level free functions. All executable examples in this plan are methods/getters or impl witnesses. Do not introduce free-function fixtures.
 
@@ -347,12 +347,12 @@ docs/implementation/LANG005/LANG005.C6/
 
 LANG005.C6.P4-requirements-analysis.md
 
-docs/specs/README.md
-docs/specs/generic-constraints.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
-docs/specs/associated-types.md
-docs/specs/iterator.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/next/iteration/iterator.md
 
 telos-semantic/tests/semantic/README.md
 telos-core/tests/README.md
@@ -1180,10 +1180,10 @@ Only the files actually required by the selected transition strategy may be touc
 ### Specifications / state
 
 ```text
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
-docs/specs/generic-constraints.md
-docs/specs/iterator.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/next/iteration/iterator.md
 
 docs/implementation/LANG005/LANG005.C6/LANG005.C6-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C6/LANG005.C6-GUIDANCE.md
@@ -3890,10 +3890,10 @@ explicit P5 takeover boundary
 **Normative docs:**
 
 ```text
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
-docs/specs/generic-constraints.md
-docs/specs/iterator.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/next/iteration/iterator.md
 ```
 
 **Universe expected:**

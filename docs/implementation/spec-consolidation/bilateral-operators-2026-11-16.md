@@ -5,8 +5,8 @@ Status: **non-normative evidence**, 2026-11-16. Applies to the `next` branch.
 ## Purpose and authority
 
 This audit reconciles the complete former proposal pair
-`docs/buildwork/ratified/operators.md` (415 lines) and
-`docs/buildwork/ratified/reflected-operators.md` (1,184 lines).
+`docs/work/history/buildwork/ratified/operators.md` (415 lines) and
+`docs/work/history/buildwork/ratified/reflected-operators.md` (1,184 lines).
 They are migration inputs, not competing authorities.
 Accepted semantics are owned by
 [`bilateral-operators.md`](../../spec/lang/dispatch/bilateral-operators.md),
@@ -98,7 +98,7 @@ Inspected at `next` on 2026-11-16:
   above remain tracked.
 - G4/G8: no unique active rule remains in the old operator proposals;
   both old files were deleted rather than retained as competing authorities.
-- G5/G6: the original `docs/spec/` scan, all 119 `docs/buildwork/` pages,
+- G5/G6: the original `docs/spec/` scan, all 119 `docs/work/history/buildwork/` pages,
   and all 63 `docs/specs/` pages were searched for direct Markdown links
   to the old pair. The one live dispatch-reflection handoff link was updated.
   Historical implementation references may retain old filenames as evidence.

@@ -52,7 +52,7 @@ The attached checkpoint places P7 `IN_PROGRESS / PARTIAL / UNVERIFIED`, with T1â
 1. **P7 semantic image:** exported, validated, deterministic artifact; fresh TypeStore and StaticValueStore relocation; complete semantic primary products, checked attachments, immutable query/dependency authority, module world and canonical metadata; explicit `ProgramCompiler` loaded-artifact entry with source provider absent.
 2. **P8 executable image:** complete initializer prototypes for eager and later imports, fully checked bytecode, independent executable/emitter/native compatibility, rooted fresh runtime allocation, native-floor source independence, and a shared loaded `Arc` for compiler and VM.
 3. **P5/P6 behavior:** stable overlay lineage and exact dependency invalidation, owner indexes retained after import, no parent table flattening, no canonical query Ready rows inserted locally.
-4. **Validated format authority:** `docs/specs/compiler-artifacts/telosc.md` and P7/P8 ABI constants are the normative wire source of truth. The cache may not substitute weaker structural validation for the loader.
+4. **Validated format authority:** `docs/spec/compiler/telosc.md` and P7/P8 ABI constants are the normative wire source of truth. The cache may not substitute weaker structural validation for the loader.
 5. **Explicit errors:** corrupted/missing/incompatible explicit artifact requests fail without silent source fallback; automatic mode may choose an authorized compile-on-miss policy and must report it.
 
 P9 can design and implement modules incrementally before every behavioral predecessor gate finishes, but **C2 closure cannot be certified** while these prerequisites remain unproved.
@@ -426,7 +426,7 @@ The following are **references from attached artifacts**, not line-verified obse
 | `telos-type-meta/src/{bundle,encode,validate}.rs` | RuntimePublic schema compatibility, source-free metadata import and bounded decoding |
 | `telos-semantic/src/db/{key,product,fingerprint}.rs` | Stable query keys, replayable exact dependency evidence and no mutable canonical publication |
 | `telos-observability` | Required stage counters and cardinality protections across automatic path |
-| `docs/specs/compiler-artifacts/telosc.md` | Normative generic artifact manifest, ABI, capability and storage extension |
+| `docs/spec/compiler/telosc.md` | Normative generic artifact manifest, ABI, capability and storage extension |
 | Package source resolver, package manifest, test runner, LSP entry points | Discover exact code owners in live repository; **not established by attached plans** |
 
 New cache/store directory, generic package builder APIs and keys named in this document are recommendations and need source-guided location selection. Do not reallocate existing P7/P8 owners to a new catch-all `artifact` module without justified encapsulation. The attached `PROGRAM.md` and `STATUS.md` still contain historical P5-state prose while `CHECKPOINT.md` reports P7: clean these lifecycle inconsistencies as records, **not** as evidence that P7/P8 actually completed.

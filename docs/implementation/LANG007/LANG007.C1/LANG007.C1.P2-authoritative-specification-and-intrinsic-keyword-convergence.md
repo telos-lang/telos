@@ -151,8 +151,8 @@ At the planning revision:
 7. `telos-semantic/src/core_surface/presentation.rs` still renders internal native intrinsic metadata as source-like `@intrinsic(BoolNot)`.
 8. `telos-semantic/tests/semantic/integration/native_conformance.rs::test_presentation_ir_and_virtual_source` still requires that obsolete rendering.
 9. `NativeIntrinsicId` remains an internal native-surface metadata channel used by `BoolAnd`, `BoolOr`, and `BoolNot`; this is not the source attribute and must survive.
-10. `docs/specs/source-declarations.md` still states that `@intrinsic` is metadata-only.
-11. `docs/specs/type-members.md` still states that `@intrinsic` remains builtin metadata and uses the older `native type` model.
+10. `docs/spec/lang/objects/source-declarations.md` still states that `@intrinsic` is metadata-only.
+11. `docs/spec/lang/typing/type-members.md` still states that `@intrinsic` remains builtin metadata and uses the older `native type` model.
 12. TDR-0082 still says `@primitive` and `@intrinsic` are metadata-only Universe attributes.
 13. TDR-0088 preserves that older distinction and uses `@intrinsic` + `native type` examples.
 14. accepted LANG007 TDR files 0083–0088 exist, but `docs/decisions/README.md` still reports 82 accepted TDRs and ends the accepted table at TDR-0082.
@@ -216,28 +216,28 @@ docs/decisions/accepted/0088-native-type-operations-use-closed-compiler-normaliz
 Primary:
 
 ```text
-docs/specs/README.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/source-declarations.md
+docs/spec/README.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/objects/source-declarations.md
 ```
 
 Neighboring:
 
 ```text
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/objects/values.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
-docs/specs/callables/INDEX.md
-docs/specs/callables/dispatch.md
-docs/specs/callables/selectors.md
-docs/specs/callables/references.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/lang/objects/values.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
+docs/spec/lang/callables/INDEX.md
+docs/spec/lang/dispatch/README.md
+docs/spec/lang/dispatch/selectors.md
+docs/spec/lang/callables/references.md
 ```
 
 ### 4.5 Narrow code surface for `@intrinsic` retirement
@@ -827,21 +827,21 @@ Add a small builtin-attribute regression if existing parser tests cannot directl
 Expected audit/modify:
 
 ```text
-docs/specs/README.md
-docs/specs/source-declarations.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/objects/values.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
-docs/specs/callables/INDEX.md
-docs/specs/callables/dispatch.md
+docs/spec/README.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/lang/objects/values.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
+docs/spec/lang/callables/INDEX.md
+docs/spec/lang/dispatch/README.md
 ```
 
 `callables/selectors.md` and `callables/references.md` are audit-only unless conflicting.
@@ -1744,17 +1744,17 @@ One coherent declaration/type-member/Universe implementation-origin specificatio
 **Modify:**
 
 ```text
-docs/specs/source-declarations.md
-docs/specs/type-members.md
-docs/specs/universe.md
-docs/specs/README.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/typing/type-members.md
+docs/spec/universe/README.md
+docs/spec/README.md
 ```
 
 **Audit/modify only if required:**
 
 ```text
-docs/specs/callables/dispatch.md
-docs/specs/callables/INDEX.md
+docs/spec/lang/dispatch/README.md
+docs/spec/lang/callables/INDEX.md
 docs/specs/callables/reflection.md
 ```
 
@@ -1869,15 +1869,15 @@ Run:
 
 ```sh
 rg -n '@intrinsic' \
-  docs/specs/source-declarations.md \
-  docs/specs/type-members.md \
-  docs/specs/universe.md \
-  docs/specs/README.md
+  docs/spec/lang/objects/source-declarations.md \
+  docs/spec/lang/typing/type-members.md \
+  docs/spec/universe/README.md \
+  docs/spec/README.md
 
 rg -n 'intrinsic type|ImplementationKind|native|foreign' \
-  docs/specs/source-declarations.md \
-  docs/specs/type-members.md \
-  docs/specs/universe.md
+  docs/spec/lang/objects/source-declarations.md \
+  docs/spec/lang/typing/type-members.md \
+  docs/spec/universe/README.md
 ```
 
 The first search must be empty.
@@ -1948,25 +1948,25 @@ zero-product/static-runtime boundary
 **Primary modify:**
 
 ```text
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
 ```
 
 **Consistency audit; modify only if contradictory or incomplete:**
 
 ```text
-docs/specs/objects/values.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
-docs/specs/callables/INDEX.md
-docs/specs/callables/dispatch.md
-docs/specs/callables/selectors.md
-docs/specs/callables/references.md
+docs/spec/lang/objects/values.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
+docs/spec/lang/callables/INDEX.md
+docs/spec/lang/dispatch/README.md
+docs/spec/lang/dispatch/selectors.md
+docs/spec/lang/callables/references.md
 ```
 
 ### Required implementation shape
@@ -2248,15 +2248,15 @@ rg -n 'native type (Positionals|Labeled|At|Map)|intrinsic type (Positionals|Labe
   docs/specs docs/decisions/accepted
 
 rg -n 'canonical named member|presentation alias|T\[I\]|T::At' \
-  docs/specs/type-members.md \
-  docs/specs/structural-products.md \
+  docs/spec/lang/typing/type-members.md \
+  docs/spec/lang/product/recognized-products.md \
   docs/decisions/accepted/0086-type-level-subscript-is-tuple-at.md
 
 rg -n 'Const\(Int\)|I: Int|TypePack|LabeledTypePack|RecordRow' \
-  docs/specs/type-level-domains.md docs/specs/generic-constraints.md
+  docs/spec/lang/typing/type-level-domains.md docs/spec/lang/typing/generic-constraints.md
 
 rg -n 'generic associated|parameterized associated|member-local parameters|result domain' \
-  docs/specs/type-members.md docs/specs/associated-types.md docs/specs/objects/traits.md
+  docs/spec/lang/typing/type-members.md docs/spec/lang/typing/associated-types.md docs/spec/lang/objects/traits.md
 ```
 
 Expected:
@@ -2432,9 +2432,9 @@ Search for private P1 implementation names in the primary normative specs if nee
 
 ```sh
 rg -n 'TypeId|InferVarId|RecordRowVarId|TupleFromPacks|TypeMemberId|ProjectionId' \
-  docs/specs/type-level-domains.md \
-  docs/specs/type-members.md \
-  docs/specs/structural-products.md
+  docs/spec/lang/typing/type-level-domains.md \
+  docs/spec/lang/typing/type-members.md \
+  docs/spec/lang/product/recognized-products.md
 ```
 
 Implementation names may appear in clearly labeled non-normative implementation notes only if truly necessary. Prefer zero.

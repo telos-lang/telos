@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0066",
+  "area": "semantic",
+  "title": "TypeView and checked generic materialization silently close open Tuple types",
+  "kind": "bug",
+  "status": "done",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "INC-004"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-10-12/incidents/INC-004-tuple-materialization-drops-remainders.md",
+      "section": "",
+      "note": "**Severity:** High / P1 (potential P0 if an established typing proof is consumed after shape erasure; not demonstrated)\n**Confidence:** High for source-level defect; behavioral end-to-end reachability is not yet reproduced\n**Status:** Source-confirmed semantic transformation defect; execution fixture pending",
+      "original_path": "docs/audit/type-system-2026-10-12/incidents/INC-004-tuple-materialization-drops-remainders.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0066-typeview-and-checked-generic-materialization-silently-close-open-tuple-t"
+}

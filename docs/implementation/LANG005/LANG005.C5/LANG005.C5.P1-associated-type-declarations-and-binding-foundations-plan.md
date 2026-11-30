@@ -31,7 +31,7 @@ next_plan: LANG005.C5.P2
 
 **Tech stack:** Rust workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-core`; `telos-lsp`; canonical semantic DB/query/fingerprint infrastructure; existing C4 conformance/evidence architecture.
 
-**Normative specs / design authority:** `docs/specs/objects/traits.md`, current field/privacy rules under `docs/spec/current/classes.md` and `docs/spec/current/object-model.md`, C4 checkpoint/guidance/walkthrough/handoff, and the user-ratified C5 amendments recorded in this plan.
+**Normative specs / design authority:** `docs/spec/lang/objects/traits.md`, current field/privacy rules under `docs/spec/current/classes.md` and `docs/spec/current/object-model.md`, C4 checkpoint/guidance/walkthrough/handoff, and the user-ratified C5 amendments recorded in this plan.
 
 ---
 
@@ -212,7 +212,7 @@ If the C5 checkpoint/guidance documents have been created by execution time, rea
 ## 4.3 Normative language/design authority
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 docs/spec/current/classes.md
 docs/spec/current/object-model.md
 relevant callable/selector/visibility specifications
@@ -3009,7 +3009,7 @@ All P1 implementation and tests.
 **Modify documentation:**
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 relevant canonical field/property/accessor spec if one exists
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md

@@ -4,7 +4,7 @@ Status: architectural direction; specification and implementation pending.
 
 ## Why the plan needs an amendment
 
-P0-01 requires exact-receiver runtime selection and agreement between typed and Dynamic sends. A condition proven for static `T` need not hold for every exact `S <: T`. The open covariance case in `docs/buildwork/ratified/route-sets.md` demonstrates this gap. The current `docs/specs/objects/impl.md` selects conditional inherent behavior from static evidence. Carrying that evidence into lowering does not establish that an exact runtime guard holds.
+P0-01 requires exact-receiver runtime selection and agreement between typed and Dynamic sends. A condition proven for static `T` need not hold for every exact `S <: T`. The open covariance case in `docs/work/history/buildwork/ratified/route-sets.md` demonstrates this gap. The current `docs/spec/lang/objects/impl.md` selects conditional inherent behavior from static evidence. Carrying that evidence into lowering does not establish that an exact runtime guard holds.
 
 ## Advisory decision
 

@@ -8,7 +8,7 @@
 
 ## Scope
 
-This work addressed the relocation of inline test files embedded in `src/` to standard integration test targets under `tests/`, extracted standalone audit evidence probes from `docs/audit/` into modular test suites with explicit issue tags across `telos-semantic` and `telos-core`, moved probe fixture files outside `docs/audit/` into `tests/fixtures/audit/`, and confirmed the benchmark layout in `telos-core/benches/`.
+This work addressed the relocation of inline test files embedded in `src/` to standard integration test targets under `tests/`, extracted standalone audit evidence probes from `docs/tasks/evidence/imported/audit/` into modular test suites with explicit issue tags across `telos-semantic` and `telos-core`, moved probe fixture files outside `docs/tasks/evidence/imported/audit/` into `tests/fixtures/audit/`, and confirmed the benchmark layout in `telos-core/benches/`.
 
 ## Changes
 
@@ -34,11 +34,11 @@ This work addressed the relocation of inline test files embedded in `src/` to st
   - `mod.rs`: Module declaration, wired into `tests/core/mod.rs`.
   - Annotated known audit defect reproducers (`AUD-RUNTIME-001`, `003`, `004`, `006`) with `#[ignore = "AUD-RUNTIME-00x: ..."]`.
 
-### 3. Fixtures Relocation Outside `docs/audit`
+### 3. Fixtures Relocation Outside `docs/tasks/evidence/imported/audit`
 - Moved all probe scripts, expected outputs, and stdout/stderr/exit captures into:
   - `telos-core/tests/fixtures/audit/concurrency/` (48 probe artifacts).
   - `telos-core/tests/fixtures/audit/type_system/` (`applied-constructor.telos`, `captured-write.telos`, `override-return.telos`).
-- Removed probe scripts and probe evidence from `docs/audit/`.
+- Removed probe scripts and probe evidence from `docs/tasks/evidence/imported/audit/`.
 
 ### 4. Benchmark Harness Layout
 - Verified `telos-core/benches/vm_bench.rs` configured under `[[bench]] name = "vm_bench"`.

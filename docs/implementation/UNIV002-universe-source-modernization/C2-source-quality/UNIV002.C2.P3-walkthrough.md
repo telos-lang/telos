@@ -16,7 +16,7 @@ Added behavior-accurate documentation to `StringIndex.compare`, `<`, `<=`,
 ## Review and evidence
 
 - Each comment describes comparison by underlying byte offset, matching the
-  live method bodies and `docs/specs/text.md` §2.
+  live method bodies and `docs/spec/universe/text.md` §2.
 - No comment implies that a `StringIndex` carries identity for a particular
   text value or establishes behavior for wrong-type calls.
 - All method signatures, bodies, runtime guards, and error paths are unchanged.

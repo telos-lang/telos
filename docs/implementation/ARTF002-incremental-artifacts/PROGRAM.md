@@ -15,7 +15,7 @@ the language itself.
 
 Specifications:
 
-- normative: [docs/specs/toolchain/incremental-compilation.md](../../specs/toolchain/incremental-compilation.md)
+- normative: [docs/spec/toolchain/incremental-compilation.md](../../spec/toolchain/incremental-compilation.md)
 - implementation: [docs/implementation-spec/incremental-artifacts/](../../implementation-spec/incremental-artifacts/README.md)
 
 Inputs: the 2026-10-25 architecture audit (findings INC-01…INC-08, disposed in

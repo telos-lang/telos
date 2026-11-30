@@ -1,0 +1,59 @@
+//! Independent sorted-list reference model for BTreeMap tests.
+//!
+//! Intentionally simple and asymptotically slow. It must not share B-tree
+//! balancing/search helpers with the implementation under test.
+
+data ModelEntry<V>(key: Int, value: V)
+
+class IntMapModel<V> {
+  mut _entries: List<ModelEntry<V>>
+
+  init Self() {
+    _entries = List<ModelEntry<V>>()
+  }
+
+  size -> Int = _entries.size
+
+  private lowerBound(_ key: Int) -> Int {
+    let mut low = 0
+    let mut high = _entries.size
+    while low < high {
+      let middle = low + ((high - low) ~/ 2)
+      if _entries[middle].key < key {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    return low
+  }
+
+  get(_ key: Int) -> Option<V> {
+    let index = lowerBound(key)
+    if index < _entries.size and _entries[index].key == key {
+      return Option::Some(_entries[index].value)
+    }
+    return Option::None
+  }
+
+  set(_ value: V, for key: Int) -> Unit {
+    let index = lowerBound(key)
+    if index < _entries.size and _entries[index].key == key {
+      _entries[index] = ModelEntry<V>(key: _entries[index].key, value: value)
+      return ()
+    }
+    _entries.insert(ModelEntry<V>(key: key, value: value), at: index).unwrap
+  }
+
+  remove(_ key: Int) -> Option<V> {
+    let index = lowerBound(key)
+    if index >= _entries.size or _entries[index].key != key {
+      return Option::None
+    }
+    let previous = _entries[index].value
+    _entries.remove(at: index).unwrap
+    return Option::Some(previous)
+  }
+
+  entryAt(_ index: Int) -> ModelEntry<V> = _entries[index]
+}

@@ -33,7 +33,7 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-walkthrough.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-handoff.md
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 ```
 
 **Ratified design amendment for this plan:** C5.P3 no longer owns the definitive production iteration migration. It owns C5 closure plus a C6-ready concrete iterator substrate/reference model. C6 owns generic conformance assumptions, nested evidence, associated equality constraints, the general `Iterator ⇒ Iterable` relationship, and the production `for`/core-collection/cursor-protocol migration.
@@ -221,10 +221,10 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-handoff.md
 ## 4.3 Normative language/spec authority
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 docs/spec/current/iteration.md
 docs/spec/current/syntax/expressions.md
-docs/specs/callables/arguments.md
+docs/spec/lang/callables/arguments.md
 relevant tuple/product type specification currently authoritative in the tree
 relevant exact enum-case identity specification
 ```
@@ -800,7 +800,7 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 docs/implementation/LANG005/support/iterable.telos
 docs/implementation/LANG005/support/core_trait_impls.telos
-docs/specs/objects/traits.md                     # only if C5 closure semantics need clarification
+docs/spec/lang/objects/traits.md                     # only if C5 closure semantics need clarification
 LANG005.C5.P3-walkthrough.md                     # create
 LANG005.C5.P3-handoff.md                         # create
 ```
@@ -1450,7 +1450,7 @@ docs/implementation/LANG005/support/core_trait_impls.telos
 **Read for syntax consistency:**
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 current tuple/product type syntax spec
 ```
 
@@ -3038,7 +3038,7 @@ Make repository documentation reflect what C5 actually implements, preserve the 
 ```text
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
-docs/specs/objects/traits.md                    # only C5 associated semantics / C6 boundary clarification
+docs/spec/lang/objects/traits.md                    # only C5 associated semantics / C6 boundary clarification
 docs/implementation/LANG005/support/iterable.telos
 docs/implementation/LANG005/support/core_trait_impls.telos
 ```

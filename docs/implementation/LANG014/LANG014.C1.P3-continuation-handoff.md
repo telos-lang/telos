@@ -18,7 +18,7 @@ verification: UNVERIFIED
 - Ratified P3 architecture: D1–D10 in the checkpoint and the detailed plan. Those rules remain controlling.
 - The user granted full inline architectural authority and most recently asked for a detailed handoff for the next agent.
 
-Do not reset, clean, stash, or overwrite unrelated changes. The untracked `docs/buildwork/source/`, `LANG014-C1-revised-integrated-closure-plan.md`, detailed P3 plan, and semantic intrinsic test file were already present as intentional work. All existing modifications remain unstaged.
+Do not reset, clean, stash, or overwrite unrelated changes. The untracked `docs/work/history/buildwork/source/`, `LANG014-C1-revised-integrated-closure-plan.md`, detailed P3 plan, and semantic intrinsic test file were already present as intentional work. All existing modifications remain unstaged.
 
 ## Current implementation state
 
@@ -36,7 +36,7 @@ The working tree contains the WP1 semantic implementation:
 
 ### Canonical `Message` identity decision and partial migration
 
-The ratified typed-dispatch specification at `docs/buildwork/ratified/typed-dispatch.md` defines `Message<A, R>` as generic intrinsic data representing the caller-typed send contract. The pre-existing native runtime miss/capture object is a distinct concept.
+The ratified typed-dispatch specification at `docs/work/history/buildwork/ratified/typed-dispatch.md` defines `Message<A, R>` as generic intrinsic data representing the caller-typed send contract. The pre-existing native runtime miss/capture object is a distinct concept.
 
 Decision: keep generic source-level `Message<A, R>` as the typed-send identity; rename the pre-existing runtime-only invocation object to `RuntimeMessage`.
 

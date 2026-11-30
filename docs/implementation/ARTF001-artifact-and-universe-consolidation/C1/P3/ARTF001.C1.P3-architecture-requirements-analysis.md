@@ -186,7 +186,7 @@ Execute full hostile codec/validator/identity/native/profile matrix, source-vs-a
 | `telos-core/src/interpret.rs` | Revise | Canonical late-import dispatch to persisted prototypes, no source fallback |
 | `telos-core/bin/telos/{cli,main}.rs` | Revise | Explicit commands and shared loaded-image authority |
 | `telos-core/src/{bytecode,callable,chunk}.rs` (actual ownership to verify) | Read first; minimal correction only | Concrete execution/constant/stack semantics are verifier's source of truth |
-| `docs/specs/compiler-artifacts/telosc.md` | Revise | Canonical executable section layout/compatibility/security semantics |
+| `docs/spec/compiler/telosc.md` | Revise | Canonical executable section layout/compatibility/security semantics |
 | `docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/{CHECKPOINT.md,ARTF001.C1.P3-...md}` | Revise/create | New P3 goal/ledger, closure evidence and historical P8 supersession |
 | Legacy `docs/implementation/PERF003-runtime-performance/.../P8/` | Mark superseded | Preserve implementation chronology; never delete proof evidence |
 

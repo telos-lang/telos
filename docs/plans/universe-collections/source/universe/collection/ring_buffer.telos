@@ -1,0 +1,217 @@
+//! Architectural source draft: bounded circular double-ended buffer.
+//!
+//! RingBuffer<T> is intentionally written over the existing Buffer<Option<T>>
+//! substrate. Construction pre-initializes every physical slot so subsequent
+//! endpoint operations are O(1) indexed replacements. A lower-level circular
+//! storage representation is measurement-gated.
+
+from universe.collection.buffer import Buffer
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.argument import ArgumentError
+
+/// Bounded mutable circular sequence supporting O(1) operations at both ends.
+///
+/// Logical iteration runs from front to back. Structural mutation invalidates
+/// an active iterator; after an iterator observes exhaustion it remains
+/// exhausted even if the buffer later changes.
+///
+/// @typeparam T — Stored element type.
+export class RingBuffer<T> is Object {
+  _storage: Buffer<Option<T>>
+  mut _head: Int
+  mut _count: Int
+  mut _mutationVersion: Int
+
+  /// Constructs an empty ring with fixed nonnegative capacity.
+  ///
+  /// Construction initializes every physical slot to None so Buffer's own
+  /// initialized-prefix size remains constant for the ring's lifetime.
+  init Self(_ capacity: Int) {
+    if capacity < 0 {
+      throw ArgumentError("RingBuffer capacity must be nonnegative")
+    }
+
+    _storage = Buffer<Option<T>>(capacity)
+    let mut i = 0
+    while i < capacity {
+      _storage.push(Option::None).unwrap
+      i = i + 1
+    }
+
+    _head = 0
+    _count = 0
+    _mutationVersion = 0
+  }
+
+  /// Maximum number of logical elements.
+  capacity -> Int = _storage.capacity
+
+  /// Current logical element count.
+  size -> Int = _count
+
+  /// Whether no logical elements are present.
+  isEmpty -> Bool = _count == 0
+
+  /// Whether size has reached fixed capacity.
+  isFull -> Bool = _count == capacity
+
+  private physicalIndex(_ logical: Int) -> Int {
+    let cap = capacity
+    if cap == 0 { return 0 }
+    return (_head + logical) % cap
+  }
+
+  /// Returns the front element without removing it.
+  first -> Option<T> {
+    if _count == 0 { return Option::None }
+    return _storage.at(_head)
+  }
+
+  /// Returns the final element without removing it.
+  last -> Option<T> {
+    if _count == 0 { return Option::None }
+    return _storage.at(physicalIndex(_count - 1))
+  }
+
+  /// Appends at the logical back.
+  ///
+  /// @returns Error without mutation when the ring is full.
+  pushBack(_ value: T) -> Result<Unit, Error> {
+    if isFull {
+      return Result::Error(Error("RingBuffer is full"))
+    }
+
+    let slot = physicalIndex(_count)
+    _storage.set(slot, Option::Some(value))
+    _count = _count + 1
+    _mutationVersion = _mutationVersion + 1
+    return Result::Ok(())
+  }
+
+  /// Prepends at the logical front.
+  ///
+  /// @returns Error without mutation when the ring is full.
+  pushFront(_ value: T) -> Result<Unit, Error> {
+    if isFull {
+      return Result::Error(Error("RingBuffer is full"))
+    }
+
+    let cap = capacity
+    if cap == 0 {
+      return Result::Error(Error("RingBuffer is full"))
+    }
+
+    _head = (_head + cap - 1) % cap
+    _storage.set(_head, Option::Some(value))
+    _count = _count + 1
+    _mutationVersion = _mutationVersion + 1
+    return Result::Ok(())
+  }
+
+  /// Removes and returns the logical front.
+  popFront -> Option<T> {
+    if _count == 0 { return Option::None }
+
+    let slot = _head
+    let value = _storage.at(slot)
+    _storage.set(slot, Option::None)
+
+    _count = _count - 1
+    if _count == 0 {
+      _head = 0
+    } else {
+      _head = (_head + 1) % capacity
+    }
+    _mutationVersion = _mutationVersion + 1
+    return value
+  }
+
+  /// Removes and returns the logical back.
+  popBack -> Option<T> {
+    if _count == 0 { return Option::None }
+
+    let slot = physicalIndex(_count - 1)
+    let value = _storage.at(slot)
+    _storage.set(slot, Option::None)
+
+    _count = _count - 1
+    if _count == 0 { _head = 0 }
+    _mutationVersion = _mutationVersion + 1
+    return value
+  }
+
+  /// Removes every logical element while preserving capacity and identity.
+  ///
+  /// Clearing an already-empty ring is a semantic no-op.
+  clear -> Unit {
+    if _count == 0 { return () }
+
+    let mut i = 0
+    while i < _count {
+      _storage.set(physicalIndex(i), Option::None)
+      i = i + 1
+    }
+
+    _head = 0
+    _count = 0
+    _mutationVersion = _mutationVersion + 1
+  }
+
+  /// Internal logical indexed read for the iterator.
+  internal valueAt(_ logical: Int) -> T {
+    return _storage.at(physicalIndex(logical)).unwrap
+  }
+
+  /// Internal mutation version captured by active iterators.
+  internal mutationVersion -> Int = _mutationVersion
+
+  /// Fails when the source has changed since iterator construction.
+  internal assertVersion(_ expected: Int) -> Unit {
+    if _mutationVersion != expected {
+      throw Error("RingBuffer mutated during iteration")
+    }
+  }
+
+  /// Returns a fresh fail-fast front-to-back traversal.
+  iter -> RingBufferIter<T> = RingBufferIter<T>(self)
+}
+
+/// Fail-fast logical-order RingBuffer cursor.
+export class RingBufferIter<T> {
+  _source: RingBuffer<T>
+  _version: Int
+  mut _index: Int
+  mut _done: Bool
+
+  init Self(_ source: RingBuffer<T>) {
+    _source = source
+    _version = source.mutationVersion
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<T> {
+    if _done { return Option::None }
+
+    _source.assertVersion(_version)
+    if _index >= _source.size {
+      _done = true
+      return Option::None
+    }
+
+    let value = _source.valueAt(_index)
+    _index = _index + 1
+    return Option::Some(value)
+  }
+}
+
+impl<T> Iter for RingBufferIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for RingBuffer<T> {
+  type Item = T
+  type Cursor = RingBufferIter<T>
+
+  iter -> RingBufferIter<T> = RingBufferIter<T>(self)
+}

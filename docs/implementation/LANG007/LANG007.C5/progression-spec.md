@@ -29,10 +29,10 @@ An integer progression 1, 4, 7 is not the interval `[1,7]`. The values 2, 3, 5,
 and 6 are absent. Its interval hull is a lossy observation and must never decide
 progression membership or event conflicts.
 
-Preserve the accepted [iterator contract](../../../specs/iterator.md),
-[data immutability](../../../specs/objects/data-objects.md), and canonical
-associated types in [traits](../../../specs/objects/traits.md) and
-[associated types](../../../specs/associated-types.md). Implementation must use
+Preserve the accepted [iterator contract](../../../spec/next/iteration/iterator.md),
+[data immutability](../../../spec/lang/product/README.md), and canonical
+associated types in [traits](../../../spec/lang/objects/traits.md) and
+[associated types](../../../spec/lang/typing/associated-types.md). Implementation must use
 the live `universe.collections.iterator_laws` interfaces, not an invented
 parallel Iterable protocol.
 

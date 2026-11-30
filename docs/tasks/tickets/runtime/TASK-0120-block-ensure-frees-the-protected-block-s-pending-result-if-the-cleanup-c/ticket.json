@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0120",
+  "area": "runtime",
+  "title": "`block_ensure` frees the protected block's pending result if the cleanup collects",
+  "kind": "bug",
+  "status": "done",
+  "severity": "blocker",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E001"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E001-gc-ensure-temp-root-uaf.md",
+      "section": "",
+      "note": "- **Status:** **FIXED** at `cdd2117` (*\"fix(vm): commit temp_roots GC escape-hatch\"*) — verified\n- **Severity:** blocker — hard crash of a valid program (`dangling ObjRef` panic, defined, not UB)",
+      "original_path": "docs/work/errors/E001-gc-ensure-temp-root-uaf.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0120-block-ensure-frees-the-protected-block-s-pending-result-if-the-cleanup-c"
+}

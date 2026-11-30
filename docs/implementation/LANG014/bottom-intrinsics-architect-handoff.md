@@ -3,7 +3,7 @@
 ## Current continuation status: 2026-11-11
 
 The architecture deliverable is complete. The normative contract is
-[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md), and the
+[`docs/spec/lang/intrinsics/README.md`](../../spec/lang/intrinsics/README.md), and the
 implementation contract is
 [`LANG014.C1.P3-bottom-intrinsics-implementation-plan.md`](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md).
 The user authorized all three forms; no TDR is required. The parallel
@@ -40,8 +40,8 @@ design history; the canonical specification now controls current behavior.
 The implementation agent may consult the supplied analysis at
 `/Users/altunhasanli/.codex/attachments/0f71837d-9b00-48df-82c4-88ccd70778c1/Pasted text.txt`,
 especially sections 25–45 and 50–53, for the originating constraints. The
-Buildwork proposal at `docs/buildwork/ratified/bottom-intrinsics.md` is design
-history. `docs/specs/bottom-intrinsics.md` now owns the adopted contract.
+Buildwork proposal at `docs/work/history/buildwork/ratified/bottom-intrinsics.md` is design
+history. `docs/spec/lang/intrinsics/README.md` now owns the adopted contract.
 
 ## State and authority
 
@@ -50,7 +50,7 @@ history. `docs/specs/bottom-intrinsics.md` now owns the adopted contract.
   `63b3bb82ffece361e876fd95e715e17118ad0653`. A separate documentation
   commit `59e9d73dd6631465531fa9ca4a634d60cf8ab345` precedes the current
   continuation commit at `HEAD`.
-- `docs/specs/README.md` defines specification precedence. The design phase
+- `docs/spec/README.md` defines specification precedence. The design phase
   amended the relevant name-resolution, callable, dispatch, VM, artifact, and
   Universe owners. The earlier conflict between ordinary `intrinsic fn`
   declarations and these reserved calls is resolved by the owning
@@ -114,7 +114,7 @@ as authority and validate the existing implementation against each one:
 
 ## Implementation reads and acceptance evidence
 
-1. Read `docs/specs/README.md`, the normative bottom-intrinsics specification,
+1. Read `docs/spec/README.md`, the normative bottom-intrinsics specification,
    the P3 implementation plan, and the current checkpoint/P2 handoff.
 2. Trace the listed source paths and focused tests. Separate behavior already
    implemented from behavior required by the contract; do not repeat completed

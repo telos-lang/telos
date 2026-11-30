@@ -55,9 +55,9 @@ Re-read the named live paths before editing. Mechanical drift may be adapted loc
 - `docs/workflow/luna-patch-grade-plan-schema.md`
 - `docs/implementation/SEMA005-semantic-products-and-reflection/C1-runtime-typing-metadata/CHECKPOINT.md`
 - `docs/implementation/SEMA005-semantic-products-and-reflection/C1-runtime-typing-metadata/runtime-typing-metadata-hardening-spec.md` (relevant compatibility, export, and validator sections)
-- `docs/specs/typing/runtime-reflection.md`
+- `docs/spec/lang/reflection/runtime-typing.md`
 - `docs/decisions/accepted/0109-callable-reflection-preserves-declaration-shape.md`
-- `docs/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md`
+- `docs/work/history/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md`
 - `telos-type-meta/src/{declaration,header,validate,encode}.rs`
 - `telos-semantic/src/{signature.rs,metadata/export.rs}`
 - `telos-core/src/typing/{registry.rs,side_table.rs}`
@@ -65,7 +65,7 @@ Re-read the named live paths before editing. Mechanical drift may be adapted loc
 
 ## 5. Normative authority
 
-- TDR-0109 and `docs/specs/typing/runtime-reflection.md` define the source-owned signature shape and prohibit reconstructing missing facts from selector text or replacing them with `Any`/`Dynamic`.
+- TDR-0109 and `docs/spec/lang/reflection/runtime-typing.md` define the source-owned signature shape and prohibit reconstructing missing facts from selector text or replacing them with `Any`/`Dynamic`.
 - `telos-semantic::CallableSemanticSignature` is the source of static-call, declared-result, parameter-contract, selector-kind, and generic facts.
 - Existing semantic-world records are already lossless for the needed const/rest facts and remain unchanged.
 - `telos-type-meta` owns the portable callable records consumed by the runtime typing registry.
@@ -255,7 +255,7 @@ Populate exact rest mode/contract from `CallableParameterSemantic.contract`; pop
 
 ### SEMA005.C1.P1.T3 — Complete the bounded handoff
 
-**Files:** `docs/implementation/SEMA005-semantic-products-and-reflection/C1-runtime-typing-metadata/CHECKPOINT.md`, this plan’s walkthrough/handoff, and `docs/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md`.
+**Files:** `docs/implementation/SEMA005-semantic-products-and-reflection/C1-runtime-typing-metadata/CHECKPOINT.md`, this plan’s walkthrough/handoff, and `docs/work/history/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md`.
 
 Record implementation and verification separately. State that source-owned `TypeDescriptor` projection and method/route signature adapters are still pending.
 

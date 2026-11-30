@@ -1,0 +1,42 @@
+{
+  "id": "TASK-0149",
+  "area": "semantic",
+  "title": "Triage published_module_body_analysis_attaches_bindings_through_source_index",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index` | `tests/semantic/integration/source_index.rs:1330:13` | published module-body analysis; callables=[(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <roo | unreached (baseline run stopped) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index",
+    "command": "cargo test -p telos-semantic --test semantic semantic::integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0149-triage-published-module-body-analysis-attaches-bindings-through-source-i"
+}

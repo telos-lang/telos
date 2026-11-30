@@ -135,7 +135,7 @@ docs/workflow/commit-and-push-discipline.md
 Read the live authoritative equivalents of:
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 field/class/object-model specifications
 callable / selector specifications
 visibility/access specifications

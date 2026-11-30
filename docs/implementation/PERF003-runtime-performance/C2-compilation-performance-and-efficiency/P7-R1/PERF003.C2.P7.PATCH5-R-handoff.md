@@ -59,7 +59,7 @@ verification: FOCUSED_TESTED
 
 ## Independent certification reconciliation — accepted
 
-R.G6 and R.G7 are independently recertified PASS. The measured implementation is `f2550f7193ae776f78e58d1ed187a3ae6c7efdd2`; additional R.G7 rejection tests are at `c1524361b9606dc537671997fe5069f2aa66035b`. The committed audit report and per-case matrix are `docs/perf003-p7-audit/REPORT.md` and `docs/perf003-p7-audit/R.G6-R.G7-CERTIFICATION.md`.
+R.G6 and R.G7 are independently recertified PASS. The measured implementation is `f2550f7193ae776f78e58d1ed187a3ae6c7efdd2`; additional R.G7 rejection tests are at `c1524361b9606dc537671997fe5069f2aa66035b`. The committed audit report and per-case matrix are `docs/perf/runs/2026-10-19-perf003-p7/REPORT.md` and `docs/perf/runs/2026-10-19-perf003-p7/R.G6-R.G7-CERTIFICATION.md`.
 
 The artifact digest is BLAKE3-256 `b91ccc4e6011c2789c6e20861e6d6d98908074bb45461d54b5bd8885ca9665bf`, size 15,936,496 bytes, and exact whole-load allocation N is 373,069,634 bytes. Warm source and artifact runs use separate processes. The 412 workspace fixture errors are inherited baseline drift; the 20 runtime-suite attempts remain `RUNTIME_ERROR` with empty detail fields. These limits are stated in the audit report.
 

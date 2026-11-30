@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0124",
+  "area": "runtime",
+  "title": "A non-local `return` through `bool_if_true`/`bool_if_false` comes back `Some`-wrapped",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "major",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E005"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E005-nonlocal-return-some-wrapped.md",
+      "section": "",
+      "note": "- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, isolated by two controls)\n- **Severity:** major — silent wrong answer, no error, reachable from ordinary code with no override anywhere",
+      "original_path": "docs/work/errors/E005-nonlocal-return-some-wrapped.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0124-a-non-local-return-through-bool-if-true-bool-if-false-comes-back-some-wr"
+}

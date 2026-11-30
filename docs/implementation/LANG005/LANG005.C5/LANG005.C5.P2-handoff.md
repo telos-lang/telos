@@ -78,7 +78,7 @@ docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-associated-projection-formation-normalization-and-evidence-hardening-plan.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-walkthrough.md
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 telos-semantic/src/types/projection.rs
 telos-semantic/src/impls.rs
 telos-semantic/src/session.rs

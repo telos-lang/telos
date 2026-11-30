@@ -1934,7 +1934,7 @@ It does not reconstruct phase/shape/case identity from tokens.
 
 C3 must update the current owners.
 
-### `docs/specs/objects/data-objects.md`
+### `docs/spec/lang/product/README.md`
 
 Generalize/split into unified runtime algebraic data semantics.
 
@@ -1942,23 +1942,23 @@ Remove the statement that `data` is not a one-case enum.
 
 Preserve product transparency, construction, immutability, exactness, representation freedom.
 
-### `docs/specs/objects/enums.md`
+### `docs/spec/lang/objects/enums.md`
 
 Migrate sum/exact-case/GADT semantics to the unified data owner.
 
 Retain as historical/redirect document only if repository documentation policy prefers that.
 
-### `docs/specs/type-level-domains.md`
+### `docs/spec/lang/typing/type-level-domains.md`
 
 Generalize the static-domain model to nominal user-defined domains.
 
 Document `TypeId` implementation details only in implementation records, not normative language semantics.
 
-### `docs/specs/type-members.md`
+### `docs/spec/lang/typing/type-members.md`
 
 Permit user-defined static result domains and describe interaction with associated-domain lookup.
 
-### `docs/specs/associated-types.md`
+### `docs/spec/lang/typing/associated-types.md`
 
 State explicitly:
 
@@ -1968,7 +1968,7 @@ trait associated type requirement
 inherent associated type-data declaration
 ```
 
-### `docs/specs/objects/impl.md`
+### `docs/spec/lang/objects/impl.md`
 
 Replace enum-root/exact-enum-case source terminology with runtime sum-data/exact-case semantics.
 
@@ -1978,7 +1978,7 @@ Define static type-member `impl` legality for type-data domains.
 
 Trigger closed-sum logic from algebraic shape, not `Statement::Enum`.
 
-### `docs/specs/universe.md`
+### `docs/spec/universe/README.md`
 
 Migrate Option/Result/Ordering examples from `enum` to `data` and expose intrinsic structural declarations.
 

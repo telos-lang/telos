@@ -1,0 +1,91 @@
+//! Proposed fixtures for canonical sticky exhaustion on mutable/growable cursors.
+//!
+//! These tests deliberately mutate only **after** a cursor has returned None.
+//! Live-before-exhaustion versus fail-fast semantics are separate collection
+//! decisions; ITER-NEXT-STICKY requires all later reads to remain None.
+
+from universe.collection.list import List
+from universe.collection.buffer import Buffer
+from universe.collection.indexed_dict import IndexedDict
+from universe.collection.ordered_set import OrderedSet
+from universe.collection.mutable_bag import MutableBag
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn listIteratorCannotReviveAfterAppend() -> Unit {
+  let values = List<Int>()
+  values.append(1)
+  let cursor = values.iter
+
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "list iterator exhausted")
+
+  values.append(2)
+  expect(cursor.next.isNone, message: "append cannot revive exhausted ListIter")
+}
+
+@test
+fn bufferIteratorCannotReviveAfterPush() -> Unit {
+  let values = Buffer<Int>(4)
+  values.push(1).unwrap
+  let cursor = values.iter
+
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "buffer iterator exhausted")
+
+  values.push(2).unwrap
+  expect(cursor.next.isNone, message: "push cannot revive exhausted BufferIter")
+}
+
+@test
+fn indexedDictIteratorCannotReviveAfterInsertion() -> Unit {
+  let values = IndexedDict<String, Int>()
+  values.insert(1, for: "one")
+  let cursor = values.iter
+
+  expect(cursor.next.isSome, message: "first dictionary entry")
+  expect(cursor.next.isNone, message: "dictionary iterator exhausted")
+
+  values.insert(2, for: "two")
+  expect(cursor.next.isNone, message: "insert cannot revive exhausted IndexedDictIter")
+}
+
+@test
+fn orderedSetIteratorCannotReviveAfterAdd() -> Unit {
+  let values = OrderedSet<Int>()
+  values.add(1)
+  let cursor = values.iter
+
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "ordered set iterator exhausted")
+
+  values.add(2)
+  expect(cursor.next.isNone, message: "add cannot revive exhausted OrderedSetIter")
+}
+
+@test
+fn mutableBagLiveIteratorCannotReviveAfterAdd() -> Unit {
+  let values = MutableBag<Int>()
+  values.add(1)
+  let cursor = values.iter
+
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "bag iterator exhausted")
+
+  values.add(2)
+  expect(cursor.next.isNone, message: "add cannot revive exhausted MutableBagIter")
+}
+
+@test
+fn mutableBagEntriesIteratorCannotReviveAfterAdd() -> Unit {
+  let values = MutableBag<Int>()
+  values.add(1)
+  let cursor = values.entries.iter
+
+  expect(cursor.next.isSome, message: "first bag entry")
+  expect(cursor.next.isNone, message: "bag entries iterator exhausted")
+
+  values.add(2)
+  expect(cursor.next.isNone, message: "add cannot revive exhausted MutableBagEntriesIter")
+}

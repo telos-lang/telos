@@ -1,0 +1,32 @@
+{
+  "id": "TASK-0006",
+  "area": "runtime",
+  "title": "Executable chunks remain a trusted, mutable internal representation",
+  "kind": "investigation",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-005"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0021"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md",
+      "section": "## 1. Executable chunks remain a trusted, mutable internal representation",
+      "note": "",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0006-executable-chunks-remain-a-trusted-mutable-internal-representation"
+}

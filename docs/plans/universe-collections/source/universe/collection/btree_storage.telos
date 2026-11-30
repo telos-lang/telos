@@ -1,0 +1,78 @@
+//! Architectural source draft: reusable bounded/frozen contiguous storage.
+//!
+//! These types are intentionally collection-agnostic. B-tree policy must not
+//! enter their native implementation.
+
+/// Immutable runtime-sized contiguous storage.
+///
+/// The storage is collection-agnostic and publishes only initialized values.
+/// Reads execute no user callbacks. Instances are safe to share between
+/// persistent collection versions.
+///
+/// @typeparam T — Stored value type.
+native class FrozenStorage<T> is Value {
+  /// Returns canonical empty immutable storage.
+  internal native Self.empty() -> FrozenStorage<T>
+
+  /// Number of initialized values. O(1).
+  internal native size -> Int
+
+  /// Returns initialized value at `index`.
+  ///
+  /// Callers own proof/validation of the internal index; the runtime must fail
+  /// safely rather than read uninitialized/out-of-bounds memory.
+  internal native rawAt(_ index: Int) -> T
+
+  /// Produces an independent mutable copy with at least `capacity` logical
+  /// slots available. `capacity` must be >= size.
+  internal native thaw(_ capacity: Int) -> BoundedStorage<T>
+}
+
+/// Fixed-capacity mutable storage with one initialized prefix.
+///
+/// Capacity is fixed for the builder's lifetime while initialized `size` may
+/// grow/shrink inside `0..=capacity`. Mechanical edits execute no user code.
+/// This type is an internal reusable builder substrate, not B-tree policy.
+///
+/// @typeparam T — Stored value type.
+native class BoundedStorage<T> is Object {
+  /// Allocates empty storage with logical `capacity`.
+  internal native Self(_ capacity: Int) -> BoundedStorage<T>
+
+  /// Copies all initialized values from immutable storage into a new builder.
+  internal native Self.copying(
+    _ source: FrozenStorage<T>,
+    capacity: Int
+  ) -> BoundedStorage<T>
+
+  /// Number of initialized values.
+  internal native size -> Int
+
+  /// Maximum number of initialized values.
+  internal native capacity -> Int
+
+  /// Returns one initialized value.
+  internal native rawAt(_ index: Int) -> T
+
+  /// Replaces one initialized value without changing size.
+  internal native rawSet(_ index: Int, _ value: T) -> Unit
+
+  /// Appends one value; fails atomically when full.
+  internal native rawPush(_ value: T) -> Unit
+
+  /// Inserts at `index`, shifting the initialized suffix right by one.
+  internal native rawInsert(_ value: T, at index: Int) -> Unit
+
+  /// Removes and returns one initialized value, shifting the suffix left.
+  internal native rawRemove(at index: Int) -> T
+
+  /// Freezes the initialized prefix by copying into immutable storage.
+  ///
+  /// C02 starts with copy-freeze. A later ownership-proven seal may replace
+  /// this implementation without changing source collection algorithms.
+  internal native freeze -> FrozenStorage<T>
+
+  /// Freezes `[start,end)` into a fresh immutable storage value.
+  /// This is a generic range-copy operation, not a tree primitive.
+  internal native freezeSlice(_ start: Int, _ end: Int) -> FrozenStorage<T>
+}

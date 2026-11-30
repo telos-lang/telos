@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0166",
+  "area": "semantic",
+  "title": "Triage bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins` | `tests/semantic/support/fixture.rs:400:9` | unexpected semantic errors: [ | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::flow_branches::bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0166-triage-bare-generic-type-tests-preserve-applied-facts-through-branch-and"
+}

@@ -328,7 +328,7 @@ docs/spec/lexical-structure.md
 docs/spec/current/object-model.md
 docs/spec/current/classes.md
 docs/spec/attributes/...
-docs/specs/vm/vm-execution-model.md
+docs/spec/arch/vm/execution.md
 native declaration / Universe bootstrap specifications
 module/project/package ownership specifications
 ```

@@ -3,7 +3,7 @@
 - **Phase:** 2c — module functions and module behavior classes
 - **Status:** Planned / implementation not started
 - **Baseline audited:** `main` at `34271d9db016436b3c311e56dee6b4d0f2866292`
-- **Primary normative owner:** `docs/specs/callables/functions.md`
+- **Primary normative owner:** `docs/spec/lang/callables/functions.md`
 - **Accepted decisions:** TDR-0099, as amended by TDR-0102
 - **Implementation draft:** `docs/implementation-spec/type-system-and-callables/module-functions.md`
 
@@ -315,7 +315,7 @@ P3 merely preserves the declaration contract so P2 has canonical callable identi
 
 ### Normative callable contract
 
-The permanent callable specification defines the implementation-kind, body-legality, identity, reflection, and native-provenance contract for module functions. P3 must implement that contract as written in [`functions.md`](../../../specs/callables/functions.md) and preserve the declaration forms summarized below.
+The permanent callable specification defines the implementation-kind, body-legality, identity, reflection, and native-provenance contract for module functions. P3 must implement that contract as written in [`functions.md`](../../../spec/lang/callables/functions.md) and preserve the declaration forms summarized below.
 
 ---
 

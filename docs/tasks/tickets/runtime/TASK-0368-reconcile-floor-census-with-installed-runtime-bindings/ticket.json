@@ -1,0 +1,28 @@
+{
+  "id": "TASK-0368",
+  "area": "runtime",
+  "title": "Reconcile floor census with installed runtime bindings",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "G-4",
+      "note": "Historical installed vs census drift.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0368-reconcile-floor-census-with-installed-runtime-bindings"
+}

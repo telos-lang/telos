@@ -241,8 +241,8 @@ Read these in order. Do not broadly re-audit the repository.
     INC-C3-10.md
 
 11. effective specifications explicitly governing the open work:
-    docs/specs/type-level-domains.md
-    docs/specs/type-members.md
+    docs/spec/lang/typing/type-level-domains.md
+    docs/spec/lang/typing/type-members.md
     relevant generic/type-application and record-row specification
     relevant impl/data-object specification only if a T6 regression requires it
 

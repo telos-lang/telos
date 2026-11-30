@@ -35,7 +35,7 @@ verification: FOCUSED_TESTED
 
 Start `UNIV002.C2.P24` as a Category A documentation slice for
 `FloatReduction.logSumExp` in `packages/universe/src/math/reduction.telos`. The
-normative contract is `docs/specs/numeric-math.md`, “Reductions and log-domain
+normative contract is `docs/spec/universe/math.md`, “Reductions and log-domain
 operations.” Describe the single-pass stable operation and the documented
 empty/all-negative-infinity, NaN, and positive-infinity cases. Change comments
 only; do not alter the algorithm or numeric API. `STDL001.C9.P1` owns the math
@@ -47,5 +47,5 @@ unverified; documentation does not change that status.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P24-float-logsumexp-documentation.md`
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`
-- `docs/specs/numeric-math.md`
+- `docs/spec/universe/math.md`
 - `packages/universe/src/math/reduction.telos`

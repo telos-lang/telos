@@ -15,7 +15,7 @@ Added documentation to `Utf8Error.validUpTo` and `Utf8Error.errorLength` in
 
 ## Review and evidence
 
-- The wording matches `docs/specs/text.md` §6: `validUpTo` is the byte count
+- The wording matches `docs/spec/universe/text.md` §6: `validUpTo` is the byte count
   of the valid prefix; `errorLength` is the invalid-sequence length when
   known, otherwise `None`.
 - Getter signatures and bodies, constructors, and `message` behavior are

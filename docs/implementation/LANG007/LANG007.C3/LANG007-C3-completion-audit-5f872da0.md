@@ -86,8 +86,8 @@ This audit reconciled four classes of evidence rather than trusting any one life
    - semantic regression classification.
 
 4. **Current normative or purportedly normative specifications.**
-   - `docs/specs/tuple-and-record-typing.md`
-   - `docs/specs/iterator.md`
+   - `docs/spec/lang/typing/tuple-and-record-typing.md`
+   - `docs/spec/next/iteration/iterator.md`
    - existing Record-row and typing integration authorities.
 
 The live source was used as implementation truth. Lifecycle documents were treated as claims to verify, not as proof that an implementation exists.
@@ -172,7 +172,7 @@ This avoids forcing future implementers to infer temporal precedence from append
 **Severity:** BLOCKER / TYPE THEORY  
 **Confidence:** Confirmed from current source and tests.
 
-The late `docs/specs/tuple-and-record-typing.md` defines structural types as **closed by default** and requires an explicit remainder to admit width.
+The late `docs/spec/lang/typing/tuple-and-record-typing.md` defines structural types as **closed by default** and requires an explicit remainder to admit width.
 
 Its intended law is effectively:
 

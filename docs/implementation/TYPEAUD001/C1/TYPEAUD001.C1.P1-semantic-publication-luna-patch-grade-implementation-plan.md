@@ -110,10 +110,10 @@ AGENTS.md
 docs/workflow/luna-patch-grade-plan-schema.md
 docs/workflow/implementation-record-lifecycle-convention.md
 docs/workflow/shared-consultation-escalation-protocol.md
-docs/specs/README.md
+docs/spec/README.md
 docs/wiki/semantic/workspace-incrementality.md
 
-docs/audit/type-system-2026-10-12/incidents/
+docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/
   INC-007-semantic-update-failure-disguised-as-complete-snapshot.md
 ```
 

@@ -1,0 +1,89 @@
+//! Proposed correctness fixtures for the source Rope implementation.
+
+from universe.text.rope import Rope, RopeBuilder
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn ropeConcatenationSharesSemanticsWithString() -> Unit {
+  let left = Rope("hello")
+  let right = Rope(" world")
+  let joined = left.concatenating(right)
+
+  joined.validateInvariants
+  expectEqual(joined.toString, "hello world")
+  expectEqual(left.toString, "hello")
+  expectEqual(right.toString, " world")
+}
+
+@test
+fn ropeMaintainsUtf8ByteBoundaries() -> Unit {
+  let rope = Rope("aé🙂z")
+  rope.validateInvariants
+
+  expect(rope.isCharBoundary(0), message: "start is boundary")
+  expect(rope.isCharBoundary(1), message: "before multibyte scalar")
+  expect(not rope.isCharBoundary(2), message: "inside é is not boundary")
+  expectEqual(rope.sliceBytes(1, 3).toString, "é")
+}
+
+@test
+fn ropeRepeatedAppendRemainsBalanced() -> Unit {
+  let mut rope = Rope()
+  let mut model = ""
+  let mut i = 0
+
+  while i < 2048 {
+    let chunk = "x(i);"
+    rope = rope.appending(chunk)
+    model = model + chunk
+    if i % 31 == 0 { rope.validateInvariants }
+    i = i + 1
+  }
+
+  rope.validateInvariants
+  expectEqual(rope.toString, model)
+}
+
+@test
+fn ropePersistentEditsPreserveOlderVersions() -> Unit {
+  let original = Rope("alpha-beta-gamma")
+  let inserted = original.inserting("BIG-", atByte: 6)
+  let removed = inserted.removingBytes(6, 10)
+
+  original.validateInvariants
+  inserted.validateInvariants
+  removed.validateInvariants
+
+  expectEqual(original.toString, "alpha-beta-gamma")
+  expectEqual(inserted.toString, "alpha-BIG-beta-gamma")
+  expectEqual(removed.toString, original.toString)
+}
+
+@test
+fn ropeBuilderPairwiseFinalizationAvoidsLinearLeftFoldShape() -> Unit {
+  let builder = RopeBuilder()
+  let mut expected = ""
+  let mut i = 0
+  while i < 1024 {
+    let chunk = "[(i)]"
+    builder.append(chunk)
+    expected = expected + chunk
+    i = i + 1
+  }
+
+  let rope = builder.build
+  rope.validateInvariants
+  expectEqual(rope.byteCount, expected.rawByteCount)
+  expectEqual(rope.toString, expected)
+}
+
+@test
+fn ropeZeroLengthEditsValidateAndPreserveIdentity() -> Unit {
+  let rope = Rope("abc")
+  let removed = rope.removingBytes(1, 1)
+  let replaced = rope.replacingBytes(1, 1, with: "")
+
+  expect(removed === rope, message: "zero-length removal is exact no-op")
+  expect(replaced === rope, message: "empty zero-length replacement is exact no-op")
+}

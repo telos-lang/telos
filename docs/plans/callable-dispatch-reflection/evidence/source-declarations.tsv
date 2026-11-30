@@ -1,0 +1,739 @@
+name	path	line	kind	source
+Accepts	packages/universe/src/callable/dispatch.telos	55	trait	export trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+Add	packages/universe/src/operators.telos	9	trait	export trait Add<R> {
+Additive	packages/universe/src/functional/algebra.telos	44	data	data Additive<T>(_ value: T)
+AllTrue	packages/universe/src/functional/algebra.telos	81	data	data AllTrue(_ value: Bool)
+AllenRelation	packages/universe/src/collection/interval.telos	759	data	data AllenRelation {
+Any	packages/universe/src/any.telos	9	class	export primitive abstract base class Any {
+Any	packages/universe/src/type/type.telos	39	type	intrinsic type Any
+AnyForm	packages/universe/src/type/type.telos	10	type	intrinsic type AnyForm
+AnyMessage	packages/universe/src/message.telos	28	type	export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
+AnyTrue	packages/universe/src/functional/algebra.telos	99	data	data AnyTrue(_ value: Bool)
+Applicative	packages/universe/src/functional/higher_kinded.telos	17	trait	trait Applicative<F: Type -> Type> where Self |= Functor<F> {
+Applies	packages/universe/src/callable/dispatch.telos	62	trait	export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
+Argument	packages/universe/src/type/shape.telos	84	data	const intrinsic data Argument {
+ArgumentError	packages/universe/src/diagnostic/argument.telos	7	class	base class ArgumentError is Error {}
+Arguments	packages/universe/src/callable/dispatch.telos	34	type	type Arguments: CompletePack<Type>
+Arguments	packages/universe/src/callable/dispatch.telos	86	type	type Arguments: CompletePack<Type>
+ArmOf	packages/universe/src/callable/dispatch.telos	96	trait	export trait ArmOf<S> |= CallSite<S> {}
+Array	packages/universe/src/collection/array.telos	14	class	native class Array<T> is Object {
+ArrayIter	packages/universe/src/collection/array.telos	143	class	class ArrayIter<T> {
+Arrow	packages/universe/src/functional/arrow.telos	21	data	data Arrow<A, B> private(_ transform: (A) -> B)
+ArrowContext	packages/universe/src/functional/arrow.telos	92	class	class ArrowContext {}
+Associated	packages/universe/src/callable/dispatch.telos	25	type	type Associated
+AssociatedFamily	packages/universe/src/callable/associated_family.telos	11	class	export primitive class AssociatedFamily<+P> is Function
+AssociatedSurfaceOf	packages/universe/src/callable/dispatch.telos	112	type	export type AssociatedSurfaceOf<T> = T::Associated
+At	packages/universe/src/tuple.telos	48	type	intrinsic type At<I: Int>: Type
+Attribute	packages/universe/src/attribute.telos	20	trait	export trait Attribute {}
+AttributeApplicationDescriptor	packages/universe/src/reflect/attribute.telos	43	data	intrinsic data AttributeApplicationDescriptor internal(
+AttributeEffectDescriptor	packages/universe/src/reflect/attribute.telos	20	data	intrinsic data AttributeEffectDescriptor {
+AttributeStage	packages/universe/src/reflect/attribute.telos	14	data	intrinsic data AttributeStage {
+AttributeTargetDescriptor	packages/universe/src/reflect/attribute.telos	30	data	intrinsic data AttributeTargetDescriptor {
+Backoff	packages/universe/src/concurrency/backoff.telos	22	data	export const data Backoff {
+Bag	packages/universe/src/collection/bag.telos	11	class	native class Bag<T> is Value {
+BagIter	packages/universe/src/collection/bag.telos	153	class	class BagIter<T> {
+Basis	packages/universe/src/numeric/algebra.telos	12	data	data Basis<Axis>()
+Behavior	packages/universe/src/behavior.telos	16	class	export primitive abstract base class Behavior is Object {
+BehaviorOrigin	packages/universe/src/reflect/routes.telos	110	data	intrinsic data BehaviorOrigin {
+Behavioral	packages/universe/src/callable/dispatch.telos	19	trait	export trait Behavioral {
+Bernoulli	packages/universe/src/random/bernoulli.telos	10	data	data Bernoulli private(_ probability: Float)
+Bijection	packages/universe/src/collection/bijection.telos	12	class	native class Bijection<K, V> is Value {
+BijectionConflictError	packages/universe/src/diagnostic/argument.telos	34	class	class BijectionConflictError is Error {}
+BijectionIter	packages/universe/src/collection/bijection.telos	106	class	class BijectionIter<K, V> {
+BinderMode	packages/universe/src/type/domain.telos	30	data	export const intrinsic data BinderMode {
+BitAnd	packages/universe/src/operators.telos	205	trait	export trait BitAnd<R> {
+BitNot	packages/universe/src/operators.telos	287	trait	export trait BitNot {
+BitOr	packages/universe/src/operators.telos	233	trait	export trait BitOr<R> {
+BitXor	packages/universe/src/operators.telos	261	trait	export trait BitXor<R> {
+Bool	packages/universe/src/bool.telos	8	data	export const native data Bool {
+BoolParseError	packages/universe/src/text/errors.telos	100	class	class BoolParseError is Error {
+Bound	packages/universe/src/collection/interval.telos	10	data	data Bound<T> {
+BoundDescriptor	packages/universe/src/reflect/type_descriptor.telos	79	data	intrinsic data BoundDescriptor {
+BoundMethod	packages/universe/src/callable/method.telos	56	class	export primitive class BoundMethod<H, Sel: Selector, F> is Function {}
+BoundMethodFamily	packages/universe/src/callable/legacy_family.telos	31	class	export primitive class BoundMethodFamily is Function {}
+BoundType	packages/universe/src/type/domain.telos	50	type	export intrinsic type BoundType<L: Int>
+Boundary	packages/universe/src/type/boundary.telos	4	data	export const intrinsic data Boundary { Dynamic }
+Bounded	packages/universe/src/traits.telos	98	trait	export trait Bounded {
+Buffer	packages/universe/src/collection/buffer.telos	11	class	native class Buffer<T> is Object {
+BufferIter	packages/universe/src/collection/buffer.telos	87	class	class BufferIter<T> {
+BufferedReader	packages/universe/src/collection/bytes.telos	778	class	class BufferedReader is Resource {
+BufferedWriter	packages/universe/src/collection/bytes.telos	564	class	class BufferedWriter is Resource {
+Bytes	packages/universe/src/collection/bytes.telos	12	class	native class Bytes is Object {
+Bytes	packages/universe/src/text/traits.telos	20	type	type Bytes
+Bytes	packages/universe/src/text/traits.telos	43	type	type Bytes = StringByteSequence
+Bytes	packages/universe/src/text/traits.telos	48	type	type Bytes = SubstringBytes
+BytesIter	packages/universe/src/collection/bytes.telos	244	class	class BytesIter {
+BytesReader	packages/universe/src/collection/bytes.telos	479	class	class BytesReader is Resource {
+BytesWriter	packages/universe/src/collection/bytes.telos	515	class	class BytesWriter is Resource {
+Call	packages/universe/src/callable/dispatch.telos	93	trait	export trait Call<S> |= CallSite<S> {}
+CallKey	packages/universe/src/callable/dispatch.telos	71	type	export intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+CallKeyDescriptor	packages/universe/src/reflect/routes.telos	86	data	intrinsic data CallKeyDescriptor(
+CallShape	packages/universe/src/callable/dispatch.telos	32	trait	export trait CallShape {
+CallSite	packages/universe/src/callable/dispatch.telos	75	trait	export trait CallSite<S> {
+CallableParameterShape	packages/universe/src/type/shape.telos	33	data	const intrinsic data CallableParameterShape {
+CallableRestContract	packages/universe/src/type/shape.telos	21	data	const intrinsic data CallableRestContract {
+CallableRestMode	packages/universe/src/type/shape.telos	9	data	const intrinsic data CallableRestMode {
+CallableShape	packages/universe/src/type/shape.telos	45	data	const intrinsic data CallableShape(
+CallableSignature	packages/universe/src/reflect/type_descriptor.telos	110	data	intrinsic data CallableSignature(
+CallableTarget	packages/universe/src/attribute.telos	35	data	export data CallableTarget<R, A, Out> internal()
+CannotYieldAcrossNativeFrame	packages/universe/src/diagnostic/error.telos	59	class	native class CannotYieldAcrossNativeFrame is Error {}
+Capability	packages/universe/src/proxy.telos	85	class	export class Capability {
+Chain	packages/universe/src/functional/chain.telos	6	data	data Chain<T> {
+ChainContext	packages/universe/src/functional/higher_kinded.telos	153	class	class ChainContext {}
+ChainIter	packages/universe/src/functional/chain.telos	339	class	class ChainIter<T> {
+ChainIter	packages/universe/src/iteration/chain.telos	3	class	class ChainIter<I, J> {
+Char	packages/universe/src/char.telos	10	class	export primitive class Char is Value {
+Chars	packages/universe/src/text/traits.telos	18	type	type Chars
+Chars	packages/universe/src/text/traits.telos	42	type	type Chars = StringChars
+Chars	packages/universe/src/text/traits.telos	47	type	type Chars = SubstringChars
+ChildModuleTable	packages/universe/src/reflect/child_module_table.telos	9	class	native class ChildModuleTable is Object {
+Class	packages/universe/src/class.telos	10	class	export primitive base class Class is Behavior {
+ClassTarget	packages/universe/src/attribute.telos	28	data	export data ClassTarget<R> internal()
+Clock	packages/universe/src/time/clock.telos	119	class	base class Clock {
+Clone	packages/universe/src/operators.telos	458	trait	export trait Clone where Self <: Object {
+Closure	packages/universe/src/callable/closure.telos	7	class	export primitive class Closure is Function {
+Collect	packages/universe/src/traits.telos	140	trait	export trait Collect {
+CompletePack	packages/universe/src/pack.telos	13	type	export type CompletePack<T: Type> = Pack<***: T>
+CompletionSource	packages/universe/src/concurrency/completion_source.telos	12	class	export class CompletionSource<T> {
+Complex	packages/universe/src/numeric/complex.telos	14	data	data Complex<T>(_ real: T, _ imag: T)
+ComplexDivision	packages/universe/src/numeric/complex.telos	22	trait	trait ComplexDivision {
+ConcurrentOperationError	packages/universe/src/collection/bytes.telos	475	class	class ConcurrentOperationError is Error {}
+Cursor	packages/universe/src/collection/array.telos	168	type	type Cursor = ArrayIter<T>
+Cursor	packages/universe/src/collection/buffer.telos	112	type	type Cursor = BufferIter<T>
+Cursor	packages/universe/src/collection/bytes.telos	274	type	type Cursor = BytesIter
+Cursor	packages/universe/src/collection/indexed_dict.telos	193	type	type Cursor = IndexedDictIter<K, V>
+Cursor	packages/universe/src/collection/list.telos	338	type	type Cursor = ListIter<T>
+Cursor	packages/universe/src/collection/map.telos	204	type	type Cursor = MapIter<K, V>
+Cursor	packages/universe/src/collection/mutable_bag.telos	134	type	type Cursor = MutableBagIter<T>
+Cursor	packages/universe/src/collection/mutable_bag.telos	168	type	type Cursor = MutableBagEntriesIter<T>
+Cursor	packages/universe/src/collection/mutable_map.telos	239	type	type Cursor = MutMapIter<K, V>
+Cursor	packages/universe/src/collection/mutable_set.telos	184	type	type Cursor = MutSetIter<T>
+Cursor	packages/universe/src/collection/ordered_set.telos	169	type	type Cursor = OrderedSetIter<T>
+Cursor	packages/universe/src/collection/range.telos	303	type	type Cursor = RangeIter
+Cursor	packages/universe/src/collection/range_map.telos	612	type	type Cursor = RangeMapIter<K, V>
+Cursor	packages/universe/src/collection/set.telos	247	type	type Cursor = SetIter<T>
+Cursor	packages/universe/src/collection/slice.telos	104	type	type Cursor = SliceIter<T>
+Cursor	packages/universe/src/collection/vector.telos	134	type	type Cursor = VectorIter<T, N>
+Cursor	packages/universe/src/functional/chain.telos	363	type	type Cursor = ChainIter<T>
+Cursor	packages/universe/src/functional/chain.telos	464	type	type Cursor = ChainIter<T>
+Cursor	packages/universe/src/iteration/iterate.telos	13	type	type Cursor
+Cursor	packages/universe/src/iteration/iterate.telos	453	type	type Cursor = I
+Cursor	packages/universe/src/string.telos	1050	type	type Cursor = StringCharIter
+Cursor	packages/universe/src/string.telos	1153	type	type Cursor = StringByteIter
+Cursor	packages/universe/src/string.telos	1294	type	type Cursor = StringCodePointIter
+Cursor	packages/universe/src/text/substring.telos	675	type	type Cursor = SubstringCharIter
+Cursor	packages/universe/src/text/substring.telos	738	type	type Cursor = SubstringByteIter
+Cursor	packages/universe/src/text/substring.telos	861	type	type Cursor = SplitIter
+Cursor	packages/universe/src/text/substring.telos	974	type	type Cursor = SplitWhitespaceIter
+Cursor	packages/universe/src/text/substring.telos	1119	type	type Cursor = LinesIter
+Cursor	packages/universe/src/tuple.telos	433	type	type Cursor = TupleIter<Tuple<***Es>, Tuple<***Es>::Element>
+Cursor	packages/universe/src/tuple.telos	524	type	type Cursor = TupleZipIter
+Data	packages/universe/src/data.telos	6	class	export primitive abstract base class Data is Value {}
+DataComponentDescriptor	packages/universe/src/reflect/attribute.telos	64	data	intrinsic data DataComponentDescriptor internal(
+DataComponentTarget	packages/universe/src/attribute.telos	62	data	export data DataComponentTarget<D, T> internal()
+DataTarget	packages/universe/src/attribute.telos	31	data	export data DataTarget<D> internal()
+DataVariantDescriptor	packages/universe/src/reflect/attribute.telos	75	data	intrinsic data DataVariantDescriptor internal(
+Date	packages/universe/src/time/calendar/date.telos	23	data	data Date private(_ year: Int, _ month: Month, _ day: Int)
+DateOverflow	packages/universe/src/time/calendar/date.telos	15	data	data DateOverflow {
+DateTime	packages/universe/src/time/calendar/datetime.telos	18	data	data DateTime private(_ date: Date, _ time: Time)
+DeclarationForm	packages/universe/src/reflect/type_descriptor.telos	45	data	intrinsic data DeclarationForm {
+DeclarationIntercept	packages/universe/src/attribute.telos	210	trait	export trait DeclarationIntercept<R> {
+DeclarationInvocation	packages/universe/src/attribute.telos	172	class	export primitive class DeclarationInvocation<R, S, Site, Arm> is Object
+DeclarationMetadata	packages/universe/src/reflect/attribute.telos	85	data	intrinsic data DeclarationMetadata internal(
+DeclarationRef	packages/universe/src/type/identity.telos	9	data	const intrinsic data DeclarationRef internal(
+Default	packages/universe/src/operators.telos	450	trait	export trait Default {
+DependencyPhase	packages/universe/src/reflect/dependency_phase.telos	4	data	native data DependencyPhase {
+DependencyReason	packages/universe/src/reflect/dependency_reason.telos	4	data	native data DependencyReason {
+DerivedGetterInvocation	packages/universe/src/attribute.telos	131	class	export primitive class DerivedGetterInvocation<R, T> is Object {
+DerivedInvocation	packages/universe/src/attribute.telos	125	class	export primitive class DerivedInvocation<R, A, Out> is Object {
+DispatchRoute	packages/universe/src/reflect/routes.telos	40	data	intrinsic data DispatchRoute {
+DispatchSide	packages/universe/src/callable/spec.telos	9	data	export intrinsic data DispatchSide {
+Distribution	packages/universe/src/random/distribution.telos	12	trait	trait Distribution {
+Div	packages/universe/src/operators.telos	93	trait	export trait Div<R> {
+Dual	packages/universe/src/functional/algebra.telos	160	data	data Dual<M>(_ value: M)
+DuplicateKeyError	packages/universe/src/diagnostic/argument.telos	19	class	class DuplicateKeyError is Error {
+Duration	packages/universe/src/time/duration.telos	13	data	const data Duration private(_ nanoseconds: Int)
+DynamicBehavior	packages/universe/src/attribute.telos	366	trait	export trait DynamicBehavior<R, Target> {
+DynamicClassBehavior	packages/universe/src/attribute.telos	372	trait	export trait DynamicClassBehavior<R> {
+DynamicClassContext	packages/universe/src/attribute.telos	306	data	export data DynamicClassContext<R> internal()
+DynamicContext	packages/universe/src/attribute.telos	288	data	export data DynamicContext<R, Target> internal()
+DynamicLayoutSlot	packages/universe/src/attribute.telos	81	class	export primitive class DynamicLayoutSlot<R, T> is Object {}
+DynamicMethod	packages/universe/src/reflect/routes.telos	273	class	primitive class DynamicMethod is Object {
+DynamicMethodView	packages/universe/src/reflect/routes.telos	59	class	primitive class DynamicMethodView is Object {
+DynamicRoute	packages/universe/src/reflect/dynamic_route.telos	18	class	primitive class DynamicRoute is Object {
+DynamicRouteResolution	packages/universe/src/reflect/routes.telos	242	data	intrinsic data DynamicRouteResolution {
+Effects	packages/universe/src/functional/effects.telos	6	class	class Effects {
+Either	packages/universe/src/functional/either.telos	2	data	data Either<L, R> {
+Element	packages/universe/src/tuple.telos	46	type	intrinsic type Element: Type
+Ellipsis	packages/universe/src/ellipsis.telos	7	data	export const data Ellipsis()
+EmbedReal	packages/universe/src/numeric/algebra.telos	15	trait	trait EmbedReal {
+EmptyRecord	packages/universe/src/record.telos	19	type	export intrinsic type EmptyRecord = Record<>
+Endo	packages/universe/src/functional/algebra.telos	179	data	data Endo<T> private(_ transform: (T) -> T)
+Entries	packages/universe/src/reflect/structural.telos	26	type	type Entries: CompletePack<Type>
+Entries	packages/universe/src/tuple.telos	44	type	intrinsic type Entries: CompleteTypePack
+EntropyError	packages/universe/src/random/secure.telos	9	class	export class EntropyError is Error {}
+Enum	packages/universe/src/traits.telos	114	trait	export trait Enum
+Eq	packages/universe/src/traits.telos	9	trait	export trait Eq {
+Error	packages/universe/src/diagnostic/error.telos	10	class	native base class Error is Object {
+Export	packages/universe/src/reflect/export.telos	9	data	native data Export(
+ExportKind	packages/universe/src/reflect/export_kind.telos	7	data	native data ExportKind {
+ExportTable	packages/universe/src/reflect/export_table.telos	9	class	native class ExportTable is Object {
+Family	packages/universe/src/callable/family.telos	11	class	export primitive class Family<+P> is Function
+FamilySpec	packages/universe/src/callable/spec.telos	18	data	export intrinsic data FamilySpec(
+Fiber	packages/universe/src/concurrency/fiber.telos	7	class	export primitive class Fiber is Object {
+FieldInfo	packages/universe/src/reflect/structural.telos	89	data	const intrinsic data FieldInfo(
+FieldKey	packages/universe/src/record.telos	8	type	export type FieldKey = Symbol | String | Int | Bool
+FieldLookup	packages/universe/src/reflect/structural.telos	123	data	const intrinsic data FieldLookup {
+FieldSignature	packages/universe/src/reflect/signature.telos	6	data	const intrinsic data FieldSignature(
+Fields	packages/universe/src/record.telos	125	type	intrinsic type Fields: RecordFields
+FilterIter	packages/universe/src/iteration/filter.telos	3	class	class FilterIter<I> {
+FilterMapIter	packages/universe/src/iteration/filter.telos	39	class	class FilterMapIter<I, U> {
+First	packages/universe/src/functional/algebra.telos	118	data	data First<T>(_ value: Option<T>)
+FixedFields	packages/universe/src/reflect/structural.telos	102	type	type FixedFields = { **[FieldKey]: FieldInfo }
+FlatMapIter	packages/universe/src/iteration/flatmap.telos	4	class	class FlatMapIter<I, S> {
+FlattenIter	packages/universe/src/iteration/flatten.telos	4	class	class FlattenIter<I> {
+Float	packages/universe/src/float.telos	10	class	export primitive class Float is Number {
+FloatParseError	packages/universe/src/text/errors.telos	67	class	class FloatParseError is Error {
+FloorDiv	packages/universe/src/operators.telos	121	trait	export trait FloorDiv<R> {
+Fold	packages/universe/src/functional/fold.telos	10	data	data Fold<S, A, B> private(_ initialize: () -> S, _ step: (S, A) -> S, _ finish: (S) -> B)
+FoldFactory	packages/universe/src/functional/fold.telos	95	class	class FoldFactory {
+Folds	packages/universe/src/functional/folds.telos	7	class	class Folds {
+Function	packages/universe/src/callable/function.telos	11	class	export primitive abstract base class Function is Object {
+Functor	packages/universe/src/functional/higher_kinded.telos	6	trait	trait Functor<F: Type -> Type> {
+Future	packages/universe/src/concurrency/future.telos	12	class	export class Future<T> {
+FutureSubscription	packages/universe/src/concurrency/subscription.telos	5	class	export class FutureSubscription {
+GeneratedTypeIdentity	packages/universe/src/reflect/type_descriptor.telos	15	data	intrinsic data GeneratedTypeIdentity internal()
+Generator	packages/universe/src/random/generator.telos	13	trait	trait Generator {
+GenericConstraint	packages/universe/src/reflect/type_parameter.telos	20	data	const intrinsic data GenericConstraint {
+GenericInferenceDescriptor	packages/universe/src/reflect/routes.telos	224	type	intrinsic type GenericInferenceDescriptor
+GenericInstantiationDescriptor	packages/universe/src/reflect/routes.telos	221	type	intrinsic type GenericInstantiationDescriptor
+GenericParameterDescriptor	packages/universe/src/reflect/type_descriptor.telos	65	data	intrinsic data GenericParameterDescriptor(
+GenericSignature	packages/universe/src/reflect/generic_signature.telos	7	data	intrinsic data GenericSignature(
+Generics	packages/universe/src/callable/dispatch.telos	80	type	type Generics: PositionalPack<Type>
+GetterImplementationBody	packages/universe/src/attribute.telos	160	trait	export trait GetterImplementationBody<R, T> {
+GetterImplementationInvocation	packages/universe/src/attribute.telos	111	class	export primitive class GetterImplementationInvocation<R, T> is Object {
+GetterImplementationTransform	packages/universe/src/attribute.telos	142	trait	export trait GetterImplementationTransform<R, T> {
+GetterTarget	packages/universe/src/attribute.telos	38	data	export data GetterTarget<R, T> internal()
+Gregorian	packages/universe/src/time/calendar/month.telos	12	class	class Gregorian {
+Hash	packages/universe/src/traits.telos	18	trait	export trait Hash {
+I	packages/universe/src/numeric/algebra.telos	7	data	data I()
+Identity	packages/universe/src/functional/higher_kinded.telos	49	data	data Identity<T>(_ value: T)
+IdentityContext	packages/universe/src/functional/higher_kinded.telos	66	class	class IdentityContext {}
+ImplementationBody	packages/universe/src/attribute.telos	154	trait	export trait ImplementationBody<R, A, Out> {
+ImplementationContext	packages/universe/src/attribute.telos	250	data	export data ImplementationContext<R, Target> internal()
+ImplementationDerive	packages/universe/src/attribute.telos	360	trait	export trait ImplementationDerive<R, Target> {
+ImplementationInvocation	packages/universe/src/attribute.telos	103	class	export primitive class ImplementationInvocation<R, A, Out> is Object {
+ImplementationKind	packages/universe/src/reflect/routes.telos	116	data	intrinsic data ImplementationKind {
+ImplementationTransform	packages/universe/src/attribute.telos	136	trait	export trait ImplementationTransform<R, A, Out> {
+Index	packages/universe/src/operators.telos	481	trait	export trait Index<K> {
+IndexError	packages/universe/src/diagnostic/argument.telos	13	class	class IndexError is Error {}
+IndexMut	packages/universe/src/operators.telos	495	trait	export trait IndexMut<K> |= Index<K> {
+IndexedDict	packages/universe/src/collection/indexed_dict.telos	15	class	native class IndexedDict<K, V> is Object {
+IndexedDictIter	packages/universe/src/collection/indexed_dict.telos	170	class	class IndexedDictIter<K, V> {
+IndexedIter	packages/universe/src/iteration/indexed.telos	3	class	class IndexedIter<I> {
+InspectIter	packages/universe/src/iteration/inspect.telos	3	class	class InspectIter<I> {
+Instant	packages/universe/src/time/clock.telos	14	class	class Instant {
+Int	packages/universe/src/int.telos	10	class	export primitive class Int is Number {
+IntParseError	packages/universe/src/text/errors.telos	34	class	class IntParseError is Error {
+Intercept	packages/universe/src/callable/dispatch.telos	132	trait	export trait Intercept<S> {
+Intercepted	packages/universe/src/callable/dispatch.telos	101	trait	export trait Intercepted<S> |= ArmOf<S> {}
+Interval	packages/universe/src/collection/interval.telos	107	data	data Interval<T>(_ lower: Bound<T>, _ upper: Bound<T>)
+IntervalPieces	packages/universe/src/collection/interval.telos	740	data	data IntervalPieces<T> {
+IntervalRelation	packages/universe/src/collection/interval.telos	747	data	data IntervalRelation<T> {
+IntervalView	packages/universe/src/collection/interval.telos	734	data	data IntervalView<T> {
+InvalidIntervalError	packages/universe/src/diagnostic/argument.telos	37	class	class InvalidIntervalError is ArgumentError {}
+InvariantError	packages/universe/src/diagnostic/contracts.telos	13	class	class InvariantError is Error {}
+Invocation	packages/universe/src/callable/dispatch.telos	154	class	export primitive class Invocation<
+Iso	packages/universe/src/functional/optics.telos	6	data	data Iso<S, T> private(_ forward: (S) -> T, _ backward: (T) -> S)
+Item	packages/universe/src/collection/array.telos	163	type	type Item = T
+Item	packages/universe/src/collection/array.telos	167	type	type Item = T
+Item	packages/universe/src/collection/buffer.telos	107	type	type Item = T
+Item	packages/universe/src/collection/buffer.telos	111	type	type Item = T
+Item	packages/universe/src/collection/bytes.telos	269	type	type Item = Int
+Item	packages/universe/src/collection/bytes.telos	273	type	type Item = Int
+Item	packages/universe/src/collection/indexed_dict.telos	188	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/indexed_dict.telos	192	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/list.telos	333	type	type Item = T
+Item	packages/universe/src/collection/list.telos	337	type	type Item = T
+Item	packages/universe/src/collection/map.telos	199	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/map.telos	203	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/map.telos	231	type	type Item = K
+Item	packages/universe/src/collection/map.telos	256	type	type Item = V
+Item	packages/universe/src/collection/map.telos	320	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/mutable_bag.telos	129	type	type Item = T
+Item	packages/universe/src/collection/mutable_bag.telos	133	type	type Item = T
+Item	packages/universe/src/collection/mutable_bag.telos	163	type	type Item = (value: T, count: Int)
+Item	packages/universe/src/collection/mutable_bag.telos	167	type	type Item = (value: T, count: Int)
+Item	packages/universe/src/collection/mutable_map.telos	234	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/mutable_map.telos	238	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/mutable_map.telos	266	type	type Item = K
+Item	packages/universe/src/collection/mutable_map.telos	291	type	type Item = V
+Item	packages/universe/src/collection/mutable_map.telos	393	type	type Item = (key: K, value: V)
+Item	packages/universe/src/collection/mutable_set.telos	179	type	type Item = T
+Item	packages/universe/src/collection/mutable_set.telos	183	type	type Item = T
+Item	packages/universe/src/collection/mutable_set.telos	249	type	type Item = T
+Item	packages/universe/src/collection/ordered_set.telos	164	type	type Item = T
+Item	packages/universe/src/collection/ordered_set.telos	168	type	type Item = T
+Item	packages/universe/src/collection/range.telos	298	type	type Item = Number
+Item	packages/universe/src/collection/range.telos	302	type	type Item = Number
+Item	packages/universe/src/collection/range_map.telos	607	type	type Item = (interval: Interval<K>, value: V)
+Item	packages/universe/src/collection/range_map.telos	611	type	type Item = (interval: Interval<K>, value: V)
+Item	packages/universe/src/collection/set.telos	242	type	type Item = T
+Item	packages/universe/src/collection/set.telos	246	type	type Item = T
+Item	packages/universe/src/collection/set.telos	289	type	type Item = T
+Item	packages/universe/src/collection/slice.telos	99	type	type Item = T
+Item	packages/universe/src/collection/slice.telos	103	type	type Item = T
+Item	packages/universe/src/collection/vector.telos	129	type	type Item = T
+Item	packages/universe/src/collection/vector.telos	133	type	type Item = T
+Item	packages/universe/src/functional/chain.telos	359	type	type Item = T
+Item	packages/universe/src/functional/chain.telos	362	type	type Item = T
+Item	packages/universe/src/functional/chain.telos	463	type	type Item = T
+Item	packages/universe/src/iteration/chain.telos	37	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/filter.telos	36	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/filter.telos	73	type	type Item = U
+Item	packages/universe/src/iteration/flatmap.telos	45	type	type Item = <S as Iterate>::Item
+Item	packages/universe/src/iteration/flatten.telos	42	type	type Item = < <I as Iter>::Item as Iterate>::Item
+Item	packages/universe/src/iteration/indexed.telos	34	type	type Item = (Int, <I as Iter>::Item)
+Item	packages/universe/src/iteration/inspect.telos	33	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/iter.telos	14	type	type Item
+Item	packages/universe/src/iteration/iterate.telos	12	type	type Item
+Item	packages/universe/src/iteration/iterate.telos	452	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/map.telos	32	type	type Item = U
+Item	packages/universe/src/iteration/map.telos	69	type	type Item = U
+Item	packages/universe/src/iteration/skip.telos	43	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/skip.telos	88	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/take.telos	39	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/take.telos	75	type	type Item = <I as Iter>::Item
+Item	packages/universe/src/iteration/zip.telos	39	type	type Item = (<I as Iter>::Item, <J as Iter>::Item)
+Item	packages/universe/src/string.telos	1045	type	type Item = Char
+Item	packages/universe/src/string.telos	1049	type	type Item = Char
+Item	packages/universe/src/string.telos	1148	type	type Item = Int
+Item	packages/universe/src/string.telos	1152	type	type Item = Int
+Item	packages/universe/src/string.telos	1289	type	type Item = Int
+Item	packages/universe/src/string.telos	1293	type	type Item = Int
+Item	packages/universe/src/text/substring.telos	670	type	type Item = Char
+Item	packages/universe/src/text/substring.telos	674	type	type Item = Char
+Item	packages/universe/src/text/substring.telos	733	type	type Item = Int
+Item	packages/universe/src/text/substring.telos	737	type	type Item = Int
+Item	packages/universe/src/text/substring.telos	856	type	type Item = Substring
+Item	packages/universe/src/text/substring.telos	860	type	type Item = Substring
+Item	packages/universe/src/text/substring.telos	969	type	type Item = Substring
+Item	packages/universe/src/text/substring.telos	973	type	type Item = Substring
+Item	packages/universe/src/text/substring.telos	1114	type	type Item = Substring
+Item	packages/universe/src/text/substring.telos	1118	type	type Item = Substring
+Item	packages/universe/src/traits.telos	142	type	type Item
+Item	packages/universe/src/traits.telos	154	type	type Item = T
+Item	packages/universe/src/tuple.telos	428	type	type Item = ItemType
+Item	packages/universe/src/tuple.telos	432	type	type Item = Tuple<***Es>::Element
+Item	packages/universe/src/tuple.telos	519	type	type Item = Dynamic
+Item	packages/universe/src/tuple.telos	523	type	type Item = Dynamic
+Iter	packages/universe/src/iteration/iter.telos	13	trait	trait Iter {
+IterSupport	packages/universe/src/iteration/iterate.telos	370	class	class IterSupport {
+Iterate	packages/universe/src/iteration/iterate.telos	7	trait	trait Iterate
+J	packages/universe/src/numeric/algebra.telos	8	data	data J()
+Journal	packages/universe/src/functional/journal.telos	7	data	data Journal<T> {
+K	packages/universe/src/numeric/algebra.telos	9	data	data K()
+KeyEq	packages/universe/src/traits.telos	26	trait	export trait KeyEq {
+KeyError	packages/universe/src/diagnostic/argument.telos	10	class	class KeyError is Error {}
+Kind	packages/universe/src/reflect/structural.telos	16	type	type Kind: ProductKind
+Kind	packages/universe/src/type/domain.telos	6	data	export const intrinsic data Kind {
+Labeled	packages/universe/src/tuple.telos	32	type	intrinsic type Labeled: LabeledTypePack
+Labeled	packages/universe/src/tuple.telos	42	type	intrinsic type Labeled: LabeledTypePack
+LabeledEntries	packages/universe/src/reflect/structural.telos	30	type	type LabeledEntries: LabeledPack<Type>
+LabeledPack	packages/universe/src/pack.telos	12	type	export type LabeledPack<T: Type> = Pack<**: T>
+LabeledPackView	packages/universe/src/pack.telos	20	data	export data LabeledPackView<T> {
+LabeledTail	packages/universe/src/reflect/structural.telos	71	type	type LabeledTail = OrderedTail<LabeledPack<Type>>
+LabeledTypePackView	packages/universe/src/pack.telos	26	type	export type LabeledTypePackView = LabeledPackView<Dynamic>
+LaneTail	packages/universe/src/reflect/routes.telos	16	data	intrinsic data LaneTail {
+Last	packages/universe/src/functional/algebra.telos	139	data	data Last<T>(_ value: Option<T>)
+LayoutContext	packages/universe/src/attribute.telos	222	data	export data LayoutContext<R, Target> internal()
+LayoutDerive	packages/universe/src/attribute.telos	354	trait	export trait LayoutDerive<R, Target> {
+LayoutSlot	packages/universe/src/attribute.telos	72	class	export primitive class LayoutSlot<R, T> is Object {
+Lens	packages/universe/src/functional/lens.telos	8	data	data Lens<S, T> private(_ read: (S) -> T, _ replace: (S, T) -> S)
+LineMap	packages/universe/src/text/line_map.telos	43	class	class LineMap {
+Lines	packages/universe/src/text/substring.telos	981	class	class Lines {
+LinesIter	packages/universe/src/text/substring.telos	1050	class	class LinesIter {
+List	packages/universe/src/collection/list.telos	15	class	native class List<T> is Object {
+ListIter	packages/universe/src/collection/list.telos	313	class	class ListIter<T> {
+LocalTimeDisambiguation	packages/universe/src/time/calendar/datetime.telos	131	data	data LocalTimeDisambiguation {
+LocalTimeResolution	packages/universe/src/time/calendar/datetime.telos	146	data	data LocalTimeResolution {
+Lookup	packages/universe/src/reflect/structural.telos	144	type	intrinsic type Lookup<K: FieldKey>: FieldLookup
+LowerBound	packages/universe/src/collection/interval.telos	730	type	type LowerBound<T> = Bound<T>
+ManualClock	packages/universe/src/time/testing.telos	13	class	class ManualClock is Clock {
+ManualWallClock	packages/universe/src/time/testing.telos	41	class	class ManualWallClock is WallClock {
+Map	packages/universe/src/collection/map.telos	43	class	export native class Map<K |= Hash, V> is Value {
+Map	packages/universe/src/record.telos	12	type	intrinsic type Map<F: Type -> Type>: RecordFields
+Map	packages/universe/src/record.telos	127	type	intrinsic type Map<F: Type -> Type>: Type
+Map	packages/universe/src/tuple.telos	19	type	intrinsic type Map<F: Type -> Type>: TypePack
+Map	packages/universe/src/tuple.telos	25	type	intrinsic type Map<F: Type -> Type>: LabeledTypePack
+Map	packages/universe/src/tuple.telos	33	type	intrinsic type Map<F: Type -> Type>: CompleteTypePack
+Map	packages/universe/src/tuple.telos	50	type	intrinsic type Map<F: Type -> Type>: Type
+MapIter	packages/universe/src/collection/map.telos	189	class	export native class MapIter<K |= Hash, V> is Object {
+MapKeysIter	packages/universe/src/collection/map.telos	215	class	export class MapKeysIter<K |= Hash, V> {
+MapValuesIter	packages/universe/src/collection/map.telos	240	class	export class MapValuesIter<K |= Hash, V> {
+MapWhileIter	packages/universe/src/iteration/map.telos	35	class	class MapWhileIter<I, U> {
+MappedArmOf	packages/universe/src/callable/dispatch.telos	124	trait	export trait MappedArmOf<S, FA: Type -> Type, FR: Type -> Type> {
+MappedIter	packages/universe/src/iteration/map.telos	3	class	class MappedIter<I, U> {
+Measurement	packages/universe/src/time/duration.telos	177	data	data Measurement<T>(_ value: T, _ duration: Duration)
+MemberLookupResult	packages/universe/src/reflect/result.telos	46	data	native data MemberLookupResult {
+Message	packages/universe/src/message.telos	14	data	intrinsic data Message<
+MessageNotUnderstood	packages/universe/src/diagnostic/error.telos	56	class	native class MessageNotUnderstood is Error {}
+Meta	packages/universe/src/type/type.telos	36	type	intrinsic type Meta<C: Type>
+Metaclass	packages/universe/src/metaclass.telos	9	class	export primitive class Metaclass is Behavior {}
+MetadataAttribute	packages/universe/src/reflect/metadata_attribute.telos	8	data	export data MetadataAttribute(
+MetadataField	packages/universe/src/reflect/metadata_value.telos	6	data	data MetadataField(
+MetadataTarget	packages/universe/src/reflect/metadata_target.telos	4	data	data MetadataTarget {
+MetadataValue	packages/universe/src/reflect/metadata_value.telos	15	data	data MetadataValue {
+Method	packages/universe/src/callable/method.telos	13	class	export primitive class Method<H, Sel: Selector, F> is Object
+MethodDescriptor	packages/universe/src/reflect/routes.telos	254	data	intrinsic data MethodDescriptor internal(
+MethodFamily	packages/universe/src/callable/legacy_family.telos	11	class	export primitive class MethodFamily is Object {
+MethodResolution	packages/universe/src/reflect/dynamic_route.telos	41	data	intrinsic data MethodResolution(
+MethodTable	packages/universe/src/reflect/dynamic_route.telos	53	data	intrinsic data MethodTable internal(
+Mod	packages/universe/src/operators.telos	149	trait	export trait Mod<R> {
+Module	packages/universe/src/module.telos	19	class	export primitive base class Module is Object {
+ModuleDependency	packages/universe/src/reflect/module_dependency.telos	11	data	native data ModuleDependency(
+ModuleIdentity	packages/universe/src/reflect/module_identity.telos	9	data	native data ModuleIdentity internal()
+ModuleMetadata	packages/universe/src/reflect/module_metadata.telos	7	data	data ModuleMetadata(
+ModuleProjectionKind	packages/universe/src/reflect/routes.telos	128	data	intrinsic data ModuleProjectionKind {
+Monad	packages/universe/src/functional/higher_kinded.telos	37	trait	trait Monad<F: Type -> Type> where Self |= Functor<F>, Self |= Applicative<F> {
+Monoid	packages/universe/src/functional/algebra.telos	17	trait	trait Monoid where Self |= Semigroup {
+Month	packages/universe/src/time/calendar/month.telos	134	data	data Month {
+MonthDay	packages/universe/src/time/calendar/partial.telos	55	data	data MonthDay private(_ month: Month, _ day: Int)
+Mul	packages/universe/src/operators.telos	65	trait	export trait Mul<R> {
+Multiplicative	packages/universe/src/functional/algebra.telos	63	data	data Multiplicative<T>(_ value: T)
+MutMap	packages/universe/src/collection/mutable_map.telos	42	class	export native class MutMap<K |= Hash, V> is Object {
+MutMapIter	packages/universe/src/collection/mutable_map.telos	202	class	export class MutMapIter<K |= Hash, V> {
+MutMapKeysIter	packages/universe/src/collection/mutable_map.telos	250	class	export class MutMapKeysIter<K |= Hash, V> {
+MutMapValuesIter	packages/universe/src/collection/mutable_map.telos	275	class	export class MutMapValuesIter<K |= Hash, V> {
+MutSet	packages/universe/src/collection/mutable_set.telos	35	class	export native class MutSet<T |= Hash> is Object {
+MutSetIter	packages/universe/src/collection/mutable_set.telos	147	class	export class MutSetIter<T |= Hash> {
+MutableBag	packages/universe/src/collection/mutable_bag.telos	13	class	native class MutableBag<T> is Object {
+MutableBagEntriesIter	packages/universe/src/collection/mutable_bag.telos	150	class	class MutableBagEntriesIter<T> {
+MutableBagEntriesView	packages/universe/src/collection/mutable_bag.telos	138	class	class MutableBagEntriesView<T> {
+MutableBagIter	packages/universe/src/collection/mutable_bag.telos	94	class	class MutableBagIter<T> {
+MutablePropertyTarget	packages/universe/src/attribute.telos	59	data	export data MutablePropertyTarget<R, T> internal()
+Narrow	packages/universe/src/type/type.telos	23	trait	trait Narrow<B> {
+Neg	packages/universe/src/operators.telos	295	trait	export trait Neg {
+Never	packages/universe/src/type/type.telos	42	type	intrinsic type Never
+Nil	packages/universe/src/nil.telos	6	class	primitive class Nil is Value {}
+NonEmpty	packages/universe/src/functional/chain.telos	371	data	data NonEmpty<T>(head: T, tail: Chain<T>)
+NonEmptyContext	packages/universe/src/functional/higher_kinded.telos	200	class	class NonEmptyContext {}
+NullaryMethodTarget	packages/universe/src/attribute.telos	41	data	export data NullaryMethodTarget<R, Out> internal()
+Number	packages/universe/src/number.telos	9	class	export primitive abstract base class Number is Value {
+NumericalEvaluationError	packages/universe/src/math/errors.telos	10	class	export class NumericalEvaluationError is Error {}
+NumericalRangeError	packages/universe/src/math/errors.telos	7	class	export class NumericalRangeError is Error {}
+Object	packages/universe/src/object.telos	10	class	export primitive base class Object is Any {
+OffBehavior	packages/universe/src/feature/flag.telos	11	data	data OffBehavior<R> {
+One	packages/universe/src/operators.telos	367	trait	export trait One {
+OpenMode	packages/universe/src/collection/bytes.telos	278	class	class OpenMode {
+Option	packages/universe/src/option.telos	20	data	export const native data Option<T> {
+OptionContext	packages/universe/src/functional/higher_kinded.telos	109	class	class OptionContext {}
+Optional	packages/universe/src/functional/optics.telos	52	data	data Optional<S, T> private(_ read: (S) -> Option<T>, _ replace: (S, T) -> S)
+Ord	packages/universe/src/traits.telos	74	trait	export trait Ord
+OrderedProduct	packages/universe/src/reflect/structural.telos	22	trait	trait OrderedProduct {
+OrderedSet	packages/universe/src/collection/ordered_set.telos	14	class	native class OrderedSet<T> is Object {
+OrderedSetIter	packages/universe/src/collection/ordered_set.telos	146	class	class OrderedSetIter<T> {
+OrderedShape	packages/universe/src/reflect/structural.telos	24	type	type OrderedShape: OrderedShape
+OrderedShape	packages/universe/src/reflect/structural.telos	74	data	const intrinsic data OrderedShape(
+OrderedTail	packages/universe/src/reflect/structural.telos	56	data	const intrinsic data OrderedTail<Rest> {
+Ordering	packages/universe/src/ordering.telos	8	data	export const native data Ordering {
+Output	packages/universe/src/collection/map.telos	265	type	type Output = V
+Output	packages/universe/src/collection/mutable_map.telos	300	type	type Output = V
+Output	packages/universe/src/numeric/complex.telos	237	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	241	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	245	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	249	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	253	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	257	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	261	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	265	type	type Output = Complex<T>
+Output	packages/universe/src/numeric/complex.telos	303	type	type Output = Complex<Rational>
+Output	packages/universe/src/numeric/complex.telos	330	type	type Output = Complex<Int>
+Output	packages/universe/src/numeric/complex.telos	358	type	type Output = Complex<Float>
+Output	packages/universe/src/numeric/quaternion.telos	193	type	type Output = Quaternion<T>
+Output	packages/universe/src/numeric/quaternion.telos	197	type	type Output = Quaternion<T>
+Output	packages/universe/src/numeric/quaternion.telos	201	type	type Output = Quaternion<T>
+Output	packages/universe/src/numeric/quaternion.telos	205	type	type Output = Quaternion<T>
+Output	packages/universe/src/numeric/quaternion.telos	209	type	type Output = Quaternion<T>
+Output	packages/universe/src/numeric/quaternion.telos	213	type	type Output = Quaternion<T>
+Output	packages/universe/src/operators.telos	11	type	type Output
+Output	packages/universe/src/operators.telos	25	type	type Output
+Output	packages/universe/src/operators.telos	39	type	type Output
+Output	packages/universe/src/operators.telos	53	type	type Output
+Output	packages/universe/src/operators.telos	67	type	type Output
+Output	packages/universe/src/operators.telos	81	type	type Output
+Output	packages/universe/src/operators.telos	95	type	type Output
+Output	packages/universe/src/operators.telos	109	type	type Output
+Output	packages/universe/src/operators.telos	123	type	type Output
+Output	packages/universe/src/operators.telos	137	type	type Output
+Output	packages/universe/src/operators.telos	151	type	type Output
+Output	packages/universe/src/operators.telos	165	type	type Output
+Output	packages/universe/src/operators.telos	179	type	type Output
+Output	packages/universe/src/operators.telos	193	type	type Output
+Output	packages/universe/src/operators.telos	207	type	type Output
+Output	packages/universe/src/operators.telos	221	type	type Output
+Output	packages/universe/src/operators.telos	235	type	type Output
+Output	packages/universe/src/operators.telos	249	type	type Output
+Output	packages/universe/src/operators.telos	263	type	type Output
+Output	packages/universe/src/operators.telos	277	type	type Output
+Output	packages/universe/src/operators.telos	307	type	type Output
+Output	packages/universe/src/operators.telos	321	type	type Output
+Output	packages/universe/src/operators.telos	335	type	type Output
+Output	packages/universe/src/operators.telos	349	type	type Output
+Output	packages/universe/src/operators.telos	483	type	type Output
+Output	packages/universe/src/random/bernoulli.telos	34	type	type Output = Bool
+Output	packages/universe/src/random/distribution.telos	14	type	type Output
+Output	packages/universe/src/random/uniform_int.telos	27	type	type Output = Int
+Pack	packages/universe/src/callable/dispatch.telos	83	type	type Pack: CompletePack<Type>
+Pack	packages/universe/src/pack.telos	9	data	export intrinsic data Pack<***Es>(***Es)
+Package	packages/universe/src/package.telos	10	class	export primitive class Package is Module {
+PackageAuthor	packages/universe/src/reflect/package_author.telos	9	data	native data PackageAuthor(
+PackageIdentity	packages/universe/src/reflect/package_identity.telos	7	data	native data PackageIdentity internal(canonical: String)
+PackageInfo	packages/universe/src/reflect/package_info.telos	12	data	native data PackageInfo(
+PackageRequirement	packages/universe/src/reflect/package_requirement.telos	6	data	native data PackageRequirement(
+Parameter	packages/universe/src/type/domain.telos	21	data	export const intrinsic data Parameter(
+ParameterDescriptor	packages/universe/src/reflect/type_descriptor.telos	102	data	intrinsic data ParameterDescriptor {
+ParameterIdentity	packages/universe/src/reflect/type_descriptor.telos	73	data	intrinsic data ParameterIdentity {
+ParameterShape	packages/universe/src/reflect/routes.telos	25	data	intrinsic data ParameterShape(
+ParameterTarget	packages/universe/src/attribute.telos	65	data	export data ParameterTarget<T> internal()
+PartialOrd	packages/universe/src/traits.telos	35	trait	export trait PartialOrd {
+Partition	packages/universe/src/functional/chain.telos	337	data	data Partition<T>(matching: Chain<T>, remaining: Chain<T>)
+Path	packages/universe/src/collection/bytes.telos	306	class	class Path {
+PendingCallableTarget	packages/universe/src/attribute.telos	50	data	export data PendingCallableTarget<R, A, Out> internal()
+PendingGetterTarget	packages/universe/src/attribute.telos	53	data	export data PendingGetterTarget<R, T> internal()
+Period	packages/universe/src/time/calendar/period.telos	9	data	data Period private(_ months: Int, _ days: Int)
+Physical	packages/universe/src/attribute.telos	91	type	type Physical
+PhysicalStorage	packages/universe/src/attribute.telos	99	data	export data PhysicalStorage<R, T, Rep> internal()
+PickAssociatedOf	packages/universe/src/callable/dispatch.telos	118	type	export type PickAssociatedOf<T, P: SelectorPattern> = AssociatedSurfaceOf<T>::Pick<P>
+PickOf	packages/universe/src/callable/dispatch.telos	115	type	export type PickOf<T, P: SelectorPattern> = SurfaceOf<T>::Pick<P>
+PositionalEntries	packages/universe/src/reflect/structural.telos	28	type	type PositionalEntries: PositionalPack<Type>
+PositionalPack	packages/universe/src/pack.telos	11	type	export type PositionalPack<T: Type> = Pack<*: T>
+PositionalPackView	packages/universe/src/pack.telos	15	data	export data PositionalPackView<T> {
+PositionalTail	packages/universe/src/reflect/structural.telos	68	type	type PositionalTail = OrderedTail<PositionalPack<Type>>
+PositionalTypePackView	packages/universe/src/pack.telos	25	type	export type PositionalTypePackView = PositionalPackView<Dynamic>
+Positionals	packages/universe/src/tuple.telos	31	type	intrinsic type Positionals: TypePack
+Positionals	packages/universe/src/tuple.telos	40	type	intrinsic type Positionals: TypePack
+PostconditionError	packages/universe/src/diagnostic/contracts.telos	10	class	class PostconditionError is Error {}
+Pow	packages/universe/src/operators.telos	177	trait	export trait Pow<R> {
+PreconditionError	packages/universe/src/diagnostic/contracts.telos	7	class	class PreconditionError is Error {}
+Presence	packages/universe/src/reflect/structural.telos	81	data	const intrinsic data Presence {
+Prism	packages/universe/src/functional/optics.telos	92	data	data Prism<S, T> private(_ select: (S) -> Option<T>, _ inject: (T) -> S)
+Proceed	packages/universe/src/callable/function.telos	45	class	export primitive class Proceed<S, Arm |= ArmOf<S>> is Function {
+Product	packages/universe/src/reflect/structural.telos	14	trait	trait Product {
+ProductField	packages/universe/src/reflect/structural.telos	95	data	const intrinsic data ProductField(
+ProductKind	packages/universe/src/reflect/structural.telos	40	data	const intrinsic data ProductKind {
+ProductShape	packages/universe/src/reflect/structural.telos	48	data	const intrinsic data ProductShape {
+Profunctor	packages/universe/src/functional/arrow.telos	7	trait	trait Profunctor<P: (Type, Type) -> Type> {
+Project	packages/universe/src/project.telos	13	class	export native class Project is Object {
+ProjectDependencyDeclaration	packages/universe/src/reflect/project_dependency_declaration.telos	6	data	data ProjectDependencyDeclaration {
+ProjectIdentity	packages/universe/src/reflect/project_identity.telos	13	data	native data ProjectIdentity {
+ProjectManifest	packages/universe/src/reflect/project_manifest.telos	11	data	native data ProjectManifest(
+ProjectSessionToken	packages/universe/src/reflect/project_identity.telos	10	class	primitive class ProjectSessionToken is Value {}
+Protocol	packages/universe/src/callable/dispatch.telos	29	trait	export trait Protocol {}
+Proxy	packages/universe/src/proxy.telos	8	class	export class Proxy {
+PublishedRegistration	packages/universe/src/attribute.telos	334	type	export type PublishedRegistration<K, M> = (key: K, target: RegistrationTargetIdentity, metadata: M)
+Quaternion	packages/universe/src/numeric/quaternion.telos	11	data	export data Quaternion<T>(_ real: T, _ i: T, _ j: T, _ k: T)
+RAdd	packages/universe/src/operators.telos	23	trait	export trait RAdd<L> {
+RBitAnd	packages/universe/src/operators.telos	219	trait	export trait RBitAnd<L> {
+RBitOr	packages/universe/src/operators.telos	247	trait	export trait RBitOr<L> {
+RBitXor	packages/universe/src/operators.telos	275	trait	export trait RBitXor<L> {
+RDiv	packages/universe/src/operators.telos	107	trait	export trait RDiv<L> {
+RFloorDiv	packages/universe/src/operators.telos	135	trait	export trait RFloorDiv<L> {
+RMod	packages/universe/src/operators.telos	163	trait	export trait RMod<L> {
+RMul	packages/universe/src/operators.telos	79	trait	export trait RMul<L> {
+RPow	packages/universe/src/operators.telos	191	trait	export trait RPow<L> {
+RShl	packages/universe/src/operators.telos	319	trait	export trait RShl<L> {
+RShr	packages/universe/src/operators.telos	347	trait	export trait RShr<L> {
+RSub	packages/universe/src/operators.telos	51	trait	export trait RSub<L> {
+Range	packages/universe/src/collection/range.telos	12	class	native class Range is Value {
+RangeIter	packages/universe/src/collection/range.telos	223	class	class RangeIter {
+RangeMap	packages/universe/src/collection/range_map.telos	376	class	export class RangeMap<K, V> is Value {
+RangeMapIter	packages/universe/src/collection/range_map.telos	580	class	export class RangeMapIter<K, V> {
+RangeMapNode	packages/universe/src/collection/range_map.telos	10	class	export class RangeMapNode<K, V> {
+RangeOverlapError	packages/universe/src/diagnostic/argument.telos	40	class	class RangeOverlapError is ArgumentError {}
+Rational	packages/universe/src/numeric/rational.telos	14	data	export data Rational private(_ numerator: Int, _ denominator: Int)
+Reader	packages/universe/src/functional/reader.telos	6	data	data Reader<R, T> private(_ read: (R) -> T)
+ReaderResult	packages/universe/src/functional/reader_result.telos	4	data	data ReaderResult<R, T, E> private(_ read: (R) -> Result<T, E>)
+RealizeBasis	packages/universe/src/numeric/algebra.telos	22	trait	trait RealizeBasis<B> {
+Record	packages/universe/src/record.telos	15	data	export intrinsic data Record<**Fs> where Fs: RecordFields {
+RecordFieldDescriptor	packages/universe/src/reflect/type_descriptor.telos	121	data	intrinsic data RecordFieldDescriptor(
+RecordRowDescriptor	packages/universe/src/reflect/type_descriptor.telos	128	data	intrinsic data RecordRowDescriptor(
+ReflectionCapability	packages/universe/src/reflect/evidence.telos	4	class	class ReflectionCapability {}
+RegistrationContext	packages/universe/src/attribute.telos	337	data	export data RegistrationContext<Target> internal()
+RegistrationDerive	packages/universe/src/attribute.telos	378	trait	export trait RegistrationDerive<Target> {
+RegistrationTargetIdentity	packages/universe/src/attribute.telos	326	data	export intrinsic data RegistrationTargetIdentity internal(
+ResolvedProjectDependency	packages/universe/src/reflect/resolved_project_dependency.telos	12	data	native data ResolvedProjectDependency(
+Resource	packages/universe/src/collection/bytes.telos	462	class	native base class Resource is Object {
+Responds	packages/universe/src/callable/dispatch.telos	41	trait	export trait Responds<Sel: Selector> {
+RestContractDescriptor	packages/universe/src/reflect/type_descriptor.telos	95	data	intrinsic data RestContractDescriptor {
+RestKind	packages/universe/src/reflect/type_descriptor.telos	88	data	intrinsic data RestKind {
+RestSurfaceEntry	packages/universe/src/reflect/routes.telos	174	data	intrinsic data RestSurfaceEntry(
+Result	packages/universe/src/callable/dispatch.telos	37	type	type Result
+Result	packages/universe/src/callable/dispatch.telos	89	type	type Result
+Result	packages/universe/src/result.telos	20	data	export const native data Result<T, E> {
+Route	packages/universe/src/callable/dispatch.telos	43	type	type Route
+Route	packages/universe/src/callable/dispatch.telos	50	type	type Route
+Route	packages/universe/src/callable/dispatch.telos	57	type	type Route
+Route	packages/universe/src/callable/dispatch.telos	64	type	type Route: CallShape
+RouteDescriptor	packages/universe/src/reflect/routes.telos	101	data	intrinsic data RouteDescriptor(
+RouteMethodSelection	packages/universe/src/reflect/routes.telos	230	data	intrinsic data RouteMethodSelection {
+RouteMismatchDescriptor	packages/universe/src/reflect/routes.telos	227	type	intrinsic type RouteMismatchDescriptor
+RouteSetDescriptor	packages/universe/src/reflect/routes.telos	138	data	intrinsic data RouteSetDescriptor internal(
+RowTail	packages/universe/src/reflect/type_descriptor.telos	118	data	intrinsic data RowTail { Closed  Open }
+SHA1	packages/universe/src/crypto/sha1.telos	13	class	class SHA1 {
+Scalar	packages/universe/src/numeric/algebra.telos	16	type	type Scalar
+Scalar	packages/universe/src/numeric/algebra.telos	23	type	type Scalar
+Scalar	packages/universe/src/numeric/complex.telos	110	type	type Scalar = T
+Scalar	packages/universe/src/numeric/complex.telos	120	type	type Scalar = T
+Scalar	packages/universe/src/numeric/quaternion.telos	51	type	type Scalar = T
+Scalar	packages/universe/src/numeric/quaternion.telos	63	type	type Scalar = T
+Scalar	packages/universe/src/numeric/quaternion.telos	76	type	type Scalar = T
+Scalar	packages/universe/src/numeric/quaternion.telos	89	type	type Scalar = T
+SecureRandom	packages/universe/src/random/secure.telos	16	class	export class SecureRandom {
+Sel	packages/universe/src/callable/dispatch.telos	77	type	type Sel: Selector
+Selector	packages/universe/src/selector.telos	41	data	export const intrinsic data Selector internal(
+SelectorBase	packages/universe/src/selector.telos	17	data	export const native data SelectorBase {
+SelectorFormationError	packages/universe/src/selector.telos	14	class	export class SelectorFormationError is Error {}
+SelectorKind	packages/universe/src/selector.telos	23	data	export const native data SelectorKind {
+SelectorPattern	packages/universe/src/selector.telos	92	data	export native data SelectorPattern internal()
+SelectorSlot	packages/universe/src/selector.telos	32	data	export const native data SelectorSlot {
+SelectorSyntaxError	packages/universe/src/selector.telos	11	class	export class SelectorSyntaxError is Error {}
+Semigroup	packages/universe/src/functional/algebra.telos	8	trait	trait Semigroup {
+Set	packages/universe/src/collection/set.telos	35	class	export native class Set<T |= Hash> is Value {
+SetIter	packages/universe/src/collection/set.telos	230	class	export native class SetIter<T |= Hash> is Object {
+SetterImplementationInvocation	packages/universe/src/attribute.telos	117	class	export primitive class SetterImplementationInvocation<R, T> is Object {
+SetterImplementationTransform	packages/universe/src/attribute.telos	148	trait	export trait SetterImplementationTransform<R, T> {
+SetterTarget	packages/universe/src/attribute.telos	47	data	export data SetterTarget<R, T> internal()
+Shape	packages/universe/src/reflect/structural.telos	18	type	type Shape: ProductShape
+Shl	packages/universe/src/operators.telos	305	trait	export trait Shl<R> {
+Shr	packages/universe/src/operators.telos	333	trait	export trait Shr<R> {
+Size	packages/universe/src/operators.telos	466	trait	export trait Size {
+SkipIter	packages/universe/src/iteration/skip.telos	4	class	class SkipIter<I> {
+SkipWhileIter	packages/universe/src/iteration/skip.telos	46	class	class SkipWhileIter<I> {
+Slice	packages/universe/src/collection/slice.telos	11	class	export native class Slice<T> is Object {
+SliceError	packages/universe/src/diagnostic/argument.telos	16	class	class SliceError is Error {}
+SliceIter	packages/universe/src/collection/slice.telos	79	class	class SliceIter<T> {
+Source	packages/universe/src/callable/dispatch.telos	128	type	type Source: Intercepted<S>
+SourceLocation	packages/universe/src/text/line_map.telos	10	class	class SourceLocation {
+Split	packages/universe/src/text/substring.telos	745	class	class Split {
+SplitIter	packages/universe/src/text/substring.telos	798	class	class SplitIter {
+SplitWhitespace	packages/universe/src/text/substring.telos	868	class	class SplitWhitespace {
+SplitWhitespaceIter	packages/universe/src/text/substring.telos	915	class	class SplitWhitespaceIter {
+StableProjectIdentity	packages/universe/src/reflect/project_identity.telos	7	data	native data StableProjectIdentity internal(key: String)
+State	packages/universe/src/functional/state.telos	12	data	data State<S, T> private(_ transition: (S) -> StateStep<S, T>)
+StateResult	packages/universe/src/functional/state_result.telos	8	data	data StateResult<S, T, E> private(_ transition: (S) -> StateStep<S, Result<T, E>>)
+StateStep	packages/universe/src/functional/state.telos	7	data	data StateStep<S, T>(state: S, value: T)
+StorageCell	packages/universe/src/attribute.telos	84	class	export primitive class StorageCell<P> is Object {
+StorageMemberDescriptor	packages/universe/src/reflect/attribute.telos	52	data	intrinsic data StorageMemberDescriptor internal(
+StorageMemberKind	packages/universe/src/reflect/attribute.telos	8	data	intrinsic data StorageMemberKind {
+StorageRepresentation	packages/universe/src/attribute.telos	90	trait	export trait StorageRepresentation<T> {
+StorageTarget	packages/universe/src/attribute.telos	56	data	export data StorageTarget<R, T> internal()
+StreamProtocolError	packages/universe/src/collection/bytes.telos	476	class	class StreamProtocolError is Error {}
+StrictZipIter	packages/universe/src/iteration/zip.telos	4	class	class StrictZipIter<I, J> {
+String	packages/universe/src/string.telos	25	class	export primitive class String is Value {
+StringBuilder	packages/universe/src/text/builder.telos	9	class	class StringBuilder {
+StringByteIter	packages/universe/src/string.telos	1118	class	export class StringByteIter {
+StringByteSequence	packages/universe/src/string.telos	1058	class	export class StringByteSequence {
+StringCharIter	packages/universe/src/string.telos	1008	class	export class StringCharIter {
+StringChars	packages/universe/src/string.telos	971	class	export class StringChars {
+StringCodePointIter	packages/universe/src/string.telos	1252	class	export class StringCodePointIter {
+StringCodePointSequence	packages/universe/src/string.telos	1174	class	export class StringCodePointSequence {
+StringIndex	packages/universe/src/string_index.telos	11	data	export data StringIndex private(_ offset: Int)
+Sub	packages/universe/src/operators.telos	37	trait	export trait Sub<R> {
+Substring	packages/universe/src/text/substring.telos	11	class	class Substring {
+SubstringByteIter	packages/universe/src/text/substring.telos	704	class	class SubstringByteIter {
+SubstringBytes	packages/universe/src/text/substring.telos	682	class	class SubstringBytes {
+SubstringCharIter	packages/universe/src/text/substring.telos	632	class	class SubstringCharIter {
+SubstringChars	packages/universe/src/text/substring.telos	616	class	class SubstringChars {
+SubtypeOf	packages/universe/src/type/type.telos	16	type	intrinsic type SubtypeOf<B: Type>
+Sum	packages/universe/src/reflect/structural.telos	152	trait	trait Sum {
+SumData	packages/universe/src/data.telos	9	class	export primitive abstract base class SumData is Data {}
+Surface	packages/universe/src/callable/dispatch.telos	21	type	type Surface
+SurfaceDescriptor	packages/universe/src/reflect/routes.telos	201	data	intrinsic data SurfaceDescriptor(
+SurfaceEntry	packages/universe/src/reflect/routes.telos	155	data	intrinsic data SurfaceEntry(
+SurfaceOf	packages/universe/src/callable/dispatch.telos	109	type	export type SurfaceOf<T> = T::Surface
+SurfaceResolution	packages/universe/src/reflect/routes.telos	192	data	intrinsic data SurfaceResolution(
+Symbol	packages/universe/src/symbol.telos	10	class	export primitive class Symbol is Value {
+System	packages/universe/src/system.telos	4	class	export native class System is Object {
+SystemClock	packages/universe/src/time/clock.telos	149	class	class SystemClock is Clock {
+SystemWallClock	packages/universe/src/time/timestamp.telos	16	class	class SystemWallClock is WallClock {
+Tail	packages/universe/src/reflect/structural.telos	148	type	intrinsic type Tail: UnorderedTail
+TakeIter	packages/universe/src/iteration/take.telos	4	class	class TakeIter<I> {
+TakeWhileIter	packages/universe/src/iteration/take.telos	42	class	class TakeWhileIter<I> {
+TestOf	packages/universe/src/type/type.telos	20	type	intrinsic type TestOf<B: Type>
+Text	packages/universe/src/text/traits.telos	16	trait	trait Text {
+TextCursor	packages/universe/src/text/cursor.telos	10	class	class TextCursor {
+TextPattern	packages/universe/src/text/patterns.telos	9	trait	trait TextPattern {
+TextWriter	packages/universe/src/text/writer.telos	7	trait	trait TextWriter {
+Time	packages/universe/src/time/calendar/time.telos	9	data	data Time private(_ hour: Int, _ minute: Int, _ second: Int, _ nanosecond: Int)
+TimeZone	packages/universe/src/time/timezone.telos	13	class	class TimeZone {
+TimeoutError	packages/universe/src/diagnostic/error.telos	73	class	class TimeoutError is Error {}
+Timestamp	packages/universe/src/time/timestamp.telos	47	data	data Timestamp private(_ unixNanoseconds: Int)
+Tracer	packages/universe/src/diagnostic/tracer.telos	7	class	class Tracer {
+TransformSend	packages/universe/src/callable/dispatch.telos	141	trait	export trait TransformSend<S, FA: Type -> Type, FR: Type -> Type> {
+Transformation	packages/universe/src/callable/dispatch.telos	194	class	export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, ExposedArm> is Object
+TransformedSurface	packages/universe/src/callable/dispatch.telos	106	type	export type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> = S::MapArguments<FA>::MapResults<FR>
+Tuple	packages/universe/src/tuple.telos	36	data	export intrinsic data Tuple<***Es>(***Es)
+TupleIter	packages/universe/src/tuple.telos	392	class	export class TupleIter<Source, ItemType> {
+TupleZipIter	packages/universe/src/tuple.telos	446	class	export class TupleZipIter {
+TupleZipView	packages/universe/src/tuple.telos	503	class	export class TupleZipView is Object {
+Type	packages/universe/src/type/type.telos	13	type	type Type = TypeForm<Kind::Type>
+TypeArgumentView	packages/universe/src/reflect/routes.telos	68	class	primitive class TypeArgumentView is Object {
+TypeCheckSite	packages/universe/src/diagnostic/type_error.telos	12	data	export data TypeCheckSite {
+TypeConstructor	packages/universe/src/reflect/type_descriptor.telos	18	data	intrinsic data TypeConstructor internal(
+TypeDescriptor	packages/universe/src/reflect/type_descriptor.telos	134	data	intrinsic data TypeDescriptor {
+TypeDescriptorView	packages/universe/src/reflect/routes.telos	77	class	primitive class TypeDescriptorView is Object {
+TypeError	packages/universe/src/diagnostic/type_error.telos	33	data	export data TypeError(
+TypeForm	packages/universe/src/type/type.telos	7	type	intrinsic type TypeForm<K: Kind>
+TypeParameter	packages/universe/src/reflect/type_parameter.telos	35	data	const intrinsic data TypeParameter(
+TypeParameterDescriptor	packages/universe/src/reflect/type_descriptor.telos	57	data	intrinsic data TypeParameterDescriptor(
+TypeRelationResult	packages/universe/src/reflect/result.telos	25	data	native data TypeRelationResult {
+TypeShape	packages/universe/src/type/shape.telos	54	data	const intrinsic data TypeShape {
+Typing	packages/universe/src/reflect/context.telos	10	class	class Typing {}
+TypingContext	packages/universe/src/reflect/context.telos	7	class	class TypingContext {}
+TypingResult	packages/universe/src/reflect/result.telos	4	data	native data TypingResult {
+UnaryMethodTarget	packages/universe/src/attribute.telos	44	data	export data UnaryMethodTarget<R, A, Out> internal()
+UnboundFamily	packages/universe/src/callable/unbound_family.telos	11	class	export primitive class UnboundFamily<-S, +P> is Object
+Understands	packages/universe/src/callable/dispatch.telos	48	trait	export trait Understands<Sel: Selector> {
+UnflushedError	packages/universe/src/collection/bytes.telos	474	class	class UnflushedError is Error {}
+UniformInt	packages/universe/src/random/uniform_int.telos	10	data	data UniformInt private(_ lower: Int, _ upperExclusive: Int)
+Unimplemented	packages/universe/src/diagnostic/unimplemented.telos	13	data	export data Unimplemented(
+Unit	packages/universe/src/unit.telos	6	type	export intrinsic type Unit = Tuple<>
+UnorderedProduct	packages/universe/src/reflect/structural.telos	34	trait	trait UnorderedProduct {
+UnorderedShape	packages/universe/src/reflect/structural.telos	36	type	type UnorderedShape: UnorderedShape
+UnorderedShape	packages/universe/src/reflect/structural.telos	117	data	const intrinsic data UnorderedShape(
+UnorderedShapeView	packages/universe/src/reflect/structural.telos	135	data	const intrinsic data UnorderedShapeView {
+UnorderedTail	packages/universe/src/reflect/structural.telos	105	data	const intrinsic data UnorderedTail {
+Unsupported	packages/universe/src/feature/unsupported.telos	7	data	export data Unsupported {
+UnwrapError	packages/universe/src/diagnostic/error.telos	65	class	class UnwrapError is Error {
+UpperBound	packages/universe/src/collection/interval.telos	731	type	type UpperBound<T> = Bound<T>
+Uri	packages/universe/src/reflect/uri.telos	29	data	native data Uri {
+UriAuthority	packages/universe/src/reflect/uri.telos	15	data	data UriAuthority internal(userInfo: Option<String>, host: String, port: Option<Int>)
+UriOpaquePart	packages/universe/src/reflect/uri.telos	23	data	data UriOpaquePart internal(text: String)
+UriPath	packages/universe/src/reflect/uri.telos	19	data	data UriPath internal(text: String)
+UriScheme	packages/universe/src/reflect/uri.telos	11	data	data UriScheme internal(text: String)
+UriSyntaxError	packages/universe/src/reflect/uri.telos	47	data	data UriSyntaxError internal(reason: String)
+UseAfterCloseError	packages/universe/src/diagnostic/error.telos	62	class	native class UseAfterCloseError is Error {}
+UtcOffset	packages/universe/src/time/offset.telos	12	data	data UtcOffset private(_ seconds: Int)
+Utf8Error	packages/universe/src/text/errors.telos	6	class	class Utf8Error is Error {
+Validation	packages/universe/src/functional/validation.telos	7	data	data Validation<T, E> {
+Value	packages/universe/src/record.telos	126	type	intrinsic type Value: Type
+Value	packages/universe/src/value.telos	8	class	export primitive abstract base class Value is Any {}
+Variance	packages/universe/src/reflect/type_parameter.telos	8	data	const intrinsic data Variance {
+Variant	packages/universe/src/reflect/structural.telos	158	data	const intrinsic data Variant(
+VariantNames	packages/universe/src/reflect/structural.telos	167	type	type VariantNames = PositionalPack<Symbol>
+Variants	packages/universe/src/reflect/structural.telos	154	type	type Variants: Variants
+Variants	packages/universe/src/reflect/structural.telos	164	type	type Variants = PositionalPack<Variant>
+Vector	packages/universe/src/collection/vector.telos	13	class	export native class Vector<T, N: Int> is Value {
+VectorIter	packages/universe/src/collection/vector.telos	109	class	class VectorIter<T, N: Int> {
+View	packages/universe/src/reflect/structural.telos	146	type	intrinsic type View: UnorderedShapeView
+WallClock	packages/universe/src/time/timestamp.telos	10	class	base class WallClock {
+Weekday	packages/universe/src/time/calendar/weekday.telos	9	data	data Weekday {
+WriteZeroError	packages/universe/src/collection/bytes.telos	477	class	class WriteZeroError is Error {}
+Writer	packages/universe/src/functional/writer.telos	5	data	data Writer<W, T>(value: T, log: W)
+Xoshiro256PlusPlus	packages/universe/src/random/xoshiro256pp.telos	20	class	class Xoshiro256PlusPlus {
+YearMonth	packages/universe/src/time/calendar/partial.telos	11	data	data YearMonth private(_ year: Int, _ month: Month)
+Zero	packages/universe/src/operators.telos	359	trait	export trait Zero {
+ZipLengthMismatchError	packages/universe/src/diagnostic/iteration.telos	6	class	class ZipLengthMismatchError is Error {}
+ZoneTransition	packages/universe/src/time/zone_transition.telos	10	data	data ZoneTransition private(
+ZonedDateTime	packages/universe/src/time/calendar/datetime.telos	143	data	data ZonedDateTime private(_ timestamp: Timestamp, _ timeZone: TimeZone)

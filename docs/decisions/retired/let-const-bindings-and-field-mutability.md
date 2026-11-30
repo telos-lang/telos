@@ -20,7 +20,7 @@
 > **Current-status note (LANG007.C4):** This record is historical. Its
 > `let = mutable`, runtime-`const`, mutable-by-default field, implicit-field, and
 > implicit-`None` uninitialized semantics are superseded by TDR-0090 and the current
-> [Bindings and Fields](../../specs/bindings-and-fields.md) specification.
+> [Bindings and Fields](../../spec/lang/objects/bindings-and-fields.md) specification.
 >
 > The remainder of this file is preserved as the rationale and contract that applied
 > before the C4 structural/static upgrade.

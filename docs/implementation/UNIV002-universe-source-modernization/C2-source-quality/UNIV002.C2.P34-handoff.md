@@ -15,7 +15,7 @@ P34 is complete at source commit `9ecf607c`. It updated only the comment above
 `FloatReduction.sum` to document compensated finite-Float summation, zero for
 empty input, `ArgumentError` for non-finite inputs, and
 `NumericalRangeError` for a non-finite result, matching
-`docs/specs/numeric-math.md` §3.
+`docs/spec/universe/math.md` §3.
 
 The exact diff and scoped whitespace check passed. No tests were run. Refresh
 the inventory is complete through P34: 174 source paths match MOD1 and 21 file

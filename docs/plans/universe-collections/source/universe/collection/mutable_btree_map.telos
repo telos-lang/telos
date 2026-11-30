@@ -1,0 +1,254 @@
+//! Architectural source draft: mutable peer of BTreeMap.
+//!
+//! C04 correctness-first representation wraps one persistent BTreeMap root.
+//! Later profiling may replace this with fully mutable nodes without changing
+//! the public API or retained FrozenOrder semantics.
+
+from .btree_map import BTreeMap, BTreeMapIter, BTreeMapRangeIter
+from universe.collection.interval import Interval
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Ord
+from universe.operators import Index
+from universe.diagnostic.argument import KeyError
+
+/// Mutable identity-bearing sorted map with stable ordering semantics.
+///
+/// The correctness-first representation stores one persistent `BTreeMap`
+/// value and replaces that value after successful mutations. This yields
+/// strong failure atomicity and establishes the public mutation/version model
+/// before C05 introduces exclusive in-place mutable nodes.
+///
+/// Active iterators are fail-fast for observable mutation. Semantic no-ops do
+/// not advance the mutation version; exhausted iterators remain exhausted.
+///
+/// @typeparam K — Key type with total ordering.
+/// @typeparam V — Mapped value type.
+export class MutBTreeMap<K |= Ord, V> is Object {
+  mut _value: BTreeMap<K, V>
+  mut _mutationVersion: Int
+
+  /// Constructs an empty mutable map and captures stable order evidence.
+  init Self() {
+    _value = BTreeMap<K, V>()
+    _mutationVersion = 0
+  }
+
+  internal init Self.fromPersistent(_ source: BTreeMap<K, V>) {
+    _value = source
+    _mutationVersion = 0
+  }
+
+  /// Number of distinct ordering-equivalence key classes. O(1).
+  size -> Int = _value.size
+
+  /// Whether this map contains no entries. O(1).
+  isEmpty -> Bool = _value.isEmpty
+
+  /// Returns the value mapped by the ordering-equivalence class of `key`.
+  get(_ key: K) -> Option<V> = _value.get(key)
+
+  /// Reports whether an ordering-equal key is stored.
+  containsKey(_ key: K) -> Bool = _value.containsKey(key)
+
+  internal storedEntry(_ key: K) -> Option<(key: K, value: V)> {
+    return _value.storedEntry(key)
+  }
+
+  /// Returns the least entry, or `None` when empty.
+  firstEntry -> Option<(key: K, value: V)> = _value.firstEntry
+
+  /// Returns the greatest entry, or `None` when empty.
+  lastEntry -> Option<(key: K, value: V)> = _value.lastEntry
+
+  /// Returns the least entry whose key is >= `key`.
+  lowerBound(_ key: K) -> Option<(key: K, value: V)> = _value.lowerBound(key)
+
+  /// Returns the least entry whose key is > `key`.
+  upperBound(_ key: K) -> Option<(key: K, value: V)> = _value.upperBound(key)
+
+  /// Associates `value` with `key` and returns the previous mapped value.
+  ///
+  /// Equal keys preserve the original stored representative. Replacing by a
+  /// `===`-identical value is a semantic no-op and does not invalidate active
+  /// iterators.
+  insert(_ value: V, for key: K) -> Option<V> {
+    match _value.get(key) {
+      Option::Some(previous) => {
+        if previous === value {
+          return Option::Some(previous)
+        }
+        _value = _value.setting(value, for: key)
+        _mutationVersion = _mutationVersion + 1
+        return Option::Some(previous)
+      }
+
+      Option::None => {
+        _value = _value.setting(value, for: key)
+        _mutationVersion = _mutationVersion + 1
+        return Option::None
+      }
+    }
+  }
+
+  /// Removes `key`'s ordering-equivalence class and returns its value.
+  ///
+  /// Missing keys are semantic no-ops and do not advance the mutation version.
+  remove(_ key: K) -> Option<V> {
+    match _value.get(key) {
+      Option::None => return Option::None
+      Option::Some(previous) => {
+        _value = _value.removing(key)
+        _mutationVersion = _mutationVersion + 1
+        return Option::Some(previous)
+      }
+    }
+  }
+
+  /// Removes every entry. Clearing an already-empty map is a no-op.
+  clear -> Unit {
+    if _value.isEmpty { return () }
+    _value = _value.emptyPreservingOrder
+    _mutationVersion = _mutationVersion + 1
+  }
+
+  /// Returns an immutable map with identical entries and order evidence.
+  ///
+  /// In the correctness-first representation this is O(1). Later in-place
+  /// nodes may require O(n) copy-freeze unless a consuming freeze is added.
+  freeze -> BTreeMap<K, V> = _value
+
+  /// Returns an independent mutable map with the same logical contents.
+  clone -> MutBTreeMap<K, V> = MutBTreeMap<K, V>.fromPersistent(_value)
+
+  internal mutationVersion -> Int = _mutationVersion
+
+  /// Draft guard. Production should raise the canonical ConcurrentMutation
+  /// runtime error used by MutMap/MutSet rather than a plain Error.
+  internal assertVersion(_ expected: Int) -> Unit {
+    if _mutationVersion != expected {
+      throw Error("ConcurrentMutation: MutBTreeMap changed during iteration")
+    }
+  }
+
+  /// Returns a fail-fast ascending iterator.
+  iter -> MutBTreeMapIter<K, V> = MutBTreeMapIter<K, V>(self)
+
+  /// Returns a fail-fast ascending iterator over keys admitted by `interval`.
+  entries(in interval: Interval<K>) -> MutBTreeMapRangeIter<K, V> {
+    return MutBTreeMapRangeIter<K, V>(self, interval)
+  }
+
+  internal snapshot -> BTreeMap<K, V> = _value
+}
+
+/// Fail-fast ascending iterator over `MutBTreeMap`.
+///
+/// The iterator snapshots the current persistent root but still guards the
+/// source mutation version so mutation cannot be silently hidden by the
+/// correctness-first representation.
+export class MutBTreeMapIter<K |= Ord, V> {
+  mut _source: MutBTreeMap<K, V>
+  _version: Int
+  mut _entries: BTreeMapIter<K, V>
+  mut _done: Bool
+
+  init Self(_ source: MutBTreeMap<K, V>) {
+    _source = source
+    _version = source.mutationVersion
+    _entries = source.snapshot.iter
+    _done = false
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return Option::None }
+    _source.assertVersion(_version)
+
+    match _entries.next {
+      Option::None => {
+        _done = true
+        return Option::None
+      }
+      Option::Some(entry) => return Option::Some(entry)
+    }
+  }
+}
+
+impl<K |= Ord, V> Iter for MutBTreeMapIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K |= Ord, V> Iterate for MutBTreeMap<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MutBTreeMapIter<K, V>
+  iter -> MutBTreeMapIter<K, V> = MutBTreeMapIter<K, V>(self)
+}
+
+/// Fail-fast interval-restricted iterator over `MutBTreeMap`.
+export class MutBTreeMapRangeIter<K |= Ord, V> {
+  mut _source: MutBTreeMap<K, V>
+  _version: Int
+  mut _entries: BTreeMapRangeIter<K, V>
+  mut _done: Bool
+
+  init Self(_ source: MutBTreeMap<K, V>, _ interval: Interval<K>) {
+    _source = source
+    _version = source.mutationVersion
+    _entries = source.snapshot.entries(in: interval)
+    _done = false
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return Option::None }
+    _source.assertVersion(_version)
+
+    match _entries.next {
+      Option::None => {
+        _done = true
+        return Option::None
+      }
+      Option::Some(entry) => return Option::Some(entry)
+    }
+  }
+}
+
+impl<K |= Ord, V> Iter for MutBTreeMapRangeIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K |= Ord, V> Index<K> for MutBTreeMap<K, V> {
+  type Output = V
+
+  [_ key: K] -> V {
+    match get(key) {
+      Option::Some(value) => return value
+      Option::None => throw KeyError("MutBTreeMap key not found")
+    }
+  }
+}
+
+impl<K |= Ord, V> MutBTreeMap<K, V> {
+  [_ key: K] = (_ value: V) -> Unit {
+    insert(value, for: key)
+    return ()
+  }
+}
+
+impl<K |= Ord, V> Collect for MutBTreeMap<K, V> {
+  type Item = (key: K, value: V)
+
+  Self.collect<I>(_ source: I) -> MutBTreeMap<K, V>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let result = MutBTreeMap<K, V>()
+    let mut cursor = source.iter
+    while let Option::Some(entry) = cursor.next {
+      result.insert(entry.value, for: entry.key)
+    }
+    return result
+  }
+}
+
+impl<K |= Ord, V> BTreeMap<K, V> {
+  /// Returns an independent mutable peer retaining this map's order evidence.
+  thaw -> MutBTreeMap<K, V> = MutBTreeMap<K, V>.fromPersistent(self)
+}

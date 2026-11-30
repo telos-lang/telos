@@ -345,7 +345,7 @@ Use C1 as predecessor/as-built evidence, not as authority to veto C2 migrations 
 Begin with:
 
 ```text
-docs/specs/README.md
+docs/spec/README.md
 docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md
 ```
 

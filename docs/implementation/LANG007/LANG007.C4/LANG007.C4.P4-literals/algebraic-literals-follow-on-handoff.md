@@ -62,7 +62,7 @@ Conformance remains ordinary `impl Trait for Target` on the nominal target;
 there is no metatype conformance. Enum class-side trait conformances and
 class-side index requirements are excluded.
 
-`docs/specs/objects/traits.md` records the contract. `universe.numbers` now
+`docs/spec/lang/objects/traits.md` records the contract. `universe.numbers` now
 declares `Zero`, `One`, `RealEmbeddable`, and `BasisRealizable`, with direct
 Complex/Quaternion realizations. Data components are prevented from witnessing
 class-side getters.
@@ -205,7 +205,7 @@ source methods, name/index matching, or VM-side substitution.
 - `algebraic-literals-t3-capability-boundary-incident.md` — resolved class-side
   trait ruling and implementation boundary.
 - `cliteral.md`, `docs/specs/complex-numbers.md`,
-  `docs/specs/static-evaluation.md`, and `docs/specs/objects/traits.md` — design
+  `docs/spec/lang/typing/static-evaluation.md`, and `docs/spec/lang/objects/traits.md` — design
   proposal and existing normative boundaries.
 - `telos-core/tests/core/audit_probes/algebraic_literals.rs` — passing slice
   tests and retained red acceptance reproducers.

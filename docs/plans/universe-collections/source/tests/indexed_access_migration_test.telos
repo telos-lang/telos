@@ -1,0 +1,93 @@
+//! Proposed fixtures for D031 direct-versus-optional indexed access alignment.
+//!
+//! These tests describe the current authoritative collection-spec direction,
+//! not the legacy total-`at` implementation still present in production.
+
+from universe.collection.list import List
+from universe.collection.array import Array
+from universe.collection.bytes import Bytes
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn listDirectAtIsStrictWhileGetSupportsNegativeOptionalLookup() -> Unit {
+  let values = List<Int>()
+  values.append(10)
+  values.append(20)
+
+  expectEqual(values.at(0), 10)
+  expectEqual(values.get(-1), Option::Some(20))
+  expect(values.get(2).isNone, message: "optional miss")
+
+  let mut highRaised = false
+  try {
+    let _ = values.at(2)
+  } catch error {
+    highRaised = true
+  }
+  expect(highRaised, message: "direct List miss raises")
+
+  let mut negativeRaised = false
+  try {
+    let _ = values.at(-1)
+  } catch error {
+    negativeRaised = true
+  }
+  expect(negativeRaised, message: "direct List negative index is invalid")
+}
+
+@test
+fn arrayDirectAtIsStrictWhileGetSupportsNegativeOptionalLookup() -> Unit {
+  let values: Array<Int> = <Int>[10, 20, 30]
+
+  expectEqual(values.at(1), 20)
+  expectEqual(values.get(-1), Option::Some(30))
+  expect(values.get(3).isNone, message: "optional Array miss")
+  expectEqual(values.first, Option::Some(10))
+  expectEqual(values.last, Option::Some(30))
+
+  let mut raised = false
+  try {
+    let _ = values.at(-1)
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "direct Array negative index invalid")
+}
+
+@test
+fn bytesDirectAtIsStrictWhileGetSupportsNegativeOptionalLookup() -> Unit {
+  let values = Bytes.fromList([1, 2, 255])
+
+  expectEqual(values.at(2), 255)
+  expectEqual(values.get(-1), Option::Some(255))
+  expect(values.get(3).isNone, message: "optional Bytes miss")
+
+  let mut raised = false
+  try {
+    let _ = values.at(3)
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "direct Bytes miss raises")
+}
+
+@test
+fn optionalFallbackRunsOnlyForAbsentIndex() -> Unit {
+  let values: Array<Int> = <Int>[5, 7]
+  let mut calls = 0
+
+  let present = values.get(-1, orElse: |index| {
+    calls = calls + 1
+    -100
+  })
+  expectEqual(present, 7)
+  expectEqual(calls, 0)
+
+  let missing = values.get(8, orElse: |index| {
+    calls = calls + 1
+    index * -1
+  })
+  expectEqual(missing, -8)
+  expectEqual(calls, 1)
+}

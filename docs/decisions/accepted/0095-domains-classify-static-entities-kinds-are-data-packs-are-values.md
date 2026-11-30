@@ -8,7 +8,7 @@
 - Amends: [TDR-0080](./0080-data-is-a-nominal-transparent-immutable-value-product.md) (one sanctioned canonicalizing intrinsic constructor); [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0087](./0087-structural-map-is-shape-preserving.md) (pack vocabulary)
 - Depends on: [TDR-0002](./0002-metaclass-tower-parallel-rule.md), [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0089](./0089-intrinsic-is-a-first-class-implementation-keyword.md), [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)
 - Companion decisions: [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md), [TDR-0098](./0098-static-data-is-decided-per-value.md)
-- Related specifications: [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.kind`](../../specs/typing/type/type.kind.md), [`type.static-value`](../../specs/typing/type/type.static-value.md), [Generic Constraints](../../specs/generic-constraints.md), [Structural Products](../../specs/structural-products.md), [Universe](../../specs/universe.md)
+- Related specifications: [Type-Level and Static Domains](../../spec/lang/typing/type-level-domains.md), [`type.kind`](../../spec/lang/typing/type/type.kind.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md), [Generic Constraints](../../spec/lang/typing/generic-constraints.md), [Structural Products](../../spec/lang/product/recognized-products.md), [Universe](../../spec/universe/README.md)
 - Implementation draft: [Domains, kinds, and packs](../../implementation-spec/type-system-and-callables/domains-kinds-and-packs.md)
 
 ## Context
@@ -39,7 +39,7 @@ a pack of types *is* a `PositionalPack<Type>` value, and two canonical forms for
 inhabitant set violate TL-CANONICAL.
 
 Finally, the builtin classifiers `Type`, `Never`, and `Dynamic` are resolved by
-spelling in the annotation resolver, which [Universe §18](../../specs/universe.md)
+spelling in the annotation resolver, which [Universe §18](../../spec/universe/README.md)
 prohibits ("Name-based builtin identity"). The Universe facade declares
 `class Type is AtomicKind`, which no coherent reading of the type system supports.
 
@@ -77,7 +77,7 @@ e ⦂ Domain::Kind(k)     iff   typeLevel(e)   and kind(e) = k
 Thus `domain(42) = Values(Int)`, `domain(Int) = Kind(Type)`, and
 `domain(List) = Kind(Arrow([Parameter(Single, Kind(Type))], Kind(Type)))`.
 A proper type is not a kind. T0052 is restated accordingly
-([`type.kind`](../../specs/typing/type/type.kind.md)).
+([`type.kind`](../../spec/lang/typing/type/type.kind.md)).
 
 ### 2. The carrier law closes the tower: `Type : Type`
 
@@ -293,4 +293,4 @@ Rejected. Classifier positions are grammatically fixed, so the positional readin
 
 ### `Dynamic` as a `Type`
 
-Rejected because `Dynamic` is not a set of inhabitants ([Type Tests §17.2](../../specs/typing/type-tests.md)).
+Rejected because `Dynamic` is not a set of inhabitants ([Type Tests §17.2](../../spec/lang/typing/type-tests.md)).

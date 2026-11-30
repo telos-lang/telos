@@ -97,7 +97,7 @@ Relevant anchors:
 
 - `docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4.R1-canonical-inferred-result-contracts.md`:
   T6 and G5, lines 313–320; CV-09, line 153.
-- `docs/specs/objects/traits.md`: concrete-witness precedence, line 614.
+- `docs/spec/lang/objects/traits.md`: concrete-witness precedence, line 614.
 - `telos-core/core/universe/src/collections/range.telos`: inherent methods,
   lines 271–284; `Range` conformance, lines 291–294.
 - `telos-core/tests/core/language/iteration.rs`: ignored discriminator and

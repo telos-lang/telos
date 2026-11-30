@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0289",
+  "area": "runtime",
+  "title": "Triage repeated_full_vms_reuse_global_compiler_work",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "section": "lib failures",
+      "note": "| `vm::bootstrap::tests::repeated_full_vms_reuse_global_compiler_work` | `left: 4`, `right: 1` (canonical link count) | unreached. The ARTF005 checkpoint records one failure and two passes, judged a load-dependent flake |",
+      "original_path": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-core --lib vm::bootstrap::tests::repeated_full_vms_reuse_global_compiler_work -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-core",
+    "target": "lib",
+    "name": "vm::bootstrap::tests::repeated_full_vms_reuse_global_compiler_work",
+    "command": "cargo test -p telos-core --lib vm::bootstrap::tests::repeated_full_vms_reuse_global_compiler_work -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0289-triage-repeated-full-vms-reuse-global-compiler-work"
+}

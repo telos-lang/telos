@@ -13,7 +13,7 @@ inherited from the parent analysis (verified there, not re-opened here); **`[D]`
 arguments — checkable, not yet demonstrated by running code.
 
 Related: [`../spec/current/stdlib/map-and-set.md`](../spec/current/stdlib/map-and-set.md) §4,
-[`../deferred/hashbrown-analysis-followups.md`](../deferred/hashbrown-analysis-followups.md),
+[`../deferred/hashbrown-analysis-followups.md`](../../tasks/evidence/imported/deferred/hashbrown-analysis-followups.md),
 [TDR-0017](../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md),
 [TDR-0018](../../decisions/accepted/0018-kernel-list-native-array-protocol.md).
 
@@ -102,7 +102,7 @@ are each **decision records**, one of which (bitwise) carries the unresolved unb
 wrapping tension reaching back into just-ratified TDR-0065. Governance actions, not hour work —
 and per the parent's standing caution, none of them should be picked up *because hashbrown wants
 them*. They are filed, unowned, in
-[`hashbrown-analysis-followups.md`](../deferred/hashbrown-analysis-followups.md).
+[`hashbrown-analysis-followups.md`](../../tasks/evidence/imported/deferred/hashbrown-analysis-followups.md).
 
 ## 4. Compatibility
 

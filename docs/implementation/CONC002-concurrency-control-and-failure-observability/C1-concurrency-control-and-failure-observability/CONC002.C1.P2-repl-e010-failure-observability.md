@@ -948,7 +948,7 @@ Tests:
 
 - `telos-core/tests/fixtures/language/concurrency/...`
 - core VM unit tests near scheduler/Fiber terminalization
-- `docs/work/errors/E010-pump-swallows-task-errors.md`
+- `docs/tasks/evidence/imported/errors/E010-pump-swallows-task-errors.md`
 
 Potential output abstraction file:
 
@@ -1615,7 +1615,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warni
 After implementation, update:
 
 ```text
-docs/work/errors/E010-pump-swallows-task-errors.md
+docs/tasks/evidence/imported/errors/E010-pump-swallows-task-errors.md
 ```
 
 Change:

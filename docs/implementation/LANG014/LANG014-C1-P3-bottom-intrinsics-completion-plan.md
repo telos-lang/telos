@@ -756,7 +756,7 @@ Establish the exact local baseline and make the P3 contract authoritative before
 
 3. Read:
    - the original architecture attachment;
-   - `docs/specs/bottom-intrinsics.md`;
+   - `docs/spec/lang/intrinsics/README.md`;
    - the P3 implementation plan;
    - `docs/implementation/LANG014/CHECKPOINT.md`;
    - current dispatch, operator, error, artifact, and VM execution specs referenced by the P3 docs.

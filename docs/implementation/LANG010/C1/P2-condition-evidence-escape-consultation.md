@@ -17,7 +17,7 @@ revision: a33690a1c
 
 The latest pushed revision is `a33690a1c`; the requested branch matches its upstream. `main` remains at `1dc555426e29032c3785d7a853afd7e8478975c4`. The Universe artifact hash remains `0b5600383dba69963f2756d2387d23e196657b33fe658cb6b6699ecfcc34150c`.
 
-The shared worktree also contains separate Buildwork edits: `docs/buildwork/ratified/proto.md` is deleted and `docs/buildwork/proto/` is untracked. They are not part of P2 and remain untouched.
+The shared worktree also contains separate Buildwork edits: `docs/work/history/buildwork/ratified/proto.md` is deleted and `docs/work/history/buildwork/proto/` is untracked. They are not part of P2 and remain untouched.
 
 Only P1 and P2 plan files are present in `docs/implementation/LANG010/C1/`; this packet does not claim P3–P5 are implemented.
 

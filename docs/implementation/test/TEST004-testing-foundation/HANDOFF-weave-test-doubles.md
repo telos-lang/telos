@@ -33,4 +33,4 @@ testkit: compiler-issued `TestId` and source capture (T1/T2/T5), runtime entry-i
 
 ## Known failures on this branch
 
-See [docs/failures/2026-11-20-gate-partial-run.md](../../../failures/2026-11-20-gate-partial-run.md). Summary: 6 `telos-compiler-artifact`, at least 82 `telos-semantic`, 1 lockfile, 3 doc-build (environment), 1 toolchain-selection, 1 floor-census, `cargo doc -D warnings` for `archon` and `telos-core`, and the weave stress timeout. No baseline comparison was run, so none is marked pre-existing. The gate (`scripts/verify.sh`) has not passed.
+See [docs/tasks/evidence/imported/failures/2026-11-20-gate-partial-run.md](../../../tasks/evidence/imported/failures/2026-11-20-gate-partial-run.md). Summary: 6 `telos-compiler-artifact`, at least 82 `telos-semantic`, 1 lockfile, 3 doc-build (environment), 1 toolchain-selection, 1 floor-census, `cargo doc -D warnings` for `archon` and `telos-core`, and the weave stress timeout. No baseline comparison was run, so none is marked pre-existing. The gate (`scripts/verify.sh`) has not passed.

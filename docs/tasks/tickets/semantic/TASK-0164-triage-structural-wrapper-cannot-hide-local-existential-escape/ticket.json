@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0164",
+  "area": "semantic",
+  "title": "Triage structural_wrapper_cannot_hide_local_existential_escape",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `adts::existentials::structural_wrapper_cannot_hide_local_existential_escape` | `tests/semantic/support/fixture.rs:412:9` | assertion `left == right` failed: unexpected type.existential.escape diagnostics | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "adts::existentials::structural_wrapper_cannot_hide_local_existential_escape",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "adts::existentials::structural_wrapper_cannot_hide_local_existential_escape",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::adts::existentials::structural_wrapper_cannot_hide_local_existential_escape -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::adts::existentials::structural_wrapper_cannot_hide_local_existential_escape",
+    "command": "cargo test -p telos-semantic --test semantic semantic::adts::existentials::structural_wrapper_cannot_hide_local_existential_escape -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0164-triage-structural-wrapper-cannot-hide-local-existential-escape"
+}

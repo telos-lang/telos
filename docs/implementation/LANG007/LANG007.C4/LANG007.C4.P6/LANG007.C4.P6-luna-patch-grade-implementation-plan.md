@@ -661,8 +661,8 @@ Freeze exact entry conditions before changing semantics.
 ```text
 docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C4/LANG007.C4.P6-*.md
-docs/specs/static-evaluation.md
-docs/specs/generic-constraints.md
+docs/spec/lang/typing/static-evaluation.md
+docs/spec/lang/typing/generic-constraints.md
 telos-ast/src/ast.rs
 telos-ast/src/parser.rs
 ```

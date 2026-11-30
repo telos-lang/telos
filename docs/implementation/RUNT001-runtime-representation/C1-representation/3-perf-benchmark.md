@@ -1713,7 +1713,7 @@ benchmarks/results/history/<post>.json
 benchmarks/results/baselines.json
 ```
 
-along with a concise human performance note if the project continues using `docs/perf-log`.
+along with a concise human performance note if the project continues using `docs/perf/history/vm-optimization`.
 
 ---
 

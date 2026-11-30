@@ -1,0 +1,54 @@
+{
+  "id": "TASK-0174",
+  "area": "semantic",
+  "title": "Triage loop_fixpoint_preserves_mutated_integer_and_abrupt_edges",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges` | `tests/semantic/support/fixture.rs:334:9` | assertion `left == right` failed: binding `total` should be established: BindingState { | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "Appendix",
+      "note": "Partial gate at ff67c633e; unattributed, no baseline.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0174-triage-loop-fixpoint-preserves-mutated-integer-and-abrupt-edges"
+}

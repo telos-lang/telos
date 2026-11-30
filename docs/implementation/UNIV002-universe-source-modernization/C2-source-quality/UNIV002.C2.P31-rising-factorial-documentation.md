@@ -54,13 +54,13 @@ and one for `k == 0`. No comment currently documents this method.
 
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P30 walkthrough and handoff.
-- `docs/specs/numeric-math.md`, “Integer algorithms”.
+- `docs/spec/universe/math.md`, “Integer algorithms”.
 - `packages/universe/src/math/integer.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its integer
+`docs/spec/universe/math.md` is normative for `universe.math`. Its integer
 algorithm table specifies the exact rising product, invalid negative
 arguments, and one when `k == 0`. The live method agrees and raises
 `ArgumentError` for negative arguments. This plan documents those facts; it

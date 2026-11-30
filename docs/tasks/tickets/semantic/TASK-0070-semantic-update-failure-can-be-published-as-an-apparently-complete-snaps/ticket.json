@@ -1,0 +1,32 @@
+{
+  "id": "TASK-0070",
+  "area": "semantic",
+  "title": "Semantic update failure can be published as an apparently complete snapshot",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "INC-007"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0071"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-10-12/incidents/INC-007-semantic-update-failure-disguised-as-complete-snapshot.md",
+      "section": "",
+      "note": "**Severity:** High / P1; potential P0 if failure is provably user-triggerable and a compiler consumer accepts the fallback as successful semantic authority\n**Confidence:** High for the fallback/consumer control flow; trigger frequency and executable exploitability unverified\n**Status:** Source-confirmed conditional failure-containment defect; forced-failure and end-to-end reproduction pending\n- `telos-semantic/src/snapshot.rs`: `SnapshotStatus::{Complete, Partial}` (around 128–145), `new_with_callable_analyses` (295–356) initializes `status: Complete`; `has_errors` (869–873) checks only diagnostics for severity Error.\nImplementation present, acceptance still open in source.",
+      "original_path": "docs/audit/type-system-2026-10-12/incidents/INC-007-semantic-update-failure-disguised-as-complete-snapshot.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0070-semantic-update-failure-can-be-published-as-an-apparently-complete-snaps"
+}

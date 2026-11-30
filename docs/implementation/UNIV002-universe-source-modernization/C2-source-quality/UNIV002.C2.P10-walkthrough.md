@@ -20,7 +20,7 @@ Added one documentation comment immediately above `Reader.run` in
 The method invokes the stored computation with the supplied environment and
 returns its result. The wording adds no callback-count, purity, exception, or
 memoization guarantee. The general value-call protocol appears in
-`docs/specs/callables/callable-values.md` §Value application.
+`docs/spec/lang/callables/callable-values.md` §Value application.
 
 ## Scope review
 

@@ -33,14 +33,14 @@ bodies, signatures, the equality/hash implementations, or any other file.
 - Preserve every signature, expression, runtime guard, and error path.
 - Comparison ordering remains the existing ordering of `_offset` values.
 - Documentation must not imply that an index carries identity for a particular
-  text value; `StringIndex` is an offset value as stated in `docs/specs/text.md`.
+  text value; `StringIndex` is an offset value as stated in `docs/spec/universe/text.md`.
 - No Category B/C modernization or runtime/data work is included.
 
 ## Tasks
 
 ### T1 — confirm source/spec contract
 
-Review the live methods and `docs/specs/text.md` §2. Stop if the source or
+Review the live methods and `docs/spec/universe/text.md` §2. Stop if the source or
 normative contract changed such that the planned docs would overstate behavior.
 
 ### T2 — document
@@ -65,5 +65,5 @@ C2 checkpoint and create the plan walkthrough and handoff.
 ## Outcome
 
 Completed as scoped. The docs match the live byte-offset comparison bodies and
-the `StringIndex` contract in `docs/specs/text.md` §2. `git diff --check`
+the `StringIndex` contract in `docs/spec/universe/text.md` §2. `git diff --check`
 passed; no tests were added or run for this comments-only change.

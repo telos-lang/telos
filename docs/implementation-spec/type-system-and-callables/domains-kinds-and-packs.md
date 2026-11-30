@@ -2,7 +2,7 @@
 
 **Status:** Draft  
 **Implements:** [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md)  
-**Normative owners:** [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.kind`](../../specs/typing/type/type.kind.md) (T0050–T0069), [Generic Constraints §5](../../specs/generic-constraints.md)
+**Normative owners:** [Type-Level and Static Domains](../../spec/lang/typing/type-level-domains.md), [`type.kind`](../../spec/lang/typing/type/type.kind.md) (T0050–T0069), [Generic Constraints §5](../../spec/lang/typing/generic-constraints.md)
 
 ## 1. Initial implementation audit
 
@@ -62,7 +62,7 @@ pub enum StaticValueDomain {
 - `KindData::{TypePack, LabeledTypePack, CompleteTypePack, RecordRow}` disappear. Binders compute `PositionalPack<element>` and similar (§4). Records use `Row { field }`.
 - `BoundType<L>` is an applied intrinsic type with a static `Int` argument. `Kind::Bound` and `BoundType` are valid only inside an arrow's parameters and result; elaboration reports `domain.unbound-reference` elsewhere.
 - `KindNode` in `telos-type-meta` mirrors the new `KindData`, including `Bound`. Bump the type-metadata schema.
-- Two internal-only kind forms remain, as [Type-Level and Static Domains §14](../../specs/type-level-domains.md) permits: `KindData::Parameter(TypeParameterId)` gives the kind of a body-scope binder classified by `Kind` (abstracted to `Bound(level)` when the declaration's arrow is built), and `KindData::PackRepr { lane, element }` marks a TypePack representation node of a static pack of type-level entities. Neither is ever converted to a `Kind` value or exported inside an arrow. See [plan P1](plans/P1-classifiers-kinds-and-packs.md) §5.
+- Two internal-only kind forms remain, as [Type-Level and Static Domains §14](../../spec/lang/typing/type-level-domains.md) permits: `KindData::Parameter(TypeParameterId)` gives the kind of a body-scope binder classified by `Kind` (abstracted to `Bound(level)` when the declaration's arrow is built), and `KindData::PackRepr { lane, element }` marks a TypePack representation node of a static pack of type-level entities. Neither is ever converted to a `Kind` value or exported inside an arrow. See [plan P1](plans/P1-classifiers-kinds-and-packs.md) §5.
 
 ### 2.1 `TypeForm<k>`
 
@@ -140,13 +140,13 @@ Delete the string matches at `annotation.rs:1237/1256/2724/2736` and `static_dom
 | `collections/record.telos` | drop `RecordFields` and public `Record::Fields`; retain internal `Kind::Row(Type)` / `RecordRowId` formation; expose structural reflection through Product, UnorderedProduct, and UnorderedShape |
 | `reflection/structural.telos` | import `Type` from `universe.typing` |
 | `reflection/typing/kind.telos` | delete (replaced by `universe.typing.domain`) |
-| `typing/domain.telos`, current `typing/types.telos`, `typing/boundary.telos`, and the planned `typing/shape.telos` | [Universe §10.3](../../specs/universe.md); follow live source/catalog layout rather than assuming a singular `type.telos` path |
+| `typing/domain.telos`, current `typing/types.telos`, `typing/boundary.telos`, and the planned `typing/shape.telos` | [Universe §10.3](../../spec/universe/README.md); follow live source/catalog layout rather than assuming a singular `type.telos` path |
 
 ## 8. Tests
 
-- Registry: `docs/specs/typing/tools/validate_registry.py` (passes after the spec change).
+- Registry: `docs/spec/lang/typing/tools/validate_registry.py` (passes after the spec change).
 - Unit: `split_classifier` gives `Kind(k)` exactly for `TypeForm<k>`, including symbolic `k` after substitution; no `Kind` constructor canonicalizes.
 - Unit: `kind(Proxy)`, `kind(Const)`, and `kind(Apply)` round-trip through `telos-type-meta` with closed bound references (T0068).
-- Corpus: each row of the [classifier spelling table](../../specs/type-level-domains.md) as an accepted case.
+- Corpus: each row of the [classifier spelling table](../../spec/lang/typing/type-level-domains.md) as an accepted case.
 - Corpus: `Const`, `Apply`, `Arity`, `Proxy` telescopes; non-first-order classifier rejection.
 - Incremental: changing a `type` declaration's result classifier invalidates dependents' kind checks (fingerprint over the classifier's content).

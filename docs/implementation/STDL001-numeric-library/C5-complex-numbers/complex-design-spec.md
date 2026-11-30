@@ -108,13 +108,13 @@ Broader workspace/release verification requires an explicit gate.
 
 ## References
 
-- `docs/math-proposals/01-executive-recommendation.md`
-- `docs/math-proposals/06-complex-numbers.md`
-- `docs/math-proposals/07-generic-abstractions-and-math-api.md`
-- `docs/math-proposals/08-package-architecture.md`
-- `docs/specs/objects/data-objects.md`
-- `docs/specs/objects/impl.md`
-- `docs/specs/objects/traits.md`
-- `docs/specs/universe.md`
+- `docs/spec/lang/numeric/implemented-surface.md` (historical proposal retired)
+- `docs/spec/lang/numeric/implemented-surface.md` (historical proposal retired)
+- `docs/spec/lang/numeric/implemented-surface.md` (historical proposal retired)
+- `docs/spec/lang/numeric/implemented-surface.md` (historical proposal retired)
+- `docs/spec/lang/product/README.md`
+- `docs/spec/lang/objects/impl.md`
+- `docs/spec/lang/objects/traits.md`
+- `docs/spec/universe/README.md`
 - https://docs.python.org/3.13/library/cmath.html
 - https://github.com/python/cpython/blob/3.13/Modules/cmathmodule.c

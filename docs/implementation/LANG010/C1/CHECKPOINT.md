@@ -113,7 +113,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `TypeTest` capability and pre-P1 `Iterable.group`/tuple constructor forms,
   and preserves collection APIs. The required strict baseline rerun is
   recorded below. Follow-up user ruling: preserve the current normative
-  `docs/specs/objects/traits.md` behavior that rejects a conformance when an
+  `docs/spec/lang/objects/traits.md` behavior that rejects a conformance when an
   incompatible inherent selector conflicts, and retain the existing negative
   regression. The proposed witness-precedence change requires an accepted
   specification amendment.
@@ -123,7 +123,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   architectural consultation on how to disposition the required zero-error
   source gate while these remaining diagnostic families stay out of scope.
 - Follow-up disposition (2026-11-04; user-directed): apply the current trait
-  specification. `docs/specs/objects/traits.md:651` says a conflicting
+  specification. `docs/spec/lang/objects/traits.md:651` says a conflicting
   incompatible inherent selector makes the conformance invalid, and
   `telos-semantic/tests/semantic/impls/queries.rs:1048` locks that behavior.
   The consultation's incompatible witness-precedence proposal remains

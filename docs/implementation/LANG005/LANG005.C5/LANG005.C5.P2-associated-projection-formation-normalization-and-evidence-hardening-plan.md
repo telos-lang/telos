@@ -31,7 +31,7 @@ next_plan: LANG005.C5.P3
 
 **Tech stack:** Rust workspace; `telos-ast`; `telos-semantic`; semantic DB/snapshot/query infrastructure; `telos-lsp`/source-index projection as required; `telos-core` only as a compile-time consumer check unless P2 semantic products force a direct lowering adaptation.
 
-**Primary specification:** `docs/specs/objects/traits.md`
+**Primary specification:** `docs/spec/lang/objects/traits.md`
 
 **Checkpoint authority:** `docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md`
 
@@ -133,7 +133,7 @@ The pushed `main` revision above was verified during planning. It is one synchro
 - the checkpoint record is the shared durable state authority;
 - the current C5 checkpoint still records the older `e515219...` planning baseline and `active_plan: null`; T0 must re-ground it for P2 without rewriting historical P1 evidence as though it had been collected at the new revision;
 - the P1 walkthrough/handoff still describe the pre-push dirty-tree state. Their architecture remains useful, but their Git state is historical rather than the current takeover state;
-- `docs/specs/` currently has no root `README.md` despite a generic `AGENTS.md` reference to one. This is a documentation-layout inconsistency, not a P2 blocker. Use the effective named spec `docs/specs/objects/traits.md`.
+- `docs/specs/` currently has no root `README.md` despite a generic `AGENTS.md` reference to one. This is a documentation-layout inconsistency, not a P2 blocker. Use the effective named spec `docs/spec/lang/objects/traits.md`.
 
 ### P1 associated-type authority
 
@@ -290,10 +290,10 @@ Do not re-audit C4 from scratch when the live P1 tree agrees with the handoff.
 ## 4.3 Normative language authority
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 ```
 
-Then read only the effective object/type/callable specs referenced by that file or by a concrete implementation conflict. There is no root `docs/specs/README.md` in the planning baseline.
+Then read only the effective object/type/callable specs referenced by that file or by a concrete implementation conflict. There is no root `docs/spec/README.md` in the planning baseline.
 
 ## 4.4 Production architecture
 
@@ -1000,7 +1000,7 @@ Do not turn these files into projection solvers.
 
 ## 11.3 Expected documentation/state
 
-- `docs/specs/objects/traits.md`
+- `docs/spec/lang/objects/traits.md`
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md`
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md`
 - `LANG005.C5.P2-walkthrough.md`
@@ -3033,7 +3033,7 @@ Make the repository records accurately describe the P2 architecture actually imp
 **Modify:**
 
 ```text
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md
 docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
 this plan metadata only if actual lifecycle state is recorded in-repo by convention

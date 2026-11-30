@@ -25,7 +25,7 @@ Specifications:
   plan, open questions)
 - upstream: [Telosdoc implementation spec](../../implementation-spec/telosdoc/README.md),
   [presentation artifact](../../implementation-spec/telosdoc/presentation-artifact.md)
-- normative documentation language: [docs/specs/telosdoc/](../../specs/telosdoc/README.md)
+- normative documentation language: [docs/specs/telosdoc/](../../spec/telosdoc/README.md)
 - object-model grounding: [ADR-0035](../../decisions/accepted/0035-hierarchy-stability-policy.md)
   (metaclass tower parallel rule), [ADR-0080](../../decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md)
   (product `data` components), [ADR-0015](../../decisions/accepted/0015-class-side-stored-static-fields.md)

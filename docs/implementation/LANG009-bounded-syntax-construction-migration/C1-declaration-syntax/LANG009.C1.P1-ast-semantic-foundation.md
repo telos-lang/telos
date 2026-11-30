@@ -53,7 +53,7 @@ syntax, and no first-class expression-position `Self`.
 - Root `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - `LANG009.C1/CHECKPOINT.md` and this plan.
 - The user-supplied bounded syntax and construction migration brief.
-- `docs/specs/README.md` and effective specs named in the brief.
+- `docs/spec/README.md` and effective specs named in the brief.
 - `docs/decisions/retired/0051-constructors-are-ordinary-class-side-methods.md`
   and `0072-class-and-constructor-decorator-canon.md`.
 - Live AST/parser, semantic signature formation/session publication, and core

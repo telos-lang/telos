@@ -4,8 +4,8 @@
 **Repository:** `telos-lang/telos`  
 **Observed `main`:** `354308559e4d3d8172521390ffa5b782093fad18` — `merge: F01 foreign detached method artifact references`  
 **Observed date:** 2026-10-31  
-**Normative owner:** [Telosc compiler artifact](../../specs/compiler-artifacts/telosc.md)  
-**Semantic owners:** [Static Evaluation](../../specs/static-evaluation.md), [Inference and Annotations](../../specs/typing/inference-and-annotations.md), [Source Declarations](../../specs/source-declarations.md)  
+**Normative owner:** [Telosc compiler artifact](../../spec/compiler/telosc.md)
+**Semantic owners:** [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Inference and Annotations](../../spec/next/typing/inference-and-annotations.md), [Source Declarations](../../spec/lang/objects/source-declarations.md)
 **Companion architecture:** [Static Callable Architecture](static-callable-architecture.md), [Static Value Architecture](static-value-architecture.md), [Const-Native Architecture](const-native-architecture.md)  
 **Implementation program:** [P2 — Static data and the `const` contract](plans/P2-static-data-and-const.md)  
 **Integration contract:** [`C00-static-callable-execution-integration-contract.md`](../../completion-planning/static-evaluation/C00-static-callable-execution-integration-contract.md)
@@ -32,7 +32,7 @@ It owns the implementation design for:
 - compiler-database integration;
 - deterministic recursive-call graph hashing.
 
-This is not the normative wire-format specification. `docs/specs/compiler-artifacts/telosc.md` remains authoritative.
+This is not the normative wire-format specification. `docs/spec/compiler/telosc.md` remains authoritative.
 
 The principal architectural laws are:
 
@@ -127,7 +127,7 @@ At the observed revision, the normative model is ahead of the concrete artifact 
 
 ### 3.1 Normative `STATIC_BODIES` tag is reserved; implementation is not landed
 
-[Telosc](../../specs/compiler-artifacts/telosc.md) now reserves section tag **8**
+[Telosc](../../spec/compiler/telosc.md) now reserves section tag **8**
 for `STATIC_BODIES` and section schema **1** for the initial portable static
 callable encoding.
 

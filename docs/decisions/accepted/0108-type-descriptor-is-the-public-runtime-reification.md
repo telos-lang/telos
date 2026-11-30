@@ -5,7 +5,7 @@
 - Supersedes: none
 - Amends: [TDR-0101](./0101-classifiers-are-proper-types.md) §5 (the `shape` protocol member) and §7 (runtime `TypeShape` reflection)
 - Depends on: [TDR-0080](./0080-data-is-a-nominal-transparent-immutable-value-product.md), [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0101](./0101-classifiers-are-proper-types.md)
-- Related specifications: [Type Values](../../specs/typing/type-values.md), [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md), [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.type-value`](../../specs/typing/type/type.type-value.md)
+- Related specifications: [Type Values](../../spec/lang/typing/type-values.md), [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md), [Type-Level and Static Domains](../../spec/lang/typing/type-level-domains.md), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md)
 
 ## Context
 
@@ -32,7 +32,7 @@ The public runtime descriptor for a reified semantic type is the source-owned
 identity and every exact generic argument in declaration order, including phantom
 arguments. Its generic metadata records canonical parameter identity, kind, variance, and
 normalized bounds. Descriptor and metadata observation follows the capability and
-authority rules in [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md).
+authority rules in [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md).
 
 `TypeShape`, `Argument`, and `CallableShape` are not public runtime reification forms. The
 type-value protocol has no `shape` member. Static evaluation may continue to use internal

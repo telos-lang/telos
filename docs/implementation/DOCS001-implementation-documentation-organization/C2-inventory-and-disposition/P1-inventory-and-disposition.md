@@ -24,7 +24,7 @@ dispositions before moving additional documents.
 
 - `docs/impl/`
 - `docs/work/pending/`
-- `docs/work/deferred/`
+- `docs/tasks/evidence/imported/deferred/`
 - `docs/work/completed/`
 - `docs/work/analyses/`
 - `docs/work/logs/`

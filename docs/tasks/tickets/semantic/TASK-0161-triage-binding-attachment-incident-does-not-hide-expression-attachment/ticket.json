@@ -1,0 +1,42 @@
+{
+  "id": "TASK-0161",
+  "area": "semantic",
+  "title": "Triage binding_attachment_incident_does_not_hide_expression_attachment",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment` | `tests/semantic/integration/advisory_analysis.rs:241:5` | fixture should retain binding attachment incident | unreached (baseline run stopped) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment",
+    "command": "cargo test -p telos-semantic --test semantic semantic::integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0161-triage-binding-attachment-incident-does-not-hide-expression-attachment"
+}

@@ -181,10 +181,10 @@ docs/implementation/COLL006/COLL006.C1/COLL006.C1.P7-handoff.md
 ### 4.3 Normative specifications and decisions
 
 ```text
-docs/specs/README.md
+docs/spec/README.md
 docs/specs/collection-families.md
-docs/specs/objects/data-objects.md
-docs/specs/source-declarations.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/source-declarations.md
 
 docs/decisions/README.md
 docs/decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md
@@ -208,8 +208,8 @@ telos-core/core/universe/src/object/object.telos
 telos-core/src/compiler/lib/expr.rs
 telos-semantic/src/checker/expression.rs
 
-docs/internals/data-representation/03-data-classes-and-records.md
-docs/internals/data-representation/04-adt-enum-variants.md
+docs/spec/arch/data-representation/03-data-classes-and-records.md
+docs/spec/arch/data-representation/04-adt-enum-variants.md
 telos-core/src/vm/data.rs
 ```
 

@@ -67,7 +67,7 @@ ordinary source `Internal` members. No new dunder semantics were introduced.
 
 ## Specification and decision records
 
-- Added authoritative [`docs/specs/source-declarations.md`](../../../specs/source-declarations.md).
+- Added authoritative [`docs/spec/lang/objects/source-declarations.md`](../../../spec/lang/objects/source-declarations.md).
 - Added accepted [`TDR-0082`](../../../decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md), superseding the relevant TDR-0076 implementation-namespace clauses.
 - Updated the specification index/current mirror pointer, declaration grammar,
   class/allocator examples, and TextMate grammar. Historical attribute drafts

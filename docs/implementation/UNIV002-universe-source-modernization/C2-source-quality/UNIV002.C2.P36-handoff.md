@@ -13,7 +13,7 @@ verification: FOCUSED_TESTED
 
 P36 is complete at source commit `0fb428dd36208dad578e53f090f0f68efbebeb0a`.
 It changed only the `FloatReduction.log1mexp` summary comment to state the
-accepted domain and special cases from `docs/specs/numeric-math.md` §3.
+accepted domain and special cases from `docs/spec/universe/math.md` §3.
 
 The exact diff, scoped whitespace check, and committed-tree inventory
 reconciliation passed. The source tree retains 174 MOD1 `.telos` paths and 21

@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0069",
+  "area": "semantic",
+  "title": "Closed after normative review: fixed-entry projections are not whole-shape projections",
+  "kind": "bug",
+  "status": "rejected",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "INC-006"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-10-12/incidents/INC-006-open-product-lane-projections-erase-remainders.md",
+      "section": "",
+      "note": "**Status:** **CLEARED / withdrawn — not a confirmed incident**\n**Severity:** None (no defect established)\n**Confidence:** High that the originally alleged contradiction is unsupported",
+      "original_path": "docs/audit/type-system-2026-10-12/incidents/INC-006-open-product-lane-projections-erase-remainders.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0069-closed-after-normative-review-fixed-entry-projections-are-not-whole-shap"
+}

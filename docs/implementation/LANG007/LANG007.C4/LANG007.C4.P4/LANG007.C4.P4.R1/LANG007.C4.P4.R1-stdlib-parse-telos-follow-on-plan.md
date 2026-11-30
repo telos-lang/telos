@@ -183,20 +183,20 @@ packages/parse/src/text.telos
 
 ## 4. Normative authorities
 
-- `docs/specs/README.md` — specification ownership and precedence.
-- `docs/specs/objects/values.md` — every observable value is a language object;
+- `docs/spec/README.md` — specification ownership and precedence.
+- `docs/spec/lang/objects/values.md` — every observable value is a language object;
   objecthood does not require heap allocation.
-- `docs/specs/vm/values-and-objects.md` — value representation and exhaustive
+- `docs/spec/arch/data-representation/01-value-representation.md` — value representation and exhaustive
   obligations for new immediate/heap forms.
-- `docs/specs/universe.md` — one canonical Universe source identity; native
+- `docs/spec/universe/README.md` — one canonical Universe source identity; native
   metadata enriches declarations and is not a second declaration database.
-- `docs/specs/static-evaluation.md` — static values are distinct from runtime
+- `docs/spec/lang/typing/static-evaluation.md` — static values are distinct from runtime
   `Value`; any static `Char` representation must follow that boundary.
-- `docs/specs/associated-types.md` — trait-owned associated declarations and
+- `docs/spec/lang/typing/associated-types.md` — trait-owned associated declarations and
   conformance evidence.
-- `docs/specs/structural-products.md` — Tuple/product semantics; Tuple is not a
+- `docs/spec/lang/product/recognized-products.md` — Tuple/product semantics; Tuple is not a
   replacement for a variable-length homogeneous sequence.
-- `docs/specs/vm/products.md` — product representation if Char or snapshots cross
+- `docs/spec/arch/data-representation/README.md` — product representation if Char or snapshots cross
   product/materialization boundaries.
 - `docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md` — shared C4
   state and lifecycle authority.
@@ -205,7 +205,7 @@ packages/parse/src/text.telos
 
 No current authoritative specification defines `Char` or single-quoted
 character literals. P11 must create or amend the owning normative specification
-before implementation. It must update `docs/specs/README.md` if a new semantic
+before implementation. It must update `docs/spec/README.md` if a new semantic
 owner is introduced. The implementer must verify whether a newer text/value
 specification exists first; a wiki, plan, fixture, or native implementation
 cannot be the sole authority.
@@ -507,7 +507,7 @@ work.
 
 ```text
 authoritative Char/literal specification selected by the authority audit
-docs/specs/README.md, if a new owner is created
+docs/spec/README.md, if a new owner is created
 telos-ast/src/token.rs
 telos-ast/src/lexer.rs
 telos-ast/src/ast.rs

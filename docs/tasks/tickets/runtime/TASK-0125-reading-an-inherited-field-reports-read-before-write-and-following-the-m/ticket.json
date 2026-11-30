@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0125",
+  "area": "runtime",
+  "title": "Reading an inherited field reports \"Read-before-write\", and following the message's advice silently creates a second slot",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "major",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E006"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E006-inherited-field-diagnostic-shadowing.md",
+      "section": "",
+      "note": "- **Status:** OPEN — confirmed 2026-07-20 (reproduced under `target/debug/telos`, both halves)\n- **Severity:** major — diagnostics defect whose implied remedy introduces silent field shadowing. The *runtime* behaviour is spec-correct at every step; the defect is the path a user is steered down.",
+      "original_path": "docs/work/errors/E006-inherited-field-diagnostic-shadowing.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0125-reading-an-inherited-field-reports-read-before-write-and-following-the-m"
+}

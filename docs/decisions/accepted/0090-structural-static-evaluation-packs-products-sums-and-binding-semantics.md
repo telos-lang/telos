@@ -6,11 +6,11 @@
 - Supersedes the current binding/field semantics of [TDR-0052](../retired/let-const-bindings-and-field-mutability.md).
 - Extends the structural type-level work of TDR-0083 through TDR-0088.
 - Related specifications:
-  - [Bindings and Fields](../../specs/bindings-and-fields.md)
-  - [Static Evaluation](../../specs/static-evaluation.md)
-  - [Structural Products](../../specs/structural-products.md)
-  - [Structural Sums](../../specs/structural-sums.md)
-  - [Arguments and Parameters](../../specs/callables/arguments.md)
+  - [Bindings and Fields](../../spec/lang/objects/bindings-and-fields.md)
+  - [Static Evaluation](../../spec/lang/typing/static-evaluation.md)
+  - [Structural Products](../../spec/lang/product/recognized-products.md)
+  - [Structural Sums](../../spec/lang/product/sums-and-variants.md)
+  - [Arguments and Parameters](../../spec/lang/callables/arguments.md)
 
 > **Amendment Note (`INC-P3-2` — 2026-10-05):** During the implementation of
 > `LANG007.C4.P3`, the original formulation in this decision suggesting a hard public

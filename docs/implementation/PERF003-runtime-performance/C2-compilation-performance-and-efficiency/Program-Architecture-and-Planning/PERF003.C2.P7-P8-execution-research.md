@@ -59,5 +59,5 @@ Implementation checks run serially at coherent owning-layer seams, using pinned 
 - Existing P7 detailed implementation plan, §§16–25 and predecessor inventory task.
 - `P7/PERF003.C2.P7-handoff.md` and walkthrough, including latest T4/T5 continuation.
 - `Program-Architecture-and-Planning/PERF003.C2-P1-P9-universe-telosc-program-handoff.md`, P8 outline.
-- `docs/specs/compiler-artifacts/telosc.md`, `docs/specs/README.md`, Universe and VM topic owners.
+- `docs/spec/compiler/telosc.md`, `docs/spec/README.md`, Universe and VM topic owners.
 - `docs/workflow/implementation-record-lifecycle-convention.md`, principal architect doctrine, and patch-grade plan schema.

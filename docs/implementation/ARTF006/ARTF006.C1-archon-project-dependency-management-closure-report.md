@@ -1955,7 +1955,7 @@ Do not make `Lockfile::save_to_dir` the normal resolver integration path; transa
 
 ```text
 docs/implementation-spec/toolchain/registry-backend.md
-docs/specs/toolchain/local-registry.md
+docs/spec/toolchain/local-registry.md
 ```
 
 rather than creating a parallel API.

@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0152",
+  "area": "semantic",
+  "title": "Triage contextual_product_components_propagate_to_nested_literals",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::structural::contextual_product_components_propagate_to_nested_literals` | `tests/semantic/capabilities/structural.rs:175:5` | assertion `left == right` failed | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::structural::contextual_product_components_propagate_to_nested_literals",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::structural::contextual_product_components_propagate_to_nested_literals",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0152-triage-contextual-product-components-propagate-to-nested-literals"
+}

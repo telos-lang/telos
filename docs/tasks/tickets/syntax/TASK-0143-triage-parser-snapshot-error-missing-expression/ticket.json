@@ -1,0 +1,36 @@
+{
+  "id": "TASK-0143",
+  "area": "syntax",
+  "title": "Triage parser snapshot: error_missing_expression",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-009"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/issues/F-009-ast-snapshot-module-token.md",
+      "section": "",
+      "note": "Historical snapshot failure; baseline unconfirmed.",
+      "original_path": "docs/failures/issues/F-009-ast-snapshot-module-token.md"
+    }
+  ],
+  "acceptance": "Re-run cargo test -p telos-ast --test integration parser::error_missing_expression -- --exact --nocapture; confirm exactly one selected test and compare current parser contract before updating a snapshot.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-ast",
+    "target": "integration",
+    "name": "parser::error_missing_expression",
+    "command": "cargo test -p telos-ast --test integration parser::error_missing_expression -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/syntax/TASK-0143-triage-parser-snapshot-error-missing-expression"
+}

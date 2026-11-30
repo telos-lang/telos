@@ -199,7 +199,7 @@ header-dependent products are invalidated.
 On 2026-09-23 the user accepted rejection of declaration-signature cycles crossing
 transparent aliases and source type-member signatures, with a deterministic
 diagnostic, while preserving ordinary symbolic projection normalization. The
-`docs/specs/type-members.md` amendment makes the source rule normative. The plan
+`docs/spec/lang/typing/type-members.md` amendment makes the source rule normative. The plan
 requires topological ordering, withheld products for cycle participants, one
 diagnostic per component anchored to its lowest stable declaration identity, and
 invalidation/rechecking of the affected component and dependents. The dependency

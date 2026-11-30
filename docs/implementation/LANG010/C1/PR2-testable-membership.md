@@ -31,9 +31,9 @@ when its static type is `Testable<B>`, and the source type-test operation,
 `Testable.admits`, and `Testable.narrow` use one certified membership model.
 The right operand is evaluated after the subject and exactly once. A successful
 test refines a subject of type `A` to `A & B`. See
-[Type Tests](../../../specs/typing/type-tests.md) §§4.4 and 29,
-[Type Values](../../../specs/typing/type-values.md) §§6 and 10, and
-[Traits](../../../specs/objects/traits.md).
+[Type Tests](../../../spec/lang/typing/type-tests.md) §§4.4 and 29,
+[Type Values](../../../spec/lang/typing/type-values.md) §§6 and 10, and
+[Traits](../../../spec/lang/objects/traits.md).
 
 ## Design work before implementation
 

@@ -7,7 +7,7 @@ This document defines the portable Telosdoc representation carried by the existi
 Normative retention behavior is specified in:
 
 ```text
-docs/specs/telosdoc/artifact-retention.md
+docs/spec/telosdoc/artifact-retention.md
 ```
 
 ---

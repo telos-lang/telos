@@ -22,7 +22,7 @@ worktree contains both this task and completed concurrent semver/String work:
 M Archon.lock
 M artifacts/universe.telosc
 M docs/completion-planning/static-evaluation/CHECKPOINT.md
-M docs/specs/text.md
+M docs/spec/universe/text.md
 M packages/universe/src/scalar/string.telos
 M telos-core/src/modules/compile.rs
 M telos-core/src/primitive/string.rs
@@ -230,7 +230,7 @@ The current tree corrects that work as follows:
   implements static byte lookup/slicing.
 - `telos-native-surface/src/generated.rs` was regenerated with
   `telos-native-surface-gen`.
-- `docs/specs/text.md` calls these operations `const native`.
+- `docs/spec/universe/text.md` calls these operations `const native`.
 
 The following commands passed after that correction:
 

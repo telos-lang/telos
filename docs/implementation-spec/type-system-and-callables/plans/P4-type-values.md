@@ -6,9 +6,9 @@
 | Phases | 4 (`universe.typing` facades and closed type algebra), 5 (runtime type values) |
 | Depends on | P1 phase 1 and 2a; P2 phase 2b; canonical Universe typing-builtin identity; P2 const-native registry infrastructure only (full P2 phase 7 may complete later) |
 | Unblocks | P5 membership kernel; completion of P2 phase 7 `const` agreement; complete `.type` semantics; runtime `is` over first-class type values |
-| Normative authority | [`docs/specs/typing/type-values.md`](../../../specs/typing/type-values.md); [`docs/specs/typing/runtime-reflection.md`](../../../specs/typing/runtime-reflection.md); [`type.type-value`](../../../specs/typing/type/type.type-value.md); [`type.identity`](../../../specs/typing/type/type.identity.md); [`type.intersection`](../../../specs/typing/type/type.intersection.md); [`type.normalization`](../../../specs/typing/type/type.normalization.md); [Type-Level and Static Domains](../../../specs/type-level-domains.md); [Static Evaluation](../../../specs/static-evaluation.md); [Values](../../../specs/objects/values.md) |
+| Normative authority | [`docs/spec/lang/typing/type-values.md`](../../../spec/lang/typing/type-values.md); [`docs/spec/lang/reflection/runtime-typing.md`](../../../spec/lang/reflection/runtime-typing.md); [`type.type-value`](../../../spec/lang/typing/type/type.type-value.md); [`type.identity`](../../../spec/lang/typing/type/type.identity.md); [`type.intersection`](../../../spec/lang/typing/type/type.intersection.md); [`type.normalization`](../../../spec/lang/typing/type/type.normalization.md); [Type-Level and Static Domains](../../../spec/lang/typing/type-level-domains.md); [Static Evaluation](../../../spec/lang/typing/static-evaluation.md); [Values](../../../spec/lang/objects/values.md) |
 | Decisions | TDR-0095, TDR-0096, TDR-0097, TDR-0098, TDR-0100, TDR-0101, TDR-0103 |
-| Draft input | [`type-values-runtime.md`](../type-values-runtime.md), reconciled with the normative authority and identity rules in [`Type Values`](../../../specs/typing/type-values.md) (`RT-OBSERVATION-AUTHORITY`, `RT-IDENTITY-AUTHORITY-INDEPENDENT`) and the current P1/P2 plan interfaces |
+| Draft input | [`type-values-runtime.md`](../type-values-runtime.md), reconciled with the normative authority and identity rules in [`Type Values`](../../../spec/lang/typing/type-values.md) (`RT-OBSERVATION-AUTHORITY`, `RT-IDENTITY-AUTHORITY-INDEPENDENT`) and the current P1/P2 plan interfaces |
 | State | [`implementation-state.md`](../implementation-state.md) §2–§3 |
 | Baseline audited | `main` at `34271d9db016436b3c311e56dee6b4d0f2866292` (`feat: implement type domains and typing builtins`); current workspace revision is recorded in [`implementation-state.md`](../implementation-state.md#8-working-environment) and must be checked before execution |
 
@@ -2452,7 +2452,7 @@ git diff --check
 and the type registry validator if still present:
 
 ```bash
-python3 docs/specs/typing/tools/validate_registry.py
+python3 docs/spec/lang/typing/tools/validate_registry.py
 ```
 
 ---

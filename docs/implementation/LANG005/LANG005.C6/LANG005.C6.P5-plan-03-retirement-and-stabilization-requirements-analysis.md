@@ -61,9 +61,9 @@ Part III must be executed under the following authority order.
 
 1. `LANG005.C6.P5-plan-00-shared-header.md`
 2. `LANG005.C6.P5-requirements-analysis.md`
-3. `docs/specs/iterator.md`
+3. `docs/spec/next/iteration/iterator.md`
 4. P4 canonical `Iterator` / `Iterable` trait law in `telos-core/core/universe/src/collections/iterator_laws.telos`
-5. ratified current callable/argument specifications, especially `docs/specs/callables/arguments.md`
+5. ratified current callable/argument specifications, especially `docs/spec/lang/callables/arguments.md`
 6. actual live repository behavior at the implementation revision
 
 ## 1.2 Predecessor contracts
@@ -82,7 +82,7 @@ The following may explain why the current code looks the way it does, but may no
 - ADR 0029 cursor protocol;
 - ADR 0041 bare-cursor / runtime Iterable root;
 - historical COLL001/COLL004 iterator-pipeline implementation documents that specify reusable stateless cursor descriptors;
-- `../../../__unstructured__/spec/current/iteration.md` cursor wording where it conflicts with `docs/specs/iterator.md` and the final P5 requirements;
+- `../../../__unstructured__/spec/current/iteration.md` cursor wording where it conflicts with `docs/spec/next/iteration/iterator.md` and the final P5 requirements;
 - `../../../__unstructured__/spec/iterator.md` where it reflects the pre-P5 class/cursor model.
 
 Historical records should normally remain historical rather than being rewritten to pretend the old decision never existed.

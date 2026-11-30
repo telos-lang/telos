@@ -7,7 +7,7 @@
 - Supersedes: none
 - Amends: [TDR-0099](./0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md) module-function declaration and export-surface assumptions
 - Depends on: [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md), [TDR-0038](./0038-module-import-relative-path-whole-module-binding.md), [TDR-0099](./0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md)
-- Related specifications: [Module Functions](../../specs/callables/functions.md), [Selectors](../../specs/callables/selectors.md), [Dispatch](../../specs/callables/dispatch.md), [References](../../specs/callables/references.md), [Reflection](../../specs/callables/reflection.md)
+- Related specifications: [Module Functions](../../spec/lang/callables/functions.md), [Selectors](../../spec/lang/dispatch/selectors.md), [Dispatch](../../spec/lang/dispatch/README.md), [References](../../spec/lang/callables/references.md), [Reflection](../../specs/callables/reflection.md)
 - Implementation plan: [P3 — Module Functions](../../implementation-spec/type-system-and-callables/plans/P3-module-functions.md)
 
 ## Context

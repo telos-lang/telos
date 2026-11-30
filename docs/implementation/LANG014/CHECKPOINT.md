@@ -142,7 +142,7 @@ public route authority; the compiler and VM consume those published products.
   semantic/core/LSP checks each fail on the same 34 stale route/export API
   errors. No production source was changed before this census.
 - P2 P0: TDR-0107 records the hidden receiver and exact-selector contribution
-  rules; `docs/specs/callables/functions.md` now names it as an active decision.
+  rules; `docs/spec/lang/callables/functions.md` now names it as an active decision.
 - P2 P1: `cargo check -j 2` passes for `telos-semantic`, `telos-core`, and
   `telos-lsp` after migrating route consumers and stale test fixtures.
 - P2 P1: `cargo test -j 2 -p telos-modules --test interface_extraction`
@@ -342,7 +342,7 @@ unverified.
 
 The user authorized implementation of all three bottom forms:
 `unsupported()`, `unreachable()`, and `unimplemented()`. The architectural
-design is recorded in [Bottom Intrinsics](../../specs/bottom-intrinsics.md),
+design is recorded in [Bottom Intrinsics](../../spec/lang/intrinsics/README.md),
 with the implementation contract in the
 [P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) and the
 completion plan at [LANG014-C1-P3-bottom-intrinsics-completion-plan.md](LANG014-C1-P3-bottom-intrinsics-completion-plan.md).

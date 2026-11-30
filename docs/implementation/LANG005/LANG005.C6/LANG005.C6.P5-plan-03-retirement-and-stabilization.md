@@ -183,12 +183,12 @@ LANG005.C6.P5-handoff.md
 Normative reads:
 
 ```text
-docs/specs/iterator.md
-docs/specs/callables/arguments.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
+docs/spec/next/iteration/iterator.md
+docs/spec/lang/callables/arguments.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
 ```
 
 Task-local live reads:
@@ -270,7 +270,7 @@ same-function direct-jump break/continue
 
 ## 4.3 Positional `*`
 
-`docs/specs/callables/arguments.md` requires:
+`docs/spec/lang/callables/arguments.md` requires:
 
 ```text
 Unit  -> zero positional values
@@ -1552,7 +1552,7 @@ examples/sheetcalc current docs
 .agents/skills/language-design/telos/overlay.md
 ```
 
-Where `docs/specs/iterator.md` is the newer normative authority, current/guide text should align with it rather than creating a second slightly different model.
+Where `docs/spec/next/iteration/iterator.md` is the newer normative authority, current/guide text should align with it rather than creating a second slightly different model.
 
 Update expansion docs to retain:
 

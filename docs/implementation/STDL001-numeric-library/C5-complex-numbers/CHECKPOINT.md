@@ -225,7 +225,7 @@ mismatch; see the LANG007 walkthrough, handoff, and generic-reification incident
 
 `STDL001.C5.P1` is COMPLETE / IMPLEMENTED / FOCUSED_TESTED.
 `docs/specs/complex-numbers.md` owns the accepted public numeric contract and is
-indexed by `docs/specs/README.md`. The value specification records D9 Int
+indexed by `docs/spec/README.md`. The value specification records D9 Int
 exactness. Adaptation/license notices remain beside the source kernels.
 
 The walkthrough and handoff record stable interfaces, amendments and exact

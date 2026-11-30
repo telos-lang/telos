@@ -70,7 +70,7 @@ implemented and focused-tested. Continue with the still-open T4 and T8 gates, th
    are also participants; withhold participant products and emit one deterministic
    `TypeSignatureCycle` per component. Alias-only and header-only cycle behavior remains
    unchanged. Ordinary stuck symbolic projection normalization remains valid. The
-   normative rule is in `docs/specs/type-members.md`.
+   normative rule is in `docs/spec/lang/typing/type-members.md`.
 5. **T6:** associated `type data` on runtime `data` owners is declared in an unguarded
    inherent `impl`, not in the representation body or a conformance impl. Owner-plus-
    name is declaration identity; the impl is provenance only.

@@ -19,7 +19,7 @@ verification: FOCUSED_TESTED
 
 ## Inherited decisions and limits
 
-- `docs/specs/numeric-math.md` is normative for the Float reduction contract.
+- `docs/spec/universe/math.md` is normative for the Float reduction contract.
   P24 documented it; no implementation or verification status changed.
 - `STDL001.C9.P1` established the `universe.math` ownership boundary, but
   Telos source and runtime acceptance remain unverified.
@@ -35,7 +35,7 @@ verification: FOCUSED_TESTED
 
 Continue math documentation with a one-line Category A comment above
 `IntegerMath.isqrt` in `packages/universe/src/math/integer.telos`. The normative
-contract is in `docs/specs/numeric-math.md`, “Integer algorithms”: the result
+contract is in `docs/spec/universe/math.md`, “Integer algorithms”: the result
 is the floor of the square root for nonnegative input, and negative input is
 invalid. The live method raises `ArgumentError` for negative input. Preserve
 the algorithm, API, integer ownership, and C9 verification state.
@@ -45,5 +45,5 @@ the algorithm, API, integer ownership, and C9 verification state.
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md`
 - `docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P25-isqrt-documentation.md`
 - `docs/implementation/STDL001-numeric-library/C9-math-foundation/CHECKPOINT.md`
-- `docs/specs/numeric-math.md`
+- `docs/spec/universe/math.md`
 - `packages/universe/src/math/integer.telos`

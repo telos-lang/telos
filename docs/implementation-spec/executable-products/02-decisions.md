@@ -21,7 +21,7 @@ product chain (XM-V6). So each package generation has one canonical
 digest.
 
 *Why.* The toolchain requires one atomic artifact per package generation
-(`docs/specs/toolchain/README.md` §7) and says target products derive from
+(`docs/spec/toolchain/README.md` §7) and says target products derive from
 that generation (`builds-artifacts-and-caches.md`, "Package generation
 versus target product"). Library bytecode is target-independent, so it
 belongs to the generation. Keeping it in the same container means one

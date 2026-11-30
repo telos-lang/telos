@@ -292,7 +292,7 @@ The authoritative language/platform specification corpus is:
 docs/specs/
 ```
 
-per `docs/specs/README.md`.
+per `docs/spec/README.md`.
 
 Historical material under:
 
@@ -1430,7 +1430,7 @@ rename it.
 At the live baseline:
 
 ```text
-docs/specs/objects/data-objects.md
+docs/spec/lang/product/README.md
 ```
 
 defines `data` as product-shaped data objects and explicitly distinguishes it from enum.
@@ -1438,7 +1438,7 @@ defines `data` as product-shaped data objects and explicitly distinguishes it fr
 Meanwhile:
 
 ```text
-docs/specs/objects/enums.md
+docs/spec/lang/objects/enums.md
 ```
 
 defines `enum` as the canonical closed-sum declaration.
@@ -1499,7 +1499,7 @@ universe.md
 
 The exact filenames are flexible.
 
-The ownership map in `docs/specs/README.md` must be coherent.
+The ownership map in `docs/spec/README.md` must be coherent.
 
 ### 29.2 No parallel current specs
 

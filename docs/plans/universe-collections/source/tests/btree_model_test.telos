@@ -1,0 +1,52 @@
+//! Differential fixtures comparing BTreeMap with the independent IntMapModel.
+
+from universe.collection.btree_map import BTreeMap
+from testkit import test
+from testkit.assertions import expectEqual
+from .btree_model import IntMapModel
+
+fn assertEquivalent(_ map: BTreeMap<Int, Int>, _ model: IntMapModel<Int>) -> Unit {
+  map.validateInvariants
+  expectEqual(map.size, model.size)
+
+  let cursor = map.iter
+  let mut index = 0
+  while let Option::Some(entry) = cursor.next {
+    let expected = model.entryAt(index)
+    expectEqual(entry.key, expected.key)
+    expectEqual(entry.value, expected.value)
+    index = index + 1
+  }
+  expectEqual(index, model.size)
+}
+
+@test
+fn deterministicMixedOperationTraceMatchesModel() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let model = IntMapModel<Int>()
+  let mut state = 17
+  let mut step = 0
+
+  while step < 10000 {
+    // Small deterministic LCG-like recurrence using only ordinary Int ops.
+    state = (state * 1103515245 + 12345) % 2147483647
+    let key = state % 1024
+    let operation = state % 5
+
+    if operation < 3 {
+      let value = step * 7 + key
+      map = map.setting(value, for: key)
+      model.set(value, for: key)
+    } else {
+      map = map.removing(key)
+      model.remove(key)
+    }
+
+    if step % 37 == 0 {
+      assertEquivalent(map, model)
+    }
+    step = step + 1
+  }
+
+  assertEquivalent(map, model)
+}

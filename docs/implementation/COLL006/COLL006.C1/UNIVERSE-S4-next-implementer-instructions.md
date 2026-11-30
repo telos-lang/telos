@@ -47,7 +47,7 @@ Completed shadow owners:
 
 ### 0.2 Explicitly in scope
 
-1. Correct ambiguous **production-active vs future-target** identity assertions in `docs/specs/universe.md` without rejecting the approved target architecture.
+1. Correct ambiguous **production-active vs future-target** identity assertions in `docs/spec/universe/README.md` without rejecting the approved target architecture.
 2. Establish a **non-invasive shadow parser and source-interface verification** mechanism, capable of inspecting the new physical tree without activating it in the compiler or VM.
 3. Inventory the entire existing `collections/iterator_laws.telos` and its source clients, then reorganize its interfaces and adapters under `universe.collections.iteration`.
 4. Update shadow-only import/expose/export relationships, package facades, declaration identity ledgers, and provenance.
@@ -76,7 +76,7 @@ packages/universe/docs/module-map.md
 packages/universe/docs/dependency-graph.md
 packages/universe/docs/legacy-sync.md
 
-docs/specs/universe.md
+docs/spec/universe/README.md
 packages/universe/src/.telos
 packages/universe/src/collections/.telos
 packages/universe/src/collections/iterator_laws.telos
@@ -145,7 +145,7 @@ If an invariant requires currently absent compiler functionality, isolate the ga
 
 ### 3.1 Confirmed defect
 
-`docs/specs/universe.md` currently declares target identities such as `universe.scalar.int::Int`, `universe.option::Option`, and `universe.result::Result` as canonical without clearly stating that production code at this branch still uses their prior modules. The migration ledger correctly acknowledges the discrepancy. This can mislead agents implementing `PERF003` against current production metadata.
+`docs/spec/universe/README.md` currently declares target identities such as `universe.scalar.int::Int`, `universe.option::Option`, and `universe.result::Result` as canonical without clearly stating that production code at this branch still uses their prior modules. The migration ledger correctly acknowledges the discrepancy. This can mislead agents implementing `PERF003` against current production metadata.
 
 ### 3.2 Required correction
 
@@ -608,7 +608,7 @@ The performance branch has independently advanced to `c0155584972ec8c9f0960e411a
 
 - The shadow tree is the primary source-edit surface; this minimizes direct Git conflicts.
 - A full merge can still encounter preexisting unrelated changes elsewhere in `feat/telos-collections`.
-- Newly authored `docs/specs/universe.md` status clarification should be narrowly scoped, not a wholesale normative rewrite.
+- Newly authored `docs/spec/universe/README.md` status clarification should be narrowly scoped, not a wholesale normative rewrite.
 - The actual cutover owner must later reconcile `ModuleId`/prelude/native mappings and compiled artifact fingerprints against the **then-consolidated** compiler architecture.
 - Never use `git merge` success as evidence that semantic identity migration is safe.
 

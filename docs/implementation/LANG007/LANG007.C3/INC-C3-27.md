@@ -144,8 +144,8 @@ Anchors:
   `List<T>.new() -> List<T>` declaration.
 - `telos-core/core/universe/src/collections/range.telos`: the
   `RangeIterator::toList` body.
-- `docs/specs/objects/data-objects.md` and
-  `docs/specs/objects/enums.md`: Dynamic-boundary/non-erasure rules concern
+- `docs/spec/lang/product/README.md` and
+  `docs/spec/lang/objects/enums.md`: Dynamic-boundary/non-erasure rules concern
   already-established applied runtime identity but do not explicitly settle
   static formation of an application whose written argument is Dynamic.
 

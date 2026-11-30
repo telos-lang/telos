@@ -53,7 +53,7 @@ and `archon check --toolchain . --manifest-path packages/universe/Archon.toml`
 completed with no errors on 2026-10-27.
 
 The earlier `Pack2<***: T>` reproducer is invalid under the normative rule in
-[`structural-products.md`](../../../specs/structural-products.md#21-pack-types-and-remainders):
+[`structural-products.md`](../../../spec/lang/product/recognized-products.md#21-pack-types-and-remainders):
 typed remainder applications are reserved for canonical intrinsic `Pack`.
 The earlier ordinary-project lowering failure is avoided by the selected
 canonical boundary route; it does not justify semantic path checks or identity

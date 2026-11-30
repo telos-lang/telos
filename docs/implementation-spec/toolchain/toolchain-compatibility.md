@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 
-**Product contract:** [`docs/specs/toolchain/toolchain-compatibility.md`](../../specs/toolchain/toolchain-compatibility.md)
+**Product contract:** [`docs/spec/toolchain/toolchain-compatibility.md`](../../spec/toolchain/toolchain-compatibility.md)
 
 **Current-source delta:** `telos-toolchain-info::compatibility_digest` hashes header fields and ABI constants. It includes `PORTABLE_BYTECODE_ABI_V1`, while `ExecutableCompatibilityV1::current` emits V2, and it omits the executable record's `native_executable_abi_digest` and `compilation_profile`. The current generation-manifest validator therefore does not yet implement the product compatibility vector below.
 

@@ -404,15 +404,15 @@ all checkpoint amendments/consultations recorded since this plan was authored
 docs/implementation/LANG007/LANG007.C2/LANG007.C2-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C2/LANG007.C2.P3-walkthrough.md
 
-docs/specs/README.md
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md or its live successor
-docs/specs/objects/impl.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/associated-types.md
-docs/specs/structural-products.md
-docs/specs/universe.md
+docs/spec/README.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md or its live successor
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/universe/README.md
 live GADT/pattern/exact-case owning specs
 
 telos-semantic/tests/semantic/README.md
@@ -1158,7 +1158,7 @@ objects/data-objects.md -> data is product-only
 
 while a third document claims otherwise.
 
-Update the `docs/specs/README.md` ownership map and all active dependent specs. Do not mass-rewrite historical implementation records merely to make them look current.
+Update the `docs/spec/README.md` ownership map and all active dependent specs. Do not mass-rewrite historical implementation records merely to make them look current.
 
 ### 7.20 Runtime/resource boundary
 
@@ -1417,18 +1417,18 @@ T1 must produce the exact completed-P2 path manifest before T5/T7.
 Expected:
 
 ```text
-docs/specs/README.md
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md or replacement/renamed owner
-docs/specs/objects/impl.md
-docs/specs/objects/values.md
-docs/specs/objects/traits.md where case examples exist
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/associated-types.md
-docs/specs/generic-constraints.md
-docs/specs/structural-products.md
-docs/specs/universe.md
+docs/spec/README.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md or replacement/renamed owner
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/values.md
+docs/spec/lang/objects/traits.md where case examples exist
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/universe/README.md
 docs/specs/callables/families.md / references.md where associated constructors are discussed
 
 LANG007.C3-CHECKPOINT.md
@@ -1811,7 +1811,7 @@ telos-core native/Universe source census
 Universe package/source catalog
 telos-lsp backend/request registrations/tests
 tools/telos-vscode grammar/tests
-docs/specs/README.md
+docs/spec/README.md
 ```
 
 **Modify:**
@@ -2719,7 +2719,7 @@ Make `docs/specs/` describe the actual final C3 language/platform model with one
 
 - final implementation behavior;
 - accepted C3 requirements/guidance;
-- current `docs/specs/README.md` ownership map.
+- current `docs/spec/README.md` ownership map.
 
 ### Produces
 
@@ -2739,18 +2739,18 @@ enum is not described as a current canonical declaration form
 Audit/update active references in:
 
 ```text
-docs/specs/README.md
-docs/specs/objects/data-objects.md
-docs/specs/objects/enums.md or replacement
-docs/specs/objects/impl.md
-docs/specs/objects/values.md
-docs/specs/objects/traits.md where case examples exist
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/associated-types.md
-docs/specs/generic-constraints.md
-docs/specs/structural-products.md
-docs/specs/universe.md
+docs/spec/README.md
+docs/spec/lang/product/README.md
+docs/spec/lang/objects/enums.md or replacement
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/values.md
+docs/spec/lang/objects/traits.md where case examples exist
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/universe/README.md
 docs/specs/callables/families.md / references.md where associated constructors are discussed
 VM specs only where they incorrectly state source semantics
 ```

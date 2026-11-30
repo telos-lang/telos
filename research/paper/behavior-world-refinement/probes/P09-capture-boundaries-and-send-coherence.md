@@ -6,7 +6,7 @@
 
 An immutable table is insufficient if a helper reads a newer global pointer halfway through resolution. Conversely, capturing before operand evaluation misses an update performed by an argument expression. Both defects can preserve result types and evade ordinary output assertions.
 
-The design authority is `TD-WORLD-CAPTURE-AFTER-ARGS` and `TD-WORLD-NO-RECAPTURE` in `docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`. This is the target design, not an assertion of current implementation.
+The design authority is `TD-WORLD-CAPTURE-AFTER-ARGS` and `TD-WORLD-NO-RECAPTURE` in `docs/work/history/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`. This is the target design, not an assertion of current implementation.
 
 ## Current production seam
 

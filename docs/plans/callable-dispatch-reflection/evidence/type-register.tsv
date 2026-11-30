@@ -1,0 +1,200 @@
+name	kind	spec	line	section	source-name-match	disposition
+Counter	class	docs/spec/lang/callables/callable-values.md	82	## The open `call` protocol	NO NAME MATCH	review required
+Box	class	docs/spec/lang/callables/closures.md	326	## Captured `self`	NO NAME MATCH	review required
+Parser	class	docs/spec/lang/callables/functions.md	327		NO NAME MATCH	review required
+Parser	class	docs/spec/lang/callables/functions.md	339		NO NAME MATCH	review required
+ModuleProjectionKind	data	docs/spec/lang/callables/functions.md	969		packages/universe/src/reflect/routes.telos:128	review required
+BehaviorOrigin	data	docs/spec/lang/callables/functions.md	1118		packages/universe/src/reflect/routes.telos:110	review required
+RouteDescriptor	data	docs/spec/lang/callables/functions.md	1123		packages/universe/src/reflect/routes.telos:101	review required
+ModuleProjectionKind	data	docs/spec/lang/callables/functions.md	1154		packages/universe/src/reflect/routes.telos:128	review required
+ImplementationKind	data	docs/spec/lang/callables/functions.md	1163		packages/universe/src/reflect/routes.telos:116	review required
+ModuleExportKind	data	docs/spec/lang/callables/functions.md	1204		NO NAME MATCH	review required
+ModuleExport	data	docs/spec/lang/callables/functions.md	1212		NO NAME MATCH	review required
+Module	class	docs/spec/lang/callables/functions.md	1222		packages/universe/src/module.telos:19	review required
+Parser	class	docs/spec/lang/callables/functions.md	1590	## 39.4 Getter collision	NO NAME MATCH	review required
+Option	data	docs/spec/lang/callables/references.md	669	## Associated exact callable references	packages/universe/src/option.telos:20	review required
+MethodAcquisitionError	data	docs/spec/lang/diagnostic/method-acquisition-errors.md	12		NO NAME MATCH	review required
+AssociatedFamily	class	docs/spec/lang/dispatch/associated-family.md	31	## 1. Meaning	packages/universe/src/callable/associated_family.telos:11	review required
+AssociatedSurfaceOf	type	docs/spec/lang/dispatch/associated-family.md	63	## 2. Associated surface fragment	packages/universe/src/callable/dispatch.telos:112	review required
+PickAssociatedOf	type	docs/spec/lang/dispatch/associated-family.md	65	## 2. Associated surface fragment	packages/universe/src/callable/dispatch.telos:118	review required
+MethodDescriptor	data	docs/spec/lang/dispatch/callable-reflection.md	23	## 1. MethodDescriptor	packages/universe/src/reflect/routes.telos:254	review required
+MethodTable	data	docs/spec/lang/dispatch/callable-reflection.md	62	## 2. MethodTable	packages/universe/src/reflect/dynamic_route.telos:53	review required
+MethodSelectionDescriptor	data	docs/spec/lang/dispatch/callable-reflection.md	66	## 2. MethodTable	NO NAME MATCH	review required
+MethodResolution	data	docs/spec/lang/dispatch/callable-reflection.md	73	## 2. MethodTable	packages/universe/src/reflect/dynamic_route.telos:41	review required
+DynamicMethod	class	docs/spec/lang/dispatch/callable-reflection.md	146	## 4. DynamicMethod is an acquired exact capability	packages/universe/src/reflect/routes.telos:273	review required
+Behavior	class	docs/spec/lang/dispatch/callable-reflection.md	254	## 5. Runtime Behavior API	packages/universe/src/behavior.telos:16	review required
+Capability	class	docs/spec/lang/dispatch/capabilities.md	15	## 1. Capability attenuation	packages/universe/src/proxy.telos:85	review required
+LoggingRenderer	class	docs/spec/lang/dispatch/forwarding.md	16	## 1. Compile-time forward	NO NAME MATCH	review required
+Invocation	class	docs/spec/lang/dispatch/interception.md	61	## 2. Invocation	packages/universe/src/callable/dispatch.telos:154	review required
+Proceed	class	docs/spec/lang/dispatch/interception.md	168	## 3. Proceed	packages/universe/src/callable/function.telos:45	review required
+Intercept	trait	docs/spec/lang/dispatch/interception.md	228	## 4. Intercept	packages/universe/src/callable/dispatch.telos:132	review required
+Proxy	class	docs/spec/lang/dispatch/proxies.md	17	## 1. Proxy construction	packages/universe/src/proxy.telos:8	review required
+Formatter	class	docs/spec/lang/dispatch/route-sets.md	67	## 2. Eligible declarations	NO NAME MATCH	review required
+Base	class	docs/spec/lang/dispatch/route-sets.md	277	## 10. Inheritance	NO NAME MATCH	review required
+Wider	class	docs/spec/lang/dispatch/route-sets.md	281	## 10. Inheritance	NO NAME MATCH	review required
+Specific	class	docs/spec/lang/dispatch/route-sets.md	285	## 10. Inheritance	NO NAME MATCH	review required
+PairBase	class	docs/spec/lang/dispatch/route-sets.md	289	## 10. Inheritance	NO NAME MATCH	review required
+Mixed	class	docs/spec/lang/dispatch/route-sets.md	294	## 10. Inheritance	NO NAME MATCH	review required
+Applies	trait	docs/spec/lang/dispatch/route-sets.md	378	## 15. Type-level coverage	packages/universe/src/callable/dispatch.telos:62	review required
+Route	type	docs/spec/lang/dispatch/route-sets.md	383	## 15. Type-level coverage	packages/universe/src/callable/dispatch.telos:43; packages/universe/src/callable/dispatch.telos:50; packages/universe/src/callable/dispatch.telos:57; packages/universe/src/callable/dispatch.telos:64	review required
+RouteFor	type	docs/spec/lang/dispatch/route-sets.md	386	## 15. Type-level coverage	NO NAME MATCH	review required
+ResultFor	type	docs/spec/lang/dispatch/route-sets.md	393	## 15. Type-level coverage	NO NAME MATCH	review required
+RouteDescriptor	data	docs/spec/lang/dispatch/route-sets.md	522	## 19. Reflection	packages/universe/src/reflect/routes.telos:101	review required
+RouteSetDescriptor	data	docs/spec/lang/dispatch/route-sets.md	527	## 19. Reflection	packages/universe/src/reflect/routes.telos:138	review required
+DynamicRoute	class	docs/spec/lang/dispatch/route-sets.md	531	## 19. Reflection	packages/universe/src/reflect/dynamic_route.telos:18	review required
+SelectorBase	data	docs/spec/lang/dispatch/selectors.md	15	## Exact selector identity	packages/universe/src/selector.telos:17	review required
+SelectorKind	data	docs/spec/lang/dispatch/selectors.md	20	## Exact selector identity	packages/universe/src/selector.telos:23	review required
+SelectorSlot	data	docs/spec/lang/dispatch/selectors.md	28	## Exact selector identity	packages/universe/src/selector.telos:32	review required
+Selector	data	docs/spec/lang/dispatch/selectors.md	33	## Exact selector identity	packages/universe/src/selector.telos:41	review required
+LaneTail	data	docs/spec/lang/dispatch/selectors.md	109	## Exact calls and rest declarations	packages/universe/src/reflect/routes.telos:16	review required
+ParameterShape	data	docs/spec/lang/dispatch/selectors.md	114	## Exact calls and rest declarations	packages/universe/src/reflect/routes.telos:25	review required
+DispatchRoute	data	docs/spec/lang/dispatch/selectors.md	121	## Exact calls and rest declarations	packages/universe/src/reflect/routes.telos:40	review required
+BasePattern	data	docs/spec/lang/dispatch/selectors.md	184	## Selector patterns	NO NAME MATCH	review required
+SlotPattern	data	docs/spec/lang/dispatch/selectors.md	189	## Selector patterns	NO NAME MATCH	review required
+SelectorPattern	data	docs/spec/lang/dispatch/selectors.md	195	## Selector patterns	packages/universe/src/selector.telos:92	review required
+CallShape	trait	docs/spec/lang/dispatch/surfaces.md	65	## Callable shape primitives	packages/universe/src/callable/dispatch.telos:32	review required
+Arguments	type	docs/spec/lang/dispatch/surfaces.md	66	## Callable shape primitives	packages/universe/src/callable/dispatch.telos:34; packages/universe/src/callable/dispatch.telos:86	review required
+Result	type	docs/spec/lang/dispatch/surfaces.md	67	## Callable shape primitives	packages/universe/src/callable/dispatch.telos:37; packages/universe/src/callable/dispatch.telos:89; packages/universe/src/result.telos:20	review required
+OneEntry	type	docs/spec/lang/dispatch/surfaces.md	81	## Callable shape primitives	NO NAME MATCH	review required
+Behavioral	trait	docs/spec/lang/dispatch/surfaces.md	98	## Behavioral projection	packages/universe/src/callable/dispatch.telos:19	review required
+Surface	type	docs/spec/lang/dispatch/surfaces.md	99	## Behavioral projection	packages/universe/src/callable/dispatch.telos:21	review required
+Associated	type	docs/spec/lang/dispatch/surfaces.md	100	## Behavioral projection	packages/universe/src/callable/dispatch.telos:25	review required
+Protocol	trait	docs/spec/lang/dispatch/surfaces.md	232	## Exact and rest resolution	packages/universe/src/callable/dispatch.telos:29	review required
+Lookup	type	docs/spec/lang/dispatch/surfaces.md	233	## Exact and rest resolution	packages/universe/src/reflect/structural.telos:144	review required
+Resolve	type	docs/spec/lang/dispatch/surfaces.md	234	## Exact and rest resolution	NO NAME MATCH	review required
+Protocol	trait	docs/spec/lang/dispatch/surfaces.md	259	## Row operators	packages/universe/src/callable/dispatch.telos:29	review required
+Lookup	type	docs/spec/lang/dispatch/surfaces.md	260	## Row operators	packages/universe/src/reflect/structural.telos:144	review required
+Resolve	type	docs/spec/lang/dispatch/surfaces.md	261	## Row operators	NO NAME MATCH	review required
+Pick	type	docs/spec/lang/dispatch/surfaces.md	263	## Row operators	NO NAME MATCH	review required
+Omit	type	docs/spec/lang/dispatch/surfaces.md	264	## Row operators	NO NAME MATCH	review required
+Merge	type	docs/spec/lang/dispatch/surfaces.md	265	## Row operators	NO NAME MATCH	review required
+Override	type	docs/spec/lang/dispatch/surfaces.md	266	## Row operators	NO NAME MATCH	review required
+Optional	type	docs/spec/lang/dispatch/surfaces.md	267	## Row operators	packages/universe/src/functional/optics.telos:52	review required
+AllOptional	type	docs/spec/lang/dispatch/surfaces.md	268	## Row operators	NO NAME MATCH	review required
+Closed	type	docs/spec/lang/dispatch/surfaces.md	269	## Row operators	NO NAME MATCH	review required
+MapResults	type	docs/spec/lang/dispatch/surfaces.md	271	## Row operators	NO NAME MATCH	review required
+MapArguments	type	docs/spec/lang/dispatch/surfaces.md	272	## Row operators	NO NAME MATCH	review required
+SurfaceOf	type	docs/spec/lang/dispatch/surfaces.md	354	### Uniform mapping	packages/universe/src/callable/dispatch.telos:109	review required
+AssociatedSurfaceOf	type	docs/spec/lang/dispatch/surfaces.md	356	### Uniform mapping	packages/universe/src/callable/dispatch.telos:112	review required
+PickSurface	type	docs/spec/lang/dispatch/surfaces.md	358	### Uniform mapping	NO NAME MATCH	review required
+OmitSurface	type	docs/spec/lang/dispatch/surfaces.md	359	### Uniform mapping	NO NAME MATCH	review required
+ClosedSurface	type	docs/spec/lang/dispatch/surfaces.md	360	### Uniform mapping	NO NAME MATCH	review required
+MapResultsSurface	type	docs/spec/lang/dispatch/surfaces.md	362	### Uniform mapping	NO NAME MATCH	review required
+MapArgumentsSurface	type	docs/spec/lang/dispatch/surfaces.md	365	### Uniform mapping	NO NAME MATCH	review required
+TransformedSurface	type	docs/spec/lang/dispatch/surfaces.md	368	### Uniform mapping	packages/universe/src/callable/dispatch.telos:106	review required
+PickOf	type	docs/spec/lang/dispatch/surfaces.md	371	### Uniform mapping	packages/universe/src/callable/dispatch.telos:115	review required
+PickAssociatedOf	type	docs/spec/lang/dispatch/surfaces.md	374	### Uniform mapping	packages/universe/src/callable/dispatch.telos:118	review required
+OmitOf	type	docs/spec/lang/dispatch/surfaces.md	377	### Uniform mapping	NO NAME MATCH	review required
+ClosedOf	type	docs/spec/lang/dispatch/surfaces.md	380	### Uniform mapping	NO NAME MATCH	review required
+TransformedOf	type	docs/spec/lang/dispatch/surfaces.md	383	### Uniform mapping	NO NAME MATCH	review required
+Responds	trait	docs/spec/lang/dispatch/surfaces.md	481	## Derived selector membership	packages/universe/src/callable/dispatch.telos:41	review required
+Route	type	docs/spec/lang/dispatch/surfaces.md	482	## Derived selector membership	packages/universe/src/callable/dispatch.telos:43; packages/universe/src/callable/dispatch.telos:50; packages/universe/src/callable/dispatch.telos:57; packages/universe/src/callable/dispatch.telos:64	review required
+Understands	trait	docs/spec/lang/dispatch/surfaces.md	485	## Derived selector membership	packages/universe/src/callable/dispatch.telos:48	review required
+Route	type	docs/spec/lang/dispatch/surfaces.md	486	## Derived selector membership	packages/universe/src/callable/dispatch.telos:43; packages/universe/src/callable/dispatch.telos:50; packages/universe/src/callable/dispatch.telos:57; packages/universe/src/callable/dispatch.telos:64	review required
+UnderstandsPattern	trait	docs/spec/lang/dispatch/surfaces.md	489	## Derived selector membership	NO NAME MATCH	review required
+Surface	type	docs/spec/lang/dispatch/surfaces.md	490	## Derived selector membership	packages/universe/src/callable/dispatch.telos:21	review required
+Accepts	trait	docs/spec/lang/dispatch/surfaces.md	493	## Derived selector membership	packages/universe/src/callable/dispatch.telos:55	review required
+Route	type	docs/spec/lang/dispatch/surfaces.md	497	## Derived selector membership	packages/universe/src/callable/dispatch.telos:43; packages/universe/src/callable/dispatch.telos:50; packages/universe/src/callable/dispatch.telos:57; packages/universe/src/callable/dispatch.telos:64	review required
+Applies	trait	docs/spec/lang/dispatch/surfaces.md	500	## Derived selector membership	packages/universe/src/callable/dispatch.telos:62	review required
+Route	type	docs/spec/lang/dispatch/surfaces.md	505	## Derived selector membership	packages/universe/src/callable/dispatch.telos:43; packages/universe/src/callable/dispatch.telos:50; packages/universe/src/callable/dispatch.telos:57; packages/universe/src/callable/dispatch.telos:64	review required
+SurfaceEntry	data	docs/spec/lang/dispatch/surfaces.md	589	## Reflection	packages/universe/src/reflect/routes.telos:155	review required
+RestSurfaceEntry	data	docs/spec/lang/dispatch/surfaces.md	597	## Reflection	packages/universe/src/reflect/routes.telos:174	review required
+TransformedSurface	type	docs/spec/lang/dispatch/transformers.md	42	## 1. Uniform transforming proxies	packages/universe/src/callable/dispatch.telos:106	review required
+MapPack	type	docs/spec/lang/dispatch/transformers.md	75	## 2. MapPack	NO NAME MATCH	review required
+Transformation	class	docs/spec/lang/dispatch/transformers.md	101	## 3. Transformation capability	packages/universe/src/callable/dispatch.telos:194	review required
+LowerArguments	trait	docs/spec/lang/dispatch/transformers.md	193	## 4. Typed argument-lowering helper	NO NAME MATCH	review required
+TransformSend	trait	docs/spec/lang/dispatch/transformers.md	248	## 5. TransformSend	packages/universe/src/callable/dispatch.telos:141	review required
+Proxy	class	docs/spec/lang/dispatch/transformers.md	291	## 6. Transforming proxy construction	packages/universe/src/proxy.telos:8	review required
+Same	type	docs/spec/lang/dispatch/transformers.md	420	### Examples	NO NAME MATCH	review required
+Attempted	type	docs/spec/lang/dispatch/transformers.md	421	### Examples	NO NAME MATCH	review required
+Catching	data	docs/spec/lang/dispatch/transformers.md	423	### Examples	NO NAME MATCH	review required
+Lazy	type	docs/spec/lang/dispatch/transformers.md	443	### Examples	NO NAME MATCH	review required
+AsyncResult	type	docs/spec/lang/dispatch/transformers.md	444	### Examples	NO NAME MATCH	review required
+LazyAsync	data	docs/spec/lang/dispatch/transformers.md	446	### Examples	NO NAME MATCH	review required
+Attempted	type	docs/spec/lang/dispatch/type-map-recipes.md	41	## 1. Closed map recipes	NO NAME MATCH	review required
+FamilySpec	data	docs/spec/lang/dispatch/typed-callables.md	95	## 2. Family specifications	packages/universe/src/callable/spec.telos:18	review required
+Family	class	docs/spec/lang/dispatch/typed-callables.md	124	## 3. Live bound Family	packages/universe/src/callable/family.telos:11	review required
+UnboundFamily	class	docs/spec/lang/dispatch/typed-callables.md	168	## 4. UnboundFamily	packages/universe/src/callable/unbound_family.telos:11	review required
+DynamicFamily	class	docs/spec/lang/dispatch/typed-callables.md	257	## 7. DynamicFamily	NO NAME MATCH	review required
+Instantiated	type	docs/spec/lang/dispatch/typed-callables.md	360	## 8. Method: one exact implementation arm	NO NAME MATCH	review required
+Method	class	docs/spec/lang/dispatch/typed-callables.md	375	## 8. Method: one exact implementation arm	packages/universe/src/callable/method.telos:13	review required
+BoundMethod	class	docs/spec/lang/dispatch/typed-callables.md	441	## 9. BoundMethod	packages/universe/src/callable/method.telos:56	review required
+UnboundFrozenFamily	class	docs/spec/lang/dispatch/typed-callables.md	465	## 10. UnboundFrozenFamily	NO NAME MATCH	review required
+FrozenFamily	class	docs/spec/lang/dispatch/typed-callables.md	515	## 11. FrozenFamily	NO NAME MATCH	review required
+DynamicMethod	class	docs/spec/lang/dispatch/typed-callables.md	621	## 13. DynamicMethod and callable reflection	packages/universe/src/reflect/routes.telos:273	review required
+CallSite	trait	docs/spec/lang/dispatch/typed-dispatch.md	28	## 1. Call-site projections	packages/universe/src/callable/dispatch.telos:75	review required
+Sel	type	docs/spec/lang/dispatch/typed-dispatch.md	29	## 1. Call-site projections	packages/universe/src/callable/dispatch.telos:77	review required
+Generics	type	docs/spec/lang/dispatch/typed-dispatch.md	30	## 1. Call-site projections	packages/universe/src/callable/dispatch.telos:80	review required
+Arguments	type	docs/spec/lang/dispatch/typed-dispatch.md	31	## 1. Call-site projections	packages/universe/src/callable/dispatch.telos:34; packages/universe/src/callable/dispatch.telos:86	review required
+Result	type	docs/spec/lang/dispatch/typed-dispatch.md	32	## 1. Call-site projections	packages/universe/src/callable/dispatch.telos:37; packages/universe/src/callable/dispatch.telos:89; packages/universe/src/result.telos:20	review required
+CallKey	type	docs/spec/lang/dispatch/typed-dispatch.md	54	## 2. Proven call keys	packages/universe/src/callable/dispatch.telos:71	review required
+Call	trait	docs/spec/lang/dispatch/typed-dispatch.md	78	## 2. Proven call keys	packages/universe/src/callable/dispatch.telos:93	review required
+ArmOf	trait	docs/spec/lang/dispatch/typed-dispatch.md	137	## 4. Declared-arm and selected-arm evidence	packages/universe/src/callable/dispatch.telos:96	review required
+Intercepted	trait	docs/spec/lang/dispatch/typed-dispatch.md	140	## 4. Declared-arm and selected-arm evidence	packages/universe/src/callable/dispatch.telos:101	review required
+MappedArmOf	trait	docs/spec/lang/dispatch/typed-dispatch.md	175	### Mapped-arm provenance	packages/universe/src/callable/dispatch.telos:124	review required
+Source	type	docs/spec/lang/dispatch/typed-dispatch.md	181	### Mapped-arm provenance	packages/universe/src/callable/dispatch.telos:128	review required
+Message	data	docs/spec/lang/dispatch/typed-dispatch.md	376	## 10. Message	packages/universe/src/message.telos:14	review required
+AnyMessage	type	docs/spec/lang/dispatch/typed-dispatch.md	386	## 10. Message	packages/universe/src/message.telos:28	review required
+Parser	class	docs/spec/lang/objects/source-declarations.md	89	### Module export modifier	NO NAME MATCH	review required
+Signal	data	docs/spec/lang/objects/source-declarations.md	90	### Module export modifier	NO NAME MATCH	review required
+Printable	trait	docs/spec/lang/objects/source-declarations.md	91	### Module export modifier	NO NAME MATCH	review required
+UserId	type	docs/spec/lang/objects/source-declarations.md	92	### Module export modifier	NO NAME MATCH	review required
+Buffer	class	docs/spec/lang/objects/source-declarations.md	211	### 1.1 Member placement and declaration heads	packages/universe/src/collection/buffer.telos:11	review required
+Pack	data	docs/spec/lang/objects/source-declarations.md	221	### 1.1 Member placement and declaration heads	packages/universe/src/callable/dispatch.telos:83; packages/universe/src/pack.telos:9	review required
+Number	class	docs/spec/lang/objects/source-declarations.md	223	### 1.1 Member placement and declaration heads	packages/universe/src/number.telos:9	review required
+Int	class	docs/spec/lang/objects/source-declarations.md	225	### 1.1 Member placement and declaration heads	packages/universe/src/int.telos:10	review required
+View	type	docs/spec/lang/objects/source-declarations.md	230	### 1.1 Member placement and declaration heads	packages/universe/src/reflect/structural.telos:146	review required
+Map	type	docs/spec/lang/objects/source-declarations.md	340	## 5. Native, foreign, and intrinsic declarations	packages/universe/src/collection/map.telos:43; packages/universe/src/record.telos:12; packages/universe/src/record.telos:127; packages/universe/src/tuple.telos:19; packages/universe/src/tuple.telos:25; packages/universe/src/tuple.telos:33; packages/universe/src/tuple.telos:50	review required
+Uri	data	docs/spec/lang/reflection/metadata.md	34	## 2. URI	packages/universe/src/reflect/uri.telos:29	review required
+ExportKind	data	docs/spec/lang/reflection/metadata.md	79	## 5. Exports	packages/universe/src/reflect/export_kind.telos:7	review required
+ModuleDependency	data	docs/spec/lang/reflection/metadata.md	100	## 6. Module dependencies	packages/universe/src/reflect/module_dependency.telos:11	review required
+DependencyPhase	data	docs/spec/lang/reflection/metadata.md	110	## 6. Module dependencies	packages/universe/src/reflect/dependency_phase.telos:4	review required
+DependencyReason	data	docs/spec/lang/reflection/metadata.md	112	## 6. Module dependencies	packages/universe/src/reflect/dependency_reason.telos:4	review required
+Attribute	trait	docs/spec/lang/reflection/metadata.md	162	## 10. Attributes and reflection values	packages/universe/src/attribute.telos:20	review required
+TypeDescriptor	data	docs/spec/lang/reflection/runtime-typing.md	35	## 2. Type descriptors	packages/universe/src/reflect/type_descriptor.telos:134	review required
+Product	trait	docs/spec/lang/reflection/structural.md	37	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:14	review required
+Kind	type	docs/spec/lang/reflection/structural.md	38	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:16; packages/universe/src/type/domain.telos:6	review required
+OrderedProduct	trait	docs/spec/lang/reflection/structural.md	41	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:22	review required
+UnorderedProduct	trait	docs/spec/lang/reflection/structural.md	42	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:34	review required
+Sum	trait	docs/spec/lang/reflection/structural.md	43	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:152	review required
+Shape	type	docs/spec/lang/reflection/structural.md	53	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:18	review required
+Variants	type	docs/spec/lang/reflection/structural.md	54	## 1. Classification is not observation	packages/universe/src/reflect/structural.telos:154; packages/universe/src/reflect/structural.telos:164	review required
+ProductKind	data	docs/spec/lang/reflection/structural.md	75	## 2. Product descriptor vocabulary	packages/universe/src/reflect/structural.telos:40	review required
+ProductShape	data	docs/spec/lang/reflection/structural.md	84	## 2. Product descriptor vocabulary	packages/universe/src/reflect/structural.telos:48	review required
+OrderedTail	data	docs/spec/lang/reflection/structural.md	98	### Ordered products	packages/universe/src/reflect/structural.telos:56	review required
+PositionalTail	type	docs/spec/lang/reflection/structural.md	105	### Ordered products	packages/universe/src/reflect/structural.telos:68	review required
+LabeledTail	type	docs/spec/lang/reflection/structural.md	106	### Ordered products	packages/universe/src/reflect/structural.telos:71	review required
+OrderedShape	data	docs/spec/lang/reflection/structural.md	108	### Ordered products	packages/universe/src/reflect/structural.telos:24; packages/universe/src/reflect/structural.telos:74	review required
+Presence	data	docs/spec/lang/reflection/structural.md	124	### Unordered products	packages/universe/src/reflect/structural.telos:81	review required
+FieldInfo	data	docs/spec/lang/reflection/structural.md	129	### Unordered products	packages/universe/src/reflect/structural.telos:89	review required
+ProductField	data	docs/spec/lang/reflection/structural.md	134	### Unordered products	packages/universe/src/reflect/structural.telos:95	review required
+FixedFields	type	docs/spec/lang/reflection/structural.md	140	### Unordered products	packages/universe/src/reflect/structural.telos:102	review required
+UnorderedTail	data	docs/spec/lang/reflection/structural.md	142	### Unordered products	packages/universe/src/reflect/structural.telos:105	review required
+UnorderedShape	data	docs/spec/lang/reflection/structural.md	149	### Unordered products	packages/universe/src/reflect/structural.telos:36; packages/universe/src/reflect/structural.telos:117	review required
+StructuralObservation	data	docs/spec/lang/reflection/structural.md	177	## 3. Viewer-scoped structural observation	NO NAME MATCH	review required
+StructuralRequirement	data	docs/spec/lang/reflection/structural.md	225	### Root structural requirements	NO NAME MATCH	review required
+StructuralRequirements	type	docs/spec/lang/reflection/structural.md	230	### Root structural requirements	NO NAME MATCH	review required
+Variant	data	docs/spec/lang/reflection/structural.md	250	### Variants	packages/universe/src/reflect/structural.telos:158	review required
+Variants	type	docs/spec/lang/reflection/structural.md	255	### Variants	packages/universe/src/reflect/structural.telos:154; packages/universe/src/reflect/structural.telos:164	review required
+VariantNames	type	docs/spec/lang/reflection/structural.md	256	### Variants	packages/universe/src/reflect/structural.telos:167	review required
+Tuple	data	docs/spec/lang/reflection/structural.md	296	## 6. Recognized structural families	packages/universe/src/tuple.telos:36	review required
+Record	data	docs/spec/lang/reflection/structural.md	297	## 6. Recognized structural families	packages/universe/src/record.telos:15	review required
+Pack	data	docs/spec/lang/reflection/structural.md	298	## 6. Recognized structural families	packages/universe/src/callable/dispatch.telos:83; packages/universe/src/pack.telos:9	review required
+FieldKey	type	docs/spec/lang/reflection/structural.md	330	## 7. Pack, Tuple, and Record reflection details	packages/universe/src/record.telos:8	review required
+Optional	type	docs/spec/lang/typing/static-evaluation.md	37	## 2. Static contexts	packages/universe/src/functional/optics.telos:52	review required
+IsSubtype	type	docs/spec/lang/typing/static-evaluation.md	40	## 2. Static contexts	NO NAME MATCH	review required
+Count	type	docs/spec/lang/typing/static-evaluation.md	43	## 2. Static contexts	NO NAME MATCH	review required
+Layout	data	docs/spec/lang/typing/static-evaluation.md	489	### 15.4 Declared `const`	NO NAME MATCH	review required
+Grid	class	docs/spec/lang/typing/static-evaluation.md	557	## 19. Static calls in type positions; `type` versus `const fn`	NO NAME MATCH	review required
+TypeForm	type	docs/spec/lang/typing/type-values.md	22	## 1. Canonical type forms	packages/universe/src/type/type.telos:7	review required
+AnyForm	type	docs/spec/lang/typing/type-values.md	23	## 1. Canonical type forms	packages/universe/src/type/type.telos:10	review required
+Type	type	docs/spec/lang/typing/type-values.md	24	## 1. Canonical type forms	packages/universe/src/type/type.telos:13	review required
+SubtypeOf	type	docs/spec/lang/typing/type-values.md	25	## 1. Canonical type forms	packages/universe/src/type/type.telos:16	review required
+TestOf	type	docs/spec/lang/typing/type-values.md	26	## 1. Canonical type forms	packages/universe/src/type/type.telos:20	review required
+Narrow	trait	docs/spec/lang/typing/type-values.md	27	## 1. Canonical type forms	packages/universe/src/type/type.telos:23	review required
+Meta	type	docs/spec/lang/typing/type-values.md	31	## 1. Canonical type forms	packages/universe/src/type/type.telos:36	review required
+Any	type	docs/spec/lang/typing/type-values.md	32	## 1. Canonical type forms	packages/universe/src/any.telos:9; packages/universe/src/type/type.telos:39	review required
+Never	type	docs/spec/lang/typing/type-values.md	33	## 1. Canonical type forms	packages/universe/src/type/type.telos:42	review required
+Kind	data	docs/spec/lang/typing/type-values.md	94	## 3. Kinds	packages/universe/src/reflect/structural.telos:16; packages/universe/src/type/domain.telos:6	review required
+Boundary	data	docs/spec/lang/typing/type-values.md	113	## 4. Dynamic is not a type value	packages/universe/src/type/boundary.telos:4	review required
+Narrow	trait	docs/spec/lang/typing/type-values.md	145	## 6. Membership	packages/universe/src/type/type.telos:23	review required

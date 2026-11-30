@@ -12,7 +12,7 @@ verification: FOCUSED_TESTED
 > applied when P2 completed. Its instruction to keep
 > `telos-core/core/universe/` production-authoritative was superseded by the
 > source-authority cutover and the current `UNIV002.C6` retirement work. Use
-> the current plan and `docs/specs/universe.md` for present authority.
+> the current plan and `docs/spec/universe/README.md` for present authority.
 
 ## Repository anchor
 

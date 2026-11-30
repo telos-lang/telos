@@ -21,8 +21,8 @@ P8 takeover is unblocked after independent P7 certification. No P8 implementatio
 - P7 R.G7 test revision: `c1524361b9606dc537671997fe5069f2aa66035b`.
 - Evidence publication revision: `99768ecfed6b5d0f33ac9b2a6239a5af07aeec96`.
 - R.G6: PASS; R.G7: PASS.
-- Evidence report: `docs/perf003-p7-audit/REPORT.md`.
-- Case matrix: `docs/perf003-p7-audit/R.G6-R.G7-CERTIFICATION.md`.
+- Evidence report: `docs/perf/runs/2026-10-19-perf003-p7/REPORT.md`.
+- Case matrix: `docs/perf/runs/2026-10-19-perf003-p7/R.G6-R.G7-CERTIFICATION.md`.
 - Detailed P8 plan: `PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md`.
 
 ## Inherited P7 contracts

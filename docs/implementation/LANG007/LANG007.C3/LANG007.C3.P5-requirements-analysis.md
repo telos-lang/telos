@@ -37,9 +37,9 @@ remaining P4 failures.” The current blockers expose four deeper seams that
 intersect but have different semantic owners:
 
 1. **Structural Tuple/Record semantics are inconsistent at the specification
-   level.** `docs/specs/README.md` assigns structural Tuple/Record typing to
-   `docs/specs/structural-products.md`, while
-   `docs/specs/tuple-and-record-typing.md` also specifies closed-by-default,
+   level.** `docs/spec/README.md` assigns structural Tuple/Record typing to
+   `docs/spec/lang/product/recognized-products.md`, while
+   `docs/spec/lang/typing/tuple-and-record-typing.md` also specifies closed-by-default,
    explicit-open, optional-member, and typed/unconstrained remainder semantics.
    The live relation still implements classic immutable Record width subtyping.
    P5 must resolve the specification defect before changing the relation.
@@ -219,7 +219,7 @@ source-rule scans.
 
 ### 3.1 Current authority map
 
-`docs/specs/README.md` declares `docs/specs/` authoritative, states that
+`docs/spec/README.md` declares `docs/specs/` authoritative, states that
 semantic ownership determines precedence, and treats conflicts between current
 specifications as defects requiring explicit reconciliation.
 
@@ -227,7 +227,7 @@ Its ownership map assigns:
 
 ```text
 Structural Tuple/Record typing and closed structural type operations
-    -> docs/specs/structural-products.md
+    -> docs/spec/lang/product/recognized-products.md
 ```
 
 ### 3.2 `structural-products.md`
@@ -492,7 +492,7 @@ canonical equivalence means, and how `Record::Map`/projection preserve shape.
 
 **Classification: VERIFIED.**
 
-`docs/specs/generic-constraints.md` defines subtype constraints over
+`docs/spec/lang/typing/generic-constraints.md` defines subtype constraints over
 `ProperTypeExpression` and distinguishes `Type`, `TypePack`,
 `LabeledTypePack`, `CompleteTypePack`, `RecordFields`, and static domains.
 
@@ -810,7 +810,7 @@ equivalence.
 
 ### P5-REQ-039 — Exact runtime type and Dynamic boundary remain separate
 
-`docs/specs/objects/data-objects.md` requires preservation of exact applied
+`docs/spec/lang/product/README.md` requires preservation of exact applied
 runtime type where exact type is semantically established.
 
 P5 must distinguish:
@@ -994,7 +994,7 @@ Required negative controls:
 
 **Classification: VERIFIED source-contract defect.**
 
-`docs/specs/generic-constraints.md` requires generic code to be checked under
+`docs/spec/lang/typing/generic-constraints.md` requires generic code to be checked under
 declared constraints. Qualified associated projection consumes conformance
 evidence; it does not create it.
 
@@ -2370,19 +2370,19 @@ compiler. Specification/representation rulings come first.
 ### Specification
 
 ```text
-docs/specs/README.md
+docs/spec/README.md
     specification authority and ownership map
 
-docs/specs/structural-products.md
+docs/spec/lang/product/recognized-products.md
     structural Tuple/Record owner and closed operations
 
-docs/specs/tuple-and-record-typing.md
+docs/spec/lang/typing/tuple-and-record-typing.md
     closed/open/optional/remainder model requiring reconciliation
 
-docs/specs/generic-constraints.md
+docs/spec/lang/typing/generic-constraints.md
     proper-type subtype relation, generic constraints, projection obligations
 
-docs/specs/objects/data-objects.md
+docs/spec/lang/product/README.md
     exact applied data-object identity/runtime observability
 ```
 

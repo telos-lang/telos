@@ -189,16 +189,16 @@ Re-read the named live paths before editing. Adapt mechanical drift locally. Tre
 - `AGENTS.md` and the repository implementation-record lifecycle convention.
 - `docs/implementation/MODL001-module-architecture/C2-module-project-model/CHECKPOINT.md`.
 - `P2-module-linking-graphs-and-lsp.md` and `P3-module-runtime-initialization-and-execution.md`.
-- `docs/specs/README.md`, `docs/specs/universe.md`, `docs/specs/generic-constraints.md`, and the relevant class/trait specifications.
+- `docs/spec/README.md`, `docs/spec/universe/README.md`, `docs/spec/lang/typing/generic-constraints.md`, and the relevant class/trait specifications.
 - `packages/universe/docs/iteration-split-incident.md` and `packages/universe/docs/migration-status.md`.
 - `telos-ast/src/ast.rs`, `telos-modules/src/interface.rs`, `telos-modules/src/linker.rs`, `telos-modules/src/graph.rs`.
 - The semantic session/checker import resolution path, source occurrence products, core linked-read compiler/materializer path, and the focused test READMEs named below.
 
 ## 5. Normative authority
 
-- `docs/specs/README.md` governs specification precedence. No general normative source-import phase syntax is currently established by this plan.
-- `docs/specs/universe.md` governs canonical Universe identity. A phase-aware link must preserve each imported declaration's existing canonical `SymbolId`/`DeclarationId`.
-- `docs/specs/generic-constraints.md` and the class/trait specifications govern type and conformance meaning; they do not make a source reference runtime-free by themselves.
+- `docs/spec/README.md` governs specification precedence. No general normative source-import phase syntax is currently established by this plan.
+- `docs/spec/universe/README.md` governs canonical Universe identity. A phase-aware link must preserve each imported declaration's existing canonical `SymbolId`/`DeclarationId`.
+- `docs/spec/lang/typing/generic-constraints.md` and the class/trait specifications govern type and conformance meaning; they do not make a source reference runtime-free by themselves.
 - `MODL001.C2.P2` is a **proposed implementation design**, not an accepted language specification. Its intended split is used here only where it agrees with the fixed decisions below: semantic/interface cycles may be solved, runtime initialization cycles remain invalid, whole-module imports and direct re-exports remain runtime dependencies, and unknown phase defaults conservatively to runtime.
 - Current behavior is the live implementation described in Section 3. The ability to accept a module cycle through an interface-only edge is a future capability, not a claim about current behavior.
 

@@ -19,7 +19,7 @@ Replaced the comment above `NumericalEvaluationError` with:
 /// Reports failure of a bounded numerical evaluation to converge.
 ```
 
-This matches `docs/specs/numeric-math.md` §Errors. No type, superclass,
+This matches `docs/spec/universe/math.md` §Errors. No type, superclass,
 export, executable source, or behavior changed.
 
 ## Evidence

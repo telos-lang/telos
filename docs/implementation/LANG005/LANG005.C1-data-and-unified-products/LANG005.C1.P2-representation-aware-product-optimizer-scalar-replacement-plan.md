@@ -68,9 +68,9 @@ The current tree establishes the following architectural constraints:
 - `CallableAnalysis` contains expression types, bindings, and a semantic control-flow graph, but that graph is statement/control-level rather than an expression-level SSA def-use graph.
 - `ReserveScratchLocal` and `ReleaseScratchLocal` already provide runtime-supported insertion/removal of compiler scratch slots, including relocation bookkeeping for open upvalues.
 - `compiler/lib/expr.rs::reserve_pack_scratch` and `release_pack_scratch_from` are the nearest safe compiler precedent for temporary contiguous slot regions.
-- `docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md` L06 explicitly flags scratch movement plus open captures as an area that requires hostile testing; the relocation mechanism is deliberate, not automatically suspect.
-- `docs/work/deferred/destructuring-scratch-slots.md` documents why arbitrary local-slot reclamation is dangerous: local indices and upvalue arithmetic rely on stable slot numbering.
-- `docs/work/deferred/match-lowering-optimizations.md` explicitly requires backend match optimizations to consume resolved semantic candidates and forbids compiler-side variant lookup, exhaustiveness solving, or GADT solving.
+- `docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md` L06 explicitly flags scratch movement plus open captures as an area that requires hostile testing; the relocation mechanism is deliberate, not automatically suspect.
+- `docs/tasks/evidence/imported/deferred/destructuring-scratch-slots.md` documents why arbitrary local-slot reclamation is dangerous: local indices and upvalue arithmetic rely on stable slot numbering.
+- `docs/tasks/evidence/imported/deferred/match-lowering-optimizations.md` explicitly requires backend match optimizations to consume resolved semantic candidates and forbids compiler-side variant lookup, exhaustiveness solving, or GADT solving.
 - `telos-core/benches/vm_bench.rs` and `benchmarks/vm/run.sh` provide the existing Criterion performance harness.
 
 ## 1.2 Why P2 is not a general IR project

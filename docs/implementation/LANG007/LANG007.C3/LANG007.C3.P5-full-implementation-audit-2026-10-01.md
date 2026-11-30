@@ -50,11 +50,11 @@ The audit used the current repository state and explicitly reconciled the follow
 - `docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-walkthrough.md`
 - `docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-handoff.md`
 - `docs/workflow/implementation-record-lifecycle-convention.md`
-- `docs/specs/structural-products.md`
-- `docs/specs/tuple-and-record-typing.md`
+- `docs/spec/lang/product/recognized-products.md`
+- `docs/spec/lang/typing/tuple-and-record-typing.md`
 - relevant callable dispatch/argument specifications, especially:
-  - `docs/specs/callables/dispatch.md`
-  - `docs/specs/callables/arguments.md`
+  - `docs/spec/lang/dispatch/README.md`
+  - `docs/spec/lang/callables/arguments.md`
 
 Per the repository lifecycle convention:
 

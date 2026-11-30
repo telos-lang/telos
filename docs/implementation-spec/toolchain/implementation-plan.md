@@ -30,10 +30,10 @@ Purpose:
 Product specifications:
 
 ```text
-docs/specs/toolchain/host-storage-and-installation.md
-docs/specs/toolchain/toolchain-selection-and-channels.md
-docs/specs/toolchain/toolchain-compatibility.md
-docs/specs/toolchain/toolchain-publication.md
+docs/spec/toolchain/host-storage-and-installation.md
+docs/spec/toolchain/toolchain-selection-and-channels.md
+docs/spec/toolchain/toolchain-compatibility.md
+docs/spec/toolchain/toolchain-publication.md
 ```
 
 Implementation specifications:

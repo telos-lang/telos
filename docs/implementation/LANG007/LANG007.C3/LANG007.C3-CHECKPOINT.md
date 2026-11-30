@@ -1128,8 +1128,8 @@ INC-C3-2
 Plan/task: LANG007.C3.P2 / T6.B — runtime-data-owned associated type data
 Trigger: T6 explicitly requires STOP AND CONSULT if the effective specification does
   not define unambiguous runtime-data owner syntax.
-Observed: docs/specs/type-members.md defines Inherent members on nominal declarations,
-  trait-owned Associated members, and DomainNative members; docs/specs/objects/data-objects.md
+Observed: docs/spec/lang/typing/type-members.md defines Inherent members on nominal declarations,
+  trait-owned Associated members, and DomainNative members; docs/spec/lang/product/README.md
   does not define nested associated type-data declarations or their source placement.
   No accepted runtime-data-owned `type data` syntax/ownership rule was found.
 Accepted decision (user ratified 2026-09-23): classes may declare associated `type data` in the
@@ -1154,8 +1154,8 @@ Verification required: parse and publish class-body and inherent-impl
   reject duplicate names across inherent impls; verify stable declaration identity over
   two generic owner specializations, distinct canonical concrete domains, and no runtime
   value production.
-Normative amendments: docs/specs/type-level-domains.md, docs/specs/type-members.md,
-  docs/specs/objects/data-objects.md, and docs/specs/objects/impl.md.
+Normative amendments: docs/spec/lang/typing/type-level-domains.md, docs/spec/lang/typing/type-members.md,
+  docs/spec/lang/product/README.md, and docs/specs/objects/impl.md.
 Status: ADOPTED; T6 resumed and now has focused parser, declaration-publication,
   collision, generic-specialization, and no-runtime-invocation evidence recorded
   below.
@@ -1279,7 +1279,7 @@ Observed: the field-annotation regression initially selected a symbolic projecti
   and source members, not generic headers.
 Decision: user accepted on 2026-09-23 that cross-kind declaration-signature cycles
   are rejected with a deterministic diagnostic; ordinary symbolic projection
-  normalization remains valid. `docs/specs/type-members.md` and the T7 plan are
+  normalization remains valid. `docs/spec/lang/typing/type-members.md` and the T7 plan are
   amended; `TypeSignatureCycle` is implemented for alias/member SCCs. User has now
   accepted including nominal/trait generic headers in the unified graph: reject an
   SCC containing a source type-member signature under the same deterministic rule,
@@ -1525,7 +1525,7 @@ member registry. Structural targets authored from foreign modules report an
 ownership/coherence error.
 
 Plan amendment: P4 T6.8 records implementation and coverage obligations.
-`docs/specs/objects/impl.md` now states the normative target and authorization
+`docs/spec/lang/objects/impl.md` now states the normative target and authorization
 rules. Verification required: direct and family-spelled Tuple/Record targets,
 covering and specialized domains, equivalent-spelling canonicalization and
 overlap, owner-module positives, foreign-module negatives, and row-aware
@@ -3412,7 +3412,7 @@ and proves the two identities differ.
 | CV-11 user Record nominal identity | `user_record_row_data_type_keeps_nominal_identity_distinct_from_record` — 1/1 | Covered for canonical semantic type identity. |
 | CV-12 expanded constructor inference | `complete_pack_data_constructor_infers_nonzero_pack_without_expected_result` — 1/1; covers one, heterogeneous many, and a labeled lane without an expected result. `complete_pack_data_constructor_infers_exact_empty_pack_without_expected_result` — 1/1; exact empty CompleteTypePack is Established from validated constructor shape. | Covered for zero/one/many positional plus labeled contributions. |
 | CV-13 fixed prefix + pack | `complete_pack_data_constructor_preserves_fixed_prefix_order_without_expected_result` — 1/1; verifies nominal result, inferred pack lanes, and materialized fixed-prefix-then-pack type order without an expected result type. | Covered for one fixed positional prefix plus two expanded lanes. |
-| CV-14 fixed Record + row | `record_row_constructor_infers_fixed_and_residual_fields_without_expected_result` — 1/1; duplicate rejection, source conflict, and symbolic-lacks controls; `data_record_materialization_preserves_symbolic_open_row_shape` — 1/1 retains exact open `RecordRowId`, known field, fixed prefix, and `Symbolic` state. | Covered within accepted surface. Source-level open-row forwarding would require record spread, explicitly deferred by `docs/specs/typing/type/type.record-row.md`; no new syntax is introduced. |
+| CV-14 fixed Record + row | `record_row_constructor_infers_fixed_and_residual_fields_without_expected_result` — 1/1; duplicate rejection, source conflict, and symbolic-lacks controls; `data_record_materialization_preserves_symbolic_open_row_shape` — 1/1 retains exact open `RecordRowId`, known field, fixed prefix, and `Symbolic` state. | Covered within accepted surface. Source-level open-row forwarding would require record spread, explicitly deferred by `docs/spec/lang/typing/type/type.record-row.md`; no new syntax is introduced. |
 | CV-15 heterogeneous nominal RecordRow argument | Known-value construction retains exact `StaticArgument::RecordRow`; Assumed, mixed Established/Assumed, exact-empty, Unknown, and Dynamic constructor proof tests pass; `record_row_constructor_result_matches_cold_analysis` — 1/1. | Covered; Unknown/Dynamic remain epistemic-status assertions where no canonical known TypeId is published. |
 | Cold result stability | `complete_pack_data_constructor_empty_result_matches_cold_analysis` — 1/1 and `record_row_constructor_result_matches_cold_analysis` — 1/1 compare nominal result, exact lanes/row fields, and proof status after incremental update against cold analysis. | Covered for inferred CompleteTypePack and heterogeneous RecordRow products. |
 
@@ -3536,7 +3536,7 @@ checkpoint or release acceptance is claimed.
 
 ### INC-C3-18 — T6.6 generic exact-case contextual result boundary — 2026-09-27
 
-Normative rule: `docs/specs/objects/enums.md` § nullary variants states that
+Normative rule: `docs/spec/lang/objects/enums.md` § nullary variants states that
 `Option::None` evaluates for the inferred or explicitly supplied exact
 `Option<T>` application. A generic expected result may therefore specialize
 an otherwise-underconstrained unqualified exact case only when inference proves

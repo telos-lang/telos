@@ -60,7 +60,7 @@ wire decoding, module materialization, semantic import, query reconstruction,
 metadata decoding, and publication. A child ledger bounds each section/stage
 and is committed only on success. Exact layouts for explicitly reserved
 vectors and `Arc<T>` are charged at their construction sites. The effective
-`docs/specs/compiler-artifacts/telosc.md` requires total allocation to be
+`docs/spec/compiler/telosc.md` requires total allocation to be
 bounded. The adopted P7 allocation clarification disallows arbitrary
 estimators, allocator hooks, and per-section budget resets.
 

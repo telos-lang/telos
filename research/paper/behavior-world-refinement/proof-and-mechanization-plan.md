@@ -6,7 +6,7 @@ The mechanization will establish a precise, deliberately bounded result: a loade
 
 ## Semantic authority and theorem target
 
-The target world laws are in `docs/buildwork/ratified/route-sets.md` (WORLD-IMMUTABLE, WORLD-SEND-LATEST, WORLD-ONE-SEND, WORLD-STATIC-COMPAT, WORLD-METHOD-FROZEN, WORLD-PROXY-SHAPE) and the implementation-facing invariants are in `docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`. The buildwork document is an architectural target. It explicitly distinguishes the target from current implementation. The paper must retain that status distinction.
+The target world laws are in `docs/work/history/buildwork/ratified/route-sets.md` (WORLD-IMMUTABLE, WORLD-SEND-LATEST, WORLD-ONE-SEND, WORLD-STATIC-COMPAT, WORLD-METHOD-FROZEN, WORLD-PROXY-SHAPE) and the implementation-facing invariants are in `docs/work/history/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`. The buildwork document is an architectural target. It explicitly distinguishes the target from current implementation. The paper must retain that status distinction.
 
 The central judgment is satisfaction, not a universal whole-world subtype:
 

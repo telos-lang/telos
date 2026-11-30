@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0129",
+  "area": "concurrency",
+  "title": "Scheduler pumps swallow captured task errors; `await`'s quiescence diagnostic masks the real cause",
+  "kind": "bug",
+  "status": "done",
+  "severity": "major",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E010"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E010-pump-swallows-task-errors.md",
+      "section": "",
+      "note": "- **Status:** FIXED — implemented and focused-tested 2026-09-09\n- **Severity:** **major** — a diagnostics defect, not a wrong value: the terminal error the user sees actively points away from the root cause",
+      "original_path": "docs/work/errors/E010-pump-swallows-task-errors.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0129-scheduler-pumps-swallow-captured-task-errors-await-s-quiescence-diagnost"
+}

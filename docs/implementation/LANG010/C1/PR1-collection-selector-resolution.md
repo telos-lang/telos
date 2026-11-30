@@ -29,7 +29,7 @@ The strict P1 gate reports incomplete `CanonicalIterable` conformances for
   accepts an `Option<Int>` callback, while the conformance requires an `Int`
   callback.
 
-The [trait specification](../../../specs/objects/traits.md) says that an
+The [trait specification](../../../spec/lang/objects/traits.md) says that an
 incompatible inherent callable with the same selector makes the conformance
 invalid. The regression in
 [`queries.rs`](../../../../telos-semantic/tests/semantic/impls/queries.rs)

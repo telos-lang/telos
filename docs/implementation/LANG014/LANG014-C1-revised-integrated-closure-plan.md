@@ -473,7 +473,7 @@ pub type PhResult<T> = Result<T, PhError>;
 
 The normative spec requires:
 
-- [`docs/specs/bottom-intrinsics.md#L114-L122`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L114-L122)
+- [`docs/spec/lang/intrinsics/README.md#L114-L122`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L114-L122)
 
 ```text
 VmDriveError::Guest(PhError)
@@ -960,9 +960,9 @@ verification: FOCUSED_TESTED
 
 The normative contract is:
 
-- [`docs/specs/bottom-intrinsics.md#L12-L26`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L12-L26)
-- [`docs/specs/bottom-intrinsics.md#L30-L38`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L30-L38)
-- [`docs/specs/bottom-intrinsics.md#L148-L160`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L148-L160)
+- [`docs/spec/lang/intrinsics/README.md#L12-L26`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L12-L26)
+- [`docs/spec/lang/intrinsics/README.md#L30-L38`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L30-L38)
+- [`docs/spec/lang/intrinsics/README.md#L148-L160`](https://github.com/telos-lang/telos/blob/1187cc442af727637f00dcf5dbb26f5f9ee129ec/docs/specs/bottom-intrinsics.md#L148-L160)
 
 The three forms must remain distinct along **three independent context axes**:
 

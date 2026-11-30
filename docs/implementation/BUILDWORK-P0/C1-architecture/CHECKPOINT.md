@@ -1,7 +1,7 @@
 # BUILDWORK-P0.C1 — Architecture closure
 
 > **Specification migration note (2026-11-16).** This historical checkpoint
-> names the former `docs/buildwork/ratified/core-traits.md` and
+> names the former `docs/work/history/buildwork/ratified/core-traits.md` and
 > `core-errors.md` files. Their active destinations are now the
 > [trait corpus](../../../spec/lang/traits/README.md) and
 > [diagnostic corpus](../../../spec/lang/diagnostic/README.md), with unresolved
@@ -12,7 +12,7 @@
 - Status: BLOCKED
 - Completion: IN_PROGRESS / PARTIAL
 - Verification: UNVERIFIED
-- Active plan: [P0 implementation plan](../../../buildwork/telos-buildwork-p0-implementation-plan.md), Phase 1 specification and architecture gate
+- Active plan: [P0 implementation plan](../../../work/history/buildwork/telos-buildwork-p0-implementation-plan.md), Phase 1 specification and architecture gate
 - Baseline: `b350233aa86831ffc066c97c1214617826d48dac` on `main`; the supplied plan was untracked and unrelated `packages/state` changes were present.
 
 ## Objective and plan ledger
@@ -22,9 +22,9 @@ Close the seven P0 architecture issues in the future Buildwork proposal and impl
 ## Baseline and evidence
 
 - Buildwork decision log and route-set proposal were last changed in revision `c9757330e`; the route-set document says it was ratified within the future proposal on 2026-11-06. Proposal documents do not carry individual version numbers in the checked files; the baseline revision identifies their contents.
-- [Buildwork's authority statement](../../../buildwork/README.md) says ratification is within a future proposal and adoption must be recorded in the owning current specification. [Specification authority](../../../specs/README.md) assigns semantic authority to `docs/specs`.
-- The user supplied the previously missing [P0 requirements analysis](../../../buildwork/telos-buildwork-p0-requirements-analysis.md). Its repository baseline is historical; the current source and specifications remain authoritative for implementation.
-- [Runtime reflection](../../../specs/typing/runtime-reflection.md) prohibits inferring erased generic arguments from a runtime class; [type tests](../../../specs/typing/type-tests.md) reject runtime-dependent applied-generic tests if the specialization and equivalent authoritative evidence are absent. The latter permits authoritative retained specialization evidence. The proposal requires exact ground receiver specialization for conditional dispatch; its adoption and evidence transport are cross-layer questions, not mechanical renames.
+- [Buildwork's authority statement](../../../work/history/buildwork/README.md) says ratification is within a future proposal and adoption must be recorded in the owning current specification. [Specification authority](../../../spec/README.md) assigns semantic authority to `docs/specs`.
+- The user supplied the previously missing [P0 requirements analysis](../../../work/history/buildwork/telos-buildwork-p0-requirements-analysis.md). Its repository baseline is historical; the current source and specifications remain authoritative for implementation.
+- [Runtime reflection](../../../spec/lang/reflection/runtime-typing.md) prohibits inferring erased generic arguments from a runtime class; [type tests](../../../spec/lang/typing/type-tests.md) reject runtime-dependent applied-generic tests if the specialization and equivalent authoritative evidence are absent. The latter permits authoritative retained specialization evidence. The proposal requires exact ground receiver specialization for conditional dispatch; its adoption and evidence transport are cross-layer questions, not mechanical renames.
 - The VM's `world_version` guards inline caches against method changes; it is not evidence of immutable `DispatchWorld` snapshots or atomic publication. `ordered_hash.rs` currently uses top-level numeric SameValueZero and otherwise sends equality.
 - [Search inventory](baseline-inventory.md) records the requested baseline terms. It is a starting inventory, not an audited list of every consumer.
 - No compiler or runtime tests were run; baseline test status is unknown. No implementation or normative specification was changed.
@@ -41,7 +41,7 @@ Close the seven P0 architecture issues in the future Buildwork proposal and impl
 | Proxy exact reification | `reified-types.md`, `reflection.md` | REIFY-EXACT, PX-TYPE-* | Unadopted; untested | None yet |
 | Exact method binding | `methods.md`, `families.md` | BIND-* | Unadopted; untested | None yet |
 
-The owners above are in `docs/buildwork/ratified/`; current-specification owners must be identified and updated during any adoption.
+The owners above are in `docs/work/history/buildwork/ratified/`; current-specification owners must be identified and updated during any adoption.
 
 ## Escalation and next action
 
@@ -51,6 +51,6 @@ The Phase 1 proposal specifies the world lifetime, publication, compatibility, c
 
 The Phase 1 architectural consultation found a material representation and rooting gap. `VM::install_method_binding` mutates class exact/rest maps and advances an inline-cache counter per installation. Lookups read those maps directly, and `heap/trace.rs` traces methods in the current maps. An immutable candidate or old world holding `ObjRef`s therefore needs explicit GC roots, ownership, and lifetime; an `Rc` alone does not root the VM heap. `FinalizeClass` is not an adequate transaction boundary because impl installation can follow it. The design must cover bootstrap, class and impl installation, candidate initialization side effects, exact/rest indexes, reflection, active sends, frozen handles and compatibility evidence. Fail-closed publication needs actual loaded-contract evidence. This is a material plan amendment, not a counter rename. [Dispatch-world amendment](dispatch-world-amendment.md) records the recommended snapshot/rooting design and the unresolved initializer and transaction boundary.
 
-The Phase 2 consultation found a separate semantic blocker. `route-sets.md` already records that a conditional capability proven for a covariant static type need not hold for an exact runtime subtype. The requirements analysis does not establish that implication. Current `docs/specs/objects/impl.md` selects conditional inherent behavior from static evidence. Exact-receiver selection therefore needs an explicit sound bridge and current-specification migration. In particular, `Option<Circle> <: Option<Shape>`, absent conformance on `Circle`, `Option<Never>`, fallback arms and typed/Dynamic agreement need a defined outcome. Neither proof evidence carried into lowering nor nominal-class lookup resolves that mismatch. The follow-up advisory decision is recorded in [conditional-dispatch-amendment.md](conditional-dispatch-amendment.md): certify route contracts uniformly over exact subtypes, with unknown rejected. This deliberately narrows accepted source programs and still requires normative adoption, proof-product design and implementation.
+The Phase 2 consultation found a separate semantic blocker. `route-sets.md` already records that a conditional capability proven for a covariant static type need not hold for an exact runtime subtype. The requirements analysis does not establish that implication. Current `docs/spec/lang/objects/impl.md` selects conditional inherent behavior from static evidence. Exact-receiver selection therefore needs an explicit sound bridge and current-specification migration. In particular, `Option<Circle> <: Option<Shape>`, absent conformance on `Circle`, `Option<Never>`, fallback arms and typed/Dynamic agreement need a defined outcome. Neither proof evidence carried into lowering nor nominal-class lookup resolves that mismatch. The follow-up advisory decision is recorded in [conditional-dispatch-amendment.md](conditional-dispatch-amendment.md): certify route contracts uniformly over exact subtypes, with unknown rejected. This deliberately narrows accepted source programs and still requires normative adoption, proof-product design and implementation.
 
 Next for runtime adoption: define the world ownership/publication migration, prove and implement conditional certificates, and complete the focused runtime gates. Continue other independent specification work only where its dependencies and semantic authority are settled.

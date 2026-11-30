@@ -21,7 +21,7 @@ files_modified:
   - telos-core/src/native/install.rs
   - telos-core/src/interpret.rs
   - telos-core/bin/telos/cli.rs
-  - docs/specs/compiler-artifacts/telosc.md
+  - docs/spec/compiler/telosc.md
 must_haves:
   truths:
     - Every canonical module has a portable initializer prototype, including later imports.
@@ -59,7 +59,7 @@ historical and superseded by the T3 continuation handoff linked from the
 checkpoint. Do not infer runtime-test authorization from focused capture
 tests or a successful library check.
 
-Read the shared P7/P8 research, P7 execution companion, existing program P8 outline, `docs/specs/compiler-artifacts/telosc.md`, `universe.md`, `vm/bytecodes.md`, `vm/vm-execution-model.md`, and the heap/rooting owners reached by materialization. The old proposed unified program specification is not adopted wholesale.
+Read the shared P7/P8 research, P7 execution companion, existing program P8 outline, `docs/spec/compiler/telosc.md`, `universe.md`, `vm/bytecodes.md`, `vm/vm-execution-model.md`, and the heap/rooting owners reached by materialization. The old proposed unified program specification is not adopted wholesale.
 
 ## Architecture and immutable runtime boundary
 
@@ -110,7 +110,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.G1 complete P7 compiler interface and targeted compiler check</depends_on>
   <reversibility rating="one-way">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>bytecode.rs; callable.rs; chunk.rs; value/heap object types; native registry; telosc.md</read_first>
-  <files>telos-compiler-artifact/src/executable/{mod,instruction,prototype,constant,recipes}.rs (new); limits.rs; docs/specs/compiler-artifacts/telosc.md</files>
+  <files>telos-compiler-artifact/src/executable/{mod,instruction,prototype,constant,recipes}.rs (new); limits.rs; docs/spec/compiler/telosc.md</files>
   <action>Enumerate every opcode operand domain and every emitted object/semantic-pool/bootstrap product. Define explicit tagged DTOs and checked conversions, independent executable compatibility header and native ABI digest. Add executable-specific maximum prototypes, total instructions, constants, semantic entries, frame slots, upvalues and literal/source-map bytes under a cumulative load budget. Define class/native refs by stable identities, module init coverage and profile. Retain parameter shape, names/contracts/source spans and exact scalar encodings. No Rust enum discriminants, usize widths, runtime pool numbers or allocation coordinates. Approved portable schema decisions are retained; unapproved conflicting ABI changes require consultation before freeze.</action>
   <acceptance_criteria>Exhaustive compile-time matches and manifest rows cover all current executable inputs and validation operand classes; schema tables are precise.</acceptance_criteria>
   <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-compiler-artifact --lib. No tests.</verify>
@@ -215,7 +215,7 @@ ExecutableImageV1/ExecutableCompatibilityV1; portable module/callable/chunk/inst
   <depends_on>P8.T7; P7 writer/loader/compiler injection</depends_on>
   <reversibility rating="costly">Cross-layer contracts or persistent payloads require coordinated compatibility changes; previously approved wire decisions are not re-gated.</reversibility>
   <read_first>bin/telos/{main,cli}.rs; ProgramCompiler loaded-image APIs; modules/canonical_artifact.rs</read_first>
-  <files>telos-core/bin/telos/{main,cli}.rs; modules/canonical_artifact.rs; public API exports; docs/specs/compiler-artifacts/telosc.md</files>
+  <files>telos-core/bin/telos/{main,cli}.rs; modules/canonical_artifact.rs; public API exports; docs/spec/compiler/telosc.md</files>
   <action>Add telos artifact build-universe --output universe.telosc, selecting the full compiler+executable build and atomically publishing only after whole-image validation. Add telos --universe-artifact universe.telosc app.telos to the existing default run path; load exactly once, pass the same artifact compiler authority into user compilation and VM construction. Missing/incompatible explicit paths fail typed, without fallback. Preserve existing startup without the option and existing user-code flags; Universe remains Debug independently. Allow semantic-only loading APIs for compiler tools while the explicit run requires executable compatibility. Report build summary/stage measurements using existing observability boundaries; no automatic discovery or cache policy.</action>
   <acceptance_criteria>Both explicit commands and the VM API use one loaded immutable image; current no-option behavior remains intact.</acceptance_criteria>
   <verify>RUSTFLAGS=&#x27;&#x27; RUSTC_WRAPPER=&#x27;&#x27; cargo check -p telos-core --lib --bin telos. Help/CLI smoke execution deferred.</verify>

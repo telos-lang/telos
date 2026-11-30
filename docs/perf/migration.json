@@ -1,0 +1,503 @@
+{
+  "revision": "9c848a004f758d4a206722a7d5ae762d76049c3f",
+  "files": [
+    {
+      "from": "docs/perf-log/001-prim-abi-inline-args.md",
+      "to": "docs/perf/history/vm-optimization/001-prim-abi-inline-args.md",
+      "original_sha256": "c1564ed49f9d32df57eb4d1d73f9d71eb185c3ae727e788d8baa885b0294e777",
+      "current_sha256": "35cecae0f3ea959f2b31fac434f4c17da9ea9b31baf50e0180eba8d011f77d50",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/002-gc-win-a-box-fat-variants.md",
+      "to": "docs/perf/history/vm-optimization/002-gc-win-a-box-fat-variants.md",
+      "original_sha256": "7799c597eca1586f4be70a1f19944ce6d7d645541d09f0d0422872284ee56e30",
+      "current_sha256": "9d86cff0829442d8ddae38cf9c425144abd3a6da3df002db9ce78226379fce19",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/003-vm-trace-feature-gate.md",
+      "to": "docs/perf/history/vm-optimization/003-vm-trace-feature-gate.md",
+      "original_sha256": "b86b78e77a105105efd275f37bc7df82a750c6ca0b2a2d6de16b45216346102f",
+      "current_sha256": "c0ba884e2ed8a980df7f88b5b392382e8dee5afdb55cafc822319881888d76e4",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/004-hotpath-rc-callable.md",
+      "to": "docs/perf/history/vm-optimization/004-hotpath-rc-callable.md",
+      "original_sha256": "f568486719dbc17253601c9ca2dbf1a1dc9f8bdf16898224ae095148cbf099d7",
+      "current_sha256": "abf1517e42c5767db7d18884450c14ddb0cb3fc38ab274003aea62f6a6364fa9",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/006-dispatch-drop-spans.md",
+      "to": "docs/perf/history/vm-optimization/006-dispatch-drop-spans.md",
+      "original_sha256": "4413a257054748d4fbea298a804709f9fa57fb43d8ff8177ef92cc135273ded1",
+      "current_sha256": "7d22f4d404d42a2630b446859cff7d71159426e44b05e283f9019a2ef85b176a",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/007-hoist-rc-callable.md",
+      "to": "docs/perf/history/vm-optimization/007-hoist-rc-callable.md",
+      "original_sha256": "8463bb93f0bdc1475d77a3142e1f7dd285c43d8976849cb7c9890bc375d0bef9",
+      "current_sha256": "506ba88345b9db198a5b00dc134a3d7037762298f1602dc6894e53f3532ab437",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/008-fuse-invoke-pairs.md",
+      "to": "docs/perf/history/vm-optimization/008-fuse-invoke-pairs.md",
+      "original_sha256": "4dbbf2d9c083264f0e0b9848825027b4d126a8070efa548104fd421c90ea91f3",
+      "current_sha256": "af66797c92cb58f4a81dd81f089b812eba697c51798c9a735a7819ac9936c48a",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/009-fuse-getself-getfield.md",
+      "to": "docs/perf/history/vm-optimization/009-fuse-getself-getfield.md",
+      "original_sha256": "a6b00073b7a4c7a4fc534176e02aaa9e6ca89fe1c3ad45d10b3b8879a765a305",
+      "current_sha256": "538a606d87a30cf460c2af50f4394f203a704429524248556ae8ed84768d1d25",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/010-prereg-h16-h17-h13.md",
+      "to": "docs/perf/history/vm-optimization/010-prereg-h16-h17-h13.md",
+      "original_sha256": "8a7de0708a9cd8ce76577768fca55d5c2a4526fbf67e99b54e7957a6135b654d",
+      "current_sha256": "8447da76900714f2d0c631e1695813927729c0027d20346d5d6d1ada9a1fe0bc",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/011-attack-on-010.md",
+      "to": "docs/perf/history/vm-optimization/011-attack-on-010.md",
+      "original_sha256": "78e18a3e739032e8c78bddfb7be664c44e018a78d427cfd89f22b13840fdbd67",
+      "current_sha256": "78e18a3e739032e8c78bddfb7be664c44e018a78d427cfd89f22b13840fdbd67",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf-log/2026-07-20-concurrency-optimization-candidates.md",
+      "to": "docs/perf/history/vm-optimization/2026-07-20-concurrency-optimization-candidates.md",
+      "original_sha256": "92b66624f2170fa257a2fce1754f39a266422d308ff03a418bec454a6f96f94c",
+      "current_sha256": "9c55b0c1e59752b2783a43ec6d3d67af0603bc9f79c8456a0929e1ed6ee482ca",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/README.md",
+      "to": "docs/perf/history/vm-optimization/README.md",
+      "original_sha256": "993d17b18990601f07a63ee8200b74969775d8a24aa46ba902e0a9c8be4e36e2",
+      "current_sha256": "bd1034610760408275086665741c9f9410e36648da1f18a541ecbf7f53606d90",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/SCOREBOARD.md",
+      "to": "docs/perf/history/vm-optimization/SCOREBOARD.md",
+      "original_sha256": "8867d9e1db70b06d5f3b4d2cdb2e32b0dada796c78ca3fac05222e5757ebd1dd",
+      "current_sha256": "ae6b7d243e847eddda352c43ce253b252e6b84bd1097af3c5724426161c9a4d1",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/findings.md",
+      "to": "docs/perf/history/vm-optimization/findings.md",
+      "original_sha256": "c01bc71234ac22613d2fde908fb1b78d4fdfa34c092d265d7b01b33e9017ab4c",
+      "current_sha256": "96dd9076d77fdfae1fa4915316b007c175d48c07be3a9bc8e428fe0be75a5eca",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/instruments.md",
+      "to": "docs/perf/history/vm-optimization/instruments.md",
+      "original_sha256": "3f1ef886e681e740d2b089c2ed5e34ecfc60320e50c7a10688690bffa372b08b",
+      "current_sha256": "75d22aa9f8dc2e8d1711514b5f358bbe7cb84e720a9404009f115255dfd26409",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf-log/negative-presize-fiber-vecs.md",
+      "to": "docs/perf/history/vm-optimization/negative-presize-fiber-vecs.md",
+      "original_sha256": "912bfac441005e1f14b1c126120d10058d48bdbffa6d5467571301ccd8509a17",
+      "current_sha256": "f1430ee51966368070e8d2be0fc19d12423bebd89888c502af398e8f902bfe82",
+      "unchanged": false
+    },
+    {
+      "from": "docs/perf003-p7-audit/ARTIFACT.json",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/ARTIFACT.json",
+      "original_sha256": "37f14199c275e8624303b0c2fc474adae6369c9831eafd2e3e8d8d40a183e210",
+      "current_sha256": "37f14199c275e8624303b0c2fc474adae6369c9831eafd2e3e8d8d40a183e210",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/COMMANDS.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/COMMANDS.md",
+      "original_sha256": "cd0fa73fdfe075be1bc1a525b8a1f6b7bc49fb92909409c3c9c9f5659accea32",
+      "current_sha256": "cd0fa73fdfe075be1bc1a525b8a1f6b7bc49fb92909409c3c9c9f5659accea32",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/ENVIRONMENT.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/ENVIRONMENT.md",
+      "original_sha256": "fda74d130ead29c2025c28a5ec702986dc8ed6f7779a6a3ed7acdd1979a3ebff",
+      "current_sha256": "fda74d130ead29c2025c28a5ec702986dc8ed6f7779a6a3ed7acdd1979a3ebff",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/FAILURES.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/FAILURES.md",
+      "original_sha256": "00b0b01418c98edf0aecfef5cc146f27f593beea3b6eeafe9309c9088f8ff8a4",
+      "current_sha256": "00b0b01418c98edf0aecfef5cc146f27f593beea3b6eeafe9309c9088f8ff8a4",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/FINDINGS.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/FINDINGS.md",
+      "original_sha256": "e5320b9f9a5aedc1dd0d164702be773d87ab15f9927f80d87f5a0db31a772c5c",
+      "current_sha256": "e5320b9f9a5aedc1dd0d164702be773d87ab15f9927f80d87f5a0db31a772c5c",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/MEMORY.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/MEMORY.md",
+      "original_sha256": "3399f8b378dcef16cb0c47e6ed4995b2a28de72e0af0c763a1b6dace272b8016",
+      "current_sha256": "3399f8b378dcef16cb0c47e6ed4995b2a28de72e0af0c763a1b6dace272b8016",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/R.G6-R.G7-CERTIFICATION.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/R.G6-R.G7-CERTIFICATION.md",
+      "original_sha256": "eb607612411d49c0f928a21d17841f2a3c2110e9026fe38b2332caf894f4af63",
+      "current_sha256": "eb607612411d49c0f928a21d17841f2a3c2110e9026fe38b2332caf894f4af63",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/RAW-COLD.csv",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/RAW-COLD.csv",
+      "original_sha256": "9a4b859a06e7b8bce8f35e94f38bd0678adbdd4e8ab9f68559559f81bb07a119",
+      "current_sha256": "9a4b859a06e7b8bce8f35e94f38bd0678adbdd4e8ab9f68559559f81bb07a119",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/RAW-RUNTIME.csv",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/RAW-RUNTIME.csv",
+      "original_sha256": "685db46635eee373d61cc5c3e04f4fdc66e37551889439ab96b30d734378a321",
+      "current_sha256": "685db46635eee373d61cc5c3e04f4fdc66e37551889439ab96b30d734378a321",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/RAW-SLOTMAP.csv",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/RAW-SLOTMAP.csv",
+      "original_sha256": "29da0a295eadde585bb8e29d9164e1bce1749311b08d3766e56ffe4b2995fa60",
+      "current_sha256": "29da0a295eadde585bb8e29d9164e1bce1749311b08d3766e56ffe4b2995fa60",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/RAW-TESTING.csv",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/RAW-TESTING.csv",
+      "original_sha256": "3075047a739db03ef38917f35e4e08b728f407b5bc87e1f30618678fd1ff64d0",
+      "current_sha256": "3075047a739db03ef38917f35e4e08b728f407b5bc87e1f30618678fd1ff64d0",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/RAW-WARM.csv",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/RAW-WARM.csv",
+      "original_sha256": "e7f04d6c5704a7da10d2c542e7e1a9ac8a04b8d15d98a91881c56fa2a1af534b",
+      "current_sha256": "e7f04d6c5704a7da10d2c542e7e1a9ac8a04b8d15d98a91881c56fa2a1af534b",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/REPORT.md",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/REPORT.md",
+      "original_sha256": "dc39bf929076b18c816558e7b355fa7cc9f84e15015ffaaddb2d92e143e9100e",
+      "current_sha256": "dc39bf929076b18c816558e7b355fa7cc9f84e15015ffaaddb2d92e143e9100e",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/allocation-check.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/allocation-check.txt",
+      "original_sha256": "467e3e86f7df0c11eb3eb63acd3f6286cc7dda909b5a6f6b7bbd2fa49e7c228e",
+      "current_sha256": "467e3e86f7df0c11eb3eb63acd3f6286cc7dda909b5a6f6b7bbd2fa49e7c228e",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/artifact-commit-c152.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/artifact-commit-c152.txt",
+      "original_sha256": "c115a5af2c033a1af46643b4f2753bd0a4a913a52928f292873c570510b0ab8c",
+      "current_sha256": "c115a5af2c033a1af46643b4f2753bd0a4a913a52928f292873c570510b0ab8c",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/check-libs.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/check-libs.txt",
+      "original_sha256": "5793a00f1410f72bb2929ea2acf19d05550f77b36da35c82b2140018df0b4e89",
+      "current_sha256": "5793a00f1410f72bb2929ea2acf19d05550f77b36da35c82b2140018df0b4e89",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/cold-suite.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/cold-suite.txt",
+      "original_sha256": "acb3a1aade23e5538fc1b6dc2528da57b290389df94e815681d50404fa6f7be1",
+      "current_sha256": "acb3a1aade23e5538fc1b6dc2528da57b290389df94e815681d50404fa6f7be1",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/compiler-artifact.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/compiler-artifact.txt",
+      "original_sha256": "de04bde62d6a91bd50922d2fb8a086425909b3448b2b8fc22b74b61b2746abdf",
+      "current_sha256": "de04bde62d6a91bd50922d2fb8a086425909b3448b2b8fc22b74b61b2746abdf",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/core-artifact-allocation.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/core-artifact-allocation.txt",
+      "original_sha256": "56d31566b8ea9d5ca69c44981ddedff5e7f5d33a264a916fba1b0889634ea746",
+      "current_sha256": "56d31566b8ea9d5ca69c44981ddedff5e7f5d33a264a916fba1b0889634ea746",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/core-canonical-artifact.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/core-canonical-artifact.txt",
+      "original_sha256": "6fcbbaac303f0153e6c7ac8ef03dd957f26c7f5030089abfdfde8318b63ea003",
+      "current_sha256": "6fcbbaac303f0153e6c7ac8ef03dd957f26c7f5030089abfdfde8318b63ea003",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/core-prepublication-retry.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/core-prepublication-retry.txt",
+      "original_sha256": "ada82fd2f890b216479effa824037d662e6cc3da060f2db15d8b07511cca7f06",
+      "current_sha256": "ada82fd2f890b216479effa824037d662e6cc3da060f2db15d8b07511cca7f06",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/modules-commit-c152.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/modules-commit-c152.txt",
+      "original_sha256": "1cd8ae4cd4c305870f1e9db132d8a2c92dfc2534ce3c28464ea8ad8d68e77a1f",
+      "current_sha256": "1cd8ae4cd4c305870f1e9db132d8a2c92dfc2534ce3c28464ea8ad8d68e77a1f",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/modules-invalid-identities.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/modules-invalid-identities.txt",
+      "original_sha256": "06c195645b79665c4f1b7118ecf0726edc54b4e7dc272633ea1d225105471167",
+      "current_sha256": "06c195645b79665c4f1b7118ecf0726edc54b4e7dc272633ea1d225105471167",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/modules-topology-query.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/modules-topology-query.txt",
+      "original_sha256": "33898a6c0e32346255d0d1f33187983f973152fbceceab3dadf89c5980ae0e21",
+      "current_sha256": "33898a6c0e32346255d0d1f33187983f973152fbceceab3dadf89c5980ae0e21",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/runtime-suite.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/runtime-suite.txt",
+      "original_sha256": "10f3dfabc357b3e4cf0cc2aff55162faa134303d6432334c2689978b2d2fa6e0",
+      "current_sha256": "10f3dfabc357b3e4cf0cc2aff55162faa134303d6432334c2689978b2d2fa6e0",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-artifact-allocation.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-artifact-allocation.txt",
+      "original_sha256": "304fed91e852df9b47f0acc54cf371cde0e1e8fcec1c3ef545bbefd02fd73888",
+      "current_sha256": "304fed91e852df9b47f0acc54cf371cde0e1e8fcec1c3ef545bbefd02fd73888",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-canonical-image-matrix.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-canonical-image-matrix.txt",
+      "original_sha256": "2184e9c2c6494fc60e711620ead4f5185f0e0223d1493d0100aa3fea2fd35a99",
+      "current_sha256": "2184e9c2c6494fc60e711620ead4f5185f0e0223d1493d0100aa3fea2fd35a99",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-canonical-image-roots.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-canonical-image-roots.txt",
+      "original_sha256": "a756912dac2d1813ef36ca2661fcb34575a5a6fdaa0f1ebbf6cb8628abfa2653",
+      "current_sha256": "a756912dac2d1813ef36ca2661fcb34575a5a6fdaa0f1ebbf6cb8628abfa2653",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-duplicate-type-relocation.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-duplicate-type-relocation.txt",
+      "original_sha256": "f6e648f24f53b8452f7f5b2bf6fd68eb913ee3a767ee074dc163d9ebb25d6a8d",
+      "current_sha256": "f6e648f24f53b8452f7f5b2bf6fd68eb913ee3a767ee074dc163d9ebb25d6a8d",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-lib-artifact.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-lib-artifact.txt",
+      "original_sha256": "d82daf373c87a20bdac780b0d3d8efe155730e5b29c8d504d9640502f26c9782",
+      "current_sha256": "d82daf373c87a20bdac780b0d3d8efe155730e5b29c8d504d9640502f26c9782",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/semantic-query-fail-closed.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/semantic-query-fail-closed.txt",
+      "original_sha256": "5367daf451428a66ba69ecdf9223f234eed2ca044637012fbf92e1480d0e1d91",
+      "current_sha256": "5367daf451428a66ba69ecdf9223f234eed2ca044637012fbf92e1480d0e1d91",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/session-indexer-match.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/session-indexer-match.txt",
+      "original_sha256": "9381986f86e1fed8b84ac4747457840ed5e4bcd81a0fe5a756bf97884e6b37b4",
+      "current_sha256": "9381986f86e1fed8b84ac4747457840ed5e4bcd81a0fe5a756bf97884e6b37b4",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/slotmap-eval.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/slotmap-eval.txt",
+      "original_sha256": "feb42cea38fa8b205c4a4e0a25b21953a10a0b5531a930b2931a4cdce9ff7a61",
+      "current_sha256": "feb42cea38fa8b205c4a4e0a25b21953a10a0b5531a930b2931a4cdce9ff7a61",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/slotmap-runtime.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/slotmap-runtime.txt",
+      "original_sha256": "00ce75e1772f651b2c553221b19c0a80844e323213a2c37bb0fc79749b86bb25",
+      "current_sha256": "00ce75e1772f651b2c553221b19c0a80844e323213a2c37bb0fc79749b86bb25",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/source-denial-check.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/source-denial-check.txt",
+      "original_sha256": "881565a78b1a0e472afa5ef44e1346787aca939048d5e26a833f90997929222b",
+      "current_sha256": "881565a78b1a0e472afa5ef44e1346787aca939048d5e26a833f90997929222b",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/types-commit-c152.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/types-commit-c152.txt",
+      "original_sha256": "3474d4ba6a9b6d64d197de20e575d8d8b1cd6eebed26a6d44f57a7d3c4276630",
+      "current_sha256": "3474d4ba6a9b6d64d197de20e575d8d8b1cd6eebed26a6d44f57a7d3c4276630",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/warm-suite.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/warm-suite.txt",
+      "original_sha256": "d9334dd0d5c43516d1c902af688ae86d8bf0e10c9fa9074cc42c065783f089a1",
+      "current_sha256": "d9334dd0d5c43516d1c902af688ae86d8bf0e10c9fa9074cc42c065783f089a1",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/workspace-no-run.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/workspace-no-run.txt",
+      "original_sha256": "a60edeae80f16a50c9e8ada0794e6e0a81849391d325c9fb1708f4c782ca14d8",
+      "current_sha256": "a60edeae80f16a50c9e8ada0794e6e0a81849391d325c9fb1708f4c782ca14d8",
+      "unchanged": true
+    },
+    {
+      "from": "docs/perf003-p7-audit/logs/workspace-test.txt",
+      "to": "docs/perf/runs/2026-10-19-perf003-p7/logs/workspace-test.txt",
+      "original_sha256": "0eebbb8d1373e21c0b36418e536e00576ef094005925fe93683264a2c36f1f46",
+      "current_sha256": "0eebbb8d1373e21c0b36418e536e00576ef094005925fe93683264a2c36f1f46",
+      "unchanged": true
+    },
+    {
+      "from": "docs/performance/rapid-test-feedback-performance-2026-10-27.md",
+      "to": "docs/perf/runs/2026-10-27-rapid-feedback/rapid-test-feedback-performance-2026-10-27.md",
+      "original_sha256": "92180c81723b384c0e6b346f4c5fd0f01ceb642c6e303cef33ff14e78c626996",
+      "current_sha256": "92180c81723b384c0e6b346f4c5fd0f01ceb642c6e303cef33ff14e78c626996",
+      "unchanged": true
+    }
+  ],
+  "reference_edits": [
+    ".graphifyignore",
+    "docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/ARTF001.C1.P1-artifact-authority-census.md",
+    "docs/implementation/LANG003-language-semantics/C1-language-semantics/P1-iteration-patterns-bilateral-operators-and-comparison-semantics.md",
+    "docs/implementation/LANG003-language-semantics/C1-language-semantics/language-semantics-spec.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7-R.T6-performance-report.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7.PATCH5-R-handoff.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7.PATCH5-R-walkthrough.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7.PATCH5-R-Luna-Patch-Grade-Implementation-Plan.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-p7-certification-takeover-handoff.md",
+    "docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/PERF003.C2.P7.PATCH5-Luna-Patch-Grade-Implementation-Plan.md",
+    "docs/implementation/RUNT001-runtime-representation/C1-representation/3-perf-benchmark.md",
+    "docs/implementation/RUNT001-runtime-representation/C1-representation/P3-reproducible-performance-measurement.md",
+    "docs/implementation-spec/incremental-artifacts/01-current-state.md",
+    "docs/implementation-spec/incremental-artifacts/04-verification.md",
+    "docs/perf/history/vm-optimization/001-prim-abi-inline-args.md",
+    "docs/perf/history/vm-optimization/002-gc-win-a-box-fat-variants.md",
+    "docs/perf/history/vm-optimization/003-vm-trace-feature-gate.md",
+    "docs/perf/history/vm-optimization/004-hotpath-rc-callable.md",
+    "docs/perf/history/vm-optimization/010-prereg-h16-h17-h13.md",
+    "docs/perf/history/vm-optimization/README.md",
+    "docs/perf/history/vm-optimization/findings.md"
+  ],
+  "historical_unavailable_references": [
+    {
+      "document": "history/vm-optimization/001-prim-abi-inline-args.md",
+      "original_reference": "../../spec/current/performance.md"
+    },
+    {
+      "document": "history/vm-optimization/002-gc-win-a-box-fat-variants.md",
+      "original_reference": "../../spec/current/memory-management.md"
+    },
+    {
+      "document": "history/vm-optimization/003-vm-trace-feature-gate.md",
+      "original_reference": "../../spec/current/performance.md"
+    },
+    {
+      "document": "history/vm-optimization/003-vm-trace-feature-gate.md",
+      "original_reference": "../units/U-TRACE/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/004-hotpath-rc-callable.md",
+      "original_reference": "../../spec/current/performance.md"
+    },
+    {
+      "document": "history/vm-optimization/004-hotpath-rc-callable.md",
+      "original_reference": "../units/U-HOTPATH/implementation-spec.md"
+    },
+    {
+      "document": "history/vm-optimization/006-dispatch-drop-spans.md",
+      "original_reference": "../units/U-HOTPATH/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/007-hoist-rc-callable.md",
+      "original_reference": "../units/U-HOTPATH/implementation-spec.md"
+    },
+    {
+      "document": "history/vm-optimization/007-hoist-rc-callable.md",
+      "original_reference": "../units/U-HOTPATH/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/008-fuse-invoke-pairs.md",
+      "original_reference": "../units/U-IC/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/009-fuse-getself-getfield.md",
+      "original_reference": "../units/U-IC/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/009-fuse-getself-getfield.md",
+      "original_reference": "crate::error::RuntimeError::Internal"
+    },
+    {
+      "document": "history/vm-optimization/009-fuse-getself-getfield.md",
+      "original_reference": "crate::opcode_stats"
+    },
+    {
+      "document": "history/vm-optimization/README.md",
+      "original_reference": "../../design-notes/optimization-method-and-harness-fidelity.md"
+    },
+    {
+      "document": "history/vm-optimization/README.md",
+      "original_reference": "../../spec/current/performance.md"
+    },
+    {
+      "document": "history/vm-optimization/README.md",
+      "original_reference": "../units/U-TRACE/plan.md"
+    },
+    {
+      "document": "history/vm-optimization/findings.md",
+      "original_reference": "../../adr/"
+    },
+    {
+      "document": "history/vm-optimization/findings.md",
+      "original_reference": "../../spec/current/performance.md"
+    },
+    {
+      "document": "history/vm-optimization/findings.md",
+      "original_reference": "../PLAN-DECORATORS.md"
+    },
+    {
+      "document": "history/vm-optimization/findings.md",
+      "original_reference": "../units/U-GC/plan.md"
+    }
+  ]
+}

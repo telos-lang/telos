@@ -68,7 +68,7 @@ incremental workspace session**; it is simply never resumed.
 
 [V] Phase spans exist: `image_span(ImagePhase::{CacheLookup, Build, Bootstrap, Validate, QueryFreeze, …})`
 and `telos-observability` counters. No per-phase Universe build breakdown is
-recorded in `docs/perf-log/SCOREBOARD.md` [O].
+recorded in `docs/perf/history/vm-optimization/SCOREBOARD.md` [O].
 
 ## Semantic incrementality
 
@@ -96,7 +96,7 @@ missing is cross-process resumption.
   ConstructorInitialization, AttributeArgument, CallableEffects,
   CallableControl, CallableTermination, and others.
 
-[V] `docs/audit/fingerprint-raw-id-ledger.md` tracks raw-ID hazards in
+[V] `docs/tasks/evidence/imported/audit/fingerprint-raw-id-ledger.md` tracks raw-ID hazards in
 persisted fingerprints; L1–L6 recorded fixed or ruled. INC-06's portability
 requirement is therefore partly met for persisted kinds and is a documented
 hazard for `Unsupported` ones.
@@ -117,7 +117,7 @@ dependency provenance does not hold for persisted kinds. The previous
 
 ## Executable image
 
-- [V] `docs/specs/compiler-artifacts/telosc.md` §Executable image: the build
+- [V] `docs/spec/compiler/telosc.md` §Executable image: the build
   adapter reuses the existing emitter in an isolated VM, captures code before
   initializer execution; prototypes cover modules, initializers, nested
   callables; constants referring to callables use **prototype indices**;

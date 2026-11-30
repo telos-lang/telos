@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0047",
+  "area": "runtime",
+  "title": "Zero-capacity reads blur EOF and no-op",
+  "kind": "investigation",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "RUNTIME-L27"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md",
+      "section": "## L27 — Zero-capacity reads blur EOF and no-op",
+      "note": "",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0047-zero-capacity-reads-blur-eof-and-no-op"
+}

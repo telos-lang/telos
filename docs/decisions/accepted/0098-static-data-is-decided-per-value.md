@@ -8,14 +8,14 @@
 - Amends: [TDR-0080](./0080-data-is-a-nominal-transparent-immutable-value-product.md) (data values may be static values); [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md) (associated static domains are associated `data` declarations); [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md) (static value list)
 - Depends on: [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)
 - Companion decisions: [TDR-0100](./0100-const-is-the-static-call-contract.md)
-- Related specifications: [`type.data`](../../specs/typing/type/type.data.md), [`type.static-value`](../../specs/typing/type/type.static-value.md), [Static Evaluation](../../specs/static-evaluation.md), [Type Members](../../specs/type-members.md), [Data Objects](../../specs/objects/data-objects.md)
+- Related specifications: [`type.data`](../../spec/lang/typing/type/type.data.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md), [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Type Members](../../spec/lang/typing/type-members.md), [Data Objects](../../spec/lang/product/README.md)
 - Implementation draft: [Static data and the `const` contract](../../implementation-spec/type-system-and-callables/static-data-and-const-contract.md)
 
 ## Context
 
 Telos has two declaration categories for one concept. `data` declares runtime value
 domains. `type data` declares domains whose inhabitants exist only in the static-value
-universe ([`type.data` T0864–T0875](../../specs/typing/type/type.data.md)). The split forces
+universe ([`type.data` T0864–T0875](../../spec/lang/typing/type/type.data.md)). The split forces
 a choice at declaration time. A runtime `Direction` and a static `Direction` cannot be one
 declaration, and static code cannot use ordinary `data` such as Universe `Option`-shaped
 sums or user enumerations.

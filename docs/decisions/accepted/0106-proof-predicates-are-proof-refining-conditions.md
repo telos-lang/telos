@@ -4,7 +4,7 @@
 - Status: Accepted
 - Date: 2026-11-02
 - Related: [TDR-0100](./0100-const-is-the-static-call-contract.md) (static-call boundary); [TDR-0103](./0103-compiler-owned-type-tests-retain-testable-refinement.md) (`is` remains value refinement)
-- Related specifications: [Static Evaluation](../../specs/static-evaluation.md), [Generic Constraints](../../specs/generic-constraints.md), [Associated Types](../../specs/associated-types.md), [Type Tests](../../specs/typing/type-tests.md)
+- Related specifications: [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Generic Constraints](../../spec/lang/typing/generic-constraints.md), [Associated Types](../../spec/lang/typing/associated-types.md), [Type Tests](../../spec/lang/typing/type-tests.md)
 - Implementation status: Partial and unverified. Work is in progress; this record does not claim end-to-end compiler conformance.
 
 ## Context

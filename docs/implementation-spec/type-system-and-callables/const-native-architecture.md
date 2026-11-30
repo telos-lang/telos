@@ -5,7 +5,7 @@
 **Observed `main`:** `354308559e4d3d8172521390ffa5b782093fad18` — `merge: F01 foreign detached method artifact references`  
 **Observed date:** 2026-10-31  
 **Implements:** [TDR-0100 — `const` is the static-call contract](../../decisions/accepted/0100-const-is-the-static-call-contract.md)  
-**Normative owners:** [Static Evaluation](../../specs/static-evaluation.md), [Source Declarations](../../specs/source-declarations.md), [Numeric Types](../../specs/numeric-types.md), [`type.static-value`](../../specs/typing/type/type.static-value.md), [Telosc](../../specs/compiler-artifacts/telosc.md)  
+**Normative owners:** [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [Source Declarations](../../spec/lang/objects/source-declarations.md), [Numeric Types](../../spec/lang/numeric/numeric-types.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md), [Telosc](../../spec/compiler/telosc.md)
 **Companion architecture:** [Static Callable Architecture](static-callable-architecture.md), [Static Value Architecture](static-value-architecture.md), [Static Artifact Architecture](static-artifact-architecture.md)  
 **Implementation program:** [P2 — Static data and the `const` contract](plans/P2-static-data-and-const.md)
 
@@ -1120,8 +1120,8 @@ Before implementation lands, build the final catalog mechanically from the autho
 From:
 
 ```text
-docs/specs/static-evaluation.md §16
-docs/specs/numeric-types.md
+docs/spec/lang/typing/static-evaluation.md §16
+docs/spec/lang/numeric/numeric-types.md
 String/Symbol/Bytes owning specs
 type algebra specs
 ```

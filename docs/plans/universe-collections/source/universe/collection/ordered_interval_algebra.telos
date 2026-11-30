@@ -1,0 +1,293 @@
+//! Internal interval algebra driven by one retained stable total order.
+//!
+//! Ordinary `Interval<T>` deliberately uses current bilateral `<=>` behavior.
+//! Persistent ordered structures such as RangeMap need all endpoint decisions
+//! to remain consistent with the world that built their topology. This helper
+//! mirrors the required interval operations while routing every finite-domain
+//! comparison through one `FrozenOrder<K>`.
+
+from .btree_order import FrozenOrder
+from universe.collection.interval import Bound, Interval
+from universe.diagnostic.argument import InvalidIntervalError
+from universe.traits import Ord
+
+/// Stable-order interval algebra for one ordered domain.
+///
+/// This is an internal implementation capability rather than a replacement for
+/// ordinary `Interval<K>`. All finite comparisons delegate to `_order`.
+///
+/// @typeparam K — Endpoint domain with admitted total ordering.
+class OrderedIntervalAlgebra<K |= Ord> {
+  _order: FrozenOrder<K>
+
+  /// Captures the current stable order for K.
+  init Self() {
+    _order = FrozenOrder<K>.capture()
+  }
+
+  /// Reuses an already-captured order from an owning collection.
+  internal init Self(_ order: FrozenOrder<K>) {
+    _order = order
+  }
+
+  /// Compares two finite endpoint values under retained evidence.
+  compareDomain(_ a: K, _ b: K) -> Ordering {
+    let result = _order.compare(a, b)
+    if result == Ordering::Unordered {
+      throw InvalidIntervalError("Ord comparison yielded Ordering::Unordered")
+    }
+    return result
+  }
+
+  /// Lower-bound ordering: Unbounded < Included(x) < Excluded(x).
+  compareLower(_ a: Bound<K>, _ b: Bound<K>) -> Ordering {
+    match a {
+      Bound::Unbounded => {
+        match b {
+          Bound::Unbounded => return Ordering::Equal
+          _ => return Ordering::Less
+        }
+      }
+
+      Bound::Included(aValue) => {
+        match b {
+          Bound::Unbounded => return Ordering::Greater
+          Bound::Included(bValue) => return compareDomain(aValue, bValue)
+          Bound::Excluded(bValue) => {
+            let order = compareDomain(aValue, bValue)
+            if order == Ordering::Equal { return Ordering::Less }
+            return order
+          }
+        }
+      }
+
+      Bound::Excluded(aValue) => {
+        match b {
+          Bound::Unbounded => return Ordering::Greater
+          Bound::Included(bValue) => {
+            let order = compareDomain(aValue, bValue)
+            if order == Ordering::Equal { return Ordering::Greater }
+            return order
+          }
+          Bound::Excluded(bValue) => return compareDomain(aValue, bValue)
+        }
+      }
+    }
+  }
+
+  /// Upper-bound ordering: Excluded(x) < Included(x) < Unbounded.
+  compareUpper(_ a: Bound<K>, _ b: Bound<K>) -> Ordering {
+    match a {
+      Bound::Unbounded => {
+        match b {
+          Bound::Unbounded => return Ordering::Equal
+          _ => return Ordering::Greater
+        }
+      }
+
+      Bound::Included(aValue) => {
+        match b {
+          Bound::Unbounded => return Ordering::Less
+          Bound::Included(bValue) => return compareDomain(aValue, bValue)
+          Bound::Excluded(bValue) => {
+            let order = compareDomain(aValue, bValue)
+            if order == Ordering::Equal { return Ordering::Greater }
+            return order
+          }
+        }
+      }
+
+      Bound::Excluded(aValue) => {
+        match b {
+          Bound::Unbounded => return Ordering::Less
+          Bound::Included(bValue) => {
+            let order = compareDomain(aValue, bValue)
+            if order == Ordering::Equal { return Ordering::Less }
+            return order
+          }
+          Bound::Excluded(bValue) => return compareDomain(aValue, bValue)
+        }
+      }
+    }
+  }
+
+  /// Whether `interval` has a valid lower/upper ordering.
+  isValid(_ interval: Interval<K>) -> Bool {
+    match interval.lower {
+      Bound::Unbounded => return true
+      Bound::Included(lower) => {
+        match interval.upper {
+          Bound::Unbounded => return true
+          Bound::Included(upper) => {
+            let order = compareDomain(lower, upper)
+            return order == Ordering::Less or order == Ordering::Equal
+          }
+          Bound::Excluded(upper) => {
+            let order = compareDomain(lower, upper)
+            return order == Ordering::Less or order == Ordering::Equal
+          }
+        }
+      }
+      Bound::Excluded(lower) => {
+        match interval.upper {
+          Bound::Unbounded => return true
+          Bound::Included(upper) => {
+            let order = compareDomain(lower, upper)
+            return order == Ordering::Less or order == Ordering::Equal
+          }
+          Bound::Excluded(upper) => {
+            let order = compareDomain(lower, upper)
+            return order == Ordering::Less or order == Ordering::Equal
+          }
+        }
+      }
+    }
+  }
+
+  /// Whether a valid interval contains no points.
+  isEmpty(_ interval: Interval<K>) -> Bool {
+    if not isValid(interval) { return true }
+
+    match interval.lower {
+      Bound::Unbounded => return false
+      Bound::Included(lower) => {
+        match interval.upper {
+          Bound::Unbounded => return false
+          Bound::Included(_) => return false
+          Bound::Excluded(upper) => {
+            return compareDomain(lower, upper) == Ordering::Equal
+          }
+        }
+      }
+      Bound::Excluded(lower) => {
+        match interval.upper {
+          Bound::Unbounded => return false
+          Bound::Included(upper) => {
+            return compareDomain(lower, upper) == Ordering::Equal
+          }
+          Bound::Excluded(upper) => {
+            return compareDomain(lower, upper) == Ordering::Equal
+          }
+        }
+      }
+    }
+  }
+
+  /// Stable-order point containment.
+  contains(_ interval: Interval<K>, _ point: K) -> Bool {
+    if not isValid(interval) or isEmpty(interval) { return false }
+
+    match interval.lower {
+      Bound::Unbounded => {}
+      Bound::Included(lower) => {
+        if compareDomain(point, lower) == Ordering::Less { return false }
+      }
+      Bound::Excluded(lower) => {
+        let order = compareDomain(point, lower)
+        if order == Ordering::Less or order == Ordering::Equal { return false }
+      }
+    }
+
+    match interval.upper {
+      Bound::Unbounded => {}
+      Bound::Included(upper) => {
+        if compareDomain(point, upper) == Ordering::Greater { return false }
+      }
+      Bound::Excluded(upper) => {
+        let order = compareDomain(point, upper)
+        if order == Ordering::Greater or order == Ordering::Equal { return false }
+      }
+    }
+    return true
+  }
+
+  /// Returns the non-empty intersection, if any.
+  intersection(
+    _ left: Interval<K>,
+    _ right: Interval<K>
+  ) -> Option<Interval<K>> {
+    if not isValid(left) or isEmpty(left) or not isValid(right) or isEmpty(right) {
+      return Option::None
+    }
+
+    let lower = if compareLower(left.lower, right.lower) == Ordering::Greater {
+      left.lower
+    } else {
+      right.lower
+    }
+    let upper = if compareUpper(left.upper, right.upper) == Ordering::Less {
+      left.upper
+    } else {
+      right.upper
+    }
+    let candidate = Interval<K>(lower, upper)
+    if isValid(candidate) and not isEmpty(candidate) {
+      return Option::Some(candidate)
+    }
+    return Option::None
+  }
+
+  /// Whether two valid non-empty intervals share at least one point.
+  overlaps(_ left: Interval<K>, _ right: Interval<K>) -> Bool {
+    return intersection(left, right).isSome
+  }
+
+  /// Complement of a removed lower boundary for a retained left remainder.
+  private complementLower(_ bound: Bound<K>) -> Bound<K> {
+    match bound {
+      Bound::Included(value) => return Bound<K>::Excluded(value)
+      Bound::Excluded(value) => return Bound<K>::Included(value)
+      Bound::Unbounded => return Bound<K>::Unbounded
+    }
+  }
+
+  /// Complement of a removed upper boundary for a retained right remainder.
+  private complementUpper(_ bound: Bound<K>) -> Bound<K> {
+    match bound {
+      Bound::Included(value) => return Bound<K>::Excluded(value)
+      Bound::Excluded(value) => return Bound<K>::Included(value)
+      Bound::Unbounded => return Bound<K>::Unbounded
+    }
+  }
+
+  /// Computes the zero, one, or two pieces of `source` left after removing `removed`.
+  remaindersAfterRemoval(
+    _ source: Interval<K>,
+    _ removed: Interval<K>
+  ) -> Array<Interval<K>> {
+    if not isValid(source) or isEmpty(source) { return [] }
+    if not isValid(removed) or isEmpty(removed) or not overlaps(source, removed) {
+      return [source]
+    }
+
+    let hasLeft = compareLower(source.lower, removed.lower) == Ordering::Less
+    let hasRight = compareUpper(source.upper, removed.upper) == Ordering::Greater
+
+    if hasLeft and hasRight {
+      let left = Interval<K>(source.lower, complementLower(removed.lower))
+      let right = Interval<K>(complementUpper(removed.upper), source.upper)
+      let leftOk = isValid(left) and not isEmpty(left)
+      let rightOk = isValid(right) and not isEmpty(right)
+      if leftOk and rightOk { return [left, right] }
+      if leftOk { return [left] }
+      if rightOk { return [right] }
+      return []
+    }
+
+    if hasLeft {
+      let left = Interval<K>(source.lower, complementLower(removed.lower))
+      if isValid(left) and not isEmpty(left) { return [left] }
+      return []
+    }
+
+    if hasRight {
+      let right = Interval<K>(complementUpper(removed.upper), source.upper)
+      if isValid(right) and not isEmpty(right) { return [right] }
+      return []
+    }
+    return []
+  }
+
+  /// Exposes the retained order for the owning ordered collection.
+  internal orderEvidence -> FrozenOrder<K> = _order
+}

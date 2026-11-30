@@ -1,0 +1,31 @@
+{
+  "id": "TASK-0386",
+  "area": "semantic",
+  "title": "Resolve type probe: sub param bound",
+  "kind": "investigation",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [
+    "TASK-0373"
+  ],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-11-14/README.md",
+      "section": "sub-param-bound",
+      "note": "Historical check/compile/run 0/4/-: artifact.executable.invalid. TSV records observations, not normative expected outcomes.",
+      "original_path": "docs/audit/type-system-2026-11-14/README.md"
+    }
+  ],
+  "acceptance": "Re-run the named probe with the relocated runner and current valid Universe; compare to the current accepted contract and record full result.",
+  "resolution": null,
+  "probe": "sub-param-bound",
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": "Historical class-artifact blocker; dependency must be rechecked before runtime conclusions.",
+  "path": "tickets/semantic/TASK-0386-resolve-type-probe-sub-param-bound"
+}

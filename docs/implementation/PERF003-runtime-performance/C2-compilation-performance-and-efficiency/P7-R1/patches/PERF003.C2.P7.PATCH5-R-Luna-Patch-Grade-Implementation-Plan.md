@@ -79,7 +79,7 @@ Primary references:
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/PERF003.C2.P7.PATCH5-handoff.md`
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-materialization-architecture-ruling-2026-10-15.md`
 - `docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-map-accounting-incident-2026-10-15.md`
-- `docs/perf003-p7-audit/{REPORT,FINDINGS,FAILURES,MEMORY,COMMANDS,ENVIRONMENT}.md`
+- `docs/perf/runs/2026-10-19-perf003-p7/{REPORT,FINDINGS,FAILURES,MEMORY,COMMANDS,ENVIRONMENT}.md`
 - `telos-core/src/modules/canonical_artifact.rs`
 
 ### 0.3 Mandatory requirements and their gates
@@ -862,7 +862,7 @@ Use registered targets if naming differs. Also explicitly run canonical-image in
 
 ### R.T7.3 Evidence bundle refresh
 
-Refresh relevant documents under `docs/perf003-p7-audit/`:
+Refresh relevant documents under `docs/perf/runs/2026-10-19-perf003-p7/`:
 
 ```text
 REPORT.md

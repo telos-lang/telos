@@ -125,7 +125,7 @@ docs/impl/semantic/semantic-completeness/part-7/
 docs/spec/semantic-analyzer/
   07-generic-inference-engine.md
 
-docs/work/deferred/
+docs/tasks/evidence/imported/deferred/
   generic-on-getter.md
 
 docs/impl/adt-gadt-associated-lookup/part-3/

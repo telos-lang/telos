@@ -5,7 +5,7 @@
 
 - Status: Proposed (needs user ratification)
 - Date: 2026-10-25
-- Related: [package-model-and-manifest.md](../../specs/toolchain/package-model-and-manifest.md);
+- Related: [package-model-and-manifest.md](../../spec/toolchain/package-model-and-manifest.md);
   [project-manifest.md](../../wiki/modules/project-manifest.md)
 
 ## Context

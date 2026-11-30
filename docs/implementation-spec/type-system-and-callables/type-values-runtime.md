@@ -4,7 +4,7 @@
 
 **Implements:** [TDR-0096](../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md), with type-test capability as amended by [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)
 
-**Normative owners:** [Type Values](../../specs/typing/type-values.md), [`type.type-value`](../../specs/typing/type/type.type-value.md) (T1080–T1091), [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md)
+**Normative owners:** [Type Values](../../spec/lang/typing/type-values.md), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md) (T1080–T1091), [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md)
 
 The type-value ontology retains `Testable<B>` as a proper refinement and adds `TypeTest<B>`
 as an orthogonal trait capability. The canonical conformance is

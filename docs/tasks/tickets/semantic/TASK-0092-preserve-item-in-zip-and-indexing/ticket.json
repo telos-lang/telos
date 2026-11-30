@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0092",
+  "area": "semantic",
+  "title": "Preserve Item in zip and indexing",
+  "kind": "investigation",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "P5-AUD-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/LANG005.C6.P5-full-implementation-audit.md",
+      "section": "## P5-AUD-003 — Iterator adapter type contracts are erased or underconstrained",
+      "note": "",
+      "original_path": "docs/audit/LANG005.C6.P5-full-implementation-audit.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0092-preserve-item-in-zip-and-indexing"
+}

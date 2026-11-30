@@ -1,7 +1,7 @@
 # P0 baseline search inventory
 
 > **Specification migration note (2026-11-16).** This historical checkpoint
-> names the former `docs/buildwork/ratified/core-traits.md` and
+> names the former `docs/work/history/buildwork/ratified/core-traits.md` and
 > `core-errors.md` files. Their active destinations are now the
 > [trait corpus](../../../spec/lang/traits/README.md) and
 > [diagnostic corpus](../../../spec/lang/diagnostic/README.md), with unresolved
@@ -14,58 +14,58 @@ Captured at revision `b350233aa86831ffc066c97c1214617826d48dac` with the working
 ## `ROUTE-GLOBAL-ARMS`
 
 ```text
-./docs/buildwork/telos-buildwork-ratified-p1-spec-fixes-guide.md:1391:ROUTE-GLOBAL-ARMS
-./docs/buildwork/README.md:245:| BW-129 | 2026-11-06 | ROUTE-OVERLOAD-MARK, ROUTE-SHADOW-RESOLVED, ROUTE-ORPHAN, ROUTE-LINK-CHECK, ROUTE-GLOBAL-ARMS, ROUTE-ACCESS-UNIFORM, ROUTE-FINAL-UNIFORM: inheritance, coherence and modifiers. |
-./docs/buildwork/ratified/surfaces.md:159:  impls `m` can't see (ROUTE-GLOBAL-ARMS), so anything proven statically stays true at runtime.
-./docs/buildwork/ratified/surfaces.md:169:  as ROUTE-GLOBAL-ARMS says of arms. So the viewer affects the answer only through
-./docs/buildwork/ratified/route-sets.md:337:- **ROUTE-GLOBAL-ARMS.** All linked arms are candidates at runtime. Impl visibility narrows only what a
-./docs/buildwork/ratified/route-sets.md:699:| How `impl` members enter runtime method tables today | ROUTE-GLOBAL-ARMS and head construction |
-./docs/buildwork/ratified/route-sets.md:766:| ROUTE-GLOBAL-ARMS | all linked arms are candidates; visibility narrows only proofs |
+./docs/work/history/buildwork/telos-buildwork-ratified-p1-spec-fixes-guide.md:1391:ROUTE-GLOBAL-ARMS
+./docs/work/history/buildwork/README.md:245:| BW-129 | 2026-11-06 | ROUTE-OVERLOAD-MARK, ROUTE-SHADOW-RESOLVED, ROUTE-ORPHAN, ROUTE-LINK-CHECK, ROUTE-GLOBAL-ARMS, ROUTE-ACCESS-UNIFORM, ROUTE-FINAL-UNIFORM: inheritance, coherence and modifiers. |
+./docs/work/history/buildwork/ratified/surfaces.md:159:  impls `m` can't see (ROUTE-GLOBAL-ARMS), so anything proven statically stays true at runtime.
+./docs/work/history/buildwork/ratified/surfaces.md:169:  as ROUTE-GLOBAL-ARMS says of arms. So the viewer affects the answer only through
+./docs/work/history/buildwork/ratified/route-sets.md:337:- **ROUTE-GLOBAL-ARMS.** All linked arms are candidates at runtime. Impl visibility narrows only what a
+./docs/work/history/buildwork/ratified/route-sets.md:699:| How `impl` members enter runtime method tables today | ROUTE-GLOBAL-ARMS and head construction |
+./docs/work/history/buildwork/ratified/route-sets.md:766:| ROUTE-GLOBAL-ARMS | all linked arms are candidates; visibility narrows only proofs |
 ```
 
 ## `ROUTE-INSTANTIATE-FIRST`
 
 ```text
-./docs/buildwork/README.md:243:| BW-127 | 2026-11-06 | ROUTE-UNAMBIGUOUS, ROUTE-MONOTONE, ROUTE-TESTABLE, ROUTE-APPLIED-MEET, ROUTE-GENERIC-UNIFORM, ROUTE-RIGID, ROUTE-INSTANTIATE-FIRST: arm well-formedness. Covariant applied types overlap and need a meet arm. |
-./docs/buildwork/ratified/route-sets.md:98:(REIFY-ENTRY-SUBST) and the route's `G` (ROUTE-INSTANTIATE-FIRST).
-./docs/buildwork/ratified/route-sets.md:208:- **ROUTE-INSTANTIATE-FIRST.** `G` is fixed once and substituted into every arm, and selection then
-./docs/buildwork/ratified/route-sets.md:740:| ROUTE-INSTANTIATE-FIRST | `G` is fixed before selection |
+./docs/work/history/buildwork/README.md:243:| BW-127 | 2026-11-06 | ROUTE-UNAMBIGUOUS, ROUTE-MONOTONE, ROUTE-TESTABLE, ROUTE-APPLIED-MEET, ROUTE-GENERIC-UNIFORM, ROUTE-RIGID, ROUTE-INSTANTIATE-FIRST: arm well-formedness. Covariant applied types overlap and need a meet arm. |
+./docs/work/history/buildwork/ratified/route-sets.md:98:(REIFY-ENTRY-SUBST) and the route's `G` (ROUTE-INSTANTIATE-FIRST).
+./docs/work/history/buildwork/ratified/route-sets.md:208:- **ROUTE-INSTANTIATE-FIRST.** `G` is fixed once and substituted into every arm, and selection then
+./docs/work/history/buildwork/ratified/route-sets.md:740:| ROUTE-INSTANTIATE-FIRST | `G` is fixed before selection |
 ```
 
 ## `DSP-DYNAMIC-GENERIC-INFER`
 
 ```text
-./docs/buildwork/telos-buildwork-p2-closure-change-spec.md:1016:→ DSP-DYNAMIC-GENERIC-INFER
-./docs/buildwork/telos-buildwork-p2-closure-change-spec.md:1148:Retain `DSP-DYNAMIC-GENERIC-INFER`, but add:
-./docs/buildwork/ratified/typed-dispatch.md:53:  (DSP-DYNAMIC-GENERIC-INFER).
-./docs/buildwork/ratified/typed-dispatch.md:176:- **DSP-DYNAMIC-GENERIC-INFER.** A Dynamic send to a generic route fixes `G`
-./docs/buildwork/ratified/typed-dispatch.md:241:| DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
-./docs/buildwork/ratified/core-traits.md:338:- **GEN-INFER-ANY.** Under DSP-DYNAMIC-GENERIC-INFER, an unmatched parameter bounded by
-./docs/buildwork/ratified/route-sets.md:213:    DSP-DYNAMIC-GENERIC-INFER, and the first that admits runs. That is the least admitted arm.
-./docs/buildwork/ratified/route-sets.md:502:Dynamic:      table's effective arms → DSP-DYNAMIC-GENERIC-INFER → fixed-G resolution
-./docs/buildwork/ratified/typed-interception.md:137:    (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
-./docs/buildwork/probes/15-proto-surfaces.md:419:- **Required:** `[2, 4]`, with `d.map(...)` following `DSP-DYNAMIC-GENERIC-INFER`.
-./docs/buildwork/probes/evidence/15-proto-surfaces.evidence.md:628:> - **Required:** `[2, 4]`, with `d.map(...)` following `DSP-DYNAMIC-GENERIC-INFER`.
-./docs/buildwork/probes/12-wider-coherence.md:64:`DSP-DYNAMIC-GENERIC-INFER` takes a bound, but only for Dynamic sends.
+./docs/work/history/buildwork/telos-buildwork-p2-closure-change-spec.md:1016:→ DSP-DYNAMIC-GENERIC-INFER
+./docs/work/history/buildwork/telos-buildwork-p2-closure-change-spec.md:1148:Retain `DSP-DYNAMIC-GENERIC-INFER`, but add:
+./docs/work/history/buildwork/ratified/typed-dispatch.md:53:  (DSP-DYNAMIC-GENERIC-INFER).
+./docs/work/history/buildwork/ratified/typed-dispatch.md:176:- **DSP-DYNAMIC-GENERIC-INFER.** A Dynamic send to a generic route fixes `G`
+./docs/work/history/buildwork/ratified/typed-dispatch.md:241:| DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
+./docs/work/history/buildwork/ratified/core-traits.md:338:- **GEN-INFER-ANY.** Under DSP-DYNAMIC-GENERIC-INFER, an unmatched parameter bounded by
+./docs/work/history/buildwork/ratified/route-sets.md:213:    DSP-DYNAMIC-GENERIC-INFER, and the first that admits runs. That is the least admitted arm.
+./docs/work/history/buildwork/ratified/route-sets.md:502:Dynamic:      table's effective arms → DSP-DYNAMIC-GENERIC-INFER → fixed-G resolution
+./docs/work/history/buildwork/ratified/typed-interception.md:137:    (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
+./docs/work/history/buildwork/probes/15-proto-surfaces.md:419:- **Required:** `[2, 4]`, with `d.map(...)` following `DSP-DYNAMIC-GENERIC-INFER`.
+./docs/work/history/buildwork/probes/evidence/15-proto-surfaces.evidence.md:628:> - **Required:** `[2, 4]`, with `d.map(...)` following `DSP-DYNAMIC-GENERIC-INFER`.
+./docs/work/history/buildwork/probes/12-wider-coherence.md:64:`DSP-DYNAMIC-GENERIC-INFER` takes a bound, but only for Dynamic sends.
 ```
 
 ## `ROUTE-CONDITIONAL-GUARD`
 
 ```text
-./docs/buildwork/ratified/route-sets.md:105:- **ROUTE-CONDITIONAL-GUARD.** An arm from a conditional `impl` is a candidate only if its `where`
-./docs/buildwork/ratified/route-sets.md:723:| ROUTE-CONDITIONAL-GUARD | conditional arms need their `where` clause at the receiver's arguments |
+./docs/work/history/buildwork/ratified/route-sets.md:105:- **ROUTE-CONDITIONAL-GUARD.** An arm from a conditional `impl` is a candidate only if its `where`
+./docs/work/history/buildwork/ratified/route-sets.md:723:| ROUTE-CONDITIONAL-GUARD | conditional arms need their `where` clause at the receiver's arguments |
 ```
 
 ## `FIN-NOT-INTERCEPTED`
 
 ```text
-./docs/buildwork/ratified/final-members.md:33:- **FIN-NOT-INTERCEPTED.** Proxy synthesis never routes a final member through
-./docs/buildwork/ratified/final-members.md:41:    so that runtime proxy synthesis can apply FIN-NOT-INTERCEPTED.
-./docs/buildwork/ratified/final-members.md:177:- **Proxies over class objects.** FIN-NOT-INTERCEPTED sends `p >> pattern` to the target class,
-./docs/buildwork/ratified/route-sets.md:547:- **ROUTE-FINAL-STUB.** A final set's stub sends straight to the target (FIN-NOT-INTERCEPTED).
-./docs/buildwork/ratified/typed-interception.md:149:- **FIN-NOT-INTERCEPTED.** A stub for a final member sends it straight to the
-./docs/buildwork/ratified/typed-interception.md:216:| FIN-NOT-INTERCEPTED | final members bypass interceptors and transformers |
-./docs/buildwork/proto/authority-and-reflection.md:37:- Proto rows hold no final entries in v1, so FIN-NOT-INTERCEPTED has nothing to skip.
+./docs/work/history/buildwork/ratified/final-members.md:33:- **FIN-NOT-INTERCEPTED.** Proxy synthesis never routes a final member through
+./docs/work/history/buildwork/ratified/final-members.md:41:    so that runtime proxy synthesis can apply FIN-NOT-INTERCEPTED.
+./docs/work/history/buildwork/ratified/final-members.md:177:- **Proxies over class objects.** FIN-NOT-INTERCEPTED sends `p >> pattern` to the target class,
+./docs/work/history/buildwork/ratified/route-sets.md:547:- **ROUTE-FINAL-STUB.** A final set's stub sends straight to the target (FIN-NOT-INTERCEPTED).
+./docs/work/history/buildwork/ratified/typed-interception.md:149:- **FIN-NOT-INTERCEPTED.** A stub for a final member sends it straight to the
+./docs/work/history/buildwork/ratified/typed-interception.md:216:| FIN-NOT-INTERCEPTED | final members bypass interceptors and transformers |
+./docs/work/history/buildwork/proto/authority-and-reflection.md:37:- Proto rows hold no final entries in v1, so FIN-NOT-INTERCEPTED has nothing to skip.
 ```
 
 ## `REFL-NO-UNWRAP`
@@ -74,44 +74,44 @@ Captured at revision `b350233aa86831ffc066c97c1214617826d48dac` with the working
 ./docs/spec/lang/reflection/runtime-typing.md:150:  /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
 ./docs/spec/lang/reflection/runtime-typing.md:139:- **REFL-NO-UNWRAP.** Totality has one deliberate exception. Reflection on a
 ./docs/spec/lang/reflection/authority.md:79:`REFL-NO-UNWRAP` remains the reflection boundary for proxies:
-./docs/buildwork/ratified/typed-interception.md:27:/// Delivers route `C` to the wrapped target. Its captures are not reflectable (REFL-NO-UNWRAP).
-./docs/buildwork/ratified/typed-interception.md:142:- **REFL-NO-UNWRAP.** A proxy reflects only as its surface type:
-./docs/buildwork/ratified/typed-interception.md:179:- Authority holds even under total reflection, because of REFL-NO-UNWRAP.
-./docs/buildwork/ratified/typed-interception.md:215:| REFL-NO-UNWRAP | no reflective path from a proxy to its target, interceptor or continuation captures |
-./docs/buildwork/proto/verification.md:72:| Reflection on a stub | surface only (REFL-NO-UNWRAP) |
-./docs/buildwork/proto/kernel.md:22:  /// A target-less stub object. The handler isn't reachable from it (REFL-NO-UNWRAP).
-./docs/buildwork/proto/kernel.md:28:This reuses INT-STUB-PER-ROUTE, INT-RESULT-IS-SURFACE, REFL-NO-UNWRAP and the sacred
-./docs/buildwork/proto/kernel.md:108:  (PROTO-EXPORTS, REFL-NO-UNWRAP).
-./docs/buildwork/proto/ratified-impact.md:15:| [typed-interception.md](../ratified/typed-interception.md) | REFL-NO-UNWRAP | Extend to handlers of target-less stubs. |
-./docs/buildwork/proto/ratified-impact.md:53:| PROTO-HANDLE-SEPARATE | Kept, now resting on REFL-NO-UNWRAP. |
-./docs/buildwork/README.md:44:  authority requires otherwise (REFL-NO-UNWRAP).
-./docs/buildwork/README.md:145:| BW-029 | 2026-11-04 | REFL-NO-UNWRAP: reflection never reaches a proxy's target, interceptor or continuation captures. |
-./docs/buildwork/telos-buildwork-p2-closure-change-spec.md:749:REFL-NO-UNWRAP
-./docs/buildwork/proto/soundness.md:90:| A16 | Reach a handle or node through reflection | PROTO-HANDLE-SEPARATE, REFL-NO-UNWRAP |
-./docs/buildwork/proto/authority-and-reflection.md:14:  its handle. A proto object is a `Proxy.implementing` stub, so REFL-NO-UNWRAP covers
+./docs/work/history/buildwork/ratified/typed-interception.md:27:/// Delivers route `C` to the wrapped target. Its captures are not reflectable (REFL-NO-UNWRAP).
+./docs/work/history/buildwork/ratified/typed-interception.md:142:- **REFL-NO-UNWRAP.** A proxy reflects only as its surface type:
+./docs/work/history/buildwork/ratified/typed-interception.md:179:- Authority holds even under total reflection, because of REFL-NO-UNWRAP.
+./docs/work/history/buildwork/ratified/typed-interception.md:215:| REFL-NO-UNWRAP | no reflective path from a proxy to its target, interceptor or continuation captures |
+./docs/work/history/buildwork/proto/verification.md:72:| Reflection on a stub | surface only (REFL-NO-UNWRAP) |
+./docs/work/history/buildwork/proto/kernel.md:22:  /// A target-less stub object. The handler isn't reachable from it (REFL-NO-UNWRAP).
+./docs/work/history/buildwork/proto/kernel.md:28:This reuses INT-STUB-PER-ROUTE, INT-RESULT-IS-SURFACE, REFL-NO-UNWRAP and the sacred
+./docs/work/history/buildwork/proto/kernel.md:108:  (PROTO-EXPORTS, REFL-NO-UNWRAP).
+./docs/work/history/buildwork/proto/ratified-impact.md:15:| [typed-interception.md](../ratified/typed-interception.md) | REFL-NO-UNWRAP | Extend to handlers of target-less stubs. |
+./docs/work/history/buildwork/proto/ratified-impact.md:53:| PROTO-HANDLE-SEPARATE | Kept, now resting on REFL-NO-UNWRAP. |
+./docs/work/history/buildwork/README.md:44:  authority requires otherwise (REFL-NO-UNWRAP).
+./docs/work/history/buildwork/README.md:145:| BW-029 | 2026-11-04 | REFL-NO-UNWRAP: reflection never reaches a proxy's target, interceptor or continuation captures. |
+./docs/work/history/buildwork/telos-buildwork-p2-closure-change-spec.md:749:REFL-NO-UNWRAP
+./docs/work/history/buildwork/proto/soundness.md:90:| A16 | Reach a handle or node through reflection | PROTO-HANDLE-SEPARATE, REFL-NO-UNWRAP |
+./docs/work/history/buildwork/proto/authority-and-reflection.md:14:  its handle. A proto object is a `Proxy.implementing` stub, so REFL-NO-UNWRAP covers
 ```
 
 ## `TypeDescriptor.of(proxy)`
 
 ```text
-./docs/buildwork/ratified/typed-interception.md:143:  - `TypeDescriptor.of(proxy)` is `Surface(…)`;
+./docs/work/history/buildwork/ratified/typed-interception.md:143:  - `TypeDescriptor.of(proxy)` is `Surface(…)`;
 ```
 
 ## `BoundMethod<`
 
 ```text
-./docs/buildwork/ratified/families.md:57:| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<Sel, F>` |
-./docs/buildwork/ratified/families.md:174:type BoundMethod<Sel: Selector, F> = BoundMethodFamily<OneEntry<Sel, F>>
-./docs/buildwork/ratified/methods.md:37:  native bind(_ receiver: H) -> BoundMethod<Sel, F>
-./docs/buildwork/ratified/route-sets.md:440:- **ROUTE-BOUND-METHOD.** `BoundMethod<Sel, F>` is the bound one-entry family of one arm's route
+./docs/work/history/buildwork/ratified/families.md:57:| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<Sel, F>` |
+./docs/work/history/buildwork/ratified/families.md:174:type BoundMethod<Sel: Selector, F> = BoundMethodFamily<OneEntry<Sel, F>>
+./docs/work/history/buildwork/ratified/methods.md:37:  native bind(_ receiver: H) -> BoundMethod<Sel, F>
+./docs/work/history/buildwork/ratified/route-sets.md:440:- **ROUTE-BOUND-METHOD.** `BoundMethod<Sel, F>` is the bound one-entry family of one arm's route
 ./telos-semantic/src/presentation.rs:151:            ValueShape::BoundMethod { method, .. } => format!("BoundMethod<{}>", method.selector),
 ```
 
 ## `Method.bind`
 
 ```text
-./docs/buildwork/telos-buildwork-ratified-p1-spec-fixes-guide.md:87:Method.bind exact-arm loss
-./docs/buildwork/telos-buildwork-p2-closure-change-spec.md:2067:- exact-arm `Method.bind` versus whole-selector bound family;
+./docs/work/history/buildwork/telos-buildwork-ratified-p1-spec-fixes-guide.md:87:Method.bind exact-arm loss
+./docs/work/history/buildwork/telos-buildwork-p2-closure-change-spec.md:2067:- exact-arm `Method.bind` versus whole-selector bound family;
 ./docs/decisions/accepted/0005-function-as-abstract-callable-root.md:33:`Method.bind(_)` closes a method over a receiver and returns a `Function` (reusing
 ./docs/specs/callables/reflection.md:109:`Method.bind`.
 ./docs/specs/callables/reflection.md:111:`Method.bind(m)` uses ordinary Method binding with the module value `m` as the receiver.
@@ -134,39 +134,39 @@ Captured at revision `b350233aa86831ffc066c97c1214617826d48dac` with the working
 ## `HASH-AGREE`
 
 ```text
-./docs/buildwork/README.md:225:| BW-109 | 2026-11-06 | HASH-NOT-UNIVERSAL: `hash` leaves `Any` once surfaces land. HASH-AGREE, HASH-NO-EQ-SUPER, HASH-NO-MUTABLE, HASH-KERNEL, HASH-DATA, HASH-OBJECT. ERR-EXISTENTIAL-EQ no longer covers hashing. |
-./docs/buildwork/ratified/core-traits.md:62:- **HASH-AGREE.** `a ≈ b` implies `a.hash == b.hash`. `≈` is `==`, except for numbers,
-./docs/buildwork/ratified/core-traits.md:79:  `data` that overrides only `==` would silently break HASH-AGREE.
-./docs/buildwork/ratified/core-traits.md:514:| HASH-AGREE | equivalent keys hash equally, with SameValueZero for numbers |
+./docs/work/history/buildwork/README.md:225:| BW-109 | 2026-11-06 | HASH-NOT-UNIVERSAL: `hash` leaves `Any` once surfaces land. HASH-AGREE, HASH-NO-EQ-SUPER, HASH-NO-MUTABLE, HASH-KERNEL, HASH-DATA, HASH-OBJECT. ERR-EXISTENTIAL-EQ no longer covers hashing. |
+./docs/work/history/buildwork/ratified/core-traits.md:62:- **HASH-AGREE.** `a ≈ b` implies `a.hash == b.hash`. `≈` is `==`, except for numbers,
+./docs/work/history/buildwork/ratified/core-traits.md:79:  `data` that overrides only `==` would silently break HASH-AGREE.
+./docs/work/history/buildwork/ratified/core-traits.md:514:| HASH-AGREE | equivalent keys hash equally, with SameValueZero for numbers |
 ```
 
 ## `HASH-DATA`
 
 ```text
-./docs/buildwork/README.md:225:| BW-109 | 2026-11-06 | HASH-NOT-UNIVERSAL: `hash` leaves `Any` once surfaces land. HASH-AGREE, HASH-NO-EQ-SUPER, HASH-NO-MUTABLE, HASH-KERNEL, HASH-DATA, HASH-OBJECT. ERR-EXISTENTIAL-EQ no longer covers hashing. |
-./docs/buildwork/ratified/core-traits.md:72:- **HASH-DATA.** `Data` holds one shared internal native, `structuralHash`. A `data`
-./docs/buildwork/ratified/core-traits.md:439:| [class-tower.md](class-tower.md) | ORD-NOT-UNIVERSAL, HASH-NOT-UNIVERSAL, HASH-OBJECT and HASH-DATA change the surface split and `Data`. Closes "`Hash` on mutable collections". VALUE-WELL-FOUNDED sends `hash` to `Object` components. DATA-NO-CLASS allows DERIVE-IDENTITY. |
-./docs/buildwork/ratified/core-traits.md:519:| HASH-DATA | `data` has a guarded `hash` entry over one shared native, present only where derived `Hash` holds |
-./docs/buildwork/ratified/route-sets.md:121:  the impl's `where` clause, or for derived members the derivation's conditions (HASH-DATA). An
-./docs/buildwork/ratified/class-tower.md:109:  /// `Hash` receives (HASH-DATA, core-traits.md). Never a witness itself (HASH-EXPLICIT-WITNESS).
-./docs/buildwork/ratified/class-tower.md:127:  `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
+./docs/work/history/buildwork/README.md:225:| BW-109 | 2026-11-06 | HASH-NOT-UNIVERSAL: `hash` leaves `Any` once surfaces land. HASH-AGREE, HASH-NO-EQ-SUPER, HASH-NO-MUTABLE, HASH-KERNEL, HASH-DATA, HASH-OBJECT. ERR-EXISTENTIAL-EQ no longer covers hashing. |
+./docs/work/history/buildwork/ratified/core-traits.md:72:- **HASH-DATA.** `Data` holds one shared internal native, `structuralHash`. A `data`
+./docs/work/history/buildwork/ratified/core-traits.md:439:| [class-tower.md](class-tower.md) | ORD-NOT-UNIVERSAL, HASH-NOT-UNIVERSAL, HASH-OBJECT and HASH-DATA change the surface split and `Data`. Closes "`Hash` on mutable collections". VALUE-WELL-FOUNDED sends `hash` to `Object` components. DATA-NO-CLASS allows DERIVE-IDENTITY. |
+./docs/work/history/buildwork/ratified/core-traits.md:519:| HASH-DATA | `data` has a guarded `hash` entry over one shared native, present only where derived `Hash` holds |
+./docs/work/history/buildwork/ratified/route-sets.md:121:  the impl's `where` clause, or for derived members the derivation's conditions (HASH-DATA). An
+./docs/work/history/buildwork/ratified/class-tower.md:109:  /// `Hash` receives (HASH-DATA, core-traits.md). Never a witness itself (HASH-EXPLICIT-WITNESS).
+./docs/work/history/buildwork/ratified/class-tower.md:127:  `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
 ```
 
 ## `DERIVE-HASH`
 
 ```text
-./docs/buildwork/README.md:226:| BW-110 | 2026-11-06 | DERIVE-EQ, DERIVE-HASH, DERIVE-OVERRIDE-EXPLICIT, DERIVE-NO-ORD: `data` derives `Eq` and `Hash` from its components. Ordering is always explicit. |
-./docs/buildwork/ratified/core-traits.md:351:- **DERIVE-HASH.** `D |= Hash` when every component is `Hash` and neither `==` nor `hash`
-./docs/buildwork/ratified/core-traits.md:552:| DERIVE-HASH | `data` is `Hash` when its components are |
-./docs/buildwork/ratified/route-sets.md:611:  overriding `==` for DERIVE-EQ, DERIVE-HASH, DERIVE-IDENTITY and HASH-OVERRIDE-PAIR.
+./docs/work/history/buildwork/README.md:226:| BW-110 | 2026-11-06 | DERIVE-EQ, DERIVE-HASH, DERIVE-OVERRIDE-EXPLICIT, DERIVE-NO-ORD: `data` derives `Eq` and `Hash` from its components. Ordering is always explicit. |
+./docs/work/history/buildwork/ratified/core-traits.md:351:- **DERIVE-HASH.** `D |= Hash` when every component is `Hash` and neither `==` nor `hash`
+./docs/work/history/buildwork/ratified/core-traits.md:552:| DERIVE-HASH | `data` is `Hash` when its components are |
+./docs/work/history/buildwork/ratified/route-sets.md:611:  overriding `==` for DERIVE-EQ, DERIVE-HASH, DERIVE-IDENTITY and HASH-OVERRIDE-PAIR.
 ```
 
 ## `ANY-KEY-RELATION`
 
 ```text
-./docs/buildwork/README.md:222:| BW-106 | 2026-11-06 | KEY-HASH, KEY-NO-DYNAMIC: keyed collections require `Hash`, and `Dynamic` doesn't discharge the bound. `any Hash` is the explicit heterogeneous key type (ANY-HASH-SELF, ANY-KEY-RELATION, GEN-INFER-ANY). |
-./docs/buildwork/ratified/core-traits.md:335:  - **ANY-KEY-RELATION.** Numeric keys held as `any Hash` keep SameValueZero, so `1` and
-./docs/buildwork/ratified/core-traits.md:548:| ANY-KEY-RELATION | `any Hash` numeric keys keep SameValueZero |
+./docs/work/history/buildwork/README.md:222:| BW-106 | 2026-11-06 | KEY-HASH, KEY-NO-DYNAMIC: keyed collections require `Hash`, and `Dynamic` doesn't discharge the bound. `any Hash` is the explicit heterogeneous key type (ANY-HASH-SELF, ANY-KEY-RELATION, GEN-INFER-ANY). |
+./docs/work/history/buildwork/ratified/core-traits.md:335:  - **ANY-KEY-RELATION.** Numeric keys held as `any Hash` keep SameValueZero, so `1` and
+./docs/work/history/buildwork/ratified/core-traits.md:548:| ANY-KEY-RELATION | `any Hash` numeric keys keep SameValueZero |
 ```
 
 ## `same_value_zero`

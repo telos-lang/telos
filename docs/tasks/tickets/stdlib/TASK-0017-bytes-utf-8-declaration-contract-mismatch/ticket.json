@@ -1,0 +1,40 @@
+{
+  "id": "TASK-0017",
+  "area": "stdlib",
+  "title": "Bytes UTF-8 declaration contract mismatch",
+  "kind": "bug",
+  "status": "done",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-009",
+    "RUNTIME-L24"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-009-bytes-utf8-declaration-contract.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Confirmed\n- Status: Implemented and focused-tested; runtime algorithm and published",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-009-bytes-utf8-declaration-contract.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S4-sequence-views-and-byte-contracts.md",
+      "section": "## L24 — Bytes UTF-8 declaration disagrees with native results",
+      "note": "Earlier lead; later incident is primary.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S4-sequence-views-and-byte-contracts.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0017-bytes-utf-8-declaration-contract-mismatch"
+}

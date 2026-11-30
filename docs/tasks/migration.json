@@ -1,0 +1,1691 @@
+{
+  "revision": "d06c948d3bd2d6a37ea069077eb0f0323731197c",
+  "files": [
+    {
+      "from": "docs/audit/LANG005.C6.P5-full-implementation-audit.md",
+      "to": "docs/tasks/evidence/imported/audit/LANG005.C6.P5-full-implementation-audit.md",
+      "sha256_before": "8b909432f39aee5323ab8df2d774aaa7540244b04996edc2ba31e859afeea753",
+      "sha256_after": "8b909432f39aee5323ab8df2d774aaa7540244b04996edc2ba31e859afeea753"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md",
+      "sha256_before": "e9fa1067fdb248820e22c653a1f8f87e14f9cfe3013ad11d06d63e98017c2516",
+      "sha256_after": "58202a6629783d5b2a2fbf38193b9d6167e386816f79f1291ba797c35158a335"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "sha256_before": "7f9d1d5c6e28d7607f4295df5a72c95389e7555fc3f587cefa5664b11d5a9a3e",
+      "sha256_after": "2e24247735e12a527a00a20dbd7a1984085a01815eb5fd8d2f6990c26bee0269"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+      "sha256_before": "bb191aa938e51dddd2e548a7e2a9c30a7cd47d5d6ec1590e3ad1cd1214ebdc4a",
+      "sha256_after": "39ffbb9e0b1c035a8b3e07081b534ee9c1178e034c4a5f869197346191aaeca7"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md",
+      "sha256_before": "1c2f1e6925f84641aacead5c33bc7bbdbf425e21427aa3440ae248e0d071aedf",
+      "sha256_after": "ab4e9a75988d65b91695668cdebc2145e86ea10ea2b4797ca0539d3f94df4549"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md",
+      "sha256_before": "56ee1cbf5ccf2312020628d6e537fba426ab7bb5718f845b4cbcd137f812a6ed",
+      "sha256_after": "6ab8c78f4fed8e92e2512e9e740c305af45e22ae0fbb9f78dd7a1bd64d99945b"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md",
+      "sha256_before": "e57afd8c225cd7b615780ddee8f4916fef73c6277dc0f837cb94d9c2df7a23e9",
+      "sha256_after": "cbe8af44125984a730e916fed2188b7c069d6aa955cbabc330e00be061af3cba"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/README.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/README.md",
+      "sha256_before": "a0bee3ba071d7486b5f58f1ee421104d2fc565056837a666f240b81867ac1116",
+      "sha256_after": "a0bee3ba071d7486b5f58f1ee421104d2fc565056837a666f240b81867ac1116"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "sha256_before": "4829d3afc2bc0cd73830d3cf337063cb5dc9e1248193d70d3c457072a79422c6",
+      "sha256_after": "2aa59063fea2c58ac82d4b8ba099675276869f55f9d916cc61ce55c4eca3adc5"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/evidence/README.md",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/evidence/README.md",
+      "sha256_before": "84acd8314f3cdb962e1279b517cd39d2a3f2d9f2ff55177fc136755b9991df96",
+      "sha256_after": "7571e36dbc6af0be28e9e77e1c8ffbeaceb8c8f449437ffa965b8c7bb5c05ac6"
+    },
+    {
+      "from": "docs/audit/concurrency-control-2026-09-09/evidence/run-probes.py",
+      "to": "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/evidence/run-probes.py",
+      "sha256_before": "d67e95066c01e534d5f5b72fb9768ef79d2e47a31956aa70a4945f1e0c52e047",
+      "sha256_after": "27294ad9b7f3988af34f0b51eef63eb47d6a1cab0e356582659e351fc837b853"
+    },
+    {
+      "from": "docs/audit/fingerprint-l3-plan.md",
+      "to": "docs/tasks/evidence/imported/audit/fingerprint-l3-plan.md",
+      "sha256_before": "7ba1c815a244e8b1a467c5e3636265e03b0bf348dfdfa5e9d4d0efce538f7fe4",
+      "sha256_after": "7ba1c815a244e8b1a467c5e3636265e03b0bf348dfdfa5e9d4d0efce538f7fe4"
+    },
+    {
+      "from": "docs/audit/fingerprint-raw-id-ledger.md",
+      "to": "docs/tasks/evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "sha256_before": "8d2771d5831a75e6dc279b4768284b73f478e94b6a4ae26acdd02dd61b8c8674",
+      "sha256_after": "8d2771d5831a75e6dc279b4768284b73f478e94b6a4ae26acdd02dd61b8c8674"
+    },
+    {
+      "from": "docs/audit/mut-local-literal-underconstrains-closure.md",
+      "to": "docs/tasks/evidence/imported/audit/mut-local-literal-underconstrains-closure.md",
+      "sha256_before": "8865edd34a28b290014d55535d1ed321052c5e134ffc290fd0f76b925a5694c6",
+      "sha256_after": "8865edd34a28b290014d55535d1ed321052c5e134ffc290fd0f76b925a5694c6"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md",
+      "sha256_before": "344148dc7f20feae4499629d7b3e3c4b939c77b991a6a2eb01c30b630d1ebe78",
+      "sha256_after": "cff33470c7b3752b4891e7bedeacff76805512b1004c9284a5912672c485ab3b"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md",
+      "sha256_before": "c5fc63ef6e6a54606d84eecc2acac7d2c7b72871640c130c28334f13a851d91c",
+      "sha256_after": "eaea75a781a5ffda0cb8d053fa9b13ef76ee4e592962db64f4ca266fe084cefd"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md",
+      "sha256_before": "12a33ad503221428d0c69f788372b79471f7e59f44d0884e72a103fbc7f37ab7",
+      "sha256_after": "b224090f184103e728e96112dae55a903b8fe5a05731426e1d22900b27e1e4fd"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md",
+      "sha256_before": "a7f69c8c7cf002076b6e89846def0010bc692f99aa03b68206a1c0db1ed9a1c6",
+      "sha256_after": "f2e4f6669a21a315cdbf1599c3c8adfe53e1073b255f79e2fa09941a2cdd6d52"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md",
+      "sha256_before": "27e136228b46d2febf97eaad63534570c8da6e4ebbcdaeb405b6150a69a56a48",
+      "sha256_after": "ee4b568f94baa66eabacbd7793c18e7d49966bc397bb204dc9e410af13181e3b"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md",
+      "sha256_before": "f73987e47a5321ac181e72b7f0082ea095a55a8e4bd99c396f8aea3a8b129383",
+      "sha256_after": "eff299986cfa66c49d79ef1e654c653018dfd77e2e37a22dca521bfe09fc0b93"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md",
+      "sha256_before": "7286abd7e06c8d85eb8419078ca39bb6a594c1c38e00e77992b819abdeb8e63c",
+      "sha256_after": "91652f94f3e9c04d343637e8c9d2e66eab677567c67af7687512308a6f803812"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md",
+      "sha256_before": "ffd71c51c0bf174dbd606eae7c0b6e4450dd4f4845ca94d82547353bf60e370f",
+      "sha256_after": "ffd71c51c0bf174dbd606eae7c0b6e4450dd4f4845ca94d82547353bf60e370f"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-009-bytes-utf8-declaration-contract.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-009-bytes-utf8-declaration-contract.md",
+      "sha256_before": "ff44666ec28f9a09b39f5be1360dfc8c47a5a038a99a0cd3ab60e6e34b3a6421",
+      "sha256_after": "ff44666ec28f9a09b39f5be1360dfc8c47a5a038a99a0cd3ab60e6e34b3a6421"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-010-string-raw-byte-contract.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-010-string-raw-byte-contract.md",
+      "sha256_before": "8a3b5124d736251fc64acb21f3f39fd17b6698e5faf0c2600e979aea27f9a17b",
+      "sha256_after": "8a3b5124d736251fc64acb21f3f39fd17b6698e5faf0c2600e979aea27f9a17b"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-011-buffered-reader-close-contract.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-011-buffered-reader-close-contract.md",
+      "sha256_before": "db203901a4d54027bf42e9e41637427279bab6be9e02eb999e92fba81821351b",
+      "sha256_after": "db203901a4d54027bf42e9e41637427279bab6be9e02eb999e92fba81821351b"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-012-resource-close-after-reuse.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-012-resource-close-after-reuse.md",
+      "sha256_before": "9f1a28b912713ef81e15e2fa24f91ba53222483c32cf892bd7c6b0ab6e6c4374",
+      "sha256_after": "9f1a28b912713ef81e15e2fa24f91ba53222483c32cf892bd7c6b0ab6e6c4374"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-013-raw-run-capture-reuse.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-013-raw-run-capture-reuse.md",
+      "sha256_before": "a9e6caa2c6598b94e431cbb248f29b6f885238738a7761b33602d9640bb3a782",
+      "sha256_after": "a9e6caa2c6598b94e431cbb248f29b6f885238738a7761b33602d9640bb3a782"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-014-mixed-relational-rounding.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-014-mixed-relational-rounding.md",
+      "sha256_before": "d009a1d1eb0a045f8371f87c9f541cc11b25e66f134ccac4d6ed52feb7c209a5",
+      "sha256_after": "d009a1d1eb0a045f8371f87c9f541cc11b25e66f134ccac4d6ed52feb7c209a5"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-015-buffered-writer-bytes-iteration.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-015-buffered-writer-bytes-iteration.md",
+      "sha256_before": "6cebb3e453db7322f4be7d62c25f3a3146231e2538964ddcb5d7fa057bedc871",
+      "sha256_after": "6cebb3e453db7322f4be7d62c25f3a3146231e2538964ddcb5d7fa057bedc871"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S1-cybersecurity-warning-explanation.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S1-cybersecurity-warning-explanation.md",
+      "sha256_before": "15f9108430b2e29d0549563ab10d9432def0c415636792101cb05bda5ffd65c3",
+      "sha256_after": "be6c0ac076cb4ddcb0390e60f06cc99caf784ee20557655bae70734518603912"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md",
+      "sha256_before": "1eb08360ef25ae11894a7cc52bfb475934c975fae613c2e058825a19fa40f207",
+      "sha256_after": "1eb08360ef25ae11894a7cc52bfb475934c975fae613c2e058825a19fa40f207"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md",
+      "sha256_before": "9975cf423f6a4667ad121299e7a763938ca91ddaf61d55f566ae45178fcd84bc",
+      "sha256_after": "9975cf423f6a4667ad121299e7a763938ca91ddaf61d55f566ae45178fcd84bc"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S4-sequence-views-and-byte-contracts.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S4-sequence-views-and-byte-contracts.md",
+      "sha256_before": "a19d811f300e368e36e0aea26ce37cc4e56d26663ac5dab814b7666a91759d90",
+      "sha256_after": "a19d811f300e368e36e0aea26ce37cc4e56d26663ac5dab814b7666a91759d90"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md",
+      "sha256_before": "6f6afe7e68fb8a176f2cd1706a65ea7e9b872eaa800eeec3f6d42e3025f4fe02",
+      "sha256_after": "6f6afe7e68fb8a176f2cd1706a65ea7e9b872eaa800eeec3f6d42e3025f4fe02"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUDIT-L05-raw-run-reuse-and-capture-lifetime.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUDIT-L05-raw-run-reuse-and-capture-lifetime.md",
+      "sha256_before": "d00c3feab27b0814ad0bff0393a7bf1189e7ad6a157f7d31b204b4302adc23bd",
+      "sha256_after": "d00c3feab27b0814ad0bff0393a7bf1189e7ad6a157f7d31b204b4302adc23bd"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md",
+      "sha256_before": "314150317acbca2618f144941004a966d5778d51155a1559c1bd88fa82ea2a9c",
+      "sha256_after": "fac20e122415486c68eaa0ecd22ba29edf7e62972e9b14cc3149dbd3b05753c0"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/README.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/README.md",
+      "sha256_before": "7b057d0cc3c923f536eefe9203bfd28b4b1f7deb74b8808cd73393e003f453f7",
+      "sha256_after": "54efa67f41c843dec875805163025917158c2f555ca76feb3f217c8b77ef062b"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/chunk-tests.txt",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/chunk-tests.txt",
+      "sha256_before": "ea7f9806b457e3409ef8d5ce3d94fa834c2ca930f28cf4b28eb4a4f46f2001bd",
+      "sha256_after": "ea7f9806b457e3409ef8d5ce3d94fa834c2ca930f28cf4b28eb4a4f46f2001bd"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/native-lifecycle-output.txt",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/native-lifecycle-output.txt",
+      "sha256_before": "e354ee1020f4a3d1b00f336579d954e51ecd0a17781c669a1ed420a9c21651d0",
+      "sha256_after": "e354ee1020f4a3d1b00f336579d954e51ecd0a17781c669a1ed420a9c21651d0"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/numeric-contract-output.txt",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/numeric-contract-output.txt",
+      "sha256_before": "04f0c7f6a2446c6e921447f2d89e72a5639ea4dcba4f05af602f4c414f25ff91",
+      "sha256_after": "04f0c7f6a2446c6e921447f2d89e72a5639ea4dcba4f05af602f4c414f25ff91"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/original-audit-prompt.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/original-audit-prompt.md",
+      "sha256_before": "e26566943dbdd6763637651975075e7a69595045178b70fb47af050341417aec",
+      "sha256_after": "e26566943dbdd6763637651975075e7a69595045178b70fb47af050341417aec"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/evidence/probe-output.txt",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/evidence/probe-output.txt",
+      "sha256_before": "ad8b8e22403c6fdb48967728924c25b2379abaef69d08808584dd1557474874f",
+      "sha256_after": "ad8b8e22403c6fdb48967728924c25b2379abaef69d08808584dd1557474874f"
+    },
+    {
+      "from": "docs/audit/runtime-2026-09-07/runtime-audit-executive-report.md",
+      "to": "docs/tasks/evidence/imported/audit/runtime-2026-09-07/runtime-audit-executive-report.md",
+      "sha256_before": "8eb5adc8e571aee88549fdd4cc79f67c82a3ae8350f6cea06e7c99fb8b3e3467",
+      "sha256_after": "8eb5adc8e571aee88549fdd4cc79f67c82a3ae8350f6cea06e7c99fb8b3e3467"
+    },
+    {
+      "from": "docs/audit/scc-iteration-budget-was-per-query.md",
+      "to": "docs/tasks/evidence/imported/audit/scc-iteration-budget-was-per-query.md",
+      "sha256_before": "a14107d06d5953dd69b22ffff0fc9ce929e386d0a3f1691fcc9da3d5602bef19",
+      "sha256_after": "a14107d06d5953dd69b22ffff0fc9ce929e386d0a3f1691fcc9da3d5602bef19"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-001-incompatible-overrides.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-001-incompatible-overrides.md",
+      "sha256_before": "96056efb28fd927405ad93d887d6c59c647cb3cce6a751a32f7e91b257501023",
+      "sha256_after": "5714ab72d16aa9b29ad09b576bb7f0f04bc69dd79c5d38af747d57d783b55102"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md",
+      "sha256_before": "83dbc372b76b99bf7e2db906a3808b2bc0654a845e800a4f8b35248b17ae53ef",
+      "sha256_after": "f3df31759f365a07b38635372b620f7bfcf4b2d96874a5af95391917c2e0081b"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-003-applied-type-lowering.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-003-applied-type-lowering.md",
+      "sha256_before": "58ccaf72167ea427a7911ed99bd77c7a5d78001da6a298df1438bd92d1ae6091",
+      "sha256_after": "af712c79e56f062571a0fb16026d19267e4eb2839fd03b61fd0630fbc9b3293a"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-004-union-cycle-state.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-004-union-cycle-state.md",
+      "sha256_before": "2ab1ec3d84c6f14355aa1b2779dcfe9cdd4d3d49e886877ce267fcc42fea7383",
+      "sha256_after": "c53d76e5edff2301b5905e7f472160ec65400302f452a6c09c379fff84a31255"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-005-applied-nominal-supertype.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-005-applied-nominal-supertype.md",
+      "sha256_before": "91be9a4e475ffb6e4c26ad0e22e9e3206b28922bc863d035c90ebcfee58ff68a",
+      "sha256_after": "bb11684e3b559a9197b35e14c6c392121831642ee049be5ae3c4223edead2eff"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-006-unit-normalization.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-006-unit-normalization.md",
+      "sha256_before": "00fae913d76f7a8ec3687595f360631cf64508d1cce0235b8e22e69718ae0c80",
+      "sha256_after": "31fdacafd3c3cf9007479b5c1ca158f6c63ecfbb0f296b4915536300854eb28d"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUD-SEM-007-relation-budgets.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUD-SEM-007-relation-budgets.md",
+      "sha256_before": "b752eb2840fa7a85a8010d406b8e328108b0f4296887b78318c3bba6024682e4",
+      "sha256_after": "3f1a21ad7e4e06b54981736fca3da30738082c658824cccb953e17b6cc4e61fe"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/AUDIT-CHECKPOINT.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/AUDIT-CHECKPOINT.md",
+      "sha256_before": "f06fb7f2c1134c0e06bfec6e460c142ad5407da5e3a143dce33c22a4e26cfeb1",
+      "sha256_after": "f06fb7f2c1134c0e06bfec6e460c142ad5407da5e3a143dce33c22a4e26cfeb1"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/README.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/README.md",
+      "sha256_before": "343507a892d7616d74f4cce75daf7395bc09bcb3d300c742caa271e39307af53",
+      "sha256_after": "ef6acfd3d58f956949be80e60baffb03fa351b3067c4de8b43d1891f04f28c88"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/acceptance-and-capture-state.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/acceptance-and-capture-state.txt",
+      "sha256_before": "35353945396c71429b362ad309e34d20a63d45720d6d3695fe333dee3e87a217",
+      "sha256_after": "35353945396c71429b362ad309e34d20a63d45720d6d3695fe333dee3e87a217"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/applied-constructor-runtime.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/applied-constructor-runtime.txt",
+      "sha256_before": "9e78f7d705720bc2e9738780a509a6ef5842e6e4cb4fdf7a1a1e088de42a2a0d",
+      "sha256_after": "9e78f7d705720bc2e9738780a509a6ef5842e6e4cb4fdf7a1a1e088de42a2a0d"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/captured-write-runtime.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/captured-write-runtime.txt",
+      "sha256_before": "7f8b1dfc466b6249f06cbe55c9174df2578e7754da793fded244ef5cba2a38f1",
+      "sha256_after": "7f8b1dfc466b6249f06cbe55c9174df2578e7754da793fded244ef5cba2a38f1"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/core-typing-integration.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/core-typing-integration.txt",
+      "sha256_before": "5249f3932bba3e681dac73eae9f317634e8b57d88f87be4666ebb6b572212a0a",
+      "sha256_after": "5249f3932bba3e681dac73eae9f317634e8b57d88f87be4666ebb6b572212a0a"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/final-invariant-probes.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/final-invariant-probes.txt",
+      "sha256_before": "01fa171f4e3a9175df2530a43b215fd5ebd005f07bd1fabae0ed5bf8e5354bfd",
+      "sha256_after": "01fa171f4e3a9175df2530a43b215fd5ebd005f07bd1fabae0ed5bf8e5354bfd"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/initial-invariant-probes.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/initial-invariant-probes.txt",
+      "sha256_before": "7c6244c15543f8cf308c50669db572b4e7b8c0709e7e2bca503efdaff0ba2921",
+      "sha256_after": "7c6244c15543f8cf308c50669db572b4e7b8c0709e7e2bca503efdaff0ba2921"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/original-audit-prompt.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/original-audit-prompt.md",
+      "sha256_before": "5f361bc44e893540eeb94b3dff255b26613a579bb4939e032d0db52228292a21",
+      "sha256_after": "5f361bc44e893540eeb94b3dff255b26613a579bb4939e032d0db52228292a21"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/override-runtime.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/override-runtime.txt",
+      "sha256_before": "6fd55f3f667a8e78c683661febb81f8d1ec10cb1715a801c3af347904b09467e",
+      "sha256_after": "6fd55f3f667a8e78c683661febb81f8d1ec10cb1715a801c3af347904b09467e"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/semantic-baseline.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/semantic-baseline.txt",
+      "sha256_before": "86428aec302f8d9363d08469e8ab22aabc60388da0a5109da00e32c3670f67eb",
+      "sha256_after": "86428aec302f8d9363d08469e8ab22aabc60388da0a5109da00e32c3670f67eb"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/evidence/semantic-unit-tests.txt",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/semantic-unit-tests.txt",
+      "sha256_before": "6a84bee2015b3a33d774fad2b34608a89a65292f5f121c2edfe40e0b2afd27ab",
+      "sha256_after": "6a84bee2015b3a33d774fad2b34608a89a65292f5f121c2edfe40e0b2afd27ab"
+    },
+    {
+      "from": "docs/audit/type-system-2026-09-09/semantic-audit-executive-report.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-09-09/semantic-audit-executive-report.md",
+      "sha256_before": "dbd7d3d2571db8b5d106d9230e5c503986aaf397f2e20e52f9bb4c19a9d1ab1d",
+      "sha256_after": "9da07ac8bbf23d9568e285e0bd87ed0323ea69fa3a857ea8139b41dbce394b6d"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/BASELINE.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/BASELINE.md",
+      "sha256_before": "32c1f53dd52091cf76512d3c9c6a556e54e1baaeb83d35c4435bd5bb4accbfcb",
+      "sha256_after": "32c1f53dd52091cf76512d3c9c6a556e54e1baaeb83d35c4435bd5bb4accbfcb"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/INSTRUCTIONS.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/INSTRUCTIONS.md",
+      "sha256_before": "78527a76dbbedffb6225837c879e2da752adb8c03b518263a40c8a7cbe5129c2",
+      "sha256_after": "78527a76dbbedffb6225837c879e2da752adb8c03b518263a40c8a7cbe5129c2"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "sha256_before": "8c7e6ae516c3bfbc1e22a9b7c760d2d09e70e86dfc6625d29673872533be5487",
+      "sha256_after": "7b6a9ff7c667a3e7e34907dd2da7ccf90896a90381cfc7dac384e964b72c9da0"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/SLICE-02-type-system-audit-handoff.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/SLICE-02-type-system-audit-handoff.md",
+      "sha256_before": "827fc80a9b2fceb95c4664cfdf80b1d58aa225d7e4c5502fd1c26debf2c1a9e9",
+      "sha256_after": "827fc80a9b2fceb95c4664cfdf80b1d58aa225d7e4c5502fd1c26debf2c1a9e9"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/SLICE-03-type-system-audit-handoff.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/SLICE-03-type-system-audit-handoff.md",
+      "sha256_before": "ef94cf03de9917254ae83e0e9b0d981550bcf0728d77b33eae3f9d51d86b8e03",
+      "sha256_after": "ef94cf03de9917254ae83e0e9b0d981550bcf0728d77b33eae3f9d51d86b8e03"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-001-workspace-baseline.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-001-workspace-baseline.md",
+      "sha256_before": "df3022f6df63f5bb580243c0424fb390662207b163671496e0c2a70b2d1d8135",
+      "sha256_after": "df3022f6df63f5bb580243c0424fb390662207b163671496e0c2a70b2d1d8135"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-002-tuple-labeled-order-ignored.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-002-tuple-labeled-order-ignored.md",
+      "sha256_before": "9dbdbc44e00da334b7f42b1b547283b7ccec21bc54b3dc1bd1dcad356c54b41b",
+      "sha256_after": "9dbdbc44e00da334b7f42b1b547283b7ccec21bc54b3dc1bd1dcad356c54b41b"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-003-union-blocked-candidate-order.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-003-union-blocked-candidate-order.md",
+      "sha256_before": "8354ead317508bac4a1281151007a79fef2800bd628114d3539a4264476b433d",
+      "sha256_after": "8354ead317508bac4a1281151007a79fef2800bd628114d3539a4264476b433d"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-004-tuple-materialization-drops-remainders.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-004-tuple-materialization-drops-remainders.md",
+      "sha256_before": "010d888640691371ef970c1834db1eb2a9ea12d6aa9c455021d84df1d0cf8631",
+      "sha256_after": "010d888640691371ef970c1834db1eb2a9ea12d6aa9c455021d84df1d0cf8631"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-005-record-tail-specialization-incomplete.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-005-record-tail-specialization-incomplete.md",
+      "sha256_before": "e47d63edfb0545d70c263a694cfb7f626507b057991d537c244a04683036e6ba",
+      "sha256_after": "e47d63edfb0545d70c263a694cfb7f626507b057991d537c244a04683036e6ba"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-006-open-product-lane-projections-erase-remainders.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-006-open-product-lane-projections-erase-remainders.md",
+      "sha256_before": "89617d79ac11db48a2e699d85b5386035526a39d30ff991b4dbd4d512c4c6107",
+      "sha256_after": "89617d79ac11db48a2e699d85b5386035526a39d30ff991b4dbd4d512c4c6107"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-007-semantic-update-failure-disguised-as-complete-snapshot.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-007-semantic-update-failure-disguised-as-complete-snapshot.md",
+      "sha256_before": "93de0bb8004425f2d79373e56d7c833ca58962004a5576425808cd4032311374",
+      "sha256_after": "93de0bb8004425f2d79373e56d7c833ca58962004a5576425808cd4032311374"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/INC-011-infallible-module-update-loses-failed-semantic-delta.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/INC-011-infallible-module-update-loses-failed-semantic-delta.md",
+      "sha256_before": "70ea382b0ad9afa4a5ca2a90b230027c96aafa5d0fe61c4035bb308e251fe753",
+      "sha256_after": "70ea382b0ad9afa4a5ca2a90b230027c96aafa5d0fe61c4035bb308e251fe753"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/T7-AUD-001-apply-child-specialization-drops-captured-environment.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/T7-AUD-001-apply-child-specialization-drops-captured-environment.md",
+      "sha256_before": "88dd381f81e19f9404b94ad8b67ccd68311ad63cb37ee1f5142f72cf1cbbf852",
+      "sha256_after": "88dd381f81e19f9404b94ad8b67ccd68311ad63cb37ee1f5142f72cf1cbbf852"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/T7-AUD-002-static-formal-bindings-not-reconciled-with-typeparameterid-bindings.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/T7-AUD-002-static-formal-bindings-not-reconciled-with-typeparameterid-bindings.md",
+      "sha256_before": "1c7aa82721547afaea25c5c4ab67364c80d0b2129f8c146747393aa3fd7bee8a",
+      "sha256_after": "1c7aa82721547afaea25c5c4ab67364c80d0b2129f8c146747393aa3fd7bee8a"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/T7-AUD-003-non-tail-symbolic-child-incorrectly-becomes-entire-result.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/T7-AUD-003-non-tail-symbolic-child-incorrectly-becomes-entire-result.md",
+      "sha256_before": "8976eabaf3bdd4b2c03873495bc366efd538d4b450e28beb022e2268a082a568",
+      "sha256_after": "8976eabaf3bdd4b2c03873495bc366efd538d4b450e28beb022e2268a082a568"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/T7-AUD-004-unvalidated-proof-facts-treated-as-authoritative-evidence.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/T7-AUD-004-unvalidated-proof-facts-treated-as-authoritative-evidence.md",
+      "sha256_before": "13e3a95be1a3401fa5942cfe029f7b3b17f5386dc654ec6d21ab918b77ad5dcb",
+      "sha256_after": "13e3a95be1a3401fa5942cfe029f7b3b17f5386dc654ec6d21ab918b77ad5dcb"
+    },
+    {
+      "from": "docs/audit/type-system-2026-10-12/incidents/T7-AUD-005-specialization-omits-result-domain-and-store-ownership-validation.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-10-12/incidents/T7-AUD-005-specialization-omits-result-domain-and-store-ownership-validation.md",
+      "sha256_before": "28598366deba8af9d4f82041388e18cd9eccfc829cfbc580fe742a1228d422aa",
+      "sha256_after": "28598366deba8af9d4f82041388e18cd9eccfc829cfbc580fe742a1228d422aa"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/README.md",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/README.md",
+      "sha256_before": "51266855328dabca71eb1d2c30727939227870f1599337b79af2ab596fb73ea3",
+      "sha256_after": "05a6072d60b3fa4c34cdd6d4fa9667f60687b0b82b06b5b40972330e6adcbf93"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/expected.tsv",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/expected.tsv",
+      "sha256_before": "8548cf5600231deaf88f22107dd633ed5d0604e12e648e32c3657dcf5c7abbdd",
+      "sha256_after": "8548cf5600231deaf88f22107dd633ed5d0604e12e648e32c3657dcf5c7abbdd"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/ctl-class-run.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/ctl-class-run.telos",
+      "sha256_before": "07f3bff12d9713675ec0c7b2e9c0f90f2fb7727df2ce19c17325c0f89bdc95ea",
+      "sha256_after": "07f3bff12d9713675ec0c7b2e9c0f90f2fb7727df2ce19c17325c0f89bdc95ea"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/ctl-reject.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/ctl-reject.telos",
+      "sha256_before": "97235a32a4c7c1621a4eab50b37ce9699dbcb1eac326206d4f946e4221535c95",
+      "sha256_after": "97235a32a4c7c1621a4eab50b37ce9699dbcb1eac326206d4f946e4221535c95"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/ctl-run.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/ctl-run.telos",
+      "sha256_before": "db869a66c123caebcb12ed2d10f744d7c0f48ea9b7b2345cabd5ef56bf210b64",
+      "sha256_after": "db869a66c123caebcb12ed2d10f744d7c0f48ea9b7b2345cabd5ef56bf210b64"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/empty-tuple-to-open-tuple.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/empty-tuple-to-open-tuple.telos",
+      "sha256_before": "6c75577fd9e8bf39f8e013649469461c8df20db3a336f60cdf40575fef8f2de6",
+      "sha256_after": "6c75577fd9e8bf39f8e013649469461c8df20db3a336f60cdf40575fef8f2de6"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/empty-tuple-to-unit.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/empty-tuple-to-unit.telos",
+      "sha256_before": "d6561a3343a1720ae0244c228ad4a6d752ac6a3be23329fff8a76235def569b9",
+      "sha256_after": "d6561a3343a1720ae0244c228ad4a6d752ac6a3be23329fff8a76235def569b9"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/expansive-inheritance.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/expansive-inheritance.telos",
+      "sha256_before": "44bdd341243062e7941d6e45e9c5b69ffe94c8c9719595ef26704e21e9e9e9d1",
+      "sha256_after": "44bdd341243062e7941d6e45e9c5b69ffe94c8c9719595ef26704e21e9e9e9d1"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/intersection-annotation.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/intersection-annotation.telos",
+      "sha256_before": "a519b3a48a1dfb175ab962eab28669d64c92cdcc469ca3e9b4f375d95b599a89",
+      "sha256_after": "a519b3a48a1dfb175ab962eab28669d64c92cdcc469ca3e9b4f375d95b599a89"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/override-narrows-dynamic.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/override-narrows-dynamic.telos",
+      "sha256_before": "7bbb807b844a16560cdf45a0237754d07545726fefe7cc962197fb8844a1acea",
+      "sha256_after": "7bbb807b844a16560cdf45a0237754d07545726fefe7cc962197fb8844a1acea"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/product-label-unknown-in-method.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/product-label-unknown-in-method.telos",
+      "sha256_before": "8b7cbaa01cdf2016fa30f5fffa308ce9a6343c09b9b70532efd678d8dfa4250b",
+      "sha256_after": "8b7cbaa01cdf2016fa30f5fffa308ce9a6343c09b9b70532efd678d8dfa4250b"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/product-label-unknown.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/product-label-unknown.telos",
+      "sha256_before": "c4d294e4a0d6a18ffacf15c4efb7c827ba41f3b97eb690eae0dfbb0b100ec8a0",
+      "sha256_after": "c4d294e4a0d6a18ffacf15c4efb7c827ba41f3b97eb690eae0dfbb0b100ec8a0"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/product-label-wrong-type-in-method.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/product-label-wrong-type-in-method.telos",
+      "sha256_before": "a99cd9e3224a5adca3c5ce38e8c1ecdfbd0800642dd27041fade723629b6d883",
+      "sha256_after": "a99cd9e3224a5adca3c5ce38e8c1ecdfbd0800642dd27041fade723629b6d883"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/product-label-wrong-type.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/product-label-wrong-type.telos",
+      "sha256_before": "2480b3da4b4b7a2c67fd34fd10c211271a93f8a0eb5a046f3ae8f8820cbf0e3e",
+      "sha256_after": "2480b3da4b4b7a2c67fd34fd10c211271a93f8a0eb5a046f3ae8f8820cbf0e3e"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/recursive-structural-alias.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/recursive-structural-alias.telos",
+      "sha256_before": "bb90e4dc3210acb3e14804f221c9439281ec774bad31da774c0e150d331a85ac",
+      "sha256_after": "bb90e4dc3210acb3e14804f221c9439281ec774bad31da774c0e150d331a85ac"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/sub-member-of-union.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/sub-member-of-union.telos",
+      "sha256_before": "a587ae5c6fd32f7dc7b96c8c1ab26b77b49b2b26e7c805669c30d0af6b6a2910",
+      "sha256_after": "a587ae5c6fd32f7dc7b96c8c1ab26b77b49b2b26e7c805669c30d0af6b6a2910"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/sub-never-bottom.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/sub-never-bottom.telos",
+      "sha256_before": "fd14e8c969acd3dd67204ab03577a7c4c25ee1915970a49f94129947fd25d501",
+      "sha256_after": "fd14e8c969acd3dd67204ab03577a7c4c25ee1915970a49f94129947fd25d501"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/sub-param-bound.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/sub-param-bound.telos",
+      "sha256_before": "a44dc32346f8dc9fb82eec7d93fe2d8d7d3dceb0d9c3b05bacd4ce4aa9518e5c",
+      "sha256_after": "a44dc32346f8dc9fb82eec7d93fe2d8d7d3dceb0d9c3b05bacd4ce4aa9518e5c"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/sub-param-union-bound-wider.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/sub-param-union-bound-wider.telos",
+      "sha256_before": "ac8dba906101e583cef3cdb3a22aa9749f37fd45aec7c1ab61a3bde6327da961",
+      "sha256_after": "ac8dba906101e583cef3cdb3a22aa9749f37fd45aec7c1ab61a3bde6327da961"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/sub-param-union-bound.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/sub-param-union-bound.telos",
+      "sha256_before": "17efc6102c2bdabe1dd9b2f3ad35a2ed5caf835f0da6c59c31b95f224c98bfc8",
+      "sha256_after": "17efc6102c2bdabe1dd9b2f3ad35a2ed5caf835f0da6c59c31b95f224c98bfc8"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/unit-to-empty-tuple.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/unit-to-empty-tuple.telos",
+      "sha256_before": "6e1bece6400b1a32890e48b593b34944da3239b082210905795562282529b79e",
+      "sha256_after": "6e1bece6400b1a32890e48b593b34944da3239b082210905795562282529b79e"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/probes/unit-to-open-tuple.telos",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/probes/unit-to-open-tuple.telos",
+      "sha256_before": "a972b33560ba5a4f50ee08945428c66c51b0e3a48c5e99f8cc81de86064ef1e7",
+      "sha256_after": "a972b33560ba5a4f50ee08945428c66c51b0e3a48c5e99f8cc81de86064ef1e7"
+    },
+    {
+      "from": "docs/audit/type-system-2026-11-14/run.sh",
+      "to": "docs/tasks/evidence/imported/audit/type-system-2026-11-14/run.sh",
+      "sha256_before": "b80453c89b5bb6c859d6abfe2134822258e53cbd048d37328ee1c1e28b4839a7",
+      "sha256_after": "fc3256b11e11583a0c0814fee113858c5cc23dc5e6a63895c8c939931db1741d"
+    },
+    {
+      "from": "docs/failures/2026-10-26-semantic-baseline-partial.md",
+      "to": "docs/tasks/evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "sha256_before": "e302b699e5b8e68f140b788e43d92f1669f5b1d1d197a0f1de40de5d86710b98",
+      "sha256_after": "e302b699e5b8e68f140b788e43d92f1669f5b1d1d197a0f1de40de5d86710b98"
+    },
+    {
+      "from": "docs/failures/2026-10-26-semantic-full-run-panics.md",
+      "to": "docs/tasks/evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "sha256_before": "c2e48ad0bee2333dd309bdea0eec0e53e26e6a4ea5c10cf983dca0f107f24749",
+      "sha256_after": "c2e48ad0bee2333dd309bdea0eec0e53e26e6a4ea5c10cf983dca0f107f24749"
+    },
+    {
+      "from": "docs/failures/2026-10-26-semantic-full-run.md",
+      "to": "docs/tasks/evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "sha256_before": "fc8a8139184e00e6386dcd14c19692af201c8b7a1705b25e5b460fda0f1e2a16",
+      "sha256_after": "fc8a8139184e00e6386dcd14c19692af201c8b7a1705b25e5b460fda0f1e2a16"
+    },
+    {
+      "from": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "to": "docs/tasks/evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "sha256_before": "62894e2ab43b1809d85756d1b4cdd0bccd4cbac48db1d1970c777d1698f1dc6f",
+      "sha256_after": "283b5496ed6ec8505c11370c0d82ce86b75dc56dc7ff51996c3e010df0c95644"
+    },
+    {
+      "from": "docs/failures/2026-11-20-gate-partial-run.md",
+      "to": "docs/tasks/evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "sha256_before": "ca51dcf1afd0f872a8c4e5538b3b4972682cb22870fefd62289a7a4e4a2eb93d",
+      "sha256_after": "ca51dcf1afd0f872a8c4e5538b3b4972682cb22870fefd62289a7a4e4a2eb93d"
+    },
+    {
+      "from": "docs/failures/README.md",
+      "to": "docs/tasks/evidence/imported/failures/README.md",
+      "sha256_before": "9c4b69a43697ae88d99b11528d96b1281671cf7a4c9e9c9d046774ccec08cc3b",
+      "sha256_after": "a05bc3573deebf7b52342efadeae7ffc4df68cc049c7c3a815a1abba3a4f2888"
+    },
+    {
+      "from": "docs/failures/issues/F-001-universe-root-check.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-001-universe-root-check.md",
+      "sha256_before": "fd42afb7be179e968efe0918fa6e281973124ce22cb684b9063ec2435aaed3a8",
+      "sha256_after": "fd42afb7be179e968efe0918fa6e281973124ce22cb684b9063ec2435aaed3a8"
+    },
+    {
+      "from": "docs/failures/issues/F-002-algebraic-stack-overflow.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-002-algebraic-stack-overflow.md",
+      "sha256_before": "6ac2ce44893926847941e158c8d76209498b39a822d1e917282954deaedbd2d3",
+      "sha256_after": "6ac2ce44893926847941e158c8d76209498b39a822d1e917282954deaedbd2d3"
+    },
+    {
+      "from": "docs/failures/issues/F-004-archon-doc-prerender-404.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-004-archon-doc-prerender-404.md",
+      "sha256_before": "71482fe4e7067deee8261a0b7339917cb56c9e95af16a3bcc577458092ae098a",
+      "sha256_after": "71482fe4e7067deee8261a0b7339917cb56c9e95af16a3bcc577458092ae098a"
+    },
+    {
+      "from": "docs/failures/issues/F-005-ordinary-remainder-diagnostic.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-005-ordinary-remainder-diagnostic.md",
+      "sha256_before": "cf22864053c55646a4f41e4a4ef7c290d9c94a1b7d328117435ad644fb6798a0",
+      "sha256_after": "cf22864053c55646a4f41e4a4ef7c290d9c94a1b7d328117435ad644fb6798a0"
+    },
+    {
+      "from": "docs/failures/issues/F-006-duplicate-annotation-diagnostic.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-006-duplicate-annotation-diagnostic.md",
+      "sha256_before": "208372421a2bbd12b1cdeaba3783a925c4e69f6b126ca49fa8ecac0979942edd",
+      "sha256_after": "208372421a2bbd12b1cdeaba3783a925c4e69f6b126ca49fa8ecac0979942edd"
+    },
+    {
+      "from": "docs/failures/issues/F-007-universe-artifact-rebuilt.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-007-universe-artifact-rebuilt.md",
+      "sha256_before": "873d08aedcd26c0c27bd2ced08bd169fedb428feabd650dfb9b59237ac076e78",
+      "sha256_after": "873d08aedcd26c0c27bd2ced08bd169fedb428feabd650dfb9b59237ac076e78"
+    },
+    {
+      "from": "docs/failures/issues/F-008-stale-field-mutation-tests.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-008-stale-field-mutation-tests.md",
+      "sha256_before": "968a4e660200ca58a491216356101c3a93a46a7d1cef50ddb9fffd134f082b47",
+      "sha256_after": "968a4e660200ca58a491216356101c3a93a46a7d1cef50ddb9fffd134f082b47"
+    },
+    {
+      "from": "docs/failures/issues/F-009-ast-snapshot-module-token.md",
+      "to": "docs/tasks/evidence/imported/failures/issues/F-009-ast-snapshot-module-token.md",
+      "sha256_before": "296561cb22d90bf3a4d0e812444e26ae9ca3f59080966b135e5567c808c16836",
+      "sha256_after": "296561cb22d90bf3a4d0e812444e26ae9ca3f59080966b135e5567c808c16836"
+    },
+    {
+      "from": "docs/work/deferred/class-sealing-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/class-sealing-followups.md",
+      "sha256_before": "591e2a8e8ca25ddf922d76ab22a9bccd7279838215e739987299895e9f5a6723",
+      "sha256_after": "5437b20cd2c9370b48758fdcf1c8ca3dac5689fb49ca7993ce2f582a4a8ad39e"
+    },
+    {
+      "from": "docs/work/deferred/core-table-inheritance.md",
+      "to": "docs/tasks/evidence/imported/deferred/core-table-inheritance.md",
+      "sha256_before": "f6ee0f8e71f6a740dfff16c536be23ca54fa468b744c9cbfedbb6740383e8667",
+      "sha256_after": "f6ee0f8e71f6a740dfff16c536be23ca54fa468b744c9cbfedbb6740383e8667"
+    },
+    {
+      "from": "docs/work/deferred/destructuring-scratch-slots.md",
+      "to": "docs/tasks/evidence/imported/deferred/destructuring-scratch-slots.md",
+      "sha256_before": "9571623e8887f5e69e93e636855a006baf012e8bfea87855aa1914698c983b34",
+      "sha256_after": "7dcb34a51ad19fae98363a3ae2c7e94ec6bc208a3f959920cdd4485f08803e47"
+    },
+    {
+      "from": "docs/work/deferred/doc-citation-integrity.md",
+      "to": "docs/tasks/evidence/imported/deferred/doc-citation-integrity.md",
+      "sha256_before": "2d01469107fb89f762e6d0785a57f5ddfb631986dfe6630099a76a8946204024",
+      "sha256_after": "982842ec310bb4b78f2ebdc7ff405cd5c72b39be0bb0ed886601659e47f5158c"
+    },
+    {
+      "from": "docs/work/deferred/error-handling-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/error-handling-followups.md",
+      "sha256_before": "f813db65e71e3ae08dfaafca23fe003e69cc5bdf50e61d59ccb968dca3559e93",
+      "sha256_after": "aa44f9b4193900eb15d996473529a039e1020c686023723602a0942166455765"
+    },
+    {
+      "from": "docs/work/deferred/field-decorator-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/field-decorator-followups.md",
+      "sha256_before": "11a493e3e058c4914e346c7d7fec2704c538256e4c51ec4559497fec05a2a613",
+      "sha256_after": "1ec466ed38aaa74000200d7c8fd0c5fc6312e4fc5f9e55bb39dbfe66a4b81c8f"
+    },
+    {
+      "from": "docs/work/deferred/generic-on-getter.md",
+      "to": "docs/tasks/evidence/imported/deferred/generic-on-getter.md",
+      "sha256_before": "ee1b6ecdf6ee1613e3825565781dfdf9df821cdbf22b25a840b959ee261dfa55",
+      "sha256_after": "b2e3aac5d05d23993320c84598ff5ca121b5a51d27e888f55c2e4a2095887d41"
+    },
+    {
+      "from": "docs/work/deferred/hashbrown-analysis-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/hashbrown-analysis-followups.md",
+      "sha256_before": "04562c4ea15227be059a731a8d9358607ddd06293c5a0a6bec140a61efcd8ae9",
+      "sha256_after": "cacec432f49ee4995d96faa4af3665fcb24ac1f66145be8e98fedc0a746dea34"
+    },
+    {
+      "from": "docs/work/deferred/io-protocol-axes-need-stateless-interfaces.md",
+      "to": "docs/tasks/evidence/imported/deferred/io-protocol-axes-need-stateless-interfaces.md",
+      "sha256_before": "768f06d89867a324b6de1d34a89f441f253902f0c361896c6301d2340c08697d",
+      "sha256_after": "85397e9c6072fb8efb077c980ebf511d11286b480c0323efd47fa977b889cb33"
+    },
+    {
+      "from": "docs/work/deferred/match-lowering-optimizations.md",
+      "to": "docs/tasks/evidence/imported/deferred/match-lowering-optimizations.md",
+      "sha256_before": "79814e550b5eda5e00e95da3bf9703bb66895a39bda266ec9b60affa550069de",
+      "sha256_after": "79814e550b5eda5e00e95da3bf9703bb66895a39bda266ec9b60affa550069de"
+    },
+    {
+      "from": "docs/work/deferred/nested-class-syntax.md",
+      "to": "docs/tasks/evidence/imported/deferred/nested-class-syntax.md",
+      "sha256_before": "7a4298668dc99967110d6040db747d2dd70d08b62b8bf6ace747f660cf33bcaa",
+      "sha256_after": "7a4298668dc99967110d6040db747d2dd70d08b62b8bf6ace747f660cf33bcaa"
+    },
+    {
+      "from": "docs/work/deferred/numeric-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/numeric-followups.md",
+      "sha256_before": "0d05b44686615b73629c3d4f7c53af7f15fc6ba0693b32bd068fc45ca10d180c",
+      "sha256_after": "0d05b44686615b73629c3d4f7c53af7f15fc6ba0693b32bd068fc45ca10d180c"
+    },
+    {
+      "from": "docs/work/deferred/repl-diagnostics-and-limits-followups.md",
+      "to": "docs/tasks/evidence/imported/deferred/repl-diagnostics-and-limits-followups.md",
+      "sha256_before": "c365f9cd96d056ca1dc1edd67b2cb7ad9da3f08794702723072b3bdd750ed90d",
+      "sha256_after": "f98c56185b9c15400808aac91650119cbe0a9b24ca2f4a88b5879bd763fb40b5"
+    },
+    {
+      "from": "docs/work/deferred/tracing.md",
+      "to": "docs/tasks/evidence/imported/deferred/tracing.md",
+      "sha256_before": "e53d6efd34930041a515354cee588891f0162e43fedcd031afb663df444fe939",
+      "sha256_after": "e53d6efd34930041a515354cee588891f0162e43fedcd031afb663df444fe939"
+    },
+    {
+      "from": "docs/work/errors/E001-gc-ensure-temp-root-uaf.md",
+      "to": "docs/tasks/evidence/imported/errors/E001-gc-ensure-temp-root-uaf.md",
+      "sha256_before": "9a0b5b824f1bda8d2af81c63a6fb3fb06fd5e7bb66fc133371cd5336ec43dec1",
+      "sha256_after": "c6c350aa9569ea8a7fd15e0672143dd808bb6b9aa542be0fa7e20de55dee4b80"
+    },
+    {
+      "from": "docs/work/errors/E002-fiber-floor-upvalue-crash.md",
+      "to": "docs/tasks/evidence/imported/errors/E002-fiber-floor-upvalue-crash.md",
+      "sha256_before": "c7e19e150efe4f855cd02a783873f49c51ad2606707103f767e2c471b8adbaee",
+      "sha256_after": "c7e19e150efe4f855cd02a783873f49c51ad2606707103f767e2c471b8adbaee"
+    },
+    {
+      "from": "docs/work/errors/E003-schedule-pump-arity.md",
+      "to": "docs/tasks/evidence/imported/errors/E003-schedule-pump-arity.md",
+      "sha256_before": "c5243d3d4d5cf0cdef1ee9ad45e25d2d4e1998ca83852e9269d5b76f57d443d3",
+      "sha256_after": "c5243d3d4d5cf0cdef1ee9ad45e25d2d4e1998ca83852e9269d5b76f57d443d3"
+    },
+    {
+      "from": "docs/work/errors/E004-await-cannot-suspend.md",
+      "to": "docs/tasks/evidence/imported/errors/E004-await-cannot-suspend.md",
+      "sha256_before": "cf78a1c070818e21d8ed3c7ab6a49635bca7092824490620b55599cb0d6afdf7",
+      "sha256_after": "4f6a080eae098118f338c58e3a6f196174c23d7de7a2a7667d1625080058b69f"
+    },
+    {
+      "from": "docs/work/errors/E005-nonlocal-return-some-wrapped.md",
+      "to": "docs/tasks/evidence/imported/errors/E005-nonlocal-return-some-wrapped.md",
+      "sha256_before": "7ee98daa610f43c5faf15a03e6d72675b3b79ac4b08959a83794b5fa6f8c93b6",
+      "sha256_after": "e6a186c68a8a35bf0beac1708e7f8fa9afb9cfcd179b7f31015ac0d11cc2b14b"
+    },
+    {
+      "from": "docs/work/errors/E006-inherited-field-diagnostic-shadowing.md",
+      "to": "docs/tasks/evidence/imported/errors/E006-inherited-field-diagnostic-shadowing.md",
+      "sha256_before": "ea75dee53714f48ba9803cfcd1ca62d33263d76ad582fd763653f6374ab5dbc0",
+      "sha256_after": "805caecf8ac54e34ac16713ced5489d321fd111edc52105f8c6f5ae9ab3a73c5"
+    },
+    {
+      "from": "docs/work/errors/E007-async-await-missettle.md",
+      "to": "docs/tasks/evidence/imported/errors/E007-async-await-missettle.md",
+      "sha256_before": "4a7b8d09ee98ae86e9009e6860c2cded145ba2c0b78dd7a539fb6c1f3e121bff",
+      "sha256_after": "4a7b8d09ee98ae86e9009e6860c2cded145ba2c0b78dd7a539fb6c1f3e121bff"
+    },
+    {
+      "from": "docs/work/errors/E008-double-schedule-kills-run.md",
+      "to": "docs/tasks/evidence/imported/errors/E008-double-schedule-kills-run.md",
+      "sha256_before": "c5e445897bd6c9fd531e67205a9b340a64ca1bf061bfe0d96ae9b49b56189bda",
+      "sha256_after": "c5e445897bd6c9fd531e67205a9b340a64ca1bf061bfe0d96ae9b49b56189bda"
+    },
+    {
+      "from": "docs/work/errors/E009-return-in-fiber-entry-deadframe.md",
+      "to": "docs/tasks/evidence/imported/errors/E009-return-in-fiber-entry-deadframe.md",
+      "sha256_before": "976dce95fd6e02f18b5934c097aa21d6ea23363961b57345a5a03fccb57f9455",
+      "sha256_after": "976dce95fd6e02f18b5934c097aa21d6ea23363961b57345a5a03fccb57f9455"
+    },
+    {
+      "from": "docs/work/errors/E010-pump-swallows-task-errors.md",
+      "to": "docs/tasks/evidence/imported/errors/E010-pump-swallows-task-errors.md",
+      "sha256_before": "2b2be4597b8ef6fcb64bdb32383a16d055c8ea2b58ab799bbf25e945af27157d",
+      "sha256_after": "2b2be4597b8ef6fcb64bdb32383a16d055c8ea2b58ab799bbf25e945af27157d"
+    },
+    {
+      "from": "docs/work/errors/E011-compile-no-diagnostics.md",
+      "to": "docs/tasks/evidence/imported/errors/E011-compile-no-diagnostics.md",
+      "sha256_before": "274e8b2eac1517991f2460e64ae2542ba6c688f29d22dcc22b0cbd45f8ad94fd",
+      "sha256_after": "274e8b2eac1517991f2460e64ae2542ba6c688f29d22dcc22b0cbd45f8ad94fd"
+    },
+    {
+      "from": "docs/work/errors/E012-import-no-diagnostic.md",
+      "to": "docs/tasks/evidence/imported/errors/E012-import-no-diagnostic.md",
+      "sha256_before": "0ef035110f5c2208acf3e3674e5b60be4bff35c5d2c2d6412d4f853f91660b8b",
+      "sha256_after": "0ef035110f5c2208acf3e3674e5b60be4bff35c5d2c2d6412d4f853f91660b8b"
+    },
+    {
+      "from": "docs/work/errors/README.md",
+      "to": "docs/tasks/evidence/imported/errors/README.md",
+      "sha256_before": "444456e8b1f62a8d2d817c8c990b5babe0602b8fd3ab597fd993809871a15385",
+      "sha256_after": "4ddf15005f892c93f7ab70138c894c1516ae1bc00b9dfcca8e64eeb928508ca1"
+    }
+  ],
+  "ticket_count": 452,
+  "legacy_aliases": {
+    "AUD-RUNTIME-001": [
+      "TASK-0001"
+    ],
+    "AUD-RUNTIME-002": [
+      "TASK-0002"
+    ],
+    "AUD-RUNTIME-003": [
+      "TASK-0003"
+    ],
+    "AUD-RUNTIME-004": [
+      "TASK-0004",
+      "TASK-0005"
+    ],
+    "AUD-RUNTIME-005": [
+      "TASK-0006",
+      "TASK-0007",
+      "TASK-0008",
+      "TASK-0009",
+      "TASK-0010",
+      "TASK-0011",
+      "TASK-0012"
+    ],
+    "AUD-RUNTIME-006": [
+      "TASK-0013",
+      "TASK-0014"
+    ],
+    "AUD-RUNTIME-007": [
+      "TASK-0015"
+    ],
+    "AUD-RUNTIME-008": [
+      "TASK-0016"
+    ],
+    "AUD-RUNTIME-009": [
+      "TASK-0017"
+    ],
+    "AUD-RUNTIME-010": [
+      "TASK-0018"
+    ],
+    "AUD-RUNTIME-011": [
+      "TASK-0019"
+    ],
+    "AUD-RUNTIME-012": [
+      "TASK-0020"
+    ],
+    "AUD-RUNTIME-013": [
+      "TASK-0021"
+    ],
+    "AUD-RUNTIME-014": [
+      "TASK-0022"
+    ],
+    "AUD-RUNTIME-015": [
+      "TASK-0023"
+    ],
+    "RUNTIME-L01": [
+      "TASK-0024"
+    ],
+    "RUNTIME-L02": [
+      "TASK-0025"
+    ],
+    "RUNTIME-L03": [
+      "TASK-0026"
+    ],
+    "RUNTIME-L04": [
+      "TASK-0027"
+    ],
+    "RUNTIME-L05": [
+      "TASK-0021"
+    ],
+    "RUNTIME-L06": [
+      "TASK-0028"
+    ],
+    "RUNTIME-L07": [
+      "TASK-0029"
+    ],
+    "RUNTIME-L08": [
+      "TASK-0030"
+    ],
+    "RUNTIME-L09": [
+      "TASK-0031"
+    ],
+    "RUNTIME-L10": [
+      "TASK-0032"
+    ],
+    "RUNTIME-L11": [
+      "TASK-0033"
+    ],
+    "RUNTIME-L12": [
+      "TASK-0034"
+    ],
+    "RUNTIME-L13": [
+      "TASK-0035"
+    ],
+    "RUNTIME-L14": [
+      "TASK-0036"
+    ],
+    "RUNTIME-L15": [
+      "TASK-0037"
+    ],
+    "RUNTIME-L16": [
+      "TASK-0038"
+    ],
+    "RUNTIME-L17": [
+      "TASK-0039"
+    ],
+    "RUNTIME-L18": [
+      "TASK-0040",
+      "TASK-0041",
+      "TASK-0042",
+      "TASK-0043"
+    ],
+    "RUNTIME-L19": [
+      "TASK-0044"
+    ],
+    "RUNTIME-L20": [
+      "TASK-0022"
+    ],
+    "RUNTIME-L21": [
+      "TASK-0018"
+    ],
+    "RUNTIME-L22": [
+      "TASK-0045"
+    ],
+    "RUNTIME-L23": [
+      "TASK-0046"
+    ],
+    "RUNTIME-L24": [
+      "TASK-0017"
+    ],
+    "RUNTIME-L25": [
+      "TASK-0019"
+    ],
+    "RUNTIME-L26": [
+      "TASK-0020"
+    ],
+    "RUNTIME-L27": [
+      "TASK-0047"
+    ],
+    "RUNTIME-L28": [
+      "TASK-0048"
+    ],
+    "AUD-CONCURRENCY-001": [
+      "TASK-0050"
+    ],
+    "AUD-CONCURRENCY-002": [
+      "TASK-0051"
+    ],
+    "AUD-CONCURRENCY-003": [
+      "TASK-0052"
+    ],
+    "AUD-CONCURRENCY-004": [
+      "TASK-0053"
+    ],
+    "AUD-CONCURRENCY-005": [
+      "TASK-0054"
+    ],
+    "AUD-CONCURRENCY-006": [
+      "TASK-0055"
+    ],
+    "AUD-SEM-001": [
+      "TASK-0056"
+    ],
+    "AUD-SEM-002": [
+      "TASK-0057"
+    ],
+    "AUD-SEM-003": [
+      "TASK-0058"
+    ],
+    "AUD-SEM-004": [
+      "TASK-0059"
+    ],
+    "AUD-SEM-005": [
+      "TASK-0060"
+    ],
+    "AUD-SEM-006": [
+      "TASK-0061"
+    ],
+    "AUD-SEM-007": [
+      "TASK-0062"
+    ],
+    "INC-001": [
+      "TASK-0063"
+    ],
+    "INC-002": [
+      "TASK-0064"
+    ],
+    "INC-003": [
+      "TASK-0065"
+    ],
+    "INC-004": [
+      "TASK-0066"
+    ],
+    "INC-005": [
+      "TASK-0067",
+      "TASK-0068"
+    ],
+    "INC-006": [
+      "TASK-0069"
+    ],
+    "INC-007": [
+      "TASK-0070"
+    ],
+    "INC-011": [
+      "TASK-0071"
+    ],
+    "T7-AUD-001": [
+      "TASK-0072"
+    ],
+    "T7-AUD-002": [
+      "TASK-0073"
+    ],
+    "T7-AUD-003": [
+      "TASK-0074"
+    ],
+    "T7-AUD-004": [
+      "TASK-0075"
+    ],
+    "T7-AUD-005": [
+      "TASK-0076"
+    ],
+    "T7-AUD-006": [
+      "TASK-0077"
+    ],
+    "T7-AUD-007": [
+      "TASK-0078"
+    ],
+    "T7-AUD-008": [
+      "TASK-0079"
+    ],
+    "T7-AUD-009": [
+      "TASK-0080"
+    ],
+    "T7-AUD-010": [
+      "TASK-0081"
+    ],
+    "T7-AUD-011": [
+      "TASK-0082"
+    ],
+    "T7-AUD-012": [
+      "TASK-0083"
+    ],
+    "T7-AUD-013": [
+      "TASK-0084"
+    ],
+    "T7-AUD-014": [
+      "TASK-0085"
+    ],
+    "P5-AUD-001": [
+      "TASK-0088"
+    ],
+    "P5-AUD-002": [
+      "TASK-0089"
+    ],
+    "P5-AUD-003": [
+      "TASK-0090",
+      "TASK-0091",
+      "TASK-0092",
+      "TASK-0093"
+    ],
+    "P5-AUD-004": [
+      "TASK-0094",
+      "TASK-0095"
+    ],
+    "P5-AUD-005": [
+      "TASK-0096"
+    ],
+    "P5-AUD-006": [
+      "TASK-0097"
+    ],
+    "P5-AUD-007": [
+      "TASK-0098"
+    ],
+    "P5-AUD-008": [
+      "TASK-0099",
+      "TASK-0100"
+    ],
+    "P5-AUD-009": [
+      "TASK-0101"
+    ],
+    "P5-AUD-010": [
+      "TASK-0102"
+    ],
+    "P5-AUD-011": [
+      "TASK-0103"
+    ],
+    "P5-AUD-012": [
+      "TASK-0104"
+    ],
+    "P5-AUD-013": [
+      "TASK-0105"
+    ],
+    "FP-L1": [
+      "TASK-0106"
+    ],
+    "FP-L1b": [
+      "TASK-0107"
+    ],
+    "FP-L2": [
+      "TASK-0108"
+    ],
+    "FP-L3": [
+      "TASK-0109"
+    ],
+    "FP-L4": [
+      "TASK-0110"
+    ],
+    "FP-L5": [
+      "TASK-0111"
+    ],
+    "FP-L6": [
+      "TASK-0112"
+    ],
+    "FP-L7": [
+      "TASK-0113"
+    ],
+    "FP-L8": [
+      "TASK-0114"
+    ],
+    "FP-L9": [
+      "TASK-0115"
+    ],
+    "E001": [
+      "TASK-0120"
+    ],
+    "E002": [
+      "TASK-0121"
+    ],
+    "E003": [
+      "TASK-0122"
+    ],
+    "E004": [
+      "TASK-0123"
+    ],
+    "E005": [
+      "TASK-0124"
+    ],
+    "E006": [
+      "TASK-0125"
+    ],
+    "E007": [
+      "TASK-0126"
+    ],
+    "E008": [
+      "TASK-0127"
+    ],
+    "E009": [
+      "TASK-0128"
+    ],
+    "E010": [
+      "TASK-0129"
+    ],
+    "E011": [
+      "TASK-0130",
+      "TASK-0131",
+      "TASK-0132"
+    ],
+    "E012": [
+      "TASK-0133"
+    ],
+    "R001": [
+      "TASK-0134"
+    ],
+    "F-001": [
+      "TASK-0135"
+    ],
+    "F-002": [
+      "TASK-0136"
+    ],
+    "F-004": [
+      "TASK-0137"
+    ],
+    "F-005": [
+      "TASK-0138"
+    ],
+    "F-006": [
+      "TASK-0139"
+    ],
+    "F-007": [
+      "TASK-0140"
+    ],
+    "F-008": [
+      "TASK-0141"
+    ],
+    "F-009": [
+      "TASK-0142",
+      "TASK-0143"
+    ],
+    "F-003": [
+      "TASK-0144",
+      "TASK-0145",
+      "TASK-0146",
+      "TASK-0147",
+      "TASK-0148",
+      "TASK-0149",
+      "TASK-0150",
+      "TASK-0151",
+      "TASK-0152",
+      "TASK-0153",
+      "TASK-0154",
+      "TASK-0155",
+      "TASK-0156",
+      "TASK-0157",
+      "TASK-0158",
+      "TASK-0159",
+      "TASK-0160",
+      "TASK-0161",
+      "TASK-0162",
+      "TASK-0163",
+      "TASK-0164",
+      "TASK-0165",
+      "TASK-0166",
+      "TASK-0167",
+      "TASK-0168",
+      "TASK-0169",
+      "TASK-0170",
+      "TASK-0171",
+      "TASK-0172",
+      "TASK-0173",
+      "TASK-0174",
+      "TASK-0175",
+      "TASK-0176",
+      "TASK-0177",
+      "TASK-0178",
+      "TASK-0179",
+      "TASK-0180",
+      "TASK-0181",
+      "TASK-0182",
+      "TASK-0183",
+      "TASK-0184",
+      "TASK-0185",
+      "TASK-0186",
+      "TASK-0187",
+      "TASK-0188",
+      "TASK-0189",
+      "TASK-0190",
+      "TASK-0191",
+      "TASK-0192",
+      "TASK-0193"
+    ]
+  },
+  "observed_test_counts": {
+    "2026-10-26": 50,
+    "2026-10-31-core": 93,
+    "2026-11-20-semantic": 82
+  },
+  "reference_edits": [
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+    "docs/tasks/evidence/imported/audit/concurrency-control-2026-09-09/evidence/README.md",
+    "docs/tasks/evidence/imported/audit/type-system-2026-09-09/evidence/README.md",
+    "docs/tasks/evidence/imported/audit/type-system-2026-11-14/README.md",
+    "docs/tasks/evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+    "docs/tasks/evidence/imported/deferred/class-sealing-followups.md",
+    "docs/tasks/evidence/imported/deferred/field-decorator-followups.md",
+    "docs/tasks/evidence/imported/deferred/hashbrown-analysis-followups.md",
+    "docs/tasks/evidence/imported/deferred/io-protocol-axes-need-stateless-interfaces.md",
+    "docs/tasks/evidence/imported/deferred/repl-diagnostics-and-limits-followups.md",
+    "docs/tasks/evidence/imported/errors/E001-gc-ensure-temp-root-uaf.md",
+    "docs/decisions/accepted/0078-multiline-string-text-blocks.md",
+    "docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/CHECKPOINT.md",
+    "docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P1-concurrency-control-remediation.md",
+    "docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P2-repl-e010-failure-observability.md",
+    "docs/implementation/DOCS001-implementation-documentation-organization/C2-inventory-and-disposition/CHECKPOINT.md",
+    "docs/implementation/DOCS001-implementation-documentation-organization/C2-inventory-and-disposition/P1-inventory-and-disposition.md",
+    "docs/implementation/LANG001-language-surface/C4-string-surface/P1-multiline-text-blocks.md",
+    "docs/implementation/LANG001-language-surface/C4-v0.2-strings-as-built/P1-multiline-text-blocks.md",
+    "docs/implementation/LANG005/LANG005.C1-data-and-unified-products/LANG005.C1.P2-representation-aware-product-optimizer-scalar-replacement-plan.md",
+    "docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4-audit-remediation/04-semantic-regression-classification.md",
+    "docs/implementation/SEMA001-semantic-completeness/C12-type-system-completion/P1-type-system-completion.md",
+    "docs/implementation/SEMA001-semantic-completeness/C12-type-system-completion/telos-type-system-completion-technical-spec.md",
+    "docs/implementation/SEMA001-semantic-completeness/C9-generic-callable-application/SC-2-generic-callable-application-receiver-specialization-technical-spec.md",
+    "docs/implementation/SEMA001-semantic-completeness/C9-generic-callable-application/SC-2-static-verification-report.md",
+    "docs/implementation/SEMA001-type-formation-and-inference/C4-generic-callable-application/generic-callable-application-spec.md",
+    "docs/implementation/SEMA001-type-formation-and-inference/C7-type-system-completion/P1-type-system-completion.md",
+    "docs/implementation/SEMA001-type-formation-and-inference/C7-type-system-completion/type-system-completion-spec.md",
+    "docs/implementation/TEST003/TEST002.C2/TEST002.C2.P1.md",
+    "docs/implementation/TYPEAUD001/C1/TYPEAUD001.C1.P1-semantic-publication-luna-patch-grade-implementation-plan.md",
+    "docs/implementation/TYPEAUD001/TYPEAUD001-PROGRAM.md",
+    "docs/implementation/test/TEST004-testing-foundation/HANDOFF-weave-test-doubles.md",
+    "docs/implementation-spec/incremental-artifacts/01-current-state.md",
+    "docs/work/analyses/hashbrown-in-telos-next-hour.md",
+    "docs/work/analyses/hashbrown-in-telos.md",
+    "docs/work/history/buildwork/typed-dispatch-fable-prompt.md",
+    "docs/work/history/buildwork/typed-dispatch-handoff.md",
+    "docs/work/logs/2026-07-20-concurrency-correctness-audit.md",
+    "docs/work/logs/2026-07-20-u-classns-lsp-classmap-collapse.md",
+    "docs/work/logs/2026-07-22-ctor-completion.md",
+    "docs/work/logs/2026-09-07-plan-b-adt-semantic-index-repair.md",
+    "docs/work/logs/2026-09-16-test-relocation-and-modular-audit-probes.md"
+  ],
+  "historical_unavailable_links": [
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L258"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L298"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L327"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L357"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L227"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L186"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos#L55"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md",
+      "reference": "evidence/probes/10-state-inspection.rs"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md",
+      "reference": "evidence/probes/"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "reference": "../../../telos-core/core/universe/src/concurrency/fiber.telos"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "reference": "../../__unstructured__/spec/current/concurrency.md"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "reference": "../../../telos-core/core/universe/src/collections/iterable.telos#L10"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md",
+      "reference": "evidence/concurrency-corpus.log"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/evidence/README.md",
+      "reference": "probes/10-state-inspection.rs"
+    },
+    {
+      "document": "evidence/imported/audit/concurrency-control-2026-09-09/evidence/README.md",
+      "reference": "concurrency-corpus.log"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md",
+      "reference": "evidence/runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md",
+      "reference": "evidence/runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md",
+      "reference": "evidence/runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md",
+      "reference": "evidence/runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md",
+      "reference": "evidence/native_lifecycle_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md",
+      "reference": "../../spec/library/numbers/numeric-tower.md"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md",
+      "reference": "evidence/numeric_contract_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md",
+      "reference": "../../spec/current/stdlib/stream-protocol.md"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S1-cybersecurity-warning-explanation.md",
+      "reference": "evidence/runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md",
+      "reference": "../../spec/library/numbers/numeric-tower.md"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/evidence/README.md",
+      "reference": "runtime_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/evidence/README.md",
+      "reference": "native_lifecycle_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/runtime-2026-09-07/evidence/README.md",
+      "reference": "numeric_contract_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-001-incompatible-overrides.md",
+      "reference": "override-return.telos"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md",
+      "reference": "captured-write.telos"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-003-applied-type-lowering.md",
+      "reference": "applied-constructor.telos"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-004-union-cycle-state.md",
+      "reference": "evidence/semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-005-applied-nominal-supertype.md",
+      "reference": "evidence/semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-006-unit-normalization.md",
+      "reference": "evidence/semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/AUD-SEM-007-relation-budgets.md",
+      "reference": "evidence/semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/evidence/README.md",
+      "reference": "semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/semantic-audit-executive-report.md",
+      "reference": "override-return.telos"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/semantic-audit-executive-report.md",
+      "reference": "captured-write.telos"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-09-09/semantic-audit-executive-report.md",
+      "reference": "evidence/semantic_audit_probe.rs"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-001-apply-child-specialization-drops-captured-environment.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-002-static-formal-bindings-not-reconciled-with-typeparameterid-bindings.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-003-non-tail-symbolic-child-incorrectly-becomes-entire-result.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-004-unvalidated-proof-facts-treated-as-authoritative-evidence.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-005-specialization-omits-result-domain-and-store-ownership-validation.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-006-budget-cancellation-rewritten-into-malformed-semantic-environment.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-007-cyclic-substitution-and-fixed-round-closure-break-normalization.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-008-composite-openness-and-closed-exact-proof-specialization-inconsistent.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-009-mixed-kinded-value-formal-positions-use-different-index-domains.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-010-detached-specialization-host-contaminates-cycle-identity.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-011-callee-inherited-environment-incorrectly-reconstructed-from-identity-projection.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-012-memberprojection-stuck-branch-drops-composed-specialization-environment.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-013-conformance-facts-are-represented-but-not-substituted-consumed-consistently.md"
+    },
+    {
+      "document": "evidence/imported/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md",
+      "reference": "T7-AUD-014-recursive-specialization-execution-uses-host-call-stack.md"
+    },
+    {
+      "document": "evidence/imported/failures/README.md",
+      "reference": "../README.md"
+    },
+    {
+      "document": "evidence/imported/deferred/class-sealing-followups.md",
+      "reference": "../forge/units/U-CLASSNS/implementation-spec.md"
+    },
+    {
+      "document": "evidence/imported/deferred/class-sealing-followups.md",
+      "reference": "../forge/UNITS-TRACKER.md"
+    },
+    {
+      "document": "evidence/imported/deferred/destructuring-scratch-slots.md",
+      "reference": "../forge/units/U-BINDINGS/implementation-spec.md"
+    },
+    {
+      "document": "evidence/imported/deferred/destructuring-scratch-slots.md",
+      "reference": "../forge/perf-log/findings.md"
+    },
+    {
+      "document": "evidence/imported/deferred/destructuring-scratch-slots.md",
+      "reference": "../forge/perf-log/findings.md"
+    },
+    {
+      "document": "evidence/imported/deferred/doc-citation-integrity.md",
+      "reference": "../forge/UNITS-TRACKER.md"
+    },
+    {
+      "document": "evidence/imported/deferred/doc-citation-integrity.md",
+      "reference": "../theory/00-provenance-and-citation-discipline.md"
+    },
+    {
+      "document": "evidence/imported/deferred/error-handling-followups.md",
+      "reference": "../spec/current/traceback/verification-2026-07-20.md"
+    },
+    {
+      "document": "evidence/imported/deferred/error-handling-followups.md",
+      "reference": "../spec/current/traceback/plan.md"
+    },
+    {
+      "document": "evidence/imported/deferred/generic-on-getter.md",
+      "reference": "../../impl/semantic/semantic-completeness/sc-4.8/telos-type-system-completion-technical-spec.md"
+    },
+    {
+      "document": "evidence/imported/deferred/generic-on-getter.md",
+      "reference": "../../impl/semantic/typing-integration/typing-integration-implementation-state.md"
+    },
+    {
+      "document": "evidence/imported/errors/E001-gc-ensure-temp-root-uaf.md",
+      "reference": "work/errors/README.md"
+    },
+    {
+      "document": "evidence/imported/errors/E004-await-cannot-suspend.md",
+      "reference": "../learn/concurrency/future-await.md"
+    },
+    {
+      "document": "evidence/imported/errors/E005-nonlocal-return-some-wrapped.md",
+      "reference": "../learn/vm/sacred-inliner.md"
+    },
+    {
+      "document": "evidence/imported/errors/E005-nonlocal-return-some-wrapped.md",
+      "reference": "work/errors/README.md"
+    },
+    {
+      "document": "evidence/imported/errors/E006-inherited-field-diagnostic-shadowing.md",
+      "reference": "../learn/vm/supersend.md"
+    },
+    {
+      "document": "evidence/imported/errors/E006-inherited-field-diagnostic-shadowing.md",
+      "reference": "work/errors/README.md"
+    },
+    {
+      "document": "evidence/imported/errors/README.md",
+      "reference": "../forge/DEFERRED.md"
+    },
+    {
+      "document": "evidence/imported/errors/README.md",
+      "reference": "../learn/concurrency/fiber-failure.md"
+    }
+  ]
+}

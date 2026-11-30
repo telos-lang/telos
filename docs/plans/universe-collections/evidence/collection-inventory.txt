@@ -1,0 +1,187 @@
+[collection-files]
+packages/universe/src/collection/.telos
+packages/universe/src/collection/array.telos
+packages/universe/src/collection/bag.telos
+packages/universe/src/collection/bijection.telos
+packages/universe/src/collection/buffer.telos
+packages/universe/src/collection/bytes.telos
+packages/universe/src/collection/indexed_dict.telos
+packages/universe/src/collection/interval.telos
+packages/universe/src/collection/list.telos
+packages/universe/src/collection/map.telos
+packages/universe/src/collection/mutable_bag.telos
+packages/universe/src/collection/mutable_map.telos
+packages/universe/src/collection/mutable_set.telos
+packages/universe/src/collection/ordered_set.telos
+packages/universe/src/collection/range.telos
+packages/universe/src/collection/range_map.telos
+packages/universe/src/collection/set.telos
+packages/universe/src/collection/slice.telos
+packages/universe/src/collection/vector.telos
+
+[key-public-declarations]
+packages/universe/src/collection/buffer.telos:11:native class Buffer<T> is Object {
+packages/universe/src/collection/buffer.telos:87:class BufferIter<T> {
+packages/universe/src/collection/ordered_set.telos:14:native class OrderedSet<T> is Object {
+packages/universe/src/collection/ordered_set.telos:146:class OrderedSetIter<T> {
+packages/universe/src/collection/mutable_map.telos:42:export native class MutMap<K |= Hash, V> is Object {
+packages/universe/src/collection/mutable_map.telos:202:export class MutMapIter<K |= Hash, V> {
+packages/universe/src/collection/mutable_map.telos:250:export class MutMapKeysIter<K |= Hash, V> {
+packages/universe/src/collection/mutable_map.telos:275:export class MutMapValuesIter<K |= Hash, V> {
+packages/universe/src/collection/map.telos:43:export native class Map<K |= Hash, V> is Value {
+packages/universe/src/collection/map.telos:189:export native class MapIter<K |= Hash, V> is Object {
+packages/universe/src/collection/map.telos:215:export class MapKeysIter<K |= Hash, V> {
+packages/universe/src/collection/map.telos:240:export class MapValuesIter<K |= Hash, V> {
+packages/universe/src/collection/set.telos:35:export native class Set<T |= Hash> is Value {
+packages/universe/src/collection/set.telos:230:export native class SetIter<T |= Hash> is Object {
+packages/universe/src/collection/array.telos:14:native class Array<T> is Object {
+packages/universe/src/collection/array.telos:143:class ArrayIter<T> {
+packages/universe/src/collection/list.telos:15:native class List<T> is Object {
+packages/universe/src/collection/list.telos:313:class ListIter<T> {
+packages/universe/src/collection/mutable_set.telos:35:export native class MutSet<T |= Hash> is Object {
+packages/universe/src/collection/mutable_set.telos:147:export class MutSetIter<T |= Hash> {
+packages/universe/src/collection/vector.telos:13:export native class Vector<T, N: Int> is Value {
+packages/universe/src/collection/vector.telos:109:class VectorIter<T, N: Int> {
+packages/universe/src/collection/range_map.telos:10:export class RangeMapNode<K, V> {
+packages/universe/src/collection/range_map.telos:376:export class RangeMap<K, V> is Value {
+packages/universe/src/collection/range_map.telos:580:export class RangeMapIter<K, V> {
+packages/universe/src/collection/bytes.telos:564:class BufferedWriter is Resource {
+packages/universe/src/collection/bytes.telos:778:class BufferedReader is Resource {
+
+[storage-native-surfaces]
+packages/universe/src/collection/map.telos:46:  native Self() -> Map<K, V>
+packages/universe/src/collection/map.telos:190:  native Self(_ source: Map<K, V>) -> MapIter<K, V>
+packages/universe/src/collection/mutable_map.telos:45:  native Self() -> MutMap<K, V>
+packages/universe/src/collection/mutable_map.telos:60:  /// a semantic no-op and does not advance `mutationVersion`.
+packages/universe/src/collection/mutable_map.telos:66:  /// Absence is a semantic no-op and does not advance `mutationVersion`.
+packages/universe/src/collection/mutable_map.telos:72:  /// `mutationVersion`.
+packages/universe/src/collection/mutable_map.telos:80:  native freeze -> Map<K, V>
+packages/universe/src/collection/mutable_map.telos:86:  internal native rawEntryAt(_ index: Int) -> (key: K, value: V)
+packages/universe/src/collection/mutable_map.telos:89:  internal native mutationVersion -> Int
+packages/universe/src/collection/mutable_map.telos:91:  /// Fails fast with `ConcurrentMutation` unless `mutationVersion` equals
+packages/universe/src/collection/mutable_map.telos:93:  internal native rawAssertVersion(_ expected: Int) -> Unit
+packages/universe/src/collection/mutable_map.telos:100:  internal native Self.rawFromMap(_ source: Map<K, V>) -> MutMap<K, V>
+packages/universe/src/collection/mutable_map.telos:210:    _version = source.mutationVersion
+packages/universe/src/collection/mutable_map.telos:344:    let leftVersion = mutationVersion
+packages/universe/src/collection/mutable_map.telos:345:    let rightVersion = other.mutationVersion
+packages/universe/src/collection/mutable_map.telos:426:    let version = mutationVersion
+packages/universe/src/collection/buffer.telos:13:  native Self.call(_ capacity: Int) -> Buffer<T>
+packages/universe/src/collection/buffer.telos:14:  internal native rawLength -> Int
+packages/universe/src/collection/buffer.telos:15:  internal native rawCapacity -> Int
+packages/universe/src/collection/buffer.telos:16:  internal native rawAt(_ index: Int) -> T
+packages/universe/src/collection/buffer.telos:17:  internal native rawSet(_ index: Int, _ value: T) -> Unit
+packages/universe/src/collection/buffer.telos:18:  internal native rawPush(_ value: T) -> Bool
+packages/universe/src/collection/buffer.telos:19:  internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
+packages/universe/src/collection/buffer.telos:21:  size -> Int = self.rawLength
+packages/universe/src/collection/buffer.telos:23:  capacity -> Int = self.rawCapacity
+packages/universe/src/collection/buffer.telos:26:    Some(self.rawAt(0))
+packages/universe/src/collection/buffer.telos:30:    Some(self.rawAt(self.size - 1))
+packages/universe/src/collection/buffer.telos:32:  at(_ index: Int) -> T = self.rawAt(index)
+packages/universe/src/collection/buffer.telos:36:    if i >= 0 and i < self.size { return Some(self.rawAt(i)) }
+packages/universe/src/collection/buffer.telos:39:  set(_ index: Int, _ value: T) -> Unit = self.rawSet(index, value)
+packages/universe/src/collection/buffer.telos:43:    if self.rawPush(value) {
+packages/universe/src/collection/buffer.telos:68:      if self.rawAt(i) != other.rawAt(i) { return false }
+packages/universe/src/collection/buffer.telos:80:      result.append(self.rawAt(i))
+packages/universe/src/collection/buffer.telos:98:      let value = _values.rawAt(_index)
+packages/universe/src/collection/vector.telos:14:  internal native rawLength -> Int
+packages/universe/src/collection/vector.telos:15:  internal native rawAt(_ index: Int) -> T
+packages/universe/src/collection/vector.telos:16:  internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
+packages/universe/src/collection/vector.telos:18:  size -> Int = self.rawLength
+packages/universe/src/collection/vector.telos:22:    Some(self.rawAt(0))
+packages/universe/src/collection/vector.telos:27:    Some(self.rawAt(self.size - 1))
+packages/universe/src/collection/vector.telos:33:    if i >= 0 and i < self.size { return Some(self.rawAt(i)) }
+packages/universe/src/collection/vector.telos:42:    if i >= 0 and i < self.size { return self.rawAt(i) }
+packages/universe/src/collection/vector.telos:65:        if self.rawAt(i) != other.rawAt(i) { return false }
+packages/universe/src/collection/vector.telos:79:      acc = (acc * 31 + self.rawAt(i).hash) % 999999937
+packages/universe/src/collection/vector.telos:90:      text = text + self.rawAt(i).toString
+packages/universe/src/collection/vector.telos:102:      result.append(self.rawAt(i))
+packages/universe/src/collection/array.telos:15:  internal native rawLength -> Int
+packages/universe/src/collection/array.telos:16:  internal native rawAt(_ index: Int) -> T
+packages/universe/src/collection/array.telos:17:  internal native rawSet(_ index: Int, _ value: T) -> ()
+packages/universe/src/collection/array.telos:18:  internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
+packages/universe/src/collection/array.telos:21:  size -> Int = self.rawLength
+packages/universe/src/collection/array.telos:48:    return self.rawAt(i)
+packages/universe/src/collection/array.telos:52:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/array.telos:63:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/array.telos:74:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/array.telos:85:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/array.telos:103:    self.rawSet(i, put)
+packages/universe/src/collection/list.telos:17:  native Self.call() -> List<T>
+packages/universe/src/collection/list.telos:19:  internal native Self.rawWithCapacity(_ capacity: Int) -> List<T>
+packages/universe/src/collection/list.telos:20:  internal native rawLength -> Int
+packages/universe/src/collection/list.telos:21:  internal native rawAt(_ index: Int) -> T
+packages/universe/src/collection/list.telos:22:  internal native rawSet(_ index: Int, _ value: T) -> ()
+packages/universe/src/collection/list.telos:23:  internal native rawPush(_ value: T) -> ()
+packages/universe/src/collection/list.telos:24:  internal native rawReplaceSlice(_ start: Int, _ end: Int, _ replacement: List<T>) -> Dynamic
+packages/universe/src/collection/list.telos:35:  size -> Int = self.rawLength
+packages/universe/src/collection/list.telos:51:    return self.rawAt(i)
+packages/universe/src/collection/list.telos:55:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/list.telos:76:          result.rawPush(self.rawAt(i))
+packages/universe/src/collection/list.telos:89:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/list.telos:100:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/list.telos:111:    let mut raw = self.rawAt(index)
+packages/universe/src/collection/list.telos:122:    self.rawPush(value)
+packages/universe/src/collection/list.telos:140:      let item = self.rawAt(i)
+packages/universe/src/collection/list.telos:149:    oneElementList.rawPush(value)
+packages/universe/src/collection/list.telos:168:    oneElementList.rawPush(value)
+packages/universe/src/collection/list.telos:181:    let mut captured = self.rawAt(p)
+packages/universe/src/collection/list.telos:191:    let mut captured = self.rawAt(0)
+packages/universe/src/collection/list.telos:200:    let mut captured = self.rawAt(n - 1)
+packages/universe/src/collection/list.telos:212:      let mut x = self.rawAt(i)
+packages/universe/src/collection/list.telos:216:        retained.rawPush(x)
+packages/universe/src/collection/list.telos:240:    let mut valA = self.rawAt(idxA)
+packages/universe/src/collection/list.telos:241:    let mut valB = self.rawAt(idxB)
+packages/universe/src/collection/list.telos:242:    self.rawSet(idxA, valB)
+packages/universe/src/collection/list.telos:243:    self.rawSet(idxB, valA)
+packages/universe/src/collection/list.telos:256:    self.rawSet(i, put)
+
+[ordering-contract]
+5:Semantic ownership: `Ordering`, `PartialOrd`, `Ord`, and the `<=>`
+24:trait PartialOrd {
+25:  <=>(_ other: Self) -> Ordering
+33:The relational members may be provided from `<=>`. `PartialOrd` permits
+39:trait Ord
+48:For an `Ord` type, comparison is total by law: `<=>` does not produce
+54:The canonical three-way selector is `<=>(_)`. It is an ordinary overridable
+55:bilateral operator send. Its reflected candidate is `<=>(from:)`.
+71:**ORD-TOTAL-LAW.** `Ord` excludes `Unordered` over its domain.
+73:**ORD-SELECTOR.** `<=>` is the canonical three-way comparison selector.
+75:**ORD-REFLECTED-FROM.** The reflected selector is `<=>(from:)`; its result is
+
+[source-balanced-tree]
+10:export class RangeMapNode<K, V> {
+68:  Self.rotateRight(_ y: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+76:  Self.rotateLeft(_ x: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+84:  Self.rebalance(_ node: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+89:        let rotatedLeft = RangeMapNode.rotateLeft(leftChild)
+91:        return RangeMapNode.rotateRight(newSelf)
+93:      return RangeMapNode.rotateRight(node)
+98:        let rotatedRight = RangeMapNode.rotateRight(rightChild)
+100:        return RangeMapNode.rotateLeft(newSelf)
+102:      return RangeMapNode.rotateLeft(node)
+163:        RangeMapNode.rebalance(updated)
+170:  Self.joinWithPivot(
+180:      let joinedRight = RangeMapNode.joinWithPivot(leftRoot.right, interval, value, right)
+182:      return RangeMapNode.rebalance(rebuilt)
+186:      let joinedLeft = RangeMapNode.joinWithPivot(left, interval, value, rightRoot.left)
+188:      return RangeMapNode.rebalance(rebuilt)
+205:            let joined = RangeMapNode.joinWithPivot(
+225:        let balanced = RangeMapNode.rebalance(rebuilt)
+238:        let balanced = RangeMapNode.rebalance(rebuilt)
+267:  Self.splitByLower(
+276:          let split = RangeMapNode.splitByLower(root.right, pivot)
+277:          let left = RangeMapNode.joinWithPivot(root.left, root.interval, root.value, split[0])
+280:          let split = RangeMapNode.splitByLower(root.left, pivot)
+281:          let right = RangeMapNode.joinWithPivot(split[1], root.interval, root.value, root.right)
+308:          leftResult = Option::Some(RangeMapNode.joinWithPivot(leftResult, boundary.interval, boundary.value, Option::None))
+319:            leftResult = Option::Some(RangeMapNode.joinWithPivot(leftResult, rem, boundary.value, Option::None))
+356:              leftResult = Option::Some(RangeMapNode.joinWithPivot(leftResult, rem, last.value, Option::None))
+358:              rightResult = Option::Some(RangeMapNode.joinWithPivot(emptyRoot, rem, last.value, rightResult))
+365:          rightResult = Option::Some(RangeMapNode.joinWithPivot(emptyRoot, last.interval, last.value, rightResult))
+376:export class RangeMap<K, V> is Value {
+414:    let split = RangeMapNode.splitByLower(self._root, interval.lower)
+467:    let newRoot = RangeMapNode.joinWithPivot(newLeft, mergedInterval, value, newRight)
+484:      _ => RangeMapNode.splitByLower(self._root, interval.lower)
+494:      Included(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Excluded(value))
+495:      Excluded(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Included(value))
+580:export class RangeMapIter<K, V> {

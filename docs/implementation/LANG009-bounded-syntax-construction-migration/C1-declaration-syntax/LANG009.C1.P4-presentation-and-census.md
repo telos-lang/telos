@@ -83,7 +83,7 @@ condition.
 - `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`
 - this checkpoint and P2/P3/P5 walkthroughs and handoffs
 - `docs/decisions/accepted/0105-bounded-syntax-and-construction-model.md`
-- `docs/specs/README.md`, `docs/specs/source-declarations.md`, and the relevant
+- `docs/spec/README.md`, `docs/spec/lang/objects/source-declarations.md`, and the relevant
   object/callable presentation specifications
 - `telos-semantic/src/core_surface/presentation.rs`
 - `telos-semantic/src/api_surface.rs`

@@ -1,6 +1,6 @@
 # Type system and callables: implementation specification
 
-**Status:** Not normative. The language semantics are owned by [`docs/specs/`](../../specs/README.md), and the decisions by [`docs/decisions/accepted/`](../../decisions/README.md). This folder holds implementation drafts, plans, and state for [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) through [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
+**Status:** Not normative. The language semantics are owned by [`docs/specs/`](../../spec/README.md), and the decisions by [`docs/decisions/accepted/`](../../decisions/README.md). This folder holds implementation drafts, plans, and state for [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) through [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
 
 Authority order, highest first:
 
@@ -33,11 +33,11 @@ Progress is tracked in one place: [implementation state](implementation-state.md
 
 | Draft | Decisions | Normative owners |
 |---|---|---|
-| [Domains, kinds, and packs](domains-kinds-and-packs.md) | TDR-0095, TDR-0101 | [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.kind`](../../specs/typing/type/type.kind.md) |
-| [Type values at runtime](type-values-runtime.md) | TDR-0096, TDR-0101 | [Type Values](../../specs/typing/type-values.md), [`type.type-value`](../../specs/typing/type/type.type-value.md) |
-| [Membership kernel](membership-kernel.md) | TDR-0097, TDR-0101, TDR-0103 | [Type Tests](../../specs/typing/type-tests.md) |
-| [Static data and the `const` contract](static-data-and-const-contract.md) | TDR-0098, TDR-0100 | [Static Evaluation](../../specs/static-evaluation.md), [`type.data`](../../specs/typing/type/type.data.md), [`type.static-value`](../../specs/typing/type/type.static-value.md) |
-| [Module functions](module-functions.md) | TDR-0099, TDR-0102 | [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md) |
+| [Domains, kinds, and packs](domains-kinds-and-packs.md) | TDR-0095, TDR-0101 | [Type-Level and Static Domains](../../spec/lang/typing/type-level-domains.md), [`type.kind`](../../spec/lang/typing/type/type.kind.md) |
+| [Type values at runtime](type-values-runtime.md) | TDR-0096, TDR-0101 | [Type Values](../../spec/lang/typing/type-values.md), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md) |
+| [Membership kernel](membership-kernel.md) | TDR-0097, TDR-0101, TDR-0103 | [Type Tests](../../spec/lang/typing/type-tests.md) |
+| [Static data and the `const` contract](static-data-and-const-contract.md) | TDR-0098, TDR-0100 | [Static Evaluation](../../spec/lang/typing/static-evaluation.md), [`type.data`](../../spec/lang/typing/type/type.data.md), [`type.static-value`](../../spec/lang/typing/type/type.static-value.md) |
+| [Module functions](module-functions.md) | TDR-0099, TDR-0102 | [Module Functions](../../spec/lang/callables/functions.md), [Dispatch](../../spec/lang/dispatch/README.md) |
 
 ## Shared architecture decisions
 
@@ -77,7 +77,7 @@ Every membership surface evaluates a `TypeTestPlan` through `typing::membership:
 
 ### AD-7. Bytecode budget
 
-`size_of::<Bytecode>() == 8` stays true. Today it is only documented (`chunk.rs:506`); the first landing that adds an opcode (P3 T6) adds `const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);` to `telos-core/src/bytecode.rs`. At each landing, inspect the live opcode enum, histogram, and artifact codec and allocate the next unused opcode index; do not reserve numeric indices in advance. Append the opcode to `BYTECODE_NAMES`. Planned opcodes are `CallFunction` (P3), `LoadTypeConst` (P4), `TypeTestPlan` and `TypeTestValue` (P5). Every new opcode gets a disassembler row, an artifact instruction codec row (`telos-core/src/artifact/instruction.rs`), an artifact validator rule (`telos-core/src/artifact/validate.rs`), and a [VM bytecode spec](../../specs/vm/bytecodes.md) row before it lands.
+`size_of::<Bytecode>() == 8` stays true. Today it is only documented (`chunk.rs:506`); the first landing that adds an opcode (P3 T6) adds `const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);` to `telos-core/src/bytecode.rs`. At each landing, inspect the live opcode enum, histogram, and artifact codec and allocate the next unused opcode index; do not reserve numeric indices in advance. Append the opcode to `BYTECODE_NAMES`. Planned opcodes are `CallFunction` (P3), `LoadTypeConst` (P4), `TypeTestPlan` and `TypeTestValue` (P5). Every new opcode gets a disassembler row, an artifact instruction codec row (`telos-core/src/artifact/instruction.rs`), an artifact validator rule (`telos-core/src/artifact/validate.rs`), and a [VM bytecode spec](../../spec/arch/vm/bytecodes.md) row before it lands.
 
 ### AD-8. Artifact schemas move once per landing
 
@@ -115,7 +115,7 @@ Each landing that changes an encoded shape bumps exactly the schemas it changes 
 | `lsp` | `preflight`, then `cargo test -p telos-lsp` |
 | `repl` | `preflight`, then `cargo test -p telos-repl --test repl_phase_b` |
 | `native-surface` | `cargo run -p telos-native-surface-gen -- --root . --check` |
-| `registry` | `python3 docs/specs/typing/tools/validate_registry.py` |
+| `registry` | `python3 docs/spec/lang/typing/tools/validate_registry.py` |
 | `docs` | `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p <each touched crate>` |
 | `workspace` | `native-surface`, `preflight`, `cargo test --workspace`, `cargo test --workspace --doc`, `cargo clippy --workspace --all-targets` |
 | `bench-vm <names>` | `./benchmarks/vm/run.sh <names>` against [`benchmarks/vm/BASELINE.md`](../../../benchmarks/vm/BASELINE.md) |

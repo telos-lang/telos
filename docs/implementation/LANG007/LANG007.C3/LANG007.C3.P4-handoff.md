@@ -24,7 +24,7 @@ Continue LANG007.C3.P4 from the checkpoint below. The active plan remains author
   `BLOCKED by INC-C3-20`; it is not T13 acceptance evidence. Priority 3 is
   unchanged.
 - The one authorized workspace-test retry was run after correcting three stale AST test/snapshot oracles. Its process session disappeared after `telos-core --lib` reported 157 run, 155 passed, 2 failed. There is no captured final Cargo exit summary or evidence about later workspace targets. Do not describe this as a workspace-wide test total.
-- The current INC-C3-20 amendment touches only its incident/checkpoint/plan/handoff records and the focused core test. The staged-and-unstaged user change `docs/specs/tuple-and-record-typing.md` is also preserved; do not edit or stage that file, `docs/.obsidian/workspace.json`, or `docs/__unstructured__/Untitled 1.md`.
+- The current INC-C3-20 amendment touches only its incident/checkpoint/plan/handoff records and the focused core test. The staged-and-unstaged user change `docs/spec/lang/typing/tuple-and-record-typing.md` is also preserved; do not edit or stage that file, `docs/.obsidian/workspace.json`, or `docs/__unstructured__/Untitled 1.md`.
 - The focused-matrix/checkpoint/handoff/walkthrough update was pushed to `main` at `5b629c8f5f04b275cafa7726bb3f4ce5a60e5173`; `main` matched `origin/main` at that point. The user spec edit remains `AM` and untouched.
 - INC-C3-21 is adopted and its companion [LANG007.C3.P4.R1 plan](LANG007.C3.P4.R1-canonical-inferred-result-contracts.md) is the active next scope, separate from T13. T1's read-only source census is complete and supervisor-reviewed; proceed to T2 under its shared-signature/no-parallel-result-state guardrails. The ruling does not authorize broad G5/G6/workspace certification.
 

@@ -199,7 +199,7 @@ telos-core/tests/README.md
 telos-core/tests/core/collections/outgoing_packs_completion.rs
 ```
 
-Follow `docs/specs/README.md` to any effective Pack/rest/type-application specifications named by the live index.
+Follow `docs/spec/README.md` to any effective Pack/rest/type-application specifications named by the live index.
 
 ---
 
@@ -1076,7 +1076,7 @@ Exact test filenames may adapt to current module organization.
 
 ```text
 effective source language Pack/rest/type docs
-docs/specs/vm/bytecodes.md when bytecodes change
+docs/spec/arch/vm/bytecodes.md when bytecodes change
 LANG007.C4-CHECKPOINT.md
 LANG007.C4.P3-walkthrough.md at completion
 LANG007.C4.P3-handoff.md at completion

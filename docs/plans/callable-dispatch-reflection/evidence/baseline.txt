@@ -1,0 +1,1182 @@
+Read-only planning baseline; no build or tests.
+2026-11-30 11:13:46.980927+03:00
+
+$ git branch --show-current
+feat/const-data
+
+$ git rev-parse HEAD
+2a52ffec1c2d569e4a735f4a3c895e47ae472137
+
+$ git status --short
+ M .graphifyignore
+ M AGENTS.md
+ M Archon.lock
+ M archon/src/registry.rs
+ M artifacts/universe.telosc
+R  docs/workflow/advisor-prompt.md -> docs/agents/advisor-prompt.md
+R  docs/workflow/commit-and-push-discipline.md -> docs/agents/commit-and-push-discipline.md
+R  docs/workflow/final-response-format.md -> docs/agents/final-response-format.md
+R  docs/workflow/implementation-record-lifecycle-convention.md -> docs/agents/implementation-record-lifecycle-convention.md
+R  docs/workflow/luna-and-premium-adviser-prompts.md -> docs/agents/luna-and-premium-adviser-prompts.md
+R  docs/workflow/luna-implementer-prompt.md -> docs/agents/luna-implementer-prompt.md
+R  docs/workflow/luna-patch-grade-plan-schema.md -> docs/agents/luna-patch-grade-plan-schema.md
+R  docs/workflow/rust-documentation-guidelines.md -> docs/agents/rust-documentation-guidelines.md
+R  docs/workflow/shared-consultation-escalation-protocol.md -> docs/agents/shared-consultation-escalation-protocol.md
+R  docs/workflow/sol-principal-architect-project-doctrine.md -> docs/agents/sol-principal-architect-project-doctrine.md
+ D docs/audit/LANG005.C6.P5-full-implementation-audit.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-001-async-completion-observer.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-003-waiter-wake-ownership.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-004-stale-ready-queue.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-005-fiber-running-state.md
+ D docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-006-fiber-root-identity.md
+ D docs/audit/concurrency-control-2026-09-09/README.md
+ D docs/audit/concurrency-control-2026-09-09/concurrency-control-executive-report.md
+ D docs/audit/concurrency-control-2026-09-09/evidence/README.md
+ D docs/audit/concurrency-control-2026-09-09/evidence/run-probes.py
+ D docs/audit/fingerprint-l3-plan.md
+ D docs/audit/fingerprint-raw-id-ledger.md
+ D docs/audit/mut-local-literal-underconstrains-closure.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-001-unchecked-operand-narrowing.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-002-super-dispatch-loses-lexical-identity.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-003-gc-misses-authority-edges.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-004-native-entry-validation.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-005-grouped-contract-and-performance-findings.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-006-numeric-domain-contracts.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-008-resource-handle-lossy-transport.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-009-bytes-utf8-declaration-contract.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-010-string-raw-byte-contract.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-011-buffered-reader-close-contract.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-012-resource-close-after-reuse.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-013-raw-run-capture-reuse.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-014-mixed-relational-rounding.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-015-buffered-writer-bytes-iteration.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-S1-cybersecurity-warning-explanation.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-S3-new-numeric-and-string-leads.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-S4-sequence-views-and-byte-contracts.md
+ D docs/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md
+ D docs/audit/runtime-2026-09-07/AUDIT-L05-raw-run-reuse-and-capture-lifetime.md
+ D docs/audit/runtime-2026-09-07/AUDIT-L20-L21-ordering-and-string-contract-investigation.md
+ D docs/audit/runtime-2026-09-07/evidence/README.md
+ D docs/audit/runtime-2026-09-07/evidence/chunk-tests.txt
+ D docs/audit/runtime-2026-09-07/evidence/native-lifecycle-output.txt
+ D docs/audit/runtime-2026-09-07/evidence/numeric-contract-output.txt
+ D docs/audit/runtime-2026-09-07/evidence/original-audit-prompt.md
+ D docs/audit/runtime-2026-09-07/evidence/probe-output.txt
+ D docs/audit/runtime-2026-09-07/runtime-audit-executive-report.md
+ D docs/audit/scc-iteration-budget-was-per-query.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-001-incompatible-overrides.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-002-captured-write-stale-fact.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-003-applied-type-lowering.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-004-union-cycle-state.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-005-applied-nominal-supertype.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-006-unit-normalization.md
+ D docs/audit/type-system-2026-09-09/AUD-SEM-007-relation-budgets.md
+ D docs/audit/type-system-2026-09-09/AUDIT-CHECKPOINT.md
+ D docs/audit/type-system-2026-09-09/evidence/README.md
+ D docs/audit/type-system-2026-09-09/evidence/acceptance-and-capture-state.txt
+ D docs/audit/type-system-2026-09-09/evidence/applied-constructor-runtime.txt
+ D docs/audit/type-system-2026-09-09/evidence/captured-write-runtime.txt
+ D docs/audit/type-system-2026-09-09/evidence/core-typing-integration.txt
+ D docs/audit/type-system-2026-09-09/evidence/final-invariant-probes.txt
+ D docs/audit/type-system-2026-09-09/evidence/initial-invariant-probes.txt
+ D docs/audit/type-system-2026-09-09/evidence/original-audit-prompt.md
+ D docs/audit/type-system-2026-09-09/evidence/override-runtime.txt
+ D docs/audit/type-system-2026-09-09/evidence/semantic-baseline.txt
+ D docs/audit/type-system-2026-09-09/evidence/semantic-unit-tests.txt
+ D docs/audit/type-system-2026-09-09/semantic-audit-executive-report.md
+ D docs/audit/type-system-2026-10-12/BASELINE.md
+ D docs/audit/type-system-2026-10-12/INSTRUCTIONS.md
+ D docs/audit/type-system-2026-10-12/LANG007.C4.P7-T7-continued-audit-report.md
+ D docs/audit/type-system-2026-10-12/SLICE-02-type-system-audit-handoff.md
+ D docs/audit/type-system-2026-10-12/SLICE-03-type-system-audit-handoff.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-001-workspace-baseline.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-002-tuple-labeled-order-ignored.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-003-union-blocked-candidate-order.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-004-tuple-materialization-drops-remainders.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-005-record-tail-specialization-incomplete.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-006-open-product-lane-projections-erase-remainders.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-007-semantic-update-failure-disguised-as-complete-snapshot.md
+ D docs/audit/type-system-2026-10-12/incidents/INC-011-infallible-module-update-loses-failed-semantic-delta.md
+ D docs/audit/type-system-2026-10-12/incidents/T7-AUD-001-apply-child-specialization-drops-captured-environment.md
+ D docs/audit/type-system-2026-10-12/incidents/T7-AUD-002-static-formal-bindings-not-reconciled-with-typeparameterid-bindings.md
+ D docs/audit/type-system-2026-10-12/incidents/T7-AUD-003-non-tail-symbolic-child-incorrectly-becomes-entire-result.md
+ D docs/audit/type-system-2026-10-12/incidents/T7-AUD-004-unvalidated-proof-facts-treated-as-authoritative-evidence.md
+ D docs/audit/type-system-2026-10-12/incidents/T7-AUD-005-specialization-omits-result-domain-and-store-ownership-validation.md
+ D docs/audit/type-system-2026-11-14/README.md
+ D docs/audit/type-system-2026-11-14/expected.tsv
+ D docs/audit/type-system-2026-11-14/probes/ctl-class-run.telos
+ D docs/audit/type-system-2026-11-14/probes/ctl-reject.telos
+ D docs/audit/type-system-2026-11-14/probes/ctl-run.telos
+ D docs/audit/type-system-2026-11-14/probes/empty-tuple-to-open-tuple.telos
+ D docs/audit/type-system-2026-11-14/probes/empty-tuple-to-unit.telos
+ D docs/audit/type-system-2026-11-14/probes/expansive-inheritance.telos
+ D docs/audit/type-system-2026-11-14/probes/intersection-annotation.telos
+ D docs/audit/type-system-2026-11-14/probes/override-narrows-dynamic.telos
+ D docs/audit/type-system-2026-11-14/probes/product-label-unknown-in-method.telos
+ D docs/audit/type-system-2026-11-14/probes/product-label-unknown.telos
+ D docs/audit/type-system-2026-11-14/probes/product-label-wrong-type-in-method.telos
+ D docs/audit/type-system-2026-11-14/probes/product-label-wrong-type.telos
+ D docs/audit/type-system-2026-11-14/probes/recursive-structural-alias.telos
+ D docs/audit/type-system-2026-11-14/probes/sub-member-of-union.telos
+ D docs/audit/type-system-2026-11-14/probes/sub-never-bottom.telos
+ D docs/audit/type-system-2026-11-14/probes/sub-param-bound.telos
+ D docs/audit/type-system-2026-11-14/probes/sub-param-union-bound-wider.telos
+ D docs/audit/type-system-2026-11-14/probes/sub-param-union-bound.telos
+ D docs/audit/type-system-2026-11-14/probes/unit-to-empty-tuple.telos
+ D docs/audit/type-system-2026-11-14/probes/unit-to-open-tuple.telos
+ D docs/audit/type-system-2026-11-14/run.sh
+ D docs/buildwork/README.md
+ D docs/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md
+ D docs/buildwork/arch/dispatch-reflection/CURRENT-SOURCE-MAP.md
+ D docs/buildwork/arch/dispatch-reflection/I1-call-capability-evidence.md
+ D docs/buildwork/arch/dispatch-reflection/I2-route-resolution-kernel.md
+ D docs/buildwork/arch/dispatch-reflection/I3-route-reflection-descriptors.md
+ D docs/buildwork/arch/dispatch-reflection/I4-executable-route-reflection.md
+ D docs/buildwork/arch/dispatch-reflection/I5-interception-runtime.md
+ D docs/buildwork/arch/dispatch-reflection/I6-artifacts-and-migration.md
+ D docs/buildwork/arch/dispatch-reflection/I7-certification.md
+ D docs/buildwork/arch/dispatch-reflection/IMPLEMENTATION-STATUS.md
+ D docs/buildwork/arch/dispatch-reflection/PLAN.md
+ D docs/buildwork/arch/dispatch-reflection/README.md
+ D docs/buildwork/arch/dispatch-reflection/VERIFICATION.md
+ D docs/buildwork/arch/dispatch-reflection/dispatch-capability-architecture.md
+ D docs/buildwork/arch/dispatch-reflection/families-authority-cross-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/methods-dynamic-route-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/reflection-route-descriptors-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/reflection-views-and-snapshots.md
+ D docs/buildwork/arch/dispatch-reflection/reified-types-call-key-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/route-reflection-architecture.md
+ D docs/buildwork/arch/dispatch-reflection/route-sets-reflection-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/surfaces-route-arm-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/typed-dispatch-route-resolution-amendment.md
+ D docs/buildwork/arch/dispatch-reflection/typed-interception-capability-amendment.md
+ D docs/buildwork/arch/references/research-report-route-algebra-semantic-subtyping.md
+ D docs/buildwork/arch/references/research-report-route-algebra-semantic-subtyping.pdf
+ D docs/buildwork/arch/references/research-report-second-order-technical-audit-telos-route-algebra.md
+ D docs/buildwork/arch/references/research-report-second-order-technical-audit-telos-route-algebra.pdf
+ D docs/buildwork/arch/references/research-report-typed-route-sets-and-static-dispatch-planning.md
+ D docs/buildwork/arch/references/research-report-typed-route-sets-and-static-dispatch-planning.pdf
+ D docs/buildwork/arch/typed-dispatch/README.md
+ D docs/buildwork/arch/typed-dispatch/current-implementation-map.md
+ D docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md
+ D docs/buildwork/arch/typed-dispatch/route-composition-and-application.md
+ D docs/buildwork/arch/typed-dispatch/typed-dispatch-artifacts-and-incrementality.md
+ D docs/buildwork/arch/typed-dispatch/typed-dispatch-lowering-and-planning.md
+ D docs/buildwork/arch/typed-dispatch/typed-dispatch-model.md
+ D docs/buildwork/combine_ratified.py
+ D docs/buildwork/impl/telos-buildwork-A0-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-A1-detailed-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-b0-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-b0-next-audit-2026-11-07.md
+ D docs/buildwork/impl/telos-buildwork-b1-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-b2-corrected.md
+ D docs/buildwork/impl/telos-buildwork-b2-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-p0-implementation-plan.md
+ D docs/buildwork/impl/telos-buildwork-p0-requirements-analysis.md
+ D docs/buildwork/impl/telos-buildwork-p2-closure-change-spec.md
+ D docs/buildwork/impl/telos-buildwork-ratified-p1-spec-fixes-guide.md
+ D docs/buildwork/migration-inventory.md
+ D docs/buildwork/mostrecent/typed-dispatch.md
+ D docs/buildwork/probes/01-pack-levels.md
+ D docs/buildwork/probes/02-call-shapes.md
+ D docs/buildwork/probes/03-tuple-and-pack.md
+ D docs/buildwork/probes/04-lane-subtyping.md
+ D docs/buildwork/probes/05-product-surfaces.md
+ D docs/buildwork/probes/06-reification-and-descriptors.md
+ D docs/buildwork/probes/07-rest-dispatch.md
+ D docs/buildwork/probes/08-never-and-unit.md
+ D docs/buildwork/probes/09-records-and-rows.md
+ D docs/buildwork/probes/10-iteration-and-indexing.md
+ D docs/buildwork/probes/11-decidability.md
+ D docs/buildwork/probes/12-wider-coherence.md
+ D docs/buildwork/probes/13-usage-sketches.md
+ D docs/buildwork/probes/14-proto-core.md
+ D docs/buildwork/probes/15-proto-surfaces.md
+ D docs/buildwork/probes/16-proto-sketches.md
+ D docs/buildwork/probes/README.md
+ D docs/buildwork/probes/evidence/01-pack-levels.evidence.md
+ D docs/buildwork/probes/evidence/02-call-shapes.evidence.md
+ D docs/buildwork/probes/evidence/03-tuple-and-pack.evidence.md
+ D docs/buildwork/probes/evidence/04-lane-subtyping.evidence.md
+ D docs/buildwork/probes/evidence/05-product-surfaces.evidence.md
+ D docs/buildwork/probes/evidence/06-reification-and-descriptors.evidence.md
+ D docs/buildwork/probes/evidence/07-rest-dispatch.evidence.md
+ D docs/buildwork/probes/evidence/08-never-and-unit.evidence.md
+ D docs/buildwork/probes/evidence/09-records-and-rows.evidence.md
+ D docs/buildwork/probes/evidence/10-iteration-and-indexing.evidence.md
+ D docs/buildwork/probes/evidence/11-decidability.evidence.md
+ D docs/buildwork/probes/evidence/12-wider-coherence.evidence.md
+ D docs/buildwork/probes/evidence/13-usage-sketches.evidence.md
+ D docs/buildwork/probes/evidence/14-proto-core.evidence.md
+ D docs/buildwork/probes/evidence/15-proto-surfaces.evidence.md
+ D docs/buildwork/probes/evidence/16-proto-sketches.evidence.md
+ D docs/buildwork/probes/evidence/README.md
+ D docs/buildwork/probes/evidence/raw/blocks.json
+ D docs/buildwork/probes/evidence/raw/extract.py
+ D docs/buildwork/probes/evidence/raw/gen.py
+ D docs/buildwork/probes/evidence/raw/nwresults.json
+ D docs/buildwork/probes/evidence/raw/nwresults2.json
+ D docs/buildwork/probes/evidence/raw/results.json
+ D docs/buildwork/probes/evidence/raw/results2.json
+ D docs/buildwork/probes/evidence/raw/rowblocks.json
+ D docs/buildwork/probes/evidence/raw/rowresults.json
+ D docs/buildwork/probes/evidence/raw/rows.py
+ D docs/buildwork/probes/evidence/raw/run_all.py
+ D docs/buildwork/proto/INDEX.md
+ D docs/buildwork/proto/authoring.md
+ D docs/buildwork/proto/authority-and-reflection.md
+ D docs/buildwork/proto/deferred.md
+ D docs/buildwork/proto/kernel.md
+ D docs/buildwork/proto/language-additions.md
+ D docs/buildwork/proto/live-handle.md
+ D docs/buildwork/proto/object-semantics.md
+ D docs/buildwork/proto/package-layout.md
+ D docs/buildwork/proto/proto.md
+ D docs/buildwork/proto/ratified-impact.md
+ D docs/buildwork/proto/soundness.md
+ D docs/buildwork/proto/verification.md
+ D docs/buildwork/ratified/conversions.md
+ D docs/buildwork/ratified/data-product-construction-decomposition-authority.md
+ D docs/buildwork/ratified/data-product-model.md
+ D docs/buildwork/reports/2026-11-06-probe-evidence-evaluation.md
+ D docs/buildwork/reports/2026-11-06-soundness-decidability-and-toolchain-investigation.md
+ D docs/buildwork/reports/typed-dispatch-1.md
+ D docs/buildwork/reports/typed-dispatch-2.md
+ D docs/buildwork/reports/typed-dispatch-3.md
+ D docs/buildwork/reports/typed-dispatch-4.md
+ D docs/buildwork/typed-dispatch-fable-prompt.md
+ D docs/buildwork/typed-dispatch-handoff.md
+ M docs/completion-planning/static-evaluation/C00-static-callable-execution-integration-contract.md
+ M docs/completion-planning/static-evaluation/F03-proof-preserving-conditional-dispatch-terminals.md
+ M docs/completion-planning/static-evaluation/HANDOFF-static-callable-execution-2026-11-01-2.md
+ M docs/completion-planning/static-evaluation/HANDOFF-static-callable-execution.md
+ M docs/completion-planning/static-evaluation/S01-R-const-declaration-semantic-closure.md
+ M docs/decisions/accepted/0078-multiline-string-text-blocks.md
+ M docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
+ M docs/decisions/accepted/0085-parameterized-type-members-and-symbolic-projections.md
+ M docs/decisions/accepted/0089-intrinsic-is-a-first-class-implementation-keyword.md
+ M docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md
+ M docs/decisions/accepted/0091-contextual-homogeneous-sequence-literals.md
+ M docs/decisions/accepted/0092-ordered-mutable-hash-collection-native-floor.md
+ M docs/decisions/accepted/0093-persistent-hash-collection-native-floor.md
+ M docs/decisions/accepted/0094-primitive-is-a-declaration-classification.md
+ M docs/decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md
+ M docs/decisions/accepted/0096-types-are-lazily-reified-runtime-values.md
+ M docs/decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md
+ M docs/decisions/accepted/0098-static-data-is-decided-per-value.md
+ M docs/decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md
+ M docs/decisions/accepted/0100-const-is-the-static-call-contract.md
+ M docs/decisions/accepted/0101-classifiers-are-proper-types.md
+ M docs/decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md
+ M docs/decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md
+ M docs/decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md
+ M docs/decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md
+ M docs/decisions/accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md
+ M docs/decisions/accepted/0108-type-descriptor-is-the-public-runtime-reification.md
+ M docs/decisions/accepted/0109-callable-reflection-preserves-declaration-shape.md
+ M docs/decisions/proposed/archon-manifest-names-and-declared-dev-worlds.md
+ M docs/decisions/proposed/typed-dispatch-native-binding-renames.md
+ M docs/decisions/retired/let-const-bindings-and-field-mutability.md
+ M docs/decisions/retired/type-level-domains-and-typed-compile-time-parameters.md
+ D docs/failures/2026-10-26-semantic-baseline-partial.md
+ D docs/failures/2026-10-26-semantic-full-run-panics.md
+ D docs/failures/2026-10-26-semantic-full-run.md
+ D docs/failures/2026-10-31-telos-partial-run-s01-member-const.md
+ D docs/failures/2026-11-20-gate-partial-run.md
+ D docs/failures/README.md
+ D docs/failures/issues/F-001-universe-root-check.md
+ D docs/failures/issues/F-002-algebraic-stack-overflow.md
+ D docs/failures/issues/F-004-archon-doc-prerender-404.md
+ D docs/failures/issues/F-005-ordinary-remainder-diagnostic.md
+ D docs/failures/issues/F-006-duplicate-annotation-diagnostic.md
+ D docs/failures/issues/F-007-universe-artifact-rebuilt.md
+ D docs/failures/issues/F-008-stale-field-mutation-tests.md
+ D docs/failures/issues/F-009-ast-snapshot-module-token.md
+ D docs/formal/typed-dispatch-core.md
+ M docs/implementation-spec/architecture-history/typed-dispatch/incremental-dependencies.md
+ M docs/implementation-spec/docsite/01-current-state-baseline.md
+ M docs/implementation-spec/executable-products/01-architecture.md
+ M docs/implementation-spec/executable-products/02-decisions.md
+ M docs/implementation-spec/incremental-artifacts/01-current-state.md
+ M docs/implementation-spec/incremental-artifacts/03-design.md
+ M docs/implementation-spec/incremental-artifacts/04-verification.md
+ M docs/implementation-spec/incremental-artifacts/README.md
+ M docs/implementation-spec/measure-and-units/telos-proof-refinement-repository-map-implementation-plan.md
+ M docs/implementation-spec/telosdoc/lexical-extraction.md
+ M docs/implementation-spec/telosdoc/presentation-artifact.md
+ M docs/implementation-spec/toolchain/README.md
+ M docs/implementation-spec/toolchain/artifact-inspection.md
+ M docs/implementation-spec/toolchain/build-identity-and-cache.md
+ M docs/implementation-spec/toolchain/diagnostics-and-rendering.md
+ M docs/implementation-spec/toolchain/implementation-plan.md
+ M docs/implementation-spec/toolchain/incremental-compilation.md
+ M docs/implementation-spec/toolchain/open-questions.md
+ M docs/implementation-spec/toolchain/source-snapshots.md
+ M docs/implementation-spec/toolchain/toolchain-compatibility.md
+ M docs/implementation-spec/toolchain/toolchain-publication.md
+ M docs/implementation-spec/type-system-and-callables/README.md
+ M docs/implementation-spec/type-system-and-callables/const-native-architecture.md
+ M docs/implementation-spec/type-system-and-callables/domains-kinds-and-packs.md
+ M docs/implementation-spec/type-system-and-callables/evidence/p5-1-is-inventory.md
+ M docs/implementation-spec/type-system-and-callables/implementation-state.md
+ M docs/implementation-spec/type-system-and-callables/membership-kernel.md
+ M docs/implementation-spec/type-system-and-callables/module-functions.md
+ M docs/implementation-spec/type-system-and-callables/plans/P1-P5-Handoff-8-reconciled-implementation-plan.md
+ M docs/implementation-spec/type-system-and-callables/plans/P1-classifiers-kinds-and-packs.md
+ M docs/implementation-spec/type-system-and-callables/plans/P2-static-data-and-const.md
+ M docs/implementation-spec/type-system-and-callables/plans/P3-module-functions.md
+ M docs/implementation-spec/type-system-and-callables/plans/P4-type-values.md
+ M docs/implementation-spec/type-system-and-callables/plans/P5-membership-kernel.md
+ M docs/implementation-spec/type-system-and-callables/static-artifact-architecture.md
+ M docs/implementation-spec/type-system-and-callables/static-callable-architecture.md
+ M docs/implementation-spec/type-system-and-callables/static-data-and-const-contract.md
+ M docs/implementation-spec/type-system-and-callables/static-value-architecture.md
+ M docs/implementation-spec/type-system-and-callables/type-values-runtime.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/ARTF001-C1-P2-R2-handoff.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/ARTF001.C1.P1-artifact-authority-census.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/CHECKPOINT.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/P3/ARTF001.C1.P3-architecture-requirements-analysis.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/P3/ARTF001.C1.P3-patch-grade-implementation-requirements-analysis.md
+ M docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/P3/ARTF001.C1.P3-portable-executable-universe-source-free-vm-implementation-plan.md
+ M docs/implementation/ARTF002-incremental-artifacts/PROGRAM.md
+ M docs/implementation/ARTF002-incremental-artifacts/STATUS.md
+ M docs/implementation/ARTF004-telosdoc-website/C1/ARTF004.C1.P3-telosdoc-2.0-in-place-upgrade.md
+ M docs/implementation/ARTF004-telosdoc-website/C1/CHECKPOINT.md
+ M docs/implementation/ARTF004-telosdoc-website/PROGRAM.md
+ M docs/implementation/ARTF005-telosdoc-semantic-docsite/PROGRAM.md
+ M docs/implementation/ARTF006/ARTF006.C1-archon-project-dependency-management-closure-report.md
+ M docs/implementation/BUILDWORK-P0/C1-architecture/CHECKPOINT.md
+ M docs/implementation/BUILDWORK-P0/C1-architecture/baseline-inventory.md
+ M docs/implementation/BUILDWORK-P0/C1-architecture/conditional-dispatch-amendment.md
+ M docs/implementation/CLIT003-telos-system-browser/C2-system-host/CHECKPOINT.md
+ M docs/implementation/CLIT003-telos-system-browser/C2-system-host/CLIT003.C2-handoff.md
+ M docs/implementation/COLL006/COLL006.C1/P2/COLL006.C1.P2-array-runtime-fixed-extent-sequence-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P3/COLL006.C1.P3-inference-publication-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P4/COLL006.C1.P4-bracket-migration-census.md
+ M docs/implementation/COLL006/COLL006.C1/P4/COLL006.C1.P4-static-homogeneous-sequences-and-atomic-bracket-cutover-luna-patch-grade-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P6/COLL006.C1.P6-detailed-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P6/COLL006.C1.P6-repository-grounded-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P7/COLL006.C1.P7-luna-patch-grade-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P8/COLL006.C1.P8-luna-patch-grade-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P9/COLL006.C1.P9-luna-patch-grade-implementation-plan.md
+ M docs/implementation/COLL006/COLL006.C1/P9/COLL006.C1.P9-verification-ledger.md
+ M docs/implementation/COLL006/COLL006.C1/UNIVERSE-S4-next-implementer-instructions.md
+ M docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P1-concurrency-control-remediation.md
+ M docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P2-repl-e010-failure-observability.md
+ M docs/implementation/DOCS001-implementation-documentation-organization/C2-inventory-and-disposition/CHECKPOINT.md
+ M docs/implementation/DOCS001-implementation-documentation-organization/C2-inventory-and-disposition/P1-inventory-and-disposition.md
+ M docs/implementation/LANG001-language-surface/C4-string-surface/P1-multiline-text-blocks.md
+ M docs/implementation/LANG001-language-surface/C4-v0.2-strings-as-built/P1-multiline-text-blocks.md
+ M docs/implementation/LANG003-language-semantics/C1-language-semantics/P1-iteration-patterns-bilateral-operators-and-comparison-semantics.md
+ M docs/implementation/LANG003-language-semantics/C1-language-semantics/language-semantics-spec.md
+ M docs/implementation/LANG005/LANG005.C1-data-and-unified-products/LANG005.C1.P2-handoff.md
+ M docs/implementation/LANG005/LANG005.C1-data-and-unified-products/LANG005.C1.P2-representation-aware-product-optimizer-scalar-replacement-plan.md
+ M docs/implementation/LANG005/LANG005.C1-data-and-unified-products/LANG005.C1.P3-handoff.md
+ M docs/implementation/LANG005/LANG005.C4/LANG005.C4.P2-witness-resolution-defaults-and-conformance-evidence-plan.md
+ M docs/implementation/LANG005/LANG005.C4/LANG005.C4.P3-trait-evidenced-dispatch-lowering-and-integration-plan.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P1-associated-type-declarations-and-binding-foundations-plan.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P1-handoff.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P1-walkthrough.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-associated-projection-formation-normalization-and-evidence-hardening-plan.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-handoff.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P2-walkthrough.md
+ M docs/implementation/LANG005/LANG005.C5/LANG005.C5.P3-associated-type-vertical-integration-iterator-substrate-and-certification-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6-CHECKPOINT.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6-GUIDANCE.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P1-CLARIFICATIONS.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P1-canonical-generic-conformance-evidence-and-runtime-transport-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P2-generic-associated-projections-refinements-equality-and-inference-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P2-handoff.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P3-conditional-conformances-recursive-proof-evidence-cycles-and-coherence-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P4-handoff.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P4-iterator-iterable-laws-derived-conformance-and-universe-staging-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P4-requirements-analysis.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-P6-stateful-iteration-remediation-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-plan-00-shared-header.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-plan-03-retirement-and-stabilization-requirements-analysis.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-plan-03-retirement-and-stabilization.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-production-stateful-iteration-migration-plan.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P5-requirements-analysis.md
+ M docs/implementation/LANG005/LANG005.C6/LANG005.C6.P7-canonical-iterable-inference-and-evidence-transport.md
+ M docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-HEADER.md
+ M docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-handoff.md
+ M docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-walkthrough.md
+ M docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-corrective-access-provenance-and-implementation-kind-closure.md
+ M docs/implementation/LANG006/LANG006.C1/LANG006.C1.P3-compiler-synthetic-authority-and-certification-baseline-stabilization.md
+ M docs/implementation/LANG006/LANG006.C2/LANG006.C2.P1-validated-data-construction.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1-GUIDANCE.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1.P1-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1.P1-semantic-domains-and-compiler-intrinsic-structural-type-operations.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1.P2-authoritative-specification-and-intrinsic-keyword-convergence.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1.P2-walkthrough.md
+ M docs/implementation/LANG007/LANG007.C1/LANG007.C1.P3-architecture-baseline-cross-layer-certification-and-roadmap-rebaseline.md
+ M docs/implementation/LANG007/LANG007.C2/LANG007.C2.P3-whole-pack-inference-persistence-incremental-certification-and-checkpoint-closure.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-10.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-21.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-22.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-26.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-27.md
+ M docs/implementation/LANG007/LANG007.C3/INC-C3-6.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007-C3-completion-audit-5f872da0.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3-CHECKPOINT.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3-GUIDANCE.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3-type-data-unified-algebraic-static-domains-spec-and-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P1-unified-algebraic-data-declarations-and-type-data-foundation.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P2-advanced-agent-handoff.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P2-generalized-static-domains-heterogeneous-application-and-associated-type-data.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P2.R1-closeout-corrective-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P3-intrinsic-structural-surface-universe-migration-tooling-certification-and-c3-closure.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P3-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4-audit-remediation/04-semantic-regression-classification.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4-handoff.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4-intrinsic-structural-data-semantic-completion-plan.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P4.R1-canonical-inferred-result-contracts.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-full-implementation-audit-2026-10-01.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C3/LANG007.C3.P5-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4-CHECKPOINT.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P1/LANG007.C4.P1-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P11/LANG007.C4.P11-char-and-literals-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P11/LANG007.C4.P11-pattern-coverage-incident.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/LANG007.C4.P3-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P3/LANG007.C4.P3-walkthrough.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4-literals/algebraic-literals-follow-on-handoff.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4-literals/algebraic-literals-t3-capability-boundary-incident.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4-literals/cliteral.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P10-completion-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4-completion-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4.R1/LANG007.C4.P4.R1-stdlib-parse-telos-follow-on-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4.R1/stdlib-random-math-implementation-handoff.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/chars/LANG007.C4.P11-P13-string-char-remediation-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/collections/telos-collections-requirements-analysis.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P5/LANG007.C4.P5-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.P6/LANG007.C4.P6-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.Pten/LANG007.C4.P10-completion-luna-patch-grade-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.Pten/LANG007.C4.P10-legacy-ontology-census.md
+ M docs/implementation/LANG007/LANG007.C4/LANG007.C4.Pten/LANG007.C4.P10-parallelized-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/P9/LANG007.C4.P9-detailed-implementation-plan.md
+ M docs/implementation/LANG007/LANG007.C4/P9/LANG007.C4.P9-ontology-census.md
+ M docs/implementation/LANG007/LANG007.C4/P9/LANG007.C4.P9-walkthrough.md
+ M docs/implementation/LANG007/LANG007.C5/LANG007.C5.P1-interval-algebra-and-relational-matching-plan.md
+ M docs/implementation/LANG007/LANG007.C5/interval-relational-matching-spec.md
+ M docs/implementation/LANG007/LANG007.C5/progression-spec.md
+ M docs/implementation/LANG009-bounded-syntax-construction-migration/C1-declaration-syntax/LANG009.C1.P1-ast-semantic-foundation.md
+ M docs/implementation/LANG009-bounded-syntax-construction-migration/C1-declaration-syntax/LANG009.C1.P4-presentation-and-census.md
+ M docs/implementation/LANG009-bounded-syntax-construction-migration/C1-declaration-syntax/LANG009.C1.P5-initializer-generic-contract-preservation.md
+ M docs/implementation/LANG010/C1/CHECKPOINT.md
+ M docs/implementation/LANG010/C1/P2-PR3-PR4-publication-authority-consultation.md
+ M docs/implementation/LANG010/C1/P2-condition-evidence-escape-consultation.md
+ M docs/implementation/LANG010/C1/PR1-collection-selector-resolution.md
+ M docs/implementation/LANG010/C1/PR2-testable-membership.md
+ M docs/implementation/LANG011-buildwork-b0-foundations/C1-b0-language-foundations/CHECKPOINT.md
+ M docs/implementation/LANG011-buildwork-b0-foundations/C1-b0-language-foundations/LANG011.C1.P1-b0-implementation.md
+ M docs/implementation/LANG011-buildwork-b0-foundations/C1-b0-language-foundations/LANG011.C1.P1-handoff.md
+ M docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/CHECKPOINT.md
+ M docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/LANG013.C1.P4-handoff.md
+ M docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/LANG013.C1.P4-walkthrough.md
+ M docs/implementation/LANG013-buildwork-b2-class-tower/C1-class-tower/LANG013.C1.P5-handoff.md
+ M docs/implementation/LANG014/CHECKPOINT.md
+ M docs/implementation/LANG014/LANG014-C1-P3-bottom-intrinsics-completion-plan.md
+ M docs/implementation/LANG014/LANG014-C1-revised-integrated-closure-plan.md
+ M docs/implementation/LANG014/LANG014.C1.P2-handoff.md
+ M docs/implementation/LANG014/LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md
+ M docs/implementation/LANG014/LANG014.C1.P3-bottom-intrinsics-implementation-plan.md
+ M docs/implementation/LANG014/LANG014.C1.P3-continuation-handoff.md
+ M docs/implementation/LANG014/bottom-intrinsics-architect-handoff.md
+ M docs/implementation/LANG014/exact-route-incrementality-advanced-agent-handoff.md
+ M docs/implementation/MODL001-module-architecture/C2-module-project-model/MODL001.C2.P4-phase-aware-source-dependencies.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/CHECKPOINT.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P5/PERF003.C2.P5-baseline-failure-fix-handoff.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7-R.T6-performance-report.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7.PATCH5-R-handoff.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/PERF003.C2.P7.PATCH5-R-walkthrough.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7-R1/patches/PERF003.C2.P7.PATCH5-R-Luna-Patch-Grade-Implementation-Plan.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-allocation-map-accounting-incident-2026-10-15.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P7/PERF003.C2.P7-handoff.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-p7-certification-takeover-handoff.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P8/PERF003.C2.P8-portable-executable-universe-detailed-implementation-plan.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/P9/PERF003.C2.P9-general-artifact-compilation-cache-incremental-requirements-analysis.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/PERF003.C2.P7.PATCH5-Luna-Patch-Grade-Implementation-Plan.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/Program-Architecture-and-Planning/PERF003.C2-detailed-implementation-plan.md
+ M docs/implementation/PERF003-runtime-performance/C2-compilation-performance-and-efficiency/Program-Architecture-and-Planning/PERF003.C2.P7-P8-execution-research.md
+ M docs/implementation/PERF004-value-representation/PERF004.C1-object-value-dispatch-key/PERF004.C1.P1-dispatch-key-in-value-performance.md
+ M docs/implementation/RUNT001-runtime-representation/C1-representation/3-perf-benchmark.md
+ M docs/implementation/RUNT001-runtime-representation/C1-representation/P3-reproducible-performance-measurement.md
+ M docs/implementation/SEMA001-semantic-completeness/C12-type-system-completion/P1-type-system-completion.md
+ M docs/implementation/SEMA001-semantic-completeness/C12-type-system-completion/telos-type-system-completion-technical-spec.md
+ M docs/implementation/SEMA001-semantic-completeness/C9-generic-callable-application/SC-2-generic-callable-application-receiver-specialization-technical-spec.md
+ M docs/implementation/SEMA001-semantic-completeness/C9-generic-callable-application/SC-2-static-verification-report.md
+ M docs/implementation/SEMA001-type-formation-and-inference/C4-generic-callable-application/generic-callable-application-spec.md
+ M docs/implementation/SEMA001-type-formation-and-inference/C7-type-system-completion/P1-type-system-completion.md
+ M docs/implementation/SEMA001-type-formation-and-inference/C7-type-system-completion/type-system-completion-spec.md
+ M docs/implementation/SEMA005-semantic-products-and-reflection/C1-runtime-typing-metadata/SEMA005.C1.P1-lossless-callable-metadata.md
+ M docs/implementation/STDL001-numeric-library/C5-complex-numbers/CHECKPOINT.md
+ M docs/implementation/STDL001-numeric-library/C5-complex-numbers/complex-availability-incident.md
+ M docs/implementation/STDL001-numeric-library/C5-complex-numbers/complex-design-spec.md
+ M docs/implementation/STDL001-numeric-library/C5-complex-numbers/complex-power-exactness-incident.md
+ M docs/implementation/STDL001-numeric-library/C5-complex-numbers/deferred-data-fixtures-handoff.md
+ M docs/implementation/STDL002-standard-library-buildout/C2-time-complete/STDL002.C2.P1-plan-00-shared-header.md
+ M docs/implementation/TEST003/TEST002.C1/TEST002.C1.P1-baseline-failure-elimination-plan.md
+ M docs/implementation/TEST003/TEST002.C2/TEST002.C2.P1.md
+ M docs/implementation/TEST003/TEST002.C3/TEST002.C3-requirements-analysis.md
+ M docs/implementation/TYPEAUD001/C1/TYPEAUD001.C1-GUIDANCE.md
+ M docs/implementation/TYPEAUD001/C1/TYPEAUD001.C1.P1-semantic-publication-luna-patch-grade-implementation-plan.md
+ M docs/implementation/TYPEAUD001/C1/TYPEAUD001.C1.P2-relation-algebra-ordered-products-luna-patch-grade-implementation-plan.md
+ M docs/implementation/TYPEAUD001/TYPEAUD001-PROGRAM.md
+ M docs/implementation/UNIV002-universe-source-modernization/C1-shadow-universe-modernization/UNIV002.C1.P2-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/CHECKPOINT.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P10-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P10-reader-run-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P10-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P11-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P11-reader-map-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P11-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P2-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P23-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P24-float-logsumexp-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P24-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P24-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P25-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P25-isqrt-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P25-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P26-gcd-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P26-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P26-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P27-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P27-lcm-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P27-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P28-factorial-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P28-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P28-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P29-choose-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P29-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P29-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P3-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P3-string-index-comparison-docs.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P3-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P30-falling-factorial-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P30-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P30-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P31-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P31-rising-factorial-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P31-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P32-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P32-hypot-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P32-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P33-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P33-mean-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P33-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P34-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P34-sum-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P34-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P35-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P35-log-add-exp-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P35-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P36-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P36-log1mexp-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P36-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P37-numerical-range-error-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P37-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P38-numerical-evaluation-error-documentation.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P38-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P4-handoff.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P4-utf8-error-offset-docs.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P4-walkthrough.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P5-gregorian-leap-year-expression.md
+ M docs/implementation/UNIV002-universe-source-modernization/C2-source-quality/UNIV002.C2.P5-walkthrough.md
+ M docs/implementation/spec-consolidation/bilateral-operators-2026-11-16.md
+ M docs/implementation/spec-consolidation/errors-2026-11-16.md
+ M docs/implementation/spec-consolidation/p3-type-reflection-2026-11-16.md
+ M docs/implementation/test/TEST004-testing-foundation/HANDOFF-weave-test-doubles.md
+ M docs/implementation/typed-dispatch-slice-1-checkpoint.md
+ D docs/internals/data-representation/01-value-representation.md
+ D docs/internals/data-representation/02-product-layout-and-storage.md
+ D docs/internals/data-representation/03-data-classes-and-records.md
+ D docs/internals/data-representation/04-adt-enum-variants.md
+ D docs/internals/data-representation/05-tuples-and-positional-shapes.md
+ D docs/internals/data-representation/06-code-walkthrough-and-pipeline.md
+ D docs/internals/data-representation/README.md
+ D docs/math-proposals/01-executive-recommendation.md
+ D docs/math-proposals/02-repository-findings.md
+ D docs/math-proposals/03-semantic-model.md
+ D docs/math-proposals/04-exact-arithmetic.md
+ D docs/math-proposals/05-float-semantics.md
+ D docs/math-proposals/06-complex-numbers.md
+ D docs/math-proposals/07-generic-abstractions-and-math-api.md
+ D docs/math-proposals/08-package-architecture.md
+ D docs/math-proposals/09-api-sketches.md
+ D docs/math-proposals/10-prior-art.md
+ D docs/math-proposals/11-boundary-and-open-questions.md
+ D docs/math-proposals/12-phase2-recommendation-and-evidence.md
+ D docs/math-proposals/13-phase2-foundation-amendments.md
+ D docs/math-proposals/14-phase2-ontology-and-capabilities.md
+ D docs/math-proposals/15-phase2-statistics.md
+ D docs/math-proposals/16-phase2-stability-and-probability.md
+ D docs/math-proposals/17-phase2-distributions.md
+ D docs/math-proposals/18-phase2-random-and-sampling.md
+ D docs/math-proposals/19-phase2-likelihood-and-bayes.md
+ D docs/math-proposals/20-phase2-monte-carlo-and-classification.md
+ D docs/math-proposals/21-phase2-api-and-workflows.md
+ D docs/math-proposals/22-phase2-packages-and-boundary.md
+ D docs/math-proposals/HANDOFF.md
+ D docs/math-proposals/MATH-GENERIC-ITERABLE-INCIDENT.md
+ D docs/math-proposals/MATH-IMPLEMENTATION-HANDOFF.md
+ D docs/math-proposals/README.md
+ D docs/math-proposals/phase2-prompt.md
+ D docs/perf-log/001-prim-abi-inline-args.md
+ D docs/perf-log/002-gc-win-a-box-fat-variants.md
+ D docs/perf-log/003-vm-trace-feature-gate.md
+ D docs/perf-log/004-hotpath-rc-callable.md
+ D docs/perf-log/006-dispatch-drop-spans.md
+ D docs/perf-log/007-hoist-rc-callable.md
+ D docs/perf-log/008-fuse-invoke-pairs.md
+ D docs/perf-log/009-fuse-getself-getfield.md
+ D docs/perf-log/010-prereg-h16-h17-h13.md
+ D docs/perf-log/011-attack-on-010.md
+ D docs/perf-log/2026-07-20-concurrency-optimization-candidates.md
+ D docs/perf-log/README.md
+ D docs/perf-log/SCOREBOARD.md
+ D docs/perf-log/findings.md
+ D docs/perf-log/instruments.md
+ D docs/perf-log/negative-presize-fiber-vecs.md
+ D docs/perf003-p7-audit/ARTIFACT.json
+ D docs/perf003-p7-audit/COMMANDS.md
+ D docs/perf003-p7-audit/ENVIRONMENT.md
+ D docs/perf003-p7-audit/FAILURES.md
+ D docs/perf003-p7-audit/FINDINGS.md
+ D docs/perf003-p7-audit/MEMORY.md
+ D docs/perf003-p7-audit/R.G6-R.G7-CERTIFICATION.md
+ D docs/perf003-p7-audit/RAW-COLD.csv
+ D docs/perf003-p7-audit/RAW-RUNTIME.csv
+ D docs/perf003-p7-audit/RAW-SLOTMAP.csv
+ D docs/perf003-p7-audit/RAW-TESTING.csv
+ D docs/perf003-p7-audit/RAW-WARM.csv
+ D docs/perf003-p7-audit/REPORT.md
+ D docs/perf003-p7-audit/logs/allocation-check.txt
+ D docs/perf003-p7-audit/logs/artifact-commit-c152.txt
+ D docs/perf003-p7-audit/logs/check-libs.txt
+ D docs/perf003-p7-audit/logs/cold-suite.txt
+ D docs/perf003-p7-audit/logs/compiler-artifact.txt
+ D docs/perf003-p7-audit/logs/core-artifact-allocation.txt
+ D docs/perf003-p7-audit/logs/core-canonical-artifact.txt
+ D docs/perf003-p7-audit/logs/core-prepublication-retry.txt
+ D docs/perf003-p7-audit/logs/modules-commit-c152.txt
+ D docs/perf003-p7-audit/logs/modules-invalid-identities.txt
+ D docs/perf003-p7-audit/logs/modules-topology-query.txt
+ D docs/perf003-p7-audit/logs/runtime-suite.txt
+ D docs/perf003-p7-audit/logs/semantic-artifact-allocation.txt
+ D docs/perf003-p7-audit/logs/semantic-canonical-image-matrix.txt
+ D docs/perf003-p7-audit/logs/semantic-canonical-image-roots.txt
+ D docs/perf003-p7-audit/logs/semantic-duplicate-type-relocation.txt
+ D docs/perf003-p7-audit/logs/semantic-lib-artifact.txt
+ D docs/perf003-p7-audit/logs/semantic-query-fail-closed.txt
+ D docs/perf003-p7-audit/logs/session-indexer-match.txt
+ D docs/perf003-p7-audit/logs/slotmap-eval.txt
+ D docs/perf003-p7-audit/logs/slotmap-runtime.txt
+ D docs/perf003-p7-audit/logs/source-denial-check.txt
+ D docs/perf003-p7-audit/logs/types-commit-c152.txt
+ D docs/perf003-p7-audit/logs/warm-suite.txt
+ D docs/perf003-p7-audit/logs/workspace-no-run.txt
+ D docs/perf003-p7-audit/logs/workspace-test.txt
+ D docs/performance/rapid-test-feedback-performance-2026-10-27.md
+ M docs/spec/README.md
+ M docs/spec/arch/README.md
+ M docs/spec/arch/typed-dispatch/implementation-map.md
+ M docs/spec/compiler/telosc.md
+ M docs/spec/decisions/0001-class-subclassability-is-opt-in.md
+ M docs/spec/lang/callables/references.md
+ M docs/spec/lang/collection/sequence-literals.md
+ M docs/spec/lang/diagnostic/migration-status.md
+ M docs/spec/lang/diagnostic/planned-raising-and-result.md
+ M docs/spec/lang/diagnostic/planned-taxonomy.md
+ M docs/spec/lang/diagnostic/vm-mapping.md
+ M docs/spec/lang/dispatch/README.md
+ M docs/spec/lang/dispatch/bilateral-operators.md
+ M docs/spec/lang/numeric/quaternions.md
+ M docs/spec/lang/objects/characters.md
+ M docs/spec/lang/objects/class-model.md
+ M docs/spec/lang/objects/classes.md
+ M docs/spec/lang/objects/impl.md
+ M docs/spec/lang/objects/object-declarations.md
+ M docs/spec/lang/objects/traits.md
+ M docs/spec/lang/objects/values.md
+ M docs/spec/lang/traits/migration-status.md
+ M docs/spec/next/attributes/README.md
+ M docs/spec/next/attributes/staging-and-const.md
+ M docs/spec/universe/collection/Array.md
+ M docs/spec/universe/collection/Bytes.md
+ M docs/spec/universe/collection/List.md
+ M docs/spec/universe/collection/Vector.md
+ D docs/specs/README.md
+ D docs/specs/associated-types.md
+ D docs/specs/bindings-and-fields.md
+ D docs/specs/collection-literals.md
+ D docs/specs/generic-constraints.md
+ D docs/specs/io.md
+ D docs/specs/iterator.md
+ D docs/specs/name-resolution.md
+ D docs/specs/numeric-capabilities.md
+ D docs/specs/numeric-math.md
+ D docs/specs/numeric-types.md
+ D docs/specs/numerics/README.md
+ D docs/specs/numerics/probability.md
+ D docs/specs/numerics/probability/bayes.md
+ D docs/specs/numerics/probability/monte-carlo.md
+ D docs/specs/numerics/special.md
+ D docs/specs/numerics/statistics.md
+ D docs/specs/randomness.md
+ D docs/specs/source-declarations.md
+ D docs/specs/static-evaluation.md
+ D docs/specs/structural-products.md
+ D docs/specs/structural-sums.md
+ D docs/specs/text.md
+ D docs/specs/tuple-and-record-typing.md
+ D docs/specs/type-level-domains.md
+ D docs/specs/type-members.md
+ D docs/specs/typing/ID-MIGRATION.md
+ D docs/specs/typing/MANIFEST.txt
+ D docs/specs/typing/REGISTRY-COHERENCE-REPORT.md
+ D docs/specs/typing/inference-and-annotations.md
+ D docs/specs/typing/tools/validate_registry.py
+ D docs/specs/typing/type-tests-HANDOFF.md
+ D docs/specs/typing/type-tests.md
+ D docs/specs/typing/type/README.md
+ D docs/specs/typing/type/type.algebra.md
+ D docs/specs/typing/type/type.any.md
+ D docs/specs/typing/type/type.boolean.md
+ D docs/specs/typing/type/type.data.md
+ D docs/specs/typing/type/type.exact.md
+ D docs/specs/typing/type/type.function.md
+ D docs/specs/typing/type/type.generic-constructor-variance.md
+ D docs/specs/typing/type/type.identity.md
+ D docs/specs/typing/type/type.inference-solver.md
+ D docs/specs/typing/type/type.intersection.md
+ D docs/specs/typing/type/type.kind.md
+ D docs/specs/typing/type/type.never.md
+ D docs/specs/typing/type/type.nominal.md
+ D docs/specs/typing/type/type.normalization.md
+ D docs/specs/typing/type/type.projection-type-function.md
+ D docs/specs/typing/type/type.record-row.md
+ D docs/specs/typing/type/type.reflection-pattern.md
+ D docs/specs/typing/type/type.static-value.md
+ D docs/specs/typing/type/type.subtype.md
+ D docs/specs/typing/type/type.tuple.md
+ D docs/specs/typing/type/type.type-value.md
+ D docs/specs/typing/type/type.union.md
+ D docs/specs/typing/type/type.unit.md
+ D docs/specs/universe.md
+ D docs/specs/vm/bytecodes.md
+ D docs/specs/vm/examples/product-representation-pipeline.md
+ D docs/specs/vm/examples/vm-disassembly-example.md
+ D docs/specs/vm/products.md
+ D docs/specs/vm/singleton-objects.md
+ D docs/specs/vm/values-and-objects.md
+ D docs/specs/vm/vm-execution-model.md
+ M docs/wiki/modules/project-manifest.md
+ M docs/work/analyses/2026-11-13-research-paper-opportunities.md
+ M docs/work/analyses/hashbrown-in-telos-next-hour.md
+ M docs/work/analyses/hashbrown-in-telos.md
+ D docs/work/deferred/class-sealing-followups.md
+ D docs/work/deferred/core-table-inheritance.md
+ D docs/work/deferred/destructuring-scratch-slots.md
+ D docs/work/deferred/doc-citation-integrity.md
+ D docs/work/deferred/error-handling-followups.md
+ D docs/work/deferred/field-decorator-followups.md
+ D docs/work/deferred/generic-on-getter.md
+ D docs/work/deferred/hashbrown-analysis-followups.md
+ D docs/work/deferred/io-protocol-axes-need-stateless-interfaces.md
+ D docs/work/deferred/match-lowering-optimizations.md
+ D docs/work/deferred/nested-class-syntax.md
+ D docs/work/deferred/numeric-followups.md
+ D docs/work/deferred/repl-diagnostics-and-limits-followups.md
+ D docs/work/deferred/tracing.md
+ D docs/work/errors/E001-gc-ensure-temp-root-uaf.md
+ D docs/work/errors/E002-fiber-floor-upvalue-crash.md
+ D docs/work/errors/E003-schedule-pump-arity.md
+ D docs/work/errors/E004-await-cannot-suspend.md
+ D docs/work/errors/E005-nonlocal-return-some-wrapped.md
+ D docs/work/errors/E006-inherited-field-diagnostic-shadowing.md
+ D docs/work/errors/E007-async-await-missettle.md
+ D docs/work/errors/E008-double-schedule-kills-run.md
+ D docs/work/errors/E009-return-in-fiber-entry-deadframe.md
+ D docs/work/errors/E010-pump-swallows-task-errors.md
+ D docs/work/errors/E011-compile-no-diagnostics.md
+ D docs/work/errors/E012-import-no-diagnostic.md
+ D docs/work/errors/README.md
+ M docs/work/logs/2026-07-20-concurrency-correctness-audit.md
+ M docs/work/logs/2026-07-20-u-classns-lsp-classmap-collapse.md
+ M docs/work/logs/2026-07-22-ctor-completion.md
+ M docs/work/logs/2026-09-07-plan-b-adt-semantic-index-repair.md
+ M docs/work/logs/2026-09-16-test-relocation-and-modular-audit-probes.md
+D  docs/work/spec-reorganization/manifest.md
+ M examples/ecom/README.md
+ M examples/ecom/src/.telos
+ M examples/ecom/src/fiscal.telos
+ M examples/ecom/src/logistics_measure.telos
+ M examples/ecom/src/manufacturing.telos
+ M examples/ecom/verification/README.md
+ M examples/ecom/verification/run-negative.py
+D  examples/ide-golden/Archon.toml
+D  examples/ide-golden/EXPECTATIONS.md
+D  examples/ide-golden/README.md
+D  examples/ide-golden/deps/geo/Archon.toml
+D  examples/ide-golden/deps/geo/src/.telos
+D  examples/ide-golden/deps/geo/src/internal.telos
+D  examples/ide-golden/deps/geo/src/point.telos
+D  examples/ide-golden/deps/geo/src/route.telos
+D  examples/ide-golden/deps/units/Archon.toml
+D  examples/ide-golden/deps/units/src/.telos
+D  examples/ide-golden/deps/units/src/distance.telos
+D  examples/ide-golden/deps/units/src/internal.telos
+D  examples/ide-golden/deps/units/src/weight.telos
+D  examples/ide-golden/expectations/baseline.toml
+D  examples/ide-golden/expectations/completion.toml
+D  examples/ide-golden/expectations/diagnostics.toml
+D  examples/ide-golden/expectations/hover.toml
+D  examples/ide-golden/expectations/inlays.toml
+D  examples/ide-golden/expectations/invalidation.toml
+D  examples/ide-golden/expectations/mutations.toml
+D  examples/ide-golden/expectations/navigation.toml
+D  examples/ide-golden/expectations/references.toml
+D  examples/ide-golden/expectations/runtime.toml
+D  examples/ide-golden/expectations/symbols.toml
+D  examples/ide-golden/expectations/tokens.toml
+D  examples/ide-golden/src/.telos
+D  examples/ide-golden/src/completely-new.telos
+D  examples/ide-golden/src/domain/.telos
+D  examples/ide-golden/src/domain/parcel.telos
+D  examples/ide-golden/src/domain/parchment.telos
+D  examples/ide-golden/src/domain/shipment.telos
+D  examples/ide-golden/src/lab/.telos
+D  examples/ide-golden/src/lab/completion.telos
+D  examples/ide-golden/src/lab/flow.telos
+D  examples/ide-golden/src/lab/inlays.telos
+D  examples/ide-golden/src/lab/modules.telos
+D  examples/ide-golden/src/lab/navigation.telos
+D  examples/ide-golden/src/lab/recovery.telos
+D  examples/ide-golden/src/lab/tokens.telos
+D  examples/ide-golden/src/lab/typing.telos
+D  examples/ide-golden/src/main.telos
+D  examples/ide-golden/src/service/.telos
+D  examples/ide-golden/src/service/planner.telos
+D  examples/ide-golden/src/service/report.telos
+D  examples/ide-golden/telos-enum-highlighting-showcase.telos
+D  examples/sheetcalc/Archon.toml
+D  examples/sheetcalc/src/.telos
+D  examples/sheetcalc/src/grid/.telos
+D  examples/sheetcalc/src/grid/cell.telos
+D  examples/sheetcalc/src/grid/grid.telos
+D  examples/sheetcalc/src/grid/ref-range.telos
+D  examples/sheetcalc/src/grid/ref.telos
+D  examples/sheetcalc/src/main.telos
+D  examples/sheetcalc/src/support/.telos
+D  examples/sheetcalc/src/support/num.telos
+D  examples/sheetcalc/src/support/sort.telos
+D  examples/sheetcalc/src/support/str.telos
+D  examples/sheetcalc/src/test_construct_module.telos
+D  examples/sheetcalc/src/tests/.telos
+D  examples/sheetcalc/src/tests/test-minimal.telos
+D  examples/sheetcalc/src/tests/test-value.telos
+D  examples/sheetcalc/src/tests/test.telos
+D  examples/sheetcalc/src/tests/test_construct.telos
+D  examples/sheetcalc/src/tests/test_fields.telos
+D  examples/sheetcalc/src/tests/test_grid.telos
+D  examples/sheetcalc/src/tests/test_grid_inline.telos
+D  examples/sheetcalc/src/tests/test_grid_simple.telos
+D  examples/sheetcalc/src/tests/test_import_cell.telos
+D  examples/sheetcalc/src/tests/test_import_grid_only.telos
+D  examples/sheetcalc/src/tests/test_import_module_construct.telos
+D  examples/sheetcalc/src/tests/test_import_ref.telos
+D  examples/sheetcalc/src/tests/test_map.telos
+D  examples/sheetcalc/src/tests/test_str.telos
+D  examples/sheetcalc/src/tests/test_value_simple.telos
+D  examples/sheetcalc/src/value/.telos
+D  examples/sheetcalc/src/value/cell-value.telos
+D  examples/symbolic/Archon.toml
+D  examples/symbolic/src/.telos
+D  examples/symbolic/src/base.telos
+D  examples/symbolic/src/main.telos
+D  examples/symbolic/src/ordering.telos
+ D examples/telos-parser/.telos
+ D examples/telos-parser/README.md
+ D examples/telos-parser/src/core/domains.telos
+ D examples/telos-parser/src/core/source.telos
+ D examples/telos-parser/src/lex/.telos
+ D examples/telos-parser/src/lex/lexer.telos
+ D examples/telos-parser/src/lex/token.telos
+ D examples/telos-parser/src/main.telos
+ D examples/telos-parser/src/parser/declarations.telos
+ D examples/telos-parser/src/parser/expressions.telos
+ D examples/telos-parser/src/parser/parser.telos
+ D examples/telos-parser/src/parser/patterns.telos
+ D examples/telos-parser/src/parser/recovery.telos
+ D examples/telos-parser/src/parser/refinements.telos
+ D examples/telos-parser/src/parser/spans.telos
+ D examples/telos-parser/src/parser/statements.telos
+ D examples/telos-parser/src/parser/types.telos
+ D examples/telos-parser/src/syntax/arena.telos
+ D examples/telos-parser/src/syntax/ast.telos
+ D examples/telos-parser/src/syntax/diagnostic.telos
+ M packages/universe/src/.telos
+ M packages/universe/src/callable/.telos
+ M packages/universe/src/callable/dispatch.telos
+ M packages/universe/src/callable/family.telos
+ M packages/weave/README.md
+ M packages/weave/probes/README.md
+ M research/paper/behavior-world-refinement/paper.md
+ M research/paper/behavior-world-refinement/probes/P09-capture-boundaries-and-send-coherence.md
+ M research/paper/behavior-world-refinement/proof-and-mechanization-plan.md
+ M research/paper/behavior-world-refinement/verification-and-results-plan.md
+ M research/paper/probes/formal/README.md
+ M research/paper/probes/model/README.md
+ M telos-ast/src/ast.rs
+ M telos-ast/src/parser.rs
+ M telos-compiler-artifact/src/attribute.rs
+ M telos-compiler-artifact/src/container.rs
+ M telos-compiler-artifact/src/executable/compatibility.rs
+ M telos-compiler-artifact/src/executable/image.rs
+ M telos-compiler-artifact/src/executable/instruction.rs
+ M telos-compiler-artifact/src/executable/mod.rs
+ M telos-compiler-artifact/src/executable/semantic.rs
+ M telos-compiler-artifact/src/semantic/operational.rs
+ M telos-compiler-artifact/src/semantic/static_value.rs
+ M telos-compiler-artifact/src/semantic/type_store.rs
+ M telos-compiler-artifact/src/semantic/world.rs
+ M telos-compiler-artifact/tests/executable_image_codec_test.rs
+ M telos-core/src/artifact/capture.rs
+ M telos-core/src/artifact/instruction.rs
+ M telos-core/src/artifact/semantic.rs
+ M telos-core/src/artifact/semantic_materialize.rs
+ M telos-core/src/artifact/validate.rs
+ M telos-core/src/bytecode.rs
+ M telos-core/src/compiler/lib/associated.rs
+ M telos-core/src/compiler/lib/error.rs
+ M telos-core/src/heap/accessors.rs
+ M telos-core/src/heap/mod.rs
+ M telos-core/src/heap/object.rs
+ M telos-core/src/heap/trace.rs
+ M telos-core/src/modules/compile.rs
+ M telos-core/src/modules/materialize.rs
+ M telos-core/src/modules/semantic_lowering.rs
+ M telos-core/src/primitive/family.rs
+ M telos-core/src/typing/descriptor_plan.rs
+ M telos-core/src/typing/environment.rs
+ M telos-core/src/typing/inspect.rs
+ M telos-core/src/typing/membership.rs
+ M telos-core/src/typing/relation.rs
+ M telos-core/src/universe/core_classes.rs
+ M telos-core/src/universe/invariants.rs
+ M telos-core/src/value/mod.rs
+ M telos-core/src/value/render.rs
+ M telos-core/src/vm/bootstrap.rs
+ M telos-core/src/vm/dispatch.rs
+ M telos-core/src/vm/send.rs
+ M telos-core/tests/core/execution/family_runtime.rs
+ M telos-core/tests/core/modules/canonical_artifact.rs
+ M telos-core/tests/fixtures/language/compile-errors/decorators_native_illegal_on_class.telos
+ M telos-core/tests/fixtures/language/compile-errors/type_data_retired.telos
+ M telos-native-meta/src/universe.rs
+ M telos-native-surface/src/generated.rs
+ M telos-semantic/src/artifact/attribute_export.rs
+ M telos-semantic/src/artifact/attribute_import.rs
+ M telos-semantic/src/artifact/export.rs
+ M telos-semantic/src/artifact/import.rs
+ M telos-semantic/src/artifact/operational.rs
+ M telos-semantic/src/artifact/roots.rs
+ M telos-semantic/src/artifact/static_import.rs
+ M telos-semantic/src/artifact/static_program_import.rs
+ M telos-semantic/src/attribute_publication.rs
+ M telos-semantic/src/checker/associated.rs
+ M telos-semantic/src/checker/context.rs
+ M telos-semantic/src/checker/expression.rs
+ M telos-semantic/src/checker/provenance.rs
+ M telos-semantic/src/checker/static_body.rs
+ M telos-semantic/src/checker/type_test.rs
+ M telos-semantic/src/conformance_identity.rs
+ M telos-semantic/src/const_native.rs
+ M telos-semantic/src/db/fingerprint.rs
+ M telos-semantic/src/db/static_fingerprint.rs
+ M telos-semantic/src/diagnostic.rs
+ M telos-semantic/src/materialization.rs
+ M telos-semantic/src/metadata/import.rs
+ M telos-semantic/src/metadata/static_value.rs
+ M telos-semantic/src/phase_evidence.rs
+ M telos-semantic/src/static_definition.rs
+ M telos-semantic/src/static_eval/machine.rs
+ M telos-semantic/src/static_eval/value_cost.rs
+ M telos-semantic/src/static_value/artifact.rs
+ M telos-semantic/src/static_value/store.rs
+ M telos-semantic/src/types/annotation.rs
+ M telos-semantic/src/types/projection.rs
+ M telos-semantic/src/types/relation.rs
+ M telos-semantic/src/types/store.rs
+ M telos-semantic/tests/semantic/adts/associated/scenarios.rs
+ M telos-semantic/tests/semantic/incremental/fingerprints.rs
+ M telos-semantic/tests/semantic/integration/generic_adts.rs
+ M telos-type-meta/src/static_value.rs
+D  work/.md
+?? docs/implementation/STDL001-numeric-library/math-proposal-retirement.md
+?? docs/perf/
+?? docs/plans/
+?? docs/spec/arch/data-representation/
+?? docs/spec/arch/vm/
+?? docs/spec/lang/collection/literals.md
+?? docs/spec/lang/dispatch/formal-core.md
+?? docs/spec/lang/numeric/implemented-surface.md
+?? docs/spec/lang/numeric/numeric-capabilities.md
+?? docs/spec/lang/numeric/numeric-types.md
+?? docs/spec/lang/objects/bindings-and-fields.md
+?? docs/spec/lang/objects/source-declarations.md
+?? docs/spec/lang/typing/associated-types.md
+?? docs/spec/lang/typing/generic-constraints.md
+?? docs/spec/lang/typing/name-resolution.md
+?? docs/spec/lang/typing/static-evaluation.md
+?? docs/spec/lang/typing/tools/
+?? docs/spec/lang/typing/tuple-and-record-typing.md
+?? docs/spec/lang/typing/type-level-domains.md
+?? docs/spec/lang/typing/type-members.md
+?? docs/spec/lang/typing/type-tests.md
+?? docs/spec/lang/typing/type/
+?? docs/spec/next/iteration/
+?? docs/spec/next/typing/
+?? docs/spec/packages/
+?? docs/spec/universe/README.md
+?? docs/spec/universe/io.md
+?? docs/spec/universe/math.md
+?? docs/spec/universe/random.md
+?? docs/spec/universe/text.md
+?? docs/tasks/
+?? docs/work/history/
+?? examples/ecom/src/cold_chain.telos
+?? examples/ecom/src/commercial_units.telos
+?? examples/ecom/src/literal_resolution.telos
+?? examples/ecom/src/packaging_units.telos
+?? examples/ecom/src/production_measure.telos
+?? examples/ecom/verification/blockers/
+?? examples/ecom/verification/negative/literal-affine-addition.telos
+?? examples/ecom/verification/negative/literal-coefficient-mismatch.telos
+?? examples/ecom/verification/negative/literal-currency-addition.telos
+?? examples/ecom/verification/negative/literal-dimension-mismatch.telos
+?? examples/ecom/verification/negative/literal-noncallable.telos
+?? examples/ecom/verification/negative/literal-runtime-in-const.telos
+?? examples/ecom/verification/negative/literal-tariff-dimension.telos
+?? examples/ecom/verification/numeric-literals.md
+?? packages/telos-parser/
+?? packages/universe/src/callable/associated_family.telos
+?? packages/universe/src/callable/legacy_family.telos
+?? packages/universe/src/callable/spec.telos
+?? packages/universe/src/callable/unbound_family.telos
+
+$ git diff --stat -- docs/spec/lang packages/universe/src telos-core telos-semantic telos-compiler-artifact telos-ast
+ docs/spec/lang/callables/references.md             |   2 +-
+ docs/spec/lang/collection/sequence-literals.md     |   6 +-
+ docs/spec/lang/diagnostic/migration-status.md      |   2 +-
+ .../lang/diagnostic/planned-raising-and-result.md  |   2 +-
+ docs/spec/lang/diagnostic/planned-taxonomy.md      |   2 +-
+ docs/spec/lang/diagnostic/vm-mapping.md            |   2 +-
+ docs/spec/lang/dispatch/README.md                  |   1 +
+ docs/spec/lang/dispatch/bilateral-operators.md     |   4 +-
+ docs/spec/lang/numeric/quaternions.md              |   2 +-
+ docs/spec/lang/objects/characters.md               |   4 +-
+ docs/spec/lang/objects/class-model.md              |   6 +-
+ docs/spec/lang/objects/classes.md                  |   4 +-
+ docs/spec/lang/objects/impl.md                     |  12 +-
+ docs/spec/lang/objects/object-declarations.md      |   6 +-
+ docs/spec/lang/objects/traits.md                   |  12 +-
+ docs/spec/lang/objects/values.md                   |   4 +-
+ docs/spec/lang/traits/migration-status.md          |   2 +-
+ packages/universe/src/.telos                       |  10 +-
+ packages/universe/src/callable/.telos              |  34 ++-
+ packages/universe/src/callable/dispatch.telos      |  14 +-
+ packages/universe/src/callable/family.telos        |  40 +--
+ telos-ast/src/ast.rs                               |   4 +-
+ telos-ast/src/parser.rs                            |   2 +-
+ telos-compiler-artifact/src/attribute.rs           |   2 +
+ telos-compiler-artifact/src/container.rs           |   1 +
+ .../src/executable/compatibility.rs                |  14 +
+ telos-compiler-artifact/src/executable/image.rs    |  27 ++
+ .../src/executable/instruction.rs                  |   3 +-
+ telos-compiler-artifact/src/executable/mod.rs      |   4 +
+ telos-compiler-artifact/src/executable/semantic.rs |   4 +-
+ .../src/semantic/operational.rs                    |  42 ++-
+ .../src/semantic/static_value.rs                   |  25 +-
+ telos-compiler-artifact/src/semantic/type_store.rs |  11 +-
+ telos-compiler-artifact/src/semantic/world.rs      |  87 +++++-
+ .../tests/executable_image_codec_test.rs           |  70 +++++
+ telos-core/src/artifact/capture.rs                 |   5 +-
+ telos-core/src/artifact/instruction.rs             |  12 +
+ telos-core/src/artifact/semantic.rs                |   3 +
+ telos-core/src/artifact/semantic_materialize.rs    |   1 +
+ telos-core/src/artifact/validate.rs                | 292 ++++++++++++++++++++-
+ telos-core/src/bytecode.rs                         |  15 +-
+ telos-core/src/compiler/lib/associated.rs          |  84 ++++++
+ telos-core/src/compiler/lib/error.rs               |   2 +-
+ telos-core/src/heap/accessors.rs                   |  16 +-
+ telos-core/src/heap/mod.rs                         |   4 +
+ telos-core/src/heap/object.rs                      |  32 +++
+ telos-core/src/heap/trace.rs                       |  19 ++
+ telos-core/src/modules/compile.rs                  |   9 +-
+ telos-core/src/modules/materialize.rs              |  12 +-
+ telos-core/src/modules/semantic_lowering.rs        | 121 ++++++++-
+ telos-core/src/primitive/family.rs                 | 227 +++++++++++++++-
+ telos-core/src/typing/descriptor_plan.rs           |   2 +-
+ telos-core/src/typing/environment.rs               |   3 +-
+ telos-core/src/typing/inspect.rs                   |   1 +
+ telos-core/src/typing/membership.rs                |  19 +-
+ telos-core/src/typing/relation.rs                  |   8 +
+ telos-core/src/universe/core_classes.rs            |  14 +
+ telos-core/src/universe/invariants.rs              |   5 +-
+ telos-core/src/value/mod.rs                        |   4 +-
+ telos-core/src/value/render.rs                     |   1 +
+ telos-core/src/vm/bootstrap.rs                     |   4 +
+ telos-core/src/vm/dispatch.rs                      | 159 +++++++++++
+ telos-core/src/vm/send.rs                          | 125 +++++++++
+ telos-core/tests/core/execution/family_runtime.rs  |  64 +++++
+ .../tests/core/modules/canonical_artifact.rs       |   1 +
+ .../decorators_native_illegal_on_class.telos       |   2 +-
+ .../compile-errors/type_data_retired.telos         |   2 +-
+ telos-semantic/src/artifact/attribute_export.rs    |   1 +
+ telos-semantic/src/artifact/attribute_import.rs    |   5 +
+ telos-semantic/src/artifact/export.rs              |  57 +++-
+ telos-semantic/src/artifact/import.rs              |  59 ++++-
+ telos-semantic/src/artifact/operational.rs         |  27 +-
+ telos-semantic/src/artifact/roots.rs               |  23 +-
+ telos-semantic/src/artifact/static_import.rs       |   5 +
+ .../src/artifact/static_program_import.rs          |  11 +
+ telos-semantic/src/attribute_publication.rs        |   1 +
+ telos-semantic/src/checker/associated.rs           |  53 +++-
+ telos-semantic/src/checker/context.rs              |  75 ++++--
+ telos-semantic/src/checker/expression.rs           | 112 +++++++-
+ telos-semantic/src/checker/provenance.rs           |   3 +-
+ telos-semantic/src/checker/static_body.rs          |   6 +
+ telos-semantic/src/checker/type_test.rs            |   2 +-
+ telos-semantic/src/conformance_identity.rs         |   4 +
+ telos-semantic/src/const_native.rs                 |   5 +-
+ telos-semantic/src/db/fingerprint.rs               |  38 +++
+ telos-semantic/src/db/static_fingerprint.rs        |   4 +
+ telos-semantic/src/diagnostic.rs                   |  20 +-
+ telos-semantic/src/materialization.rs              |   1 +
+ telos-semantic/src/metadata/import.rs              |   5 +
+ telos-semantic/src/metadata/static_value.rs        |   1 +
+ telos-semantic/src/phase_evidence.rs               |   3 +-
+ telos-semantic/src/static_definition.rs            |   7 +
+ telos-semantic/src/static_eval/machine.rs          | 228 +++++++++++++++-
+ telos-semantic/src/static_eval/value_cost.rs       |   1 +
+ telos-semantic/src/static_value/artifact.rs        |  20 +-
+ telos-semantic/src/static_value/store.rs           |  24 +-
+ telos-semantic/src/types/annotation.rs             |  50 +++-
+ telos-semantic/src/types/projection.rs             |  15 +-
+ telos-semantic/src/types/relation.rs               |   2 +-
+ telos-semantic/src/types/store.rs                  |  11 +
+ .../tests/semantic/adts/associated/scenarios.rs    |   2 +-
+ .../tests/semantic/incremental/fingerprints.rs     |   1 +
+ .../tests/semantic/integration/generic_adts.rs     |   4 +-
+ 103 files changed, 2435 insertions(+), 186 deletions(-)

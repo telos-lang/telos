@@ -110,6 +110,6 @@ All stabilization gates have been executed and certified:
 Incoming implementer should:
 1. Inspect `docs/implementation/LANG005/LANG005.C6/LANG005.C6-CHECKPOINT.md`.
 2. Inspect `docs/implementation/LANG005/LANG005.C6/LANG005.C6.P2-walkthrough.md`.
-3. Consult `docs/specs/generic-constraints.md` for normative conditional conformance specifications.
+3. Consult `docs/spec/lang/typing/generic-constraints.md` for normative conditional conformance specifications.
 
 

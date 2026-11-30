@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0115",
+  "area": "artifact",
+  "title": "diagnostic and proof `Debug` text in persisted fingerprints (FIXED)",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L9"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L9: diagnostic and proof `Debug` text in persisted fingerprints (FIXED)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0115-diagnostic-and-proof-debug-text-in-persisted-fingerprints-fixed"
+}

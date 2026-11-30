@@ -24,7 +24,7 @@ Work inline; significant architectural changes require user approval.
 | `p4_shape_generic_construction_through_generic_callable_keeps_behavior_class_identity` | Typed static `const` Factory results lack successful lowering projections. Verify the fixture's runtime construction intent; use typed runtime `let` bindings if confirmed. Preserve shared behavior class and distinct exact types. |
 | `p4_empty_layout_row_specializations_keep_exact_identity_through_generic_callable` | Same static `const` problem. Verify runtime intent before using typed `let` bindings. Preserve equal IDs for repeated Int rows, distinct Int/String IDs, shared behavior class and empty layout. |
 
-Authority: `docs/specs/bindings-and-fields.md` and `docs/specs/static-evaluation.md`.
+Authority: `docs/spec/lang/objects/bindings-and-fields.md` and `docs/spec/lang/typing/static-evaluation.md`.
 If either row test genuinely requires compile-time evaluation, diagnose the owning
 static-evaluation/lowering path instead of replacing its phase. Preserve every
 behavioral assertion; do not weaken checks or skip tests.

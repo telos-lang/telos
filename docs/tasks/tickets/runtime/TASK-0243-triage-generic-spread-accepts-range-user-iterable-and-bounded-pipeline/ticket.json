@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0243",
+  "area": "runtime",
+  "title": "Triage generic_spread_accepts_range_user_iterable_and_bounded_pipeline",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-31-telos-partial-run-s01-member-const.md",
+      "section": "Appendix",
+      "note": "Partial run; panic text absent for most rows, no baseline comparison.",
+      "original_path": "docs/failures/2026-10-31-telos-partial-run-s01-member-const.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-core --test core core_outgoing_packs::generic_spread_accepts_range_user_iterable_and_bounded_pipeline -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-core",
+    "target": "core",
+    "name": "core_outgoing_packs::generic_spread_accepts_range_user_iterable_and_bounded_pipeline",
+    "command": "cargo test -p telos-core --test core core_outgoing_packs::generic_spread_accepts_range_user_iterable_and_bounded_pipeline -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0243-triage-generic-spread-accepts-range-user-iterable-and-bounded-pipeline"
+}

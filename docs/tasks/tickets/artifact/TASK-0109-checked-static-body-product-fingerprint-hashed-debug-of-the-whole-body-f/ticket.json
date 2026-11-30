@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0109",
+  "area": "artifact",
+  "title": "`checked_static_body_product_fingerprint` hashed `Debug` of the whole body (FIXED)",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L3"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L3: `checked_static_body_product_fingerprint` hashed `Debug` of the whole body (FIXED)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0109-checked-static-body-product-fingerprint-hashed-debug-of-the-whole-body-f"
+}

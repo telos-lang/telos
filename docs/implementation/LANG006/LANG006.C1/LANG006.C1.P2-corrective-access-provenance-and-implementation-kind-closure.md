@@ -99,7 +99,7 @@ Verified planning facts at this revision:
 - legal `Foreign` survives the AST but does not have the required semantic/lowering scaffold and does not emit the required explicit unsupported-binding diagnostic;
 - current native verification checks visibility and annotation presence but does not prove exact canonical source/descriptor parameter and return-type equality;
 - LSP semantic-token handling includes the seven keywords, while keyword hover does not enumerate them;
-- `docs/specs/source-declarations.md` says modifier order is otherwise insignificant, while the accepted C1 implementation contract requires visibility before implementation and rejects noncanonical permutations;
+- `docs/spec/lang/objects/source-declarations.md` says modifier order is otherwise insignificant, while the accepted C1 implementation contract requires visibility before implementation and rejects noncanonical permutations;
 - the P1 walkthrough recorded missing/deferred standalone evidence for module/package/cross-project/cache/standalone-ownership behavior.
 
 > Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
@@ -129,9 +129,9 @@ docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-BODY.md
 docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-walkthrough.md
 docs/implementation/LANG006/LANG006.C1/LANG006.C1.P1-handoff.md
 
-docs/specs/README.md
-docs/specs/source-declarations.md
-docs/specs/universe.md
+docs/spec/README.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/universe/README.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
 
 telos-common/src/modifier.rs
@@ -174,8 +174,8 @@ Avoid broad exploration unless evidence from these paths makes it necessary.
 
 The following are fixed:
 
-1. `docs/specs/README.md` owns the current specification precedence model.
-2. `docs/specs/source-declarations.md` owns declaration modifiers, access domains, implementation origin, and legacy namespace retirement.
+1. `docs/spec/README.md` owns the current specification precedence model.
+2. `docs/spec/lang/objects/source-declarations.md` owns declaration modifiers, access domains, implementation origin, and legacy namespace retirement.
 3. TDR-0082 fixes:
    - seven declaration keywords;
    - no `public` keyword;
@@ -243,7 +243,7 @@ This plan does not decide:
 | compiler-only bypass | `compiler_internal_dispatch_depth` or live successor | compiler/VM | synthetic seam only, never ordinary source authorization |
 | Universe provenance | `ProjectIdentity::Universe`, `is_universe` | modules/bootstrap | not ordinary `Internal` privilege |
 | keyword tokenization | lexer + LSP semantic tokens | AST/LSP | seven keywords, no `public` |
-| authoritative source-declaration spec | `docs/specs/source-declarations.md` | specification corpus | must match accepted C1 behavior |
+| authoritative source-declaration spec | `docs/spec/lang/objects/source-declarations.md` | specification corpus | must match accepted C1 behavior |
 
 ---
 
@@ -482,7 +482,7 @@ If exact bootstrap timing makes canonical semantic signatures unavailable withou
 - hover keyword tables include all seven;
 - completion/member filtering uses canonical caller/declaration package identity;
 - reflection exposes canonical language implementation kind;
-- `docs/specs/source-declarations.md` states:
+- `docs/spec/lang/objects/source-declarations.md` states:
   - visibility precedes implementation;
   - normalized facts are orthogonal, but source permutations are not all accepted.
 
@@ -609,7 +609,7 @@ Do not:
 - `telos-core/src/vm/{send,dispatch,mod}.rs` — runtime parity only where necessary.
 - `telos-core/src/native/{source,verify,install}.rs` — source module provenance and native origin/conformance.
 - `telos-lsp/src/{hover,completion,backend,semantic_tokens}.rs` — keyword/package parity.
-- `docs/specs/source-declarations.md` — modifier-order correction.
+- `docs/spec/lang/objects/source-declarations.md` — modifier-order correction.
 - `docs/implementation/LANG006/LANG006.C1/LANG006.C1-CHECKPOINT.md` — reopen/reclose.
 
 ### Expected tests
@@ -640,7 +640,7 @@ Update:
 
 ```text
 LANG006.C1-CHECKPOINT.md
-docs/specs/source-declarations.md
+docs/spec/lang/objects/source-declarations.md
 ```
 
 ### Unexpected-touch rule
@@ -1450,7 +1450,7 @@ Exact-package completion, seven-keyword hover, corrected current spec, no semant
 - `telos-lsp/src/hover.rs`
 - LSP completion/backend consumers
 - LSP tests
-- `docs/specs/source-declarations.md`
+- `docs/spec/lang/objects/source-declarations.md`
 - `telos-common/src/modifier.rs`
 - any visibility ordering consumers
 
@@ -1633,7 +1633,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --lib lang006_modifier_neg
 Inspect:
 
 ```sh
-rg -n 'order is otherwise insignificant|native internal' docs/specs/source-declarations.md docs/implementation/LANG006/LANG006.C1
+rg -n 'order is otherwise insignificant|native internal' docs/spec/lang/objects/source-declarations.md docs/implementation/LANG006/LANG006.C1
 rg -n 'path\.parent\(\)' telos-semantic/src/editor.rs telos-lsp/src
 rg -n 'enum ImplementationKind' telos-common telos-native-meta telos-semantic
 ```

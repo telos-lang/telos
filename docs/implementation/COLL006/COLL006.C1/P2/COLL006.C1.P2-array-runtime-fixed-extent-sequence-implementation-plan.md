@@ -783,7 +783,7 @@ telos-core/src/universe/core_classes.rs
 telos-core/src/value/mod.rs
 telos-core/src/value/render.rs
 telos-core/tests/core/object_model/invariants.rs
-docs/specs/vm/values-and-objects.md
+docs/spec/arch/data-representation/01-value-representation.md
 ```
 
 ## T2.1 `ArrayObject`
@@ -1112,7 +1112,7 @@ telos-core/src/bytecode.rs
 telos-core/src/compiler/lib/expr.rs
 telos-core/src/vm/dispatch.rs
 telos-core/src/modules/semantic_lowering.rs
-docs/specs/vm/bytecodes.md
+docs/spec/arch/vm/bytecodes.md
 docs/work/analyses/bytecodes.md
 disassembly tests
 ```
@@ -1409,8 +1409,8 @@ telos-core/tests/core/collections/...
 semantic sequence-literal tests
 GC tests
 disassembly tests
-docs/specs/vm/bytecodes.md
-docs/specs/vm/values-and-objects.md
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/data-representation/01-value-representation.md
 COLL006 lifecycle records
 ```
 

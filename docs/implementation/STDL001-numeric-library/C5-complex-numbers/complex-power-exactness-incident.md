@@ -18,7 +18,7 @@ the user requires approval for significant choices.
 
 Exact Int powers remain Int and produce arbitrary-precision integer components.
 Complex exactness uses exact applied type and recursive component `===`.
-`docs/specs/objects/values.md` requires semantic exactness to be independent of
+`docs/spec/lang/objects/values.md` requires semantic exactness to be independent of
 incidental allocation. Float signed-zero exactness must remain bit-sensitive.
 
 ## 4. Expected architecture

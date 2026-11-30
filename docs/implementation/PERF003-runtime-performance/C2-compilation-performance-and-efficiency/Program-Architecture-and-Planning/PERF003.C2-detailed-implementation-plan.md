@@ -109,7 +109,7 @@ Verified repository facts:
 ## 5. Normative authority
 
 This plan is subordinate to and governed by:
-1. `docs/specs/README.md` and related language specification documents for static semantics, typing, conformance, and runtime behavior.
+1. `docs/spec/README.md` and related language specification documents for static semantics, typing, conformance, and runtime behavior.
 2. `docs/workflow/implementation-record-lifecycle-convention.md` for checkpoint and plan lifecycles.
 3. Analysis documents `COMPILATION-1.md` and `COMPILATION-2.md`.
 

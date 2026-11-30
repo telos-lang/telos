@@ -207,16 +207,16 @@ the existing corrective records currently carrying LANG007.C3.P4
 LANG007.C3.P4-requirements-analysis.md
 (the requirements analysis supplied with this plan)
 
-docs/specs/README.md
-docs/specs/type-level-domains.md
-docs/specs/structural-products.md
-docs/specs/type-members.md
-docs/specs/universe.md
+docs/spec/README.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/type-members.md
+docs/spec/universe/README.md
 docs/spec/collections/02-tuples.md
 docs/spec/collections/03-records.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md
-docs/specs/objects/values.md
-docs/specs/vm/products.md
+docs/spec/lang/objects/values.md
+docs/spec/arch/data-representation/README.md
 docs/decisions/accepted/0081-tuple-and-record-are-transparent-structural-value-products.md
 
 telos-semantic/tests/semantic/README.md
@@ -3794,14 +3794,14 @@ telos-semantic/src/source_index/*
 telos-semantic/src/editor.rs / presentation.rs
 telos-lsp/src/* relevant navigation/completion/semantic tokens
 
-docs/specs/type-level-domains.md
-docs/specs/structural-products.md
-docs/specs/type-members.md
-docs/specs/universe.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/type-members.md
+docs/spec/universe/README.md
 docs/spec/collections/02-tuples.md
 docs/spec/collections/03-records.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md
-docs/specs/vm/products.md
+docs/spec/arch/data-representation/README.md
 docs/spec/current/stdlib/map-and-set.md or its effective successor
 accepted decision amendments where repository policy requires
 LANG007.C3-CHECKPOINT.md

@@ -1,0 +1,227 @@
+//! Experimental C05 source draft: fully mutable B-tree node.
+//!
+//! This is deliberately not the C04 correctness representation. It exists to
+//! make the later in-place specialization concrete before promotion.
+
+from ..universe.collection.btree_order import FrozenOrder
+from ..universe.collection.btree_storage import BoundedStorage
+from universe.traits import Ord
+
+const MUT_BTREE_MAX_KEYS: Int = 31
+const MUT_BTREE_MIN_KEYS: Int = 15
+const MUT_BTREE_PIVOT: Int = 15
+const MUT_BTREE_MAX_CHILDREN: Int = 32
+
+data MutBTreeSearch {
+  Found(_ index: Int)
+  Child(_ index: Int)
+}
+
+/// Promoted separator from splitting one full child.
+data MutBTreePromotion<K, V>(
+  key: K,
+  value: V,
+  right: MutBTreeNode<K, V>
+)
+
+class MutBTreeNode<K, V> {
+  _leaf: Bool
+  _keys: BoundedStorage<K>
+  _values: BoundedStorage<V>
+  _children: BoundedStorage<MutBTreeNode<K, V>>
+
+  init Self(leaf: Bool) {
+    _leaf = leaf
+    _keys = BoundedStorage<K>(MUT_BTREE_MAX_KEYS)
+    _values = BoundedStorage<V>(MUT_BTREE_MAX_KEYS)
+    _children = BoundedStorage<MutBTreeNode<K, V>>(MUT_BTREE_MAX_CHILDREN)
+  }
+
+  leaf -> Bool = _leaf
+  count -> Int = _keys.size
+  childCount -> Int = _children.size
+  full -> Bool = count == MUT_BTREE_MAX_KEYS
+
+  keyAt(_ index: Int) -> K = _keys.rawAt(index)
+  valueAt(_ index: Int) -> V = _values.rawAt(index)
+  childAt(_ index: Int) -> MutBTreeNode<K, V> = _children.rawAt(index)
+
+  replaceValue(_ index: Int, _ value: V) -> Unit {
+    _values.rawSet(index, value)
+  }
+
+  replaceEntry(_ index: Int, _ key: K, _ value: V) -> Unit {
+    _keys.rawSet(index, key)
+    _values.rawSet(index, value)
+  }
+
+  replaceChild(_ index: Int, _ child: MutBTreeNode<K, V>) -> Unit {
+    _children.rawSet(index, child)
+  }
+
+  insertEntry(_ index: Int, _ key: K, _ value: V) -> Unit {
+    _keys.rawInsert(key, at: index)
+    _values.rawInsert(value, at: index)
+  }
+
+  insertChild(_ index: Int, _ child: MutBTreeNode<K, V>) -> Unit {
+    _children.rawInsert(child, at: index)
+  }
+
+  appendEntry(_ key: K, _ value: V) -> Unit {
+    _keys.rawPush(key)
+    _values.rawPush(value)
+  }
+
+  appendChild(_ child: MutBTreeNode<K, V>) -> Unit {
+    _children.rawPush(child)
+  }
+
+  removeEntry(_ index: Int) -> (key: K, value: V) {
+    let key = _keys.rawRemove(at: index)
+    let value = _values.rawRemove(at: index)
+    return (key: key, value: value)
+  }
+
+  removeChild(_ index: Int) -> MutBTreeNode<K, V> {
+    return _children.rawRemove(at: index)
+  }
+
+  search(_ order: FrozenOrder<K>, _ query: K) -> MutBTreeSearch {
+    let mut low = 0
+    let mut high = count
+
+    while low < high {
+      let middle = low + ((high - low) ~/ 2)
+      match order.compare(keyAt(middle), query) {
+        Ordering::Less => { low = middle + 1 }
+        Ordering::Equal => { high = middle }
+        Ordering::Greater => { high = middle }
+        Ordering::Unordered => {
+          throw Error("MutBTreeMap Ord invariant violated: Unordered")
+        }
+      }
+    }
+
+    if low < count {
+      match order.compare(keyAt(low), query) {
+        Ordering::Equal => return MutBTreeSearch::Found(low)
+        Ordering::Unordered => {
+          throw Error("MutBTreeMap Ord invariant violated: Unordered")
+        }
+        _ => {}
+      }
+    }
+    return MutBTreeSearch::Child(low)
+  }
+
+  /// Splits this full node in place.
+  ///
+  /// The receiver becomes the 15-key left half. Returned `right` owns the
+  /// 15-key right half; pivot key/value are removed from the receiver.
+  splitFull -> MutBTreePromotion<K, V> {
+    if count != MUT_BTREE_MAX_KEYS {
+      throw Error("MutBTreeNode.splitFull requires a full node")
+    }
+
+    // Allocate every destination before destructive mutation begins.
+    let right = MutBTreeNode<K, V>(leaf: _leaf)
+    let pivotKey = keyAt(MUT_BTREE_PIVOT)
+    let pivotValue = valueAt(MUT_BTREE_PIVOT)
+
+    let mut source = MUT_BTREE_PIVOT + 1
+    while source < MUT_BTREE_MAX_KEYS {
+      right.appendEntry(keyAt(source), valueAt(source))
+      source = source + 1
+    }
+
+    if not _leaf {
+      source = MUT_BTREE_PIVOT + 1
+      while source < MUT_BTREE_MAX_CHILDREN {
+        right.appendChild(childAt(source))
+        source = source + 1
+      }
+    }
+
+    // Truncate the receiver mechanically from the end.
+    while count > MUT_BTREE_PIVOT {
+      removeEntry(count - 1)
+    }
+    // Above loop removed the pivot as its final removal.
+
+    if not _leaf {
+      while childCount > MUT_BTREE_PIVOT + 1 {
+        removeChild(childCount - 1)
+      }
+    }
+
+    return MutBTreePromotion<K, V>(
+      key: pivotKey,
+      value: pivotValue,
+      right: right
+    )
+  }
+
+  /// Splits full child[index] and inserts its promotion into this non-full node.
+  splitChild(_ index: Int) -> Unit {
+    if full {
+      throw Error("MutBTreeNode.splitChild requires a non-full parent")
+    }
+    let left = childAt(index)
+    let promotion = left.splitFull
+    insertEntry(index, promotion.key, promotion.value)
+    insertChild(index + 1, promotion.right)
+  }
+}
+
+/// Reference top-down non-full insertion kernel.
+class MutBTreeInsertion {
+  Self.insertNonFull<K |= Ord, V>(
+    _ order: FrozenOrder<K>,
+    _ node: MutBTreeNode<K, V>,
+    _ key: K,
+    _ value: V
+  ) -> Bool {
+    if node.full {
+      throw Error("insertNonFull entered on a full node")
+    }
+
+    match node.search(order, key) {
+      MutBTreeSearch::Found(index) => {
+        let changed = not (node.valueAt(index) === value)
+        if changed { node.replaceValue(index, value) }
+        return false
+      }
+
+      MutBTreeSearch::Child(index) => {
+        if node.leaf {
+          node.insertEntry(index, key, value)
+          return true
+        }
+
+        let mut childIndex = index
+        if node.childAt(childIndex).full {
+          node.splitChild(childIndex)
+          match order.compare(key, node.keyAt(childIndex)) {
+            Ordering::Less => {}
+            Ordering::Equal => {
+              node.replaceValue(childIndex, value)
+              return false
+            }
+            Ordering::Greater => { childIndex = childIndex + 1 }
+            Ordering::Unordered => {
+              throw Error("MutBTreeMap Ord invariant violated: Unordered")
+            }
+          }
+        }
+
+        return MutBTreeInsertion.insertNonFull(
+          order,
+          node.childAt(childIndex),
+          key,
+          value
+        )
+      }
+    }
+  }
+}

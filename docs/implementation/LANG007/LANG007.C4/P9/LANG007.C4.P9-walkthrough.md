@@ -32,7 +32,7 @@ Key accomplishments:
   - LSP kind completion offers source kind names (`TypePack`, `RecordFields`, `Type`) and excludes internal `RecordRow`.
   - LSP keyword hover, semantic tokens, and REPL syntax highlighting preserve contextual `let`, `let mut`, and `const` semantics.
   - TextMate grammar and language server tests verified.
-- **Documentation & Specification Alignment (T8):** Consolidated `docs/specs/structural-products.md`, `docs/specs/structural-sums.md`, and `docs/specs/type-level-domains.md`.
+- **Documentation & Specification Alignment (T8):** Consolidated `docs/spec/lang/product/recognized-products.md`, `docs/spec/lang/product/sums-and-variants.md`, and `docs/spec/lang/typing/type-level-domains.md`.
 - **Checkpoint C4 Closure (T13):** Checkpoint `LANG007.C4` closed as `COMPLETE / IMPLEMENTED / FOCUSED_TESTED`.
 
 ---

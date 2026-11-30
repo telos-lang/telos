@@ -17,7 +17,7 @@ Specifications:
 
 - contract: [docs/implementation-spec/telosdoc/site-generation.md](../../implementation-spec/telosdoc/site-generation.md)
 - upstream: [Telosdoc implementation spec](../../implementation-spec/telosdoc/README.md), [cli-and-tooling.md](../../implementation-spec/telosdoc/cli-and-tooling.md) §5–§7
-- normative documentation language: [docs/specs/telosdoc/](../../specs/telosdoc/README.md)
+- normative documentation language: [docs/specs/telosdoc/](../../spec/telosdoc/README.md)
 
 ## Scope assumption
 

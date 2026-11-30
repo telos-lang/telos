@@ -53,5 +53,5 @@ formatting and language-corpus baseline issues remain outside this repair.
 Only the 16 implementation and test files for this repair were committed and
 pushed to `origin/main`. The unrelated working-tree files
 `docs/.obsidian/workspace.json` and
-`docs/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md`
+`docs/tasks/evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S2-uninvestigated-leads-and-insights.md`
 were left untouched.

@@ -13,7 +13,7 @@ capability surfaces use the same certified plan compiler and evaluator below.
 
 **Implements:** [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md), as amended by [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)
 
-**Normative owners:** [Type Tests](../../specs/typing/type-tests.md) (§4.4, §28.1, §28.2, §31.3, TT-I21, TT-I22), [`type.type-value`](../../specs/typing/type/type.type-value.md) (T1089–T1091)
+**Normative owners:** [Type Tests](../../spec/lang/typing/type-tests.md) (§4.4, §28.1, §28.2, §31.3, TT-I21, TT-I22), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md) (T1089–T1091)
 
 ## 1. Current state
 
@@ -21,7 +21,7 @@ capability surfaces use the same certified plan compiler and evaluator below.
 |---|---|---|
 | Kernel | `value_in_class_ancestry(vm, value, class)` only | [`telos-core/src/typing/membership.rs:18`](../../../telos-core/src/typing/membership.rs) |
 | Compiled `is` | `Bytecode::TypeTestClasses { count, negated }`, a union of class-ancestry checks | [`telos-core/src/bytecode.rs:537`](../../../telos-core/src/bytecode.rs), executed at [`vm/dispatch.rs:4194`](../../../telos-core/src/vm/dispatch.rs) |
-| Deferred plans | applied generics, symbolic parameters, structural targets, and exact cases each fail with a dedicated diagnostic | [Type Tests, implementation status](../../specs/typing/type-tests.md) |
+| Deferred plans | applied generics, symbolic parameters, structural targets, and exact cases each fail with a dedicated diagnostic | [Type Tests, implementation status](../../spec/lang/typing/type-tests.md) |
 | Compiled `is` cost | `TypeTestClasses` pops its class operands into a fresh `Vec` on every execution | [`telos-core/src/vm/dispatch.rs:4194`](../../../telos-core/src/vm/dispatch.rs) |
 | Handler matching | `Closure#on(_,_)` requires a class operand and pushes `ControlPhase::OnBody`; on a raise, the control reducer moves to `OnMatch` and sends `error.is(class)` by selector, re-entering the VM | [`telos-core/src/primitive/block.rs:340`](../../../telos-core/src/primitive/block.rs), [`telos-core/src/vm/control.rs:334`](../../../telos-core/src/vm/control.rs) (send at `:416`) |
 | Lowering contract | `TypeTestLoweringOperation { Constant(bool), NominalAncestry { classes } }`, keyed by source range | [`telos-core/src/modules/semantic_lowering.rs:693`](../../../telos-core/src/modules/semantic_lowering.rs) |
@@ -66,11 +66,11 @@ pub(crate) fn value_in_plan(vm: &VM, value: Value, plan: &TypeTestPlan) -> bool;
 | `match` type pattern `n is T` | the same instructions inside the pattern decision tree |
 | `catch e is E` / `.on(E)` | handler matching calls `value_in_plan` with the handler type's plan |
 
-`TypeTestValue` evaluation order: the left operand first, then the right operand, each exactly once ([Type Tests §4.4](../../specs/typing/type-tests.md)). A runtime RHS is accepted only when its static type is `Testable<B>` or a semantic subtype such as `Meta<C>` that refines to `Testable<B>`; `Type`, `SubtypeOf<B>`, and `AnyForm` are not implicitly testable. A `Meta<C>` fast arm may avoid interning the runtime class object, but it implements the same certified membership relation.
+`TypeTestValue` evaluation order: the left operand first, then the right operand, each exactly once ([Type Tests §4.4](../../spec/lang/typing/type-tests.md)). A runtime RHS is accepted only when its static type is `Testable<B>` or a semantic subtype such as `Meta<C>` that refines to `Testable<B>`; `Type`, `SubtypeOf<B>`, and `AnyForm` are not implicitly testable. A `Meta<C>` fast arm may avoid interning the runtime class object, but it implements the same certified membership relation.
 
 ## 4. Checker
 
-- Right-side resolution ([Type Tests §4.4](../../specs/typing/type-tests.md)): a statically known proper type gives a static plan; a runtime binding whose type is `Testable<B>` or a subtype gives a runtime plan with refinement `B`; anything else is `type-test.invalid-target`. `Dynamic` is not a type or testable target.
+- Right-side resolution ([Type Tests §4.4](../../spec/lang/typing/type-tests.md)): a statically known proper type gives a static plan; a runtime binding whose type is `Testable<B>` or a subtype gives a runtime plan with refinement `B`; anything else is `type-test.invalid-target`. `Dynamic` is not a type or testable target.
 - Refinement: a successful runtime-target branch refines a subject of type `A` to `A & B`, with `B` projected from the `Testable` bound. The failed branch receives no general complement refinement because the runtime value may denote a strict subtype of `B`. Static targets may use all facts justified by the static type algebra and pattern-space/disjointness machinery. A class object `k` tests `instances(k)` through the same membership relation; origin-class membership alone does not certify an applied generic specialization.
 - Type patterns: extend the pattern resolver with a `TypeTest(plan, refinement)` pattern node. Exhaustiveness reuses the pattern-space algebra; a type pattern covers the pattern space of its target type.
 - Static `is`: the static evaluator discharges membership through the prover/type algebra on static values. It need not execute a VM plan interpreter, but its semantic answer must agree with runtime plan execution. For a type-value subject, `t is SubtypeOf<B>` maps to the existing `Subtype<t, B>` predicate with the same proof-state mapping.
@@ -87,7 +87,7 @@ pub(crate) fn value_in_plan(vm: &VM, value: Value, plan: &TypeTestPlan) -> bool;
 
 ## 7. Tests
 
-- Conformance matrix rows in [Type Tests §38](../../specs/typing/type-tests.md), including runtime right sides, §28.1 type patterns, and §28.2 handlers.
+- Conformance matrix rows in [Type Tests §38](../../spec/lang/typing/type-tests.md), including runtime right sides, §28.1 type patterns, and §28.2 handlers.
 - Agreement: for a generated set of value/type pairs, `is`, `is not`, `admits`, `narrow`, `matches`, the match type pattern, static evaluation where applicable, and handler selection return identical answers under **TT-ONE-MEMBERSHIP-KERNEL**.
 - Override immunity: a class overriding `is(_)` or `is!(_)` does not change `is`, type-pattern, or handler results.
 - Applied generic without authoritative specialization evidence is unsupported (or reflection reports unavailable); it never falls back to origin-only success or false.

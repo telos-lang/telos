@@ -6,7 +6,7 @@
 - Supersedes: none
 - Amends: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) for `@intrinsic` source attribute status; [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md) for source declaration syntax and native-type-member phrasing
 - Depends on: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md), [TDR-0083](../retired/type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md)
-- Related: LANG007.C1; `docs/specs/source-declarations.md`; `docs/specs/type-members.md`; `docs/specs/universe.md`
+- Related: LANG007.C1; `docs/spec/lang/objects/source-declarations.md`; `docs/spec/lang/typing/type-members.md`; `docs/spec/universe/README.md`
 - Repository evidence revision: `aureat/telos-lang@33ee08f2`
 
 ## Context

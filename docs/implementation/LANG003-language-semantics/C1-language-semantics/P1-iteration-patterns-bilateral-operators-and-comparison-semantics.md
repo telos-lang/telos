@@ -2014,7 +2014,7 @@ Do not add `<=>` until this substrate is independently green.
 7. migrate current `for (...)` source/tests;
 8. closure/fiber/strictness/LSP tests.
 
-## Phase 8 — docs/performance/full gate
+## Phase 8 — docs/perf/runs/2026-10-27-rapid-feedback/full gate
 
 1. normative docs/ADR updates;
 2. benchmark operator hot paths and multi-lane loops;

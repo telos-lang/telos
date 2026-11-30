@@ -141,7 +141,7 @@ produce its checked-in artifact; it completed with 373 primitive declarations.
 On 2026-10-07 the user selected the closed scalar-domain contract: Char is
 non-subclassable for matching; exact literals contribute scalar-set coverage;
 all valid Unicode scalar values may prove exhaustiveness. This decision is
-recorded normatively in `docs/specs/objects/characters.md` and in the P11 plan.
+recorded normatively in `docs/spec/lang/objects/characters.md` and in the P11 plan.
 
 At decision time implementation resumed across AST pattern syntax, semantic
 pattern resolution, scalar coverage and witnesses, semantic product

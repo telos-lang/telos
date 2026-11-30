@@ -248,18 +248,18 @@ The authority hierarchy should be explicit.
 
 ## 4.1 Current authoritative language specifications
 
-The current `docs/specs/README.md` states that `docs/specs/` owns current language semantics and that implementation plans, historical drafts, VM details, and tests do not override the owning language specification.
+The current `docs/spec/README.md` states that `docs/specs/` owns current language semantics and that implementation plans, historical drafts, VM details, and tests do not override the owning language specification.
 
 Relevant current owners include:
 
 ```text
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/objects/values.md
-docs/specs/universe.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/values.md
+docs/spec/universe/README.md
 ```
 
 P1 is allowed to propose semantic changes that P2 will later make authoritative, but P1 must explicitly identify every current rule it intends to supersede or refine.
@@ -3986,18 +3986,18 @@ That is the semantic foundation later LANG007 checkpoints should implement.
 ## Current authoritative specifications
 
 ```text
-docs/specs/README.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
-docs/specs/objects/values.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/callables/arguments.md
-docs/specs/callables/selectors.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/objects/values.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/lang/callables/arguments.md
+docs/spec/lang/dispatch/selectors.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
 ```
 
 ## Current semantic implementation

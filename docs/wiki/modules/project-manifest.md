@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-10-25
 
-The `modules` crate models project structure through `Archon.toml` manifests. The schema lives in [manifest.rs](../../../telos-modules/src/manifest.rs) and is shared by the module loader, the language server, the `telos` and `telos` CLIs and `archon`. The full language-level contract is [package-model-and-manifest.md](../../specs/toolchain/package-model-and-manifest.md); this page describes how the `modules` crate consumes it.
+The `modules` crate models project structure through `Archon.toml` manifests. The schema lives in [manifest.rs](../../../telos-modules/src/manifest.rs) and is shared by the module loader, the language server, the `telos` and `telos` CLIs and `archon`. The full language-level contract is [package-model-and-manifest.md](../../spec/toolchain/package-model-and-manifest.md); this page describes how the `modules` crate consumes it.
 
 The legacy `project.toml` format and its `ProjectManifest` / `ProjectSection` types are gone. A package is declared by exactly one `Archon.toml`.
 

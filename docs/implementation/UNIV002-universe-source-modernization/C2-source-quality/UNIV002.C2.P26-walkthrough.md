@@ -29,7 +29,7 @@ signature, declaration, import, or owner changed.
 
 ## Decisions and residual work
 
-- docs/specs/numeric-math.md specifies a nonnegative GCD and gcd(0, 0) == 0;
+- docs/spec/universe/math.md specifies a nonnegative GCD and gcd(0, 0) == 0;
   the live method agrees.
 - P26 makes no semantic or runtime claim. STDL001.C9.P1 source/runtime
   acceptance remains unverified; shadow semantic linking remains unverified

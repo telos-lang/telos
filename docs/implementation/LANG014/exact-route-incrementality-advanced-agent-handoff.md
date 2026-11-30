@@ -10,7 +10,7 @@ of `unsupported()`, `unreachable()`, and `unimplemented()`.
 
 Here, a module route may have a Method selector such as `parse(_)`. This task
 does not implement the separate typed, multi-arm route-set proposal for ordinary
-class or instance methods in `docs/buildwork/ratified/route-sets.md`.
+class or instance methods in `docs/work/history/buildwork/ratified/route-sets.md`.
 
 Work in `/Users/altunhasanli/telos-lang/.worktrees/next`, branch `next`, at the
 current handoff `HEAD` on top of

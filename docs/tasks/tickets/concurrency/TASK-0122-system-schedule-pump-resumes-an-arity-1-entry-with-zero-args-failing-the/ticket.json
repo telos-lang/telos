@@ -1,0 +1,32 @@
+{
+  "id": "TASK-0122",
+  "area": "concurrency",
+  "title": "`System.schedule` pump resumes an arity-1 entry with zero args, failing the run",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "minor",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E003"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0127"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E003-schedule-pump-arity.md",
+      "section": "",
+      "note": "- **Status:** OPEN — confirmed 2026-07-19; **re-confirmed at HEAD 2026-07-20**. Two details sharpened: the terminal message is `Method try expected 1 argument, got 0` — attributed to a `try` the user never wrote — and the `?` aborts the **rest of the drain queue**, so every later-scheduled task is silently dropped. See also [E008](E008-double-schedule-kills-run.md): same channel confusion (resume-refusal vs entry failure), and the same boundary answer applies — validate arity at `System.schedule(_)` time, where the user's line is on the stack\n- **Severity:** minor — fails the run *after* the program's own code succeeded",
+      "original_path": "docs/work/errors/E003-schedule-pump-arity.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0122-system-schedule-pump-resumes-an-arity-1-entry-with-zero-args-failing-the"
+}

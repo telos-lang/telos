@@ -1,0 +1,31 @@
+{
+  "id": "TASK-0439",
+  "area": "runtime",
+  "title": "Traceback source unwrap panic",
+  "kind": "investigation",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/deferred/tracing.md",
+      "section": "",
+      "note": "Staleness note explicitly says fixed by TDR-0061.",
+      "original_path": "docs/work/deferred/tracing.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0439-traceback-source-unwrap-panic"
+}

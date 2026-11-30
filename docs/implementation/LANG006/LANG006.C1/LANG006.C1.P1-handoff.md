@@ -32,7 +32,7 @@ do not reset or clean the checkout.
   intentional standardized dunders.
 - Editor parity: `telos-lsp/src/semantic_tokens.rs`, `completion.rs`,
   `hover.rs`, and `backend.rs`.
-- Current authority: `docs/specs/source-declarations.md` and
+- Current authority: `docs/spec/lang/objects/source-declarations.md` and
   `docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md`.
 
 ## Invariants not to redesign

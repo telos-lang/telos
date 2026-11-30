@@ -19,7 +19,7 @@ Replaced the summary comment above `FloatReduction.mean` with:
 /// Computes the mean of finite Float values; empty input raises ArgumentError.
 ```
 
-The wording reflects `docs/specs/numeric-math.md` §3 and the existing empty
+The wording reflects `docs/spec/universe/math.md` §3 and the existing empty
 input error path. No executable source, declaration, signature, owner, API, or
 behavior changed.
 

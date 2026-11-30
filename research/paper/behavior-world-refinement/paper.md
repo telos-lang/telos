@@ -566,7 +566,7 @@ An escaped `Proceed` value creates a retention problem as well as a timing probl
 
 The inspected worktree was `next` at commit `d965a506ce3adb023fc1388bcf6c3f943fcceb77`, with unrelated existing changes, on 13 November 2026. This identifies a reading context rather than a tested release. No compiler, runtime probe, test, benchmark, or proof assistant was executed for this manuscript.
 
-The governing distinction is between the current specification corpus and buildwork ratification. [The specification index](../../docs/specs/README.md) owns current specification authority. [The route-set document](../../docs/buildwork/ratified/route-sets.md) explicitly says “ratified within the future proposal” and warns that its world semantics are not a claim of current VM implementation. This manuscript takes those laws as the research design it formalizes; it does not silently promote them into implemented or universally adopted language behavior.
+The governing distinction is between the current specification corpus and buildwork ratification. [The specification index](../../docs/specs/README.md) owns current specification authority. [The route-set document](../../docs/work/history/buildwork/ratified/route-sets.md) explicitly says “ratified within the future proposal” and warns that its world semantics are not a claim of current VM implementation. This manuscript takes those laws as the research design it formalizes; it does not silently promote them into implemented or universally adopted language behavior.
 
 | Capability | Evidence available from reading | Claim permitted here |
 |---|---|---|
@@ -581,7 +581,7 @@ The governing distinction is between the current specification corpus and buildw
 | Universe bootstrap and integrated runtime | Current handoff explicitly withholds integrated runtime verification | No end-to-end runtime result is claimed |
 | Mechanization and empirical study | No results acquired in this writing task | Planned, with explicit acceptance procedures |
 
-The [current migration handoff](../../docs/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md) is a status source, not executable proof. Its positive compile reports concern particular earlier boundaries; they cannot certify later edits or the proposed live-evolution design.
+The [current migration handoff](../../docs/work/history/buildwork/arch/dispatch-reflection/CURRENT-HANDOFF.md) is a status source, not executable proof. Its positive compile reports concern particular earlier boundaries; they cannot certify later edits or the proposed live-evolution design.
 
 Implementation should preserve semantic ownership. The semantic layer should emit canonical route contracts, applicability evidence, and dependency identities. Artifact transport should preserve those products. The runtime should validate and consume them, rather than reconstruct types from selector text or invent a second compatibility interpretation. Existing epoch invalidation can be transitional infrastructure, but a counter cannot retain the old effective routes needed by an in-flight send.
 

@@ -102,4 +102,4 @@ These touch the real Universe and run in a dedicated lane
   edit job (pick a module, apply a body-preserving or body-changing mutation
   from a small grammar, compare to cold) may be added later as a fuzz target.
 - Performance. S0 and S7 measure on an idle machine; numbers go to
-  `docs/perf-log/SCOREBOARD.md`, never into assertions.
+  `docs/perf/history/vm-optimization/SCOREBOARD.md`, never into assertions.

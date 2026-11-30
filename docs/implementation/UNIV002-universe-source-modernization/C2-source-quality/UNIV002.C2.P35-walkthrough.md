@@ -20,7 +20,7 @@ Replaced the summary comment above `FloatReduction.logAddExp` with:
 /// dominates, and negative infinity is the additive identity.
 ```
 
-This documents the existing behavior in `docs/specs/numeric-math.md` §3. No
+This documents the existing behavior in `docs/spec/universe/math.md` §3. No
 executable source, declaration, signature, owner, API, or behavior changed.
 
 ## Evidence

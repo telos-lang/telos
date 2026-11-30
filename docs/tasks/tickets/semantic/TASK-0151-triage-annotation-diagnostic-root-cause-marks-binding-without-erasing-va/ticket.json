@@ -1,0 +1,48 @@
+{
+  "id": "TASK-0151",
+  "area": "semantic",
+  "title": "Triage annotation_diagnostic_root_cause_marks_binding_without_erasing_value",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value` | `tests/semantic/capabilities/authority.rs:767:5` | assertion failed: matches!(x.causal_invalidity, | pre-existing (fails at cb6f3bf6b, partial run) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-baseline-partial.md",
+      "section": "capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value",
+      "note": "Matching failure at historical baseline cb6f3bf6b; not current baseline.",
+      "original_path": "docs/failures/2026-10-26-semantic-baseline-partial.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0151-triage-annotation-diagnostic-root-cause-marks-binding-without-erasing-va"
+}

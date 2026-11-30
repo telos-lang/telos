@@ -3,7 +3,7 @@
 - Status: Accepted
 - Ratified: 2026-10-11
 - Amends: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) for `@primitive`; [TDR-0089](./0089-intrinsic-is-a-first-class-implementation-keyword.md) for the status of `@primitive`
-- Amends specification: [Source Declarations](../../specs/source-declarations.md)
+- Amends specification: [Source Declarations](../../spec/lang/objects/source-declarations.md)
 - Related: TDR-0017 (the installed VM primitive floor); TDR-0050 (String byte accessors and raw output)
 
 ## Context

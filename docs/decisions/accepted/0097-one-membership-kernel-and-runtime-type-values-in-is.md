@@ -5,17 +5,17 @@
 - Status: Accepted
 - Date: 2026-10-30
 - Supersedes: none
-- Amends: none (amends the specification rule in [Type Tests §31.3](../../specs/typing/type-tests.md) that routed runtime-selected types to reflection)
+- Amends: none (amends the specification rule in [Type Tests §31.3](../../spec/lang/typing/type-tests.md) that routed runtime-selected types to reflection)
 - Depends on: [TDR-0054](./0054-class-declarations-join-the-binding-namespace.md), [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md)
 - Related: [TDR-0027](./0027-error-handling-surface-syntax.md), [TDR-0032](./0032-amend-floor-admit-block-on-ensure.md) (handler matching now uses the kernel)
-- Related specifications: [Type Tests](../../specs/typing/type-tests.md), [Type Values](../../specs/typing/type-values.md), [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md), [Static Evaluation](../../specs/static-evaluation.md)
+- Related specifications: [Type Tests](../../spec/lang/typing/type-tests.md), [Type Values](../../spec/lang/typing/type-values.md), [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md), [Static Evaluation](../../spec/lang/typing/static-evaluation.md)
 - Implementation draft: [Membership kernel](../../implementation-spec/type-system-and-callables/membership-kernel.md)
 
 ## Context
 
 `is` is compiler-owned semantic membership `v ∈ T`. It never dispatches a selector, and it
 must be rejected when it cannot be implemented soundly
-([Type Tests §1.1, §29](../../specs/typing/type-tests.md)). The runtime kernel implements
+([Type Tests §1.1, §29](../../spec/lang/typing/type-tests.md)). The runtime kernel implements
 only class ancestry (`value_in_class_ancestry` in
 [`telos-core/src/typing/membership.rs`](../../../telos-core/src/typing/membership.rs)).
 Exception `catch` matching still dispatches `is(_)` by selector, and a type selected at
@@ -34,7 +34,7 @@ Membership is evaluated by one certified kernel: a `TypeTestPlan` interpreted by
 
 | Surface | Refinement |
 |---|---|
-| `x is T`, `x is not T` with a static right side | positive and negative ([Type Tests §25](../../specs/typing/type-tests.md)) |
+| `x is T`, `x is not T` with a static right side | positive and negative ([Type Tests §25](../../spec/lang/typing/type-tests.md)) |
 | `x is t` with `t : Testable<B>` | positive branch: `B` |
 | `match` type pattern `name is T` | binds `name : T` |
 | `catch` / `on` handler type matching | binds the handler variable at the handler type |
@@ -112,7 +112,7 @@ handler selection.
   runtime, reflective, and handler-matching answers cannot diverge.
 - Type values become useful at the operator people reach for first, with flow
   refinement.
-- [Type Tests §31.3](../../specs/typing/type-tests.md) is replaced. §4.2 now admits
+- [Type Tests §31.3](../../spec/lang/typing/type-tests.md) is replaced. §4.2 now admits
   `Type` as a proper target.
 - `catch` handler matching changes from dispatch to kernel evaluation. Code that relied on
   overriding `is(_)` to steer handlers changes behavior; the Universe and corpus are

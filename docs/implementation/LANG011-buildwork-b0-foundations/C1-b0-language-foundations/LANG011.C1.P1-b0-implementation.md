@@ -7,7 +7,7 @@ kind: plan-execution-record
 status: IN_PROGRESS
 completion: PARTIAL
 verification: BASELINE_BLOCKED
-source_plan: docs/buildwork/impl/telos-buildwork-b0-implementation-plan.md
+source_plan: docs/work/history/buildwork/impl/telos-buildwork-b0-implementation-plan.md
 created: 2026-11-07
 last_updated: 2026-11-07
 ---

@@ -7,7 +7,7 @@
   - [TDR-0099](./0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md) §3 activation and §4 collision wording.
   - [TDR-0102](./0102-module-function-exports-are-selector-aware-routes.md) only where its “receiverless” description could imply that activation has no runtime receiver; exact export routes remain unchanged.
 - Depends on: [TDR-0002](./0002-metaclass-tower-parallel-rule.md), [TDR-0005](./0005-function-as-abstract-callable-root.md), [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md), [TDR-0038](./0038-module-import-relative-path-whole-module-binding.md), [TDR-0099](./0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](./0100-const-is-the-static-call-contract.md), [TDR-0102](./0102-module-function-exports-are-selector-aware-routes.md)
-- Related specifications: [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md), [Execution Contexts](../../specs/callables/execution-contexts.md), [Methods](../../specs/callables/methods.md), [Selectors](../../specs/callables/selectors.md)
+- Related specifications: [Module Functions](../../spec/lang/callables/functions.md), [Dispatch](../../spec/lang/dispatch/README.md), [Execution Contexts](../../spec/lang/callables/execution-contexts.md), [Methods](../../spec/lang/dispatch/typed-callables.md), [Selectors](../../spec/lang/dispatch/selectors.md)
 - Program: [LANG014](../../implementation/LANG014/CHECKPOINT.md)
 
 ## Context

@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0110",
+  "area": "artifact",
+  "title": "`signature_projection_input_fingerprint` hashed `Debug` of checked roots (FIXED)",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L4"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L4: `signature_projection_input_fingerprint` hashed `Debug` of checked roots (FIXED)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0110-signature-projection-input-fingerprint-hashed-debug-of-checked-roots-fix"
+}

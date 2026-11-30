@@ -1,7 +1,7 @@
 # CHECKPOINT: Typed dispatch slice 1
 
 Date: 2026-11-11. Worktree `next`, uncommitted.
-Spec: `docs/buildwork/arch/typed-dispatch/`. Audits: `docs/buildwork/reports/typed-dispatch-{1..4}.md`.
+Spec: `docs/work/history/buildwork/arch/typed-dispatch/`. Audits: `docs/work/history/buildwork/reports/typed-dispatch-{1..4}.md`.
 
 ## What exists
 

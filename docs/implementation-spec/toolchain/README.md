@@ -77,10 +77,10 @@ Implementation documents may choose how to realize product semantics but may not
 
 | Concern | Product contract | Implementation contract |
 |---|---|---|
-| Artifact inspection | [`artifact-inspection.md`](../../specs/toolchain/artifact-inspection.md) | [`artifact-inspection.md`](artifact-inspection.md) |
-| Diagnostics and output | [`diagnostics-and-output.md`](../../specs/toolchain/diagnostics-and-output.md) | [`diagnostics-and-rendering.md`](diagnostics-and-rendering.md) |
-| Build identity and global artifact reuse | [`builds-artifacts-and-caches.md`](../../specs/toolchain/builds-artifacts-and-caches.md) | [`build-identity-and-cache.md`](build-identity-and-cache.md) |
-| Package-local and artifact-seeded incrementality | [`incremental-compilation.md`](../../specs/toolchain/incremental-compilation.md) | [`incremental-compilation.md`](incremental-compilation.md) |
+| Artifact inspection | [`artifact-inspection.md`](../../spec/toolchain/artifact-inspection.md) | [`artifact-inspection.md`](artifact-inspection.md) |
+| Diagnostics and output | [`diagnostics-and-output.md`](../../spec/toolchain/diagnostics-and-output.md) | [`diagnostics-and-rendering.md`](diagnostics-and-rendering.md) |
+| Build identity and global artifact reuse | [`builds-artifacts-and-caches.md`](../../spec/toolchain/builds-artifacts-and-caches.md) | [`build-identity-and-cache.md`](build-identity-and-cache.md) |
+| Package-local and artifact-seeded incrementality | [`incremental-compilation.md`](../../spec/toolchain/incremental-compilation.md) | [`incremental-compilation.md`](incremental-compilation.md) |
 
 The implementation documents record the live source boundary as well as the
 target architecture. [`implementation-plan.md`](implementation-plan.md) owns

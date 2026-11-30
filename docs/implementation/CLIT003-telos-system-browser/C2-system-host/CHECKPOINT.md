@@ -36,7 +36,7 @@ verification: UNVERIFIED
 ## Durable Architectural Decisions & Deviations
 
 1. **HTTP transport crate selection (offline cache constraint)**: `axum` was absent from `~/.cargo/registry/cache`, so `archon/src/system/server.rs` implements the HTTP/1.1 server directly over `tokio 1`, `hyper 1`, `hyper-util 0.1` (`TokioIo`), `http 1`, `http-body-util 0.1` (`Limited`, `Full`), and `bytes 1`.
-2. **Pre-existing dirty tree state**: The `next` worktree contains pre-existing WIP edits outside `CLIT003.C2` (`telos-ast/`, `telos-semantic/`, `packages/universe/`, `packages/weave/`, `docs/buildwork/`, `docs/spec/`, `artifacts/universe.telosc`, and `MethodKind::ProxyStub` in `telos-core`). Preserve all unrelated files untouched.
+2. **Pre-existing dirty tree state**: The `next` worktree contains pre-existing WIP edits outside `CLIT003.C2` (`telos-ast/`, `telos-semantic/`, `packages/universe/`, `packages/weave/`, `docs/work/history/buildwork/`, `docs/spec/`, `artifacts/universe.telosc`, and `MethodKind::ProxyStub` in `telos-core`). Preserve all unrelated files untouched.
 
 ## Baseline / Blocker Notes
 

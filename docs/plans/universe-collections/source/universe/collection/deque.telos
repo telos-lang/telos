@@ -1,0 +1,148 @@
+//! Architectural source draft: double-ended queue in ordinary Telos.
+//!
+//! The representation uses two growable Lists as opposing stacks.
+//! Logical sequence = reverse(_front) followed by _back.
+
+/// Mutable double-ended queue implemented with two opposing List stacks.
+///
+/// Logical order is `reverse(_front) + _back`. Endpoint pushes are O(1), and
+/// endpoint pops are amortized O(1): an empty side is rebuilt by moving roughly
+/// half of the opposite side. Random indexed access is O(1) through one of the
+/// two backing lists.
+///
+/// This source-first representation is intentionally the baseline before any
+/// circular-buffer runtime assistance is considered.
+///
+/// @typeparam T — Element type stored by the deque.
+export class Deque<T> is Object {
+  mut _front: List<T>
+  mut _back: List<T>
+
+  /// Constructs an empty deque.
+  init Self() {
+    _front = List<T>()
+    _back = List<T>()
+  }
+
+  /// Number of elements in logical sequence order. O(1).
+  size -> Int = _front.size + _back.size
+
+  /// Whether this deque contains no elements. O(1).
+  isEmpty -> Bool = size == 0
+
+  /// Returns the first logical element without removing it. O(1).
+  first -> Option<T> {
+    if _front.size > 0 { return Option::Some(_front[_front.size - 1]) }
+    if _back.size > 0 { return Option::Some(_back[0]) }
+    return Option::None
+  }
+
+  /// Returns the last logical element without removing it. O(1).
+  last -> Option<T> {
+    if _back.size > 0 { return Option::Some(_back[_back.size - 1]) }
+    if _front.size > 0 { return Option::Some(_front[0]) }
+    return Option::None
+  }
+
+  /// Adds `value` at the front. O(1).
+  pushFront(_ value: T) -> Unit {
+    _front.append(value)
+  }
+
+  /// Adds `value` at the back. O(1).
+  pushBack(_ value: T) -> Unit {
+    _back.append(value)
+  }
+
+  /// Removes and returns the first element. Amortized O(1).
+  popFront -> Option<T> {
+    if _front.size == 0 { rebalanceForFront() }
+    return _front.popLast
+  }
+
+  /// Removes and returns the last element. Amortized O(1).
+  popBack -> Option<T> {
+    if _back.size == 0 { rebalanceForBack() }
+    return _back.popLast
+  }
+
+  /// Removes all elements while preserving this deque identity.
+  clear -> Unit {
+    _front.clear
+    _back.clear
+  }
+
+  /// Rebuilds both stacks from `_back` when the front stack is empty.
+  /// Moves roughly half the logical sequence to each side.
+  private rebalanceForFront() -> Unit {
+    let n = _back.size
+    if n == 0 { return () }
+
+    let frontCount = (n + 1) ~/ 2
+    // Do not use source-visible withCapacity here: n comes from a List that
+    // may have grown beyond the explicit reservation budget. Compiler-private
+    // best-effort reservation may still use these exact counts.
+    let nextFront = List<T>()
+    let nextBack = List<T>()
+
+    let mut i = frontCount - 1
+    while i >= 0 {
+      nextFront.append(_back[i])
+      i = i - 1
+    }
+
+    i = frontCount
+    while i < n {
+      nextBack.append(_back[i])
+      i = i + 1
+    }
+
+    _front = nextFront
+    _back = nextBack
+  }
+
+  /// Rebuilds both stacks from `_front` when the back stack is empty.
+  private rebalanceForBack() -> Unit {
+    let n = _front.size
+    if n == 0 { return () }
+
+    let frontCount = n ~/ 2
+    // Do not use source-visible withCapacity here: n comes from a List that
+    // may have grown beyond the explicit reservation budget. Compiler-private
+    // best-effort reservation may still use these exact counts.
+    let nextFront = List<T>()
+    let nextBack = List<T>()
+
+    // First logical `frontCount` values remain on the front stack.
+    let mut i = n - frontCount
+    while i < n {
+      nextFront.append(_front[i])
+      i = i + 1
+    }
+
+    // Remaining logical values become forward-ordered back storage.
+    i = n - frontCount - 1
+    while i >= 0 {
+      nextBack.append(_front[i])
+      i = i - 1
+    }
+
+    _front = nextFront
+    _back = nextBack
+  }
+
+  /// Returns the element at logical `index`, supporting negative indices.
+  ///
+  /// @returns `None` when the normalized index is outside `0..<size`.
+  at(_ index: Int) -> Option<T> {
+    let mut i = index
+    let n = size
+    if i < 0 { i = n + i }
+    if i < 0 or i >= n { return Option::None }
+
+    if i < _front.size {
+      return Option::Some(_front[_front.size - 1 - i])
+    }
+    return Option::Some(_back[i - _front.size])
+  }
+}

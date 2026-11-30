@@ -1,0 +1,185 @@
+//! Architectural source draft: max-priority BinaryHeap written in Telos.
+//!
+//! This type deliberately retains FrozenOrder<T>; heap topology has the same
+//! long-lived ordering dependency as BTreeMap.
+
+from .btree_order import FrozenOrder
+from universe.iteration import Iterate
+from universe.traits import Ord
+
+/// Mutable max-priority queue ordered by one retained total-order capability.
+///
+/// `BinaryHeap` stores values in a binary heap over a growable `List<T>`.
+/// The maximum value is available in O(1); insertion and removal are O(log n).
+/// Equal values have no stable relative ordering guarantee.
+///
+/// The heap retains `FrozenOrder<T>` because its array topology encodes the
+/// outcomes of historical comparisons and must not be reinterpreted after a
+/// behavior-world publication.
+///
+/// @typeparam T — Element type with total ordering.
+export class BinaryHeap<T |= Ord> is Object {
+  _order: FrozenOrder<T>
+  mut _values: List<T>
+
+  /// Constructs an empty max-heap and captures its ordering capability.
+  init Self() {
+    _order = FrozenOrder<T>.capture()
+    _values = List<T>()
+  }
+
+  /// Internal constructor used by O(n) bulk heap construction.
+  private init Self.values(_ values: List<T>) {
+    _order = FrozenOrder<T>.capture()
+    _values = values
+  }
+
+  /// Builds a heap from `source` using bottom-up O(n) heapification.
+  ///
+  /// Source iteration order does not become a stable ordering among equal heap
+  /// values; only the max-heap invariant is preserved.
+  Self.from<I>(_ source: I) -> BinaryHeap<T>
+    where I |= Iterate<Item = T>
+  {
+    let values = List<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next {
+      values.append(value)
+    }
+
+    let heap = BinaryHeap<T>.values(values)
+    heap.heapify
+    return heap
+  }
+
+  /// Number of values currently stored. O(1).
+  size -> Int = _values.size
+
+  /// Whether the heap contains no values. O(1).
+  isEmpty -> Bool = _values.size == 0
+
+  /// Returns the current maximum without removing it. O(1).
+  peek -> Option<T> {
+    if _values.size == 0 { return Option::None }
+    return Option::Some(_values[0])
+  }
+
+  /// Inserts `value` and restores the heap invariant. O(log n).
+  ///
+  /// @param value — Value to insert.
+  push(_ value: T) -> Unit {
+    _values.append(value)
+    siftUp(_values.size - 1)
+  }
+
+  /// Removes and returns the current maximum. O(log n).
+  pop -> Option<T> {
+    let n = _values.size
+    if n == 0 { return Option::None }
+    if n == 1 { return _values.popLast }
+
+    let result = _values[0]
+    let replacement = _values.popLast.unwrap
+    _values[0] = replacement
+    siftDown(0)
+    return Option::Some(result)
+  }
+
+  /// Pushes `value` and immediately removes/returns the resulting maximum.
+  ///
+  /// This performs at most one downward sift. If `value` itself is at least the
+  /// current maximum, it is returned directly and the heap remains unchanged.
+  /// Empty heaps return `value` and remain empty.
+  pushPop(_ value: T) -> T {
+    if _values.size == 0 { return value }
+
+    // If root <= value, the pushed value would immediately be the maximum.
+    if not greater(_values[0], value) { return value }
+
+    let previous = _values[0]
+    _values[0] = value
+    siftDown(0)
+    return previous
+  }
+
+  /// Replaces the current maximum and returns the previous value. O(log n).
+  ///
+  /// When empty, inserts `value` and returns `None`.
+  replaceTop(_ value: T) -> Option<T> {
+    if _values.size == 0 {
+      _values.append(value)
+      return Option::None
+    }
+
+    let previous = _values[0]
+    _values[0] = value
+    siftDown(0)
+    return Option::Some(previous)
+  }
+
+  /// Removes every value while preserving this heap identity and order evidence.
+  clear -> Unit = _values.clear
+
+  private parentOf(_ index: Int) -> Int = (index - 1) ~/ 2
+  private leftOf(_ index: Int) -> Int = index * 2 + 1
+
+  private greater(_ left: T, _ right: T) -> Bool {
+    match _order.compare(left, right) {
+      Ordering::Greater => return true
+      Ordering::Less => return false
+      Ordering::Equal => return false
+      Ordering::Unordered => {
+        throw Error("BinaryHeap Ord invariant violated: comparison was Unordered")
+      }
+    }
+  }
+
+  private swap(_ a: Int, _ b: Int) -> Unit {
+    if a == b { return () }
+    let left = _values[a]
+    let right = _values[b]
+    _values[a] = right
+    _values[b] = left
+  }
+
+  /// Restores heap order for an arbitrary backing List in O(n).
+  private heapify -> Unit {
+    if _values.size < 2 { return () }
+
+    let mut index = parentOf(_values.size - 1)
+    while index >= 0 {
+      siftDown(index)
+      index = index - 1
+    }
+  }
+
+  private siftUp(_ start: Int) -> Unit {
+    let mut index = start
+    while index > 0 {
+      let parent = parentOf(index)
+      if not greater(_values[index], _values[parent]) { return () }
+      swap(index, parent)
+      index = parent
+    }
+  }
+
+  private siftDown(_ start: Int) -> Unit {
+    let mut index = start
+    let n = _values.size
+
+    while true {
+      let left = leftOf(index)
+      if left >= n { return () }
+
+      let right = left + 1
+      let mut selected = left
+      if right < n and greater(_values[right], _values[left]) {
+        selected = right
+      }
+
+      if not greater(_values[selected], _values[index]) { return () }
+      swap(index, selected)
+      index = selected
+    }
+  }
+}

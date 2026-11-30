@@ -1,0 +1,37 @@
+{
+  "id": "TASK-0019",
+  "area": "stdlib",
+  "title": "BufferedReader close does not close its inner reader",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "medium",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-011",
+    "RUNTIME-L25"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-011-buffered-reader-close-contract.md",
+      "section": "",
+      "note": "- Severity: Medium\n- Confidence: Confirmed source contract gap and public execution failure.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-011-buffered-reader-close-contract.md"
+    },
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md",
+      "section": "## L25 — BufferedReader does not close its inner reader",
+      "note": "Earlier lead; later incident is primary.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-S5-stream-lifecycle-leads.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0019-bufferedreader-close-does-not-close-its-inner-reader"
+}

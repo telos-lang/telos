@@ -1,0 +1,61 @@
+//! Proposed semantic fixtures for the typed-chunk StringBuilder draft.
+
+from universe.text.builder import StringBuilder
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+class CountingText {
+  mut _calls: Int
+  _text: String
+
+  init Self(_ text: String) {
+    _text = text
+    _calls = 0
+  }
+
+  calls -> Int = _calls
+
+  toString -> String {
+    _calls = _calls + 1
+    return _text
+  }
+}
+
+@test
+fn stringBuilderConvertsDynamicAppendExactlyOnce() -> Unit {
+  let source = CountingText("hello")
+  let builder = StringBuilder()
+
+  builder.append(source)
+
+  expectEqual(source.calls, 1)
+  expectEqual(builder.byteCount, 5)
+  expectEqual(builder.toString, "hello")
+  expectEqual(source.calls, 1)
+}
+
+@test
+fn stringBuilderReserveHintDoesNotChangeOutput() -> Unit {
+  let builder = StringBuilder(128)
+  builder.reserve(4096)
+  builder.append("a")
+  builder.append("")
+  builder.appendLine("b")
+
+  expectEqual(builder.byteCount, 3)
+  expectEqual(builder.toString, "ab\n")
+}
+
+@test
+fn stringBuilderClearPreservesIdentityAndResetsLogicalBytes() -> Unit {
+  let builder = StringBuilder()
+  builder.append("before")
+  builder.clear()
+
+  expect(builder.isEmpty, message: "clear resets logical contents")
+  expectEqual(builder.byteCount, 0)
+  expectEqual(builder.toString, "")
+
+  builder.append("after")
+  expectEqual(builder.toString, "after")
+}

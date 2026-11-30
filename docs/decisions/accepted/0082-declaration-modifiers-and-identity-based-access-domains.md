@@ -7,7 +7,7 @@
 - Date: 2026-09-18
 - Supersedes: TDR-0076, for declaration modifiers, visibility, implementation
   origin, and implementation-namespace rules
-- Amends: `docs/specs/source-declarations.md`; `docs/specs/universe.md` where
+- Amends: `docs/spec/lang/objects/source-declarations.md`; `docs/spec/universe/README.md` where
   it describes native declaration ownership
 - Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — adds `object` as a declaration category with ordinary access modifiers. The object and named attached-class bindings share one access domain.
 - Related: LANG006.C1; TDR-0011 (selector identity); TDR-0038 (module

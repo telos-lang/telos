@@ -120,7 +120,7 @@ The following audit findings were directly reconfirmed at `683e0564...`:
 
 ### 3.3 Important newly resolved planning fact
 
-The authoritative `docs/specs/iterator.md` explicitly states:
+The authoritative `docs/spec/next/iteration/iterator.md` explicitly states:
 
 ```text
 Tuple uses Dynamic as its initial common iteration item type.
@@ -174,13 +174,13 @@ LANG005.C6.P5-full-implementation-audit.md
 ### Normative specs
 
 ```text
-docs/specs/README.md
-docs/specs/iterator.md
-docs/specs/callables/arguments.md
-docs/specs/associated-types.md
-docs/specs/generic-constraints.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
+docs/spec/README.md
+docs/spec/next/iteration/iterator.md
+docs/spec/lang/callables/arguments.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
 ```
 
 ### Exact source paths
@@ -519,7 +519,7 @@ Requirements:
 - all None => sticky exhaustion;
 - mixed => `ZipLengthMismatchError`;
 - its dynamic dispatch must not leak into `for`, `*`, generic `Iterable`, or semantic conformance;
-- `docs/specs/iterator.md` must explicitly state this boundary.
+- `docs/spec/next/iteration/iterator.md` must explicitly state this boundary.
 
 If a newer live normative source requires static per-element proof, STOP AND CONSULT before implementing this policy.
 
@@ -695,7 +695,7 @@ Do not:
 - corrected P5 walkthrough/handoff or audit-amended replacements
 - new P6 walkthrough/handoff
 - current iteration/collection/spread guides and production comments
-- `docs/specs/iterator.md` only for the explicit `Tuple.zipped` Dynamic-boundary clarification, not for unrelated redesign.
+- `docs/spec/next/iteration/iterator.md` only for the explicit `Tuple.zipped` Dynamic-boundary clarification, not for unrelated redesign.
 
 ### 11.6 Unexpected-touch rule
 
@@ -747,7 +747,7 @@ The implementer may adapt:
 | lowering `item_type` is not consumed by compiler/runtime | search `ForIterationLoweringSpec.item_type`, `PositionalExpansionLoweringSpec.item_type` | if mechanically used only for debug/metadata, adapt; if execution depends on a TypeId, STOP AND CONSULT |
 | `RefModule.Ref` or equivalent is legal in `RefRange` type annotations | live parser/semantic syntax + nearby module-qualified type use | use equivalent import/type spelling; if impossible without broad module/type changes, consult |
 | method/impl constraints can express adapter associated projections/equalities | current generic syntax + C6 tests/spec | use explicit type parameters mechanically; if core relationship cannot be expressed without type-system change, consult |
-| current `Tuple.zipped` behavior has no newer normative static-proof requirement | `docs/specs/iterator.md`, relevant current specs | if contradicted, consult |
+| current `Tuple.zipped` behavior has no newer normative static-proof requirement | `docs/spec/next/iteration/iterator.md`, relevant current specs | if contradicted, consult |
 | outgoing pack semantic diagnostics can reject invalid `*` before target activation | current semantic checker diagnostic ownership | adapt to existing diagnostic mechanism; do not fall back to runtime dNU |
 | runtime root helper can be shared without changing environment identity | `modules/compile.rs` current root structures | if sharing changes key identity/layout, consult |
 | current language-corpus target names remain those listed in §19 | `cargo test ... -- --list` if needed | adjust filters only |
@@ -2288,7 +2288,7 @@ Close `P5-AUD-009` without inventing heterogeneous tuple conformance theory.
 
 ```text
 telos-core/core/universe/src/collections/tuple.telos
-docs/specs/iterator.md
+docs/spec/next/iteration/iterator.md
 ```
 
 **Tests:**
@@ -2645,7 +2645,7 @@ relevant agent/language overlay files
 **Normative clarification:**
 
 ```text
-docs/specs/iterator.md    # Tuple.zipped explicit Dynamic boundary only
+docs/spec/next/iteration/iterator.md    # Tuple.zipped explicit Dynamic boundary only
 ```
 
 ### Required implementation shape

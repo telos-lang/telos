@@ -27,7 +27,7 @@ planning_revision: fc6325ad6e86a8f4a52c1ce3747c52dce4dab9b0
 
 **Tech stack:** Rust workspace (`telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-core`, `telos-lsp`), semantic DB/incremental query products, generic evidence/proof, C4/C5 conformance and associated-type architecture, P2 projection/equality/inference architecture, stable metadata, compiler call-environment recipes, VM behavioral evidence execution, Telos method/conformance fixtures, Cargo integration tests.
 
-**Primary specification:** `docs/specs/generic-constraints.md`
+**Primary specification:** `docs/spec/lang/typing/generic-constraints.md`
 
 **Principal predecessor records:**
 - `docs/implementation/LANG005/LANG005.C6/LANG005.C6-CHECKPOINT.md`
@@ -273,8 +273,8 @@ Do not broadly re-audit C4/C5.
 At minimum:
 
 ```text
-docs/specs/README.md
-docs/specs/generic-constraints.md
+docs/spec/README.md
+docs/spec/lang/typing/generic-constraints.md
 authoritative trait/conformance specification
 authoritative associated-type specification
 authoritative generic/type-formation specification

@@ -42,7 +42,7 @@ handoff. Do not stage or commit those files as UNIV002.
 `UNIV002.C2.P3` documents `StringIndex.compare`, `<`, `<=`, `>`, and `>=` in
 `packages/universe/src/scalar/string_index.telos`. Preserve signatures and bodies;
 describe only byte-offset comparison behavior supported by the live source and
-`docs/specs/text.md`. This comments-only plan needs source review against the
+`docs/spec/universe/text.md`. This comments-only plan needs source review against the
 spec and `git diff --check`; no test is required.
 
 ## Must-read records
@@ -54,4 +54,4 @@ spec and `git diff --check`; no test is required.
 - `UNIV002.C2.P3-string-index-comparison-docs.md`
 - `packages/universe/docs/modernization/GUIDELINES.md`
 - `packages/universe/docs/modernization/INVENTORY.md`
-- `docs/specs/text.md`
+- `docs/spec/universe/text.md`

@@ -563,8 +563,8 @@ and classification are the stable evidence.
 |---|---|---|
 | `docs/decisions/accepted/0025-list-literal-syntax.md` | TDR-0025 now records that its old bare-List rule is historical and amended by TDR-0091. | Complete; TDR-0091 governs family selection while preserving explicit List use and historical grammar rationale. |
 | `docs/decisions/accepted/0028-collections-representation-and-literals.md` | TDR-0028 now points bracket family selection to TDR-0091 and no longer describes all brackets as List desugaring. | Complete; the amended umbrella is aligned with contextual, phase-sensitive semantics. |
-| `docs/specs/vm/bytecodes.md` §21.3 | List construction bytecodes remain available only when semantic analysis selected List. | Complete; bytecode builders do not define the source default family. |
-| `docs/specs/README.md` and `docs/specs/sequence-literals.md` | Sequence literal source semantics now have a current-language owner and index entry; static evaluation retains static-value and closure ownership. | Complete; TDR-0091 and the current spec agree. |
+| `docs/spec/arch/vm/bytecodes.md` §21.3 | List construction bytecodes remain available only when semantic analysis selected List. | Complete; bytecode builders do not define the source default family. |
+| `docs/spec/README.md` and `docs/specs/sequence-literals.md` | Sequence literal source semantics now have a current-language owner and index entry; static evaluation retains static-value and closure ownership. | Complete; TDR-0091 and the current spec agree. |
 | Historical COLL001/COLL006 plans and execution records | Preserve prior decisions and implementation history; they are not current normative authority. | Keep as history. Do not broad-rewrite them. |
 
 ## Totals

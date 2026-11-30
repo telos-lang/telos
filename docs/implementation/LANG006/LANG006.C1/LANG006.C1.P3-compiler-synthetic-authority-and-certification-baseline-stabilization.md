@@ -97,7 +97,7 @@ Verified repository facts at the planning revision:
 - the semantic declaration-surface builder reads `ClassMember::visibility()` directly, so the source-visibility failure must be located along the normalized AST → declaration surface → published snapshot path rather than repaired by restoring legacy attribute/prefix inference;
 - `reflection/selector.telos` declares `native slots -> List`, while `List` is now a type constructor and the runtime value is a list of `Symbol`;
 - `metadata/export.rs` now deliberately exports `TypeData::AssociatedProjection`, so the historical rejection test is obsolete;
-- `docs/specs/iterator.md` and LANG005.C6 own the stateful `Iterator` / `Iterable` model; `iteratorValue` no longer determines `for` element typing;
+- `docs/spec/next/iteration/iterator.md` and LANG005.C6 own the stateful `Iterator` / `Iterable` model; `iteratorValue` no longer determines `for` element typing;
 - enum behavior belongs in accepted `impl` forms rather than behavior declarations embedded directly in an enum body.
 
 Before editing:
@@ -144,14 +144,14 @@ docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-corrective-access-provenanc
 docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-walkthrough.md
 docs/implementation/LANG006/LANG006.C1/LANG006.C1.P2-handoff.md
 
-docs/specs/README.md
-docs/specs/source-declarations.md
-docs/specs/vm/bytecodes.md
-docs/specs/vm/vm-execution-model.md
-docs/specs/objects/enums.md
-docs/specs/objects/impl.md
-docs/specs/iterator.md
-docs/specs/associated-types.md
+docs/spec/README.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/vm/execution.md
+docs/spec/lang/objects/enums.md
+docs/spec/lang/objects/impl.md
+docs/spec/next/iteration/iterator.md
+docs/spec/lang/typing/associated-types.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
 
 telos-core/src/compiler/attributes.rs
@@ -181,9 +181,9 @@ Then inspect only the exact tests named by this plan.
 
 ### 5.1 Current specifications
 
-`docs/specs/README.md` defines specification precedence. Tests, historical plans, implementation details, and audits do not override a current owning specification.
+`docs/spec/README.md` defines specification precedence. Tests, historical plans, implementation details, and audits do not override a current owning specification.
 
-`docs/specs/source-declarations.md` and TDR-0082 own the LANG006 declaration-modifier model:
+`docs/spec/lang/objects/source-declarations.md` and TDR-0082 own the LANG006 declaration-modifier model:
 
 ```text
 names identify declarations
@@ -193,13 +193,13 @@ legacy _$ selector semantics are retired
 Universe provenance is not ordinary Internal authority
 ```
 
-`docs/specs/vm/bytecodes.md` and `docs/specs/vm/vm-execution-model.md` own the VM realization of compiler-only invocation authority. `InvokeCompilerInternal` is a trusted compiler-emitted form; its authority is temporary and must not become ambient callee authority.
+`docs/spec/arch/vm/bytecodes.md` and `docs/spec/arch/vm/execution.md` own the VM realization of compiler-only invocation authority. `InvokeCompilerInternal` is a trusted compiler-emitted form; its authority is temporary and must not become ambient callee authority.
 
-`docs/specs/objects/enums.md` and `docs/specs/objects/impl.md` own enum behavior placement. A stale test does not authorize reintroducing enum-body behavior syntax.
+`docs/spec/lang/objects/enums.md` and `docs/spec/lang/objects/impl.md` own enum behavior placement. A stale test does not authorize reintroducing enum-body behavior syntax.
 
-`docs/specs/iterator.md` owns the canonical stateful iteration model. Legacy `iterate` / `iteratorValue` cursor-style typing authority must not be restored to satisfy historical fixtures.
+`docs/spec/next/iteration/iterator.md` owns the canonical stateful iteration model. Legacy `iterate` / `iteratorValue` cursor-style typing authority must not be restored to satisfy historical fixtures.
 
-`docs/specs/associated-types.md` owns associated projection identity/normalization. The current metadata representation is allowed to carry an associated projection; old branch-stage rejection behavior is not normative.
+`docs/spec/lang/typing/associated-types.md` owns associated projection identity/normalization. The current metadata representation is allowed to carry an associated projection; old branch-stage rejection behavior is not normative.
 
 ### 5.2 Current implementation authority
 
@@ -550,7 +550,7 @@ The implementer may adapt:
 | `ClassMember::visibility()` carries source modifier | parser/AST tests | fix parser storage if mechanical; STOP if modifier model changed |
 | declaration surface receives AST visibility | `checker/declaration.rs` | trace next projection/overwrite |
 | enum behavior spec still requires `impl` | current specs | STOP if spec changed |
-| iterator spec still rejects legacy cursor authority | `docs/specs/iterator.md` | STOP if spec changed |
+| iterator spec still rejects legacy cursor authority | `docs/spec/next/iteration/iterator.md` | STOP if spec changed |
 | metadata schema supports associated projection | `metadata/export.rs` | STOP if live schema regressed |
 | `Selector.slots` values are Symbols | primitive implementation | adapt type only if representation changed |
 

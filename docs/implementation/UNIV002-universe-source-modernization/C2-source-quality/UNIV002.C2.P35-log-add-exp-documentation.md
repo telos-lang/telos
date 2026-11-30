@@ -46,11 +46,11 @@ source SHA-256 at plan start: df0ad1c52c4b96e661d325d582feb0baa78c0416db174a8a0b
 
 The live `logAddExp` implementation handles NaN first, then positive
 infinity, then negative infinity. The corresponding behavior matches
-`docs/specs/numeric-math.md` §3. This plan changes one summary comment only.
+`docs/spec/universe/math.md` §3. This plan changes one summary comment only.
 
 ## 4. Normative authority
 
-`docs/specs/numeric-math.md` §3 specifies stable two-term log-sum-exp, with
+`docs/spec/universe/math.md` §3 specifies stable two-term log-sum-exp, with
 NaN propagation, positive infinity dominance otherwise, and negative infinity
 as the additive identity. No change to that accepted contract is proposed.
 

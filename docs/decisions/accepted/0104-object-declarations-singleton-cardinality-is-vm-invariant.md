@@ -1081,26 +1081,26 @@ The detailed consolidated specifications are integrated into the authoritative
 `docs/specs/` corpus:
 
 ```text
-docs/specs/objects/class-model.md
-docs/specs/objects/object-declarations.md
-docs/specs/vm/singleton-objects.md
+docs/spec/lang/objects/class-model.md
+docs/spec/lang/objects/object-declarations.md
+docs/work/history/legacy-specs/vm/singleton-objects.md
 ```
 
 The canonical owner-spec updates are:
 
 ```text
-docs/specs/README.md                              clarify VM specification scope
-docs/specs/source-declarations.md                 amend declaration/binding rules
-docs/specs/bindings-and-fields.md                 amend publication/init state
-docs/specs/objects/classes.md                     amend lifecycle integration
-docs/specs/typing/type-values.md                  amend singleton class denotation
-docs/specs/typing/type/type.nominal.md            add non-inheritable/cardinality laws
-docs/specs/typing/type/type.exact.md              preserve static-value boundary
-docs/specs/typing/type-tests.md                   ordinary membership consequence
-docs/specs/vm/values-and-objects.md               ordinary Obj representation
-docs/specs/vm/vm-execution-model.md               module materialization lifecycle
-docs/specs/vm/bytecodes.md                        state object-materialization effects and ordering
-docs/specs/compiler-artifacts/telosc.md           portable object recipes
+docs/spec/README.md                              clarify VM specification scope
+docs/spec/lang/objects/source-declarations.md                 amend declaration/binding rules
+docs/spec/lang/objects/bindings-and-fields.md                 amend publication/init state
+docs/spec/lang/objects/classes.md                     amend lifecycle integration
+docs/spec/lang/typing/type-values.md                  amend singleton class denotation
+docs/spec/lang/typing/type/type.nominal.md            add non-inheritable/cardinality laws
+docs/spec/lang/typing/type/type.exact.md              preserve static-value boundary
+docs/spec/lang/typing/type-tests.md                   ordinary membership consequence
+docs/spec/arch/data-representation/01-value-representation.md               ordinary Obj representation
+docs/spec/arch/vm/execution.md               module materialization lifecycle
+docs/spec/arch/vm/bytecodes.md                        state object-materialization effects and ordering
+docs/spec/compiler/telosc.md           portable object recipes
 ```
 
 The existing owner specifications define the ratified contract. The proposed

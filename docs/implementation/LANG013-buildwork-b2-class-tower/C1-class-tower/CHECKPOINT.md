@@ -47,7 +47,7 @@ Implement the ratified Buildwork B2 contract defined in [`telos-buildwork-b2-cor
   - Constructor runtime baseline classified: pre-existing failures (`<class Box> does not understand 'new(_)'`) are confirmed test-fixture syntax debt from TDR-0105 (`Type.new(...)` -> `Type(...)`); tests pass with modern syntax.
   - Open B0 work remaining: B0.6 mechanical naming migration (`TestOf`, `Narrow`, `Add`, `Sub`, etc.) and B0.7 artifact regeneration & source-denied verification.
 - **Predecessor B1 Status:** `NOT_STARTED`
-  - B1 implementation plan exists (`docs/buildwork/impl/telos-buildwork-b1-implementation-plan.md`), but no B1 program/checkpoint scaffolding exists in `docs/implementation/`. B1 is an explicit semantic prerequisite.
+  - B1 implementation plan exists (`docs/work/history/buildwork/impl/telos-buildwork-b1-implementation-plan.md`), but no B1 program/checkpoint scaffolding exists in `docs/implementation/`. B1 is an explicit semantic prerequisite.
 - **Tracked Universe Artifact:**
   - Path: `artifacts/universe.telosc`
   - SHA-256: `39ee28764ee0b5033b45ae1504344f64ad65c8dcbfec2090538062e3a81f68e4`

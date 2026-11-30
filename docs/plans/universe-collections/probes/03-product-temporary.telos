@@ -1,0 +1,28 @@
+// Research probe for small helper products used by source algorithms.
+// Disassemble later to check whether existing product optimization can
+// scalar-replace analogous search/split results.
+
+data SearchResult(
+  found: Bool,
+  index: Int
+)
+
+fn findInFour(_ query: Int, _ values: Vector<Int, 4>) -> SearchResult {
+  let mut i = 0
+  while i < values.size {
+    let ord = values[i] <=> query
+    if ord == Ordering::Equal {
+      return SearchResult(found: true, index: i)
+    }
+    if ord == Ordering::Greater {
+      return SearchResult(found: false, index: i)
+    }
+    i = i + 1
+  }
+  SearchResult(found: false, index: values.size)
+}
+
+let values: Vector<Int, 4> = [10, 20, 30, 40]
+let result = findInFour(30, values)
+print(result.found)
+print(result.index)

@@ -132,15 +132,15 @@ F03 must implement existing decisions. It must not reopen them.
 
 Primary owners:
 
-- `docs/specs/static-evaluation.md`
+- `docs/spec/lang/typing/static-evaluation.md`
   - proof-incomplete candidate preservation;
   - exact checked-call authority;
   - static evaluation must not repeat applicability solving.
-- `docs/specs/objects/impl.md`
+- `docs/spec/lang/objects/impl.md`
   - conditional inherent implementation semantics;
   - effective inherent behavior;
   - implementation ownership and target rules.
-- `docs/specs/callables/dispatch.md`
+- `docs/spec/lang/dispatch/README.md`
   - ordinary dispatch phase ordering and complete-miss semantics.
 
 ### 3.2 Predecessor implementation work

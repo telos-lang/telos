@@ -387,7 +387,7 @@ the accepted C3 decisions referenced by the checkpoint
 docs/implementation/LANG007/LANG007.C2/LANG007.C2-CHECKPOINT.md
 docs/implementation/LANG007/LANG007.C2/LANG007.C2.P3-walkthrough.md
 
-docs/specs/README.md
+docs/spec/README.md
 the effective type-system/generic-application specification
 the effective type-level-domain/type-member specification
 the effective data/algebraic declaration specification
@@ -3073,8 +3073,8 @@ Do not treat `type data` as a product field or sum case.
 
 Associated static cases denote terms in their domain and create no runtime
 inhabitants or invocation targets. Cross-specification ownership is recorded
-in `docs/specs/type-level-domains.md`, `docs/specs/type-members.md`,
-`docs/specs/objects/data-objects.md`, and `docs/specs/objects/impl.md`.
+in `docs/spec/lang/typing/type-level-domains.md`, `docs/spec/lang/typing/type-members.md`,
+`docs/spec/lang/product/README.md`, and `docs/spec/lang/objects/impl.md`.
 
 #### C. Declaration identity
 
@@ -3461,7 +3461,7 @@ Stop if:
   C3 semantics.
 
 Cycle policy amendment: the user accepted the INC-C3-6 recommendation on
-2026-09-23. `docs/specs/type-members.md` now rejects declaration-signature cycles
+2026-09-23. `docs/spec/lang/typing/type-members.md` now rejects declaration-signature cycles
 crossing transparent aliases and source type-member signatures while preserving
 valid symbolic projections. T7 must implement deterministic diagnostics and
 component invalidation before phase reorganization is complete.

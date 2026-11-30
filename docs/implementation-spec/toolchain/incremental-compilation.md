@@ -1,7 +1,7 @@
 # Incremental Compilation Implementation Specification
 
 **Status:** Proposed implementation specification
-**Product contract:** [`docs/specs/toolchain/incremental-compilation.md`](../../specs/toolchain/incremental-compilation.md)
+**Product contract:** [`docs/spec/toolchain/incremental-compilation.md`](../../spec/toolchain/incremental-compilation.md)
 
 This document separates cross-invocation package artifact reuse, retained
 workspace-session incrementality, and previous-generation artifact-seeded

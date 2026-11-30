@@ -1,0 +1,31 @@
+{
+  "id": "TASK-0119",
+  "area": "semantic",
+  "title": "The SCC iteration budget was spent body-wide, silently dropping call specializations",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/scc-iteration-budget-was-per-query.md",
+      "section": "",
+      "note": "**Status:** fixed by `CheckerControl::begin_scc_round`.",
+      "original_path": "docs/audit/scc-iteration-budget-was-per-query.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0119-the-scc-iteration-budget-was-spent-body-wide-silently-dropping-call-spec"
+}

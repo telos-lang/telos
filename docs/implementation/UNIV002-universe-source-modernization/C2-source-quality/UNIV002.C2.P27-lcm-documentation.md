@@ -53,13 +53,13 @@ drift.
 
 - Repository AGENTS.md and implementation-record lifecycle convention.
 - This plan, C2 CHECKPOINT.md, and the P26 walkthrough and handoff.
-- docs/specs/numeric-math.md, “Integer algorithms”.
+- docs/spec/universe/math.md, “Integer algorithms”.
 - packages/universe/src/math/integer.telos and scoped diff/status.
 - packages/universe/docs/modernization/INVENTORY.md and VALIDATION-LEDGER.md.
 
 ## 5. Normative authority
 
-docs/specs/numeric-math.md is normative for universe.math. Its integer
+docs/spec/universe/math.md is normative for universe.math. Its integer
 algorithm table requires a nonnegative least common multiple and specifies
 that either zero argument gives zero. The live source agrees. This plan
 documents those facts only; it does not amend the spec.

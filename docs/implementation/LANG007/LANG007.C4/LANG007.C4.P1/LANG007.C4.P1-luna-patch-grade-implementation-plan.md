@@ -2933,12 +2933,12 @@ telos-core/src/vm/dispatch.rs
 This is a required documentation subtask and a precondition for T8 source
 implementation. The current `docs/specs/objects/` corpus has no class/field
 specification; `objects/values.md` leaves class semantics to a specialized
-specification. Add `docs/specs/objects/classes.md` as that owner and register it
-in `docs/specs/README.md`. Align the VM realization in:
+specification. Add `docs/spec/lang/objects/classes.md` as that owner and register it
+in `docs/spec/README.md`. Align the VM realization in:
 
 ```text
-docs/specs/vm/values-and-objects.md
-docs/specs/vm/bytecodes.md
+docs/spec/arch/data-representation/01-value-representation.md
+docs/spec/arch/vm/bytecodes.md
 ```
 
 **Goal:** make accepted C4 class-field initialization behavior part of the
@@ -2982,7 +2982,7 @@ normative source.
 
 ### T8-spec acceptance
 
-- `docs/specs/objects/classes.md` is linked from the current specs README and
+- `docs/spec/lang/objects/classes.md` is linked from the current specs README and
   claims only the accepted lifecycle rules above.
 - VM wording no longer implies that a checked immutable-field read may surface
   `None` or raw `Nil` during incomplete construction.

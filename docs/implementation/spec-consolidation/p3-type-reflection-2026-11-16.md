@@ -68,6 +68,6 @@ a claim of full P3 implementation or safe deletion.
 7. Audit inbound live references, update indexes, and delete *only*
    documents with no unique semantic or still-useful future information.
 
-No `docs/buildwork/ratified/` document is deleted in this checkpoint.
+No `docs/work/history/buildwork/ratified/` document is deleted in this checkpoint.
 No runtime/compiler behavior, artifact format, or normative current type
 relation is changed; full source and test certification remain open.

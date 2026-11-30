@@ -1,7 +1,7 @@
 # Build Identity and Global Artifact Cache Implementation Specification
 
 **Status:** Proposed implementation specification
-**Product contracts:** [`builds-artifacts-and-caches.md`](../../specs/toolchain/builds-artifacts-and-caches.md), [`incremental-compilation.md`](../../specs/toolchain/incremental-compilation.md)
+**Product contracts:** [`builds-artifacts-and-caches.md`](../../spec/toolchain/builds-artifacts-and-caches.md), [`incremental-compilation.md`](../../spec/toolchain/incremental-compilation.md)
 
 This document defines package-level request identity and the global immutable
 artifact cache. The global cache is separate from registry source

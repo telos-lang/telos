@@ -1,7 +1,7 @@
 # LANG011.C1.P1 Continuation Handoff
 
 Continue the B0/B1 implementation in `/Users/altunhasanli/telos-lang/.worktrees/next` on branch `next`.
-The active plan is `LANG011.C1.P1` (`docs/buildwork/impl/telos-buildwork-b0-implementation-plan.md`). Checkpoint state lives in `CHECKPOINT.md`.
+The active plan is `LANG011.C1.P1` (`docs/work/history/buildwork/impl/telos-buildwork-b0-implementation-plan.md`). Checkpoint state lives in `CHECKPOINT.md`.
 
 ---
 

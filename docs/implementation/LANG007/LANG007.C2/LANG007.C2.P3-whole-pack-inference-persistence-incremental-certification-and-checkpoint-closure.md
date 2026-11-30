@@ -195,11 +195,11 @@ If the P3 requirements-analysis artifact has not yet been committed into the rep
 Read only the relevant sections of:
 
 ```text
-docs/specs/README.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/generic-constraints.md
+docs/spec/README.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/generic-constraints.md
 
 docs/spec/collections-next/argument-packs-and-expansion-spec.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md

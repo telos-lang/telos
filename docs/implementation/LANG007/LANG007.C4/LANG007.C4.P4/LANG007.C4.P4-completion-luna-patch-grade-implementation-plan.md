@@ -1338,10 +1338,10 @@ current P4 plan
 P4 handoff
 P4 walkthrough
 
-docs/specs/structural-products.md
-docs/specs/type-level-domains.md
-docs/specs/static-evaluation.md
-docs/specs/vm/products.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/static-evaluation.md
+docs/spec/arch/data-representation/README.md
 
 telos-semantic/src/session.rs
 telos-semantic/src/db/query.rs

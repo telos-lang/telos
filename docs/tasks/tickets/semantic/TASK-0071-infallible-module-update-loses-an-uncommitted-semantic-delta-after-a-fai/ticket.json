@@ -1,0 +1,32 @@
+{
+  "id": "TASK-0071",
+  "area": "semantic",
+  "title": "Infallible module update loses an uncommitted semantic delta after a failed publication",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "INC-011"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0070"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-10-12/incidents/INC-011-infallible-module-update-loses-failed-semantic-delta.md",
+      "section": "",
+      "note": "**Confidence:** High for the path-specific lost-delta logic; runtime failure/retry probe pending\\\n**Status:** SOURCE-CONFIRMED conditional invariant violation; user-facing trigger and current caller coverage unverified\\\nImplementation present, acceptance still open in source.",
+      "original_path": "docs/audit/type-system-2026-10-12/incidents/INC-011-infallible-module-update-loses-failed-semantic-delta.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0071-infallible-module-update-loses-an-uncommitted-semantic-delta-after-a-fai"
+}

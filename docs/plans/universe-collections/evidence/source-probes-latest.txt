@@ -1,0 +1,14 @@
+timestamp_utc=2026-11-30T07:25:41Z
+head=2a52ffec1c2d569e4a735f4a3c895e47ae472137
+
+=== 01-buffer-vector-smoke.telos ===
+Compile error: canonical availability contract error: canonical Universe source index failed: native class AssociatedFamily is declared outside canonical source module
+exit=65
+
+=== 02-range-map-source-tree.telos ===
+Compile error: canonical availability contract error: canonical Universe source index failed: native class AssociatedFamily is declared outside canonical source module
+exit=65
+
+=== 03-product-temporary.telos ===
+Compile error: canonical availability contract error: canonical Universe source index failed: native class AssociatedFamily is declared outside canonical source module
+exit=65

@@ -1,7 +1,7 @@
 # Artifact Inspection Implementation Specification
 
 **Status:** Proposed implementation specification
-**Product contract:** [`docs/specs/toolchain/artifact-inspection.md`](../../specs/toolchain/artifact-inspection.md)
+**Product contract:** [`docs/spec/toolchain/artifact-inspection.md`](../../spec/toolchain/artifact-inspection.md)
 
 This document defines the implementation boundary for typed `.telosc`
 inspection reports and their human and JSON projections.

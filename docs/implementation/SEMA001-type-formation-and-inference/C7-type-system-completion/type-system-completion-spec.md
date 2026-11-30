@@ -174,7 +174,7 @@ Current `main` supports getter-local generic binders and `where` clauses. The re
 The historical file:
 
 ```text
-docs/work/deferred/generic-on-getter.md
+docs/tasks/evidence/imported/deferred/generic-on-getter.md
 ```
 
 is stale relative to the investigated baseline.

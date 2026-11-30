@@ -1,0 +1,157 @@
+//! Proposed correctness fixtures for runtime-sized PersistentVector.
+
+from universe.collection.persistent_vector import PersistentVector
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn persistentVectorCrossesTrieBoundaries() -> Unit {
+  let mut vector = PersistentVector<Int>()
+  let mut i = 0
+  while i < 4097 {
+    vector = vector.appending(i * 3)
+    i = i + 1
+  }
+
+  expectEqual(vector.size, 4097)
+  expectEqual(vector.get(0), Option::Some(0))
+  expectEqual(vector.get(31), Option::Some(93))
+  expectEqual(vector.get(32), Option::Some(96))
+  expectEqual(vector.get(1023), Option::Some(3069))
+  expectEqual(vector.get(1024), Option::Some(3072))
+  expectEqual(vector.get(4096), Option::Some(12288))
+}
+
+@test
+fn persistentVectorUpdatesShareHistoricalVersions() -> Unit {
+  let mut original = PersistentVector<Int>()
+  let mut i = 0
+  while i < 2048 {
+    original = original.appending(i)
+    i = i + 1
+  }
+
+  let changedTree = original.setting(-100, at: 100)
+  let changedTail = changedTree.setting(-2047, at: 2047)
+
+  expectEqual(original[100], 100)
+  expectEqual(original[2047], 2047)
+  expectEqual(changedTree[100], -100)
+  expectEqual(changedTree[2047], 2047)
+  expectEqual(changedTail[100], -100)
+  expectEqual(changedTail[2047], -2047)
+}
+
+@test
+fn persistentVectorSupportsNegativeLookupAndUpdate() -> Unit {
+  let vector = PersistentVector<Int>()
+    .appending(10)
+    .appending(20)
+    .appending(30)
+
+  expectEqual(vector.get(-1), Option::Some(30))
+  expectEqual(vector.get(-3), Option::Some(10))
+  expect(vector.get(-4).isNone, message: "negative index below start")
+
+  let changed = vector.setting(99, at: -2)
+  expectEqual(changed[1], 99)
+  expectEqual(vector[1], 20)
+}
+
+@test
+fn persistentVectorIterationMatchesLogicalOrder() -> Unit {
+  let mut vector = PersistentVector<Int>()
+  let mut i = 0
+  while i < 300 {
+    vector = vector.appending(i)
+    i = i + 1
+  }
+
+  let cursor = vector.iter
+  i = 0
+  while let Option::Some(value) = cursor.next {
+    expectEqual(value, i)
+    i = i + 1
+  }
+  expectEqual(i, 300)
+}
+
+@test
+fn persistentVectorPopCollapsesTrieBoundaries() -> Unit {
+  let mut vector = PersistentVector<Int>()
+  let mut i = 0
+  while i < 1057 {
+    vector = vector.appending(i)
+    i = i + 1
+  }
+  vector.validateInvariants
+
+  let original = vector
+  i = 1057
+  while i > 31 {
+    vector = vector.removingLast
+    if i % 29 == 0 { vector.validateInvariants }
+    i = i - 1
+  }
+
+  vector.validateInvariants
+  expectEqual(vector.size, 31)
+  expectEqual(vector.last, Option::Some(30))
+  expectEqual(original.size, 1057)
+  expectEqual(original.last, Option::Some(1056))
+}
+
+@test
+fn removingLastFromEmptyPersistentVectorIsNoop() -> Unit {
+  let vector = PersistentVector<Int>()
+  let same = vector.removingLast
+  same.validateInvariants
+  expect(same === vector, message: "empty persistent pop returns receiver")
+}
+
+@test
+fn mutablePersistentVectorFreezeThawAndIteratorVersioning() -> Unit {
+  let persistent = PersistentVector<Int>()
+    .appending(10)
+    .appending(20)
+    .appending(30)
+
+  let mutable = persistent.thaw
+  let cursor = mutable.iter
+  expectEqual(cursor.next, Option::Some(10))
+
+  mutable.append(40)
+  let mut raised = false
+  try {
+    let _ = cursor.next
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "mutation invalidates active iterator")
+
+  let frozen = mutable.freeze
+  expectEqual(frozen.size, 4)
+  expectEqual(frozen.last, Option::Some(40))
+  expectEqual(persistent.size, 3)
+}
+
+@test
+fn mutablePersistentVectorIdenticalSetIsIteratorNoop() -> Unit {
+  let value = Object()
+  let mutable = PersistentVector<Object>().appending(value).thaw
+  let cursor = mutable.iter
+
+  mutable.set(value, at: 0)
+  expectEqual(cursor.next, Option::Some(value))
+}
+
+@test
+fn exhaustedMutablePersistentVectorIteratorStaysExhausted() -> Unit {
+  let mutable = PersistentVector<Int>().appending(1).thaw
+  let cursor = mutable.iter
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "iterator exhausted")
+
+  mutable.append(2)
+  expect(cursor.next.isNone, message: "exhaustion remains terminal")
+}

@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0111",
+  "area": "artifact",
+  "title": "`static_constant_input_fingerprint` hashed `expected_type: Option<TypeId>` (FIXED)",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L5"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L5: `static_constant_input_fingerprint` hashed `expected_type: Option<TypeId>` (FIXED)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0111-static-constant-input-fingerprint-hashed-expected-type-option-typeid-fix"
+}

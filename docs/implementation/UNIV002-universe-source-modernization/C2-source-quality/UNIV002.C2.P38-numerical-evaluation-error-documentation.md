@@ -49,7 +49,7 @@ evaluation to converge. The source type and runtime behavior remain unchanged.
 
 ## 4. Normative authority
 
-`docs/specs/numeric-math.md` §Errors defines `NumericalEvaluationError` as
+`docs/spec/universe/math.md` §Errors defines `NumericalEvaluationError` as
 failure of a bounded numerical evaluation to converge. This plan uses that
 contract without changing error behavior.
 

@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0366",
+  "area": "toolchain",
+  "title": "Triage resolution_and_selection_failures_stop_before_the_compiler",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "G-3",
+      "note": "Build with no toolchain exits 0, expected 1.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p archon --test vertical resolution_and_selection_failures_stop_before_the_compiler -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "archon",
+    "target": "vertical",
+    "name": "resolution_and_selection_failures_stop_before_the_compiler",
+    "command": "cargo test -p archon --test vertical resolution_and_selection_failures_stop_before_the_compiler -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/toolchain/TASK-0366-triage-resolution-and-selection-failures-stop-before-the-compiler"
+}

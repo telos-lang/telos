@@ -1,0 +1,32 @@
+{
+  "id": "TASK-0141",
+  "area": "verification",
+  "title": "dispatch tests write to bare `_val` fields that the checker treats as immutable",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-008"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0226"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/issues/F-008-stale-field-mutation-tests.md",
+      "section": "",
+      "note": "**Status:** investigating.",
+      "original_path": "docs/failures/issues/F-008-stale-field-mutation-tests.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/verification/TASK-0141-dispatch-tests-write-to-bare-val-fields-that-the-checker-treats-as-immut"
+}

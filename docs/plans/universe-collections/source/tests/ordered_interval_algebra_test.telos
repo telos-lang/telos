@@ -1,0 +1,34 @@
+//! Proposed tests for retained-order interval algebra used by RangeMap.
+
+from universe.collection.interval import Interval
+from universe.collection.ordered_interval_algebra import OrderedIntervalAlgebra
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn orderedIntervalAlgebraMatchesOrdinaryIntIntervalSemantics() -> Unit {
+  let algebra = OrderedIntervalAlgebra<Int>()
+  let left = Interval<Int>.halfOpenRight(10, 20)
+  let right = Interval<Int>.closed(15, 30)
+
+  expect(algebra.isValid(left), message: "left valid")
+  expect(not algebra.isEmpty(left), message: "left nonempty")
+  expect(algebra.contains(left, 10), message: "included lower")
+  expect(not algebra.contains(left, 20), message: "excluded upper")
+  expect(algebra.overlaps(left, right), message: "intervals overlap")
+
+  let intersection = algebra.intersection(left, right).unwrap
+  expectEqual(intersection.toString, left.intersection(right).unwrap.toString)
+}
+
+@test
+fn orderedIntervalRemaindersPreserveOpenClosedBoundaries() -> Unit {
+  let algebra = OrderedIntervalAlgebra<Int>()
+  let source = Interval<Int>.closed(0, 10)
+  let removed = Interval<Int>.closed(3, 7)
+  let pieces = algebra.remaindersAfterRemoval(source, removed)
+
+  expectEqual(pieces.size, 2)
+  expectEqual(pieces[0].toString, "[0, 3)")
+  expectEqual(pieces[1].toString, "(7, 10]")
+}

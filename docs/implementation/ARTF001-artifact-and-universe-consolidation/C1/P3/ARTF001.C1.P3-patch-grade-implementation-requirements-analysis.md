@@ -127,9 +127,9 @@ The implementer should re-read these exact paths at the branch tip before touchi
 AGENTS.md
 docs/implementation/README.md
 docs/implementation/ARTF001-artifact-and-universe-consolidation/C1/CHECKPOINT.md
-docs/specs/compiler-artifacts/telosc.md
-docs/specs/vm/bytecodes.md
-docs/specs/vm/vm-execution-model.md
+docs/spec/compiler/telosc.md
+docs/spec/arch/vm/bytecodes.md
+docs/spec/arch/vm/execution.md
 
 telos-compiler-artifact/src/container.rs
 telos-compiler-artifact/src/header.rs

@@ -15,7 +15,7 @@ research-relevant design is **proposal text, not current Telos**:
 |---|---|
 | **Implemented** | Present in current source and exercised by the build. |
 | **Partial** | Related infrastructure exists, but not the full contract. |
-| **Ratified (buildwork)** | Accepted inside the *future* proposal under `docs/buildwork/ratified/` or `docs/buildwork/proto/`. Per `docs/buildwork/README.md`, this "does not change the current language contract"; `docs/specs` remains authoritative. |
+| **Ratified (buildwork)** | Accepted inside the *future* proposal under `docs/work/history/buildwork/ratified/` or `docs/work/history/buildwork/proto/`. Per `docs/work/history/buildwork/README.md`, this "does not change the current language contract"; `docs/specs` remains authoritative. |
 | **Specified** | In `docs/specs` or an accepted TDR. |
 | **Absent** | No source implementation found. |
 
@@ -106,7 +106,7 @@ makes the agreement theorems below plausible to state.
   exist. Static-evaluation memo-replay fuel exists
   (`telos-semantic/src/static_eval/machine.rs:77`, `:390`).
 - **Known unsoundness in the current tool, found by the repository's probes**
-  (`docs/buildwork/reports/2026-11-06-soundness-decidability-and-toolchain-investigation.md`):
+  (`docs/work/history/buildwork/reports/2026-11-06-soundness-decidability-and-toolchain-investigation.md`):
   - tuple projection lowered to unchecked dynamic sends (PS-03, PS-04);
   - record key order observable, which breaks `===` (RR-01);
   - all three Kennedy–Pierce ingredients admitted (DC-03, DC-04);
@@ -168,7 +168,7 @@ theorem was rejected, however sophisticated the mechanism.
           ┌─────────────────────────┼───────────────────────────────┐
           ▼                         ▼                               ▼
   exact reification          surfaces (selector rows)        static evaluation
-  REIFY-* (ratified)         SURF-*, PROT-*, VIEW-* (ratified)  docs/specs/static-evaluation.md
+  REIFY-* (ratified)         SURF-*, PROT-*, VIEW-* (ratified)  docs/spec/lang/typing/static-evaluation.md
   telos-core/typing/reify.rs  conditional members COND-*       static_eval/machine.rs (memo fuel)
   (Partial)                   (Absent in code)                  (Implemented)
           │                         │
@@ -320,7 +320,7 @@ code that is already loaded and running, and how can a runtime decide that local
 
 #### D. Telos insight (repository evidence)
 
-- **World model (Ratified, buildwork).** `docs/buildwork/ratified/route-sets.md`, "Dispatch
+- **World model (Ratified, buildwork).** `docs/work/history/buildwork/ratified/route-sets.md`, "Dispatch
   worlds":
   - WORLD-IMMUTABLE and WORLD-ATOMIC-PUBLISH;
   - WORLD-SEND-LATEST: "An ordinary or other live send captures the latest published world at
@@ -336,7 +336,7 @@ code that is already loaded and running, and how can a runtime decide that local
   The document states explicitly that these "are proposed semantics, not a claim that the
   current VM implements" them.
 - **Assumption vocabulary and validation (Ratified architecture).**
-  `docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`:
+  `docs/work/history/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`:
   - §5, TD-WORLD-COMPAT-SEPARATE: world IDs carry no semantic order;
   - §38: assumptions such as `ExactReceiver(C)`, `SealedHierarchy(H, fp)`, `FinalEntry(E)`,
     `RouteContract(E, fp)`, `ConditionalApplicability(P)` and `StableTraitWitness(W)` are
@@ -583,7 +583,7 @@ members selected at runtime, and a static/dynamic agreement guarantee.
 
 #### D. Telos insight (repository evidence)
 
-- **Static rules (Ratified).** `docs/buildwork/ratified/surfaces.md`:
+- **Static rules (Ratified).** `docs/work/history/buildwork/ratified/surfaces.md`:
   - SURF-CONDITIONAL;
   - **COND-UNIFORM-CONTRACT**: static availability requires "canonical proof that every
     admissible exact receiver `S <: T` has an effective entry satisfying that contract …
@@ -785,7 +785,7 @@ sees `Expr | Stmt`; the arm is `Expr → ExprId`.
 
 #### D. Telos insight (repository evidence)
 
-- **Interception design (Ratified).** `docs/buildwork/ratified/typed-interception.md`:
+- **Interception design (Ratified).** `docs/work/history/buildwork/ratified/typed-interception.md`:
   - `Invocation<S, Site, Arm>`;
   - INT-SITE-ARM: same selector and `G`; `Arm` is "the declared arm actually selected";
     `Arm::Result <: Site::Result`;
@@ -1305,7 +1305,7 @@ deterministic counters.
 
 #### D. Telos insight (repository evidence)
 
-- **Static evaluation (Specified).** `docs/specs/static-evaluation.md`:
+- **Static evaluation (Specified).** `docs/spec/lang/typing/static-evaluation.md`:
   - §6 outcomes: `Reduced | Symbolic | Invalid | Recursive | BudgetExceeded | Cancelled`;
   - §7: "Failure to prove is never converted to `false`";
   - §10: "A memoized result is charged as if it had been computed … Cache and interning state
@@ -1691,15 +1691,15 @@ Cited from established knowledge; full text not re-fetched in this pass:
 
 Repository sources:
 
-- `docs/buildwork/README.md`.
-- `docs/buildwork/ratified/{reified-types,surfaces,route-sets,typed-interception,reflection-authority}.md`.
-- `docs/buildwork/proto/proto.md`.
-- `docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`.
-- `docs/buildwork/arch/dispatch-reflection/IMPLEMENTATION-STATUS.md`.
-- `docs/buildwork/probes/11-decidability.md`.
-- `docs/buildwork/reports/2026-11-06-soundness-decidability-and-toolchain-investigation.md`.
-- `docs/buildwork/arch/references/*.md`.
-- `docs/specs/static-evaluation.md`.
+- `docs/work/history/buildwork/README.md`.
+- `docs/work/history/buildwork/ratified/{reified-types,surfaces,route-sets,typed-interception,reflection-authority}.md`.
+- `docs/work/history/buildwork/proto/proto.md`.
+- `docs/work/history/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`.
+- `docs/work/history/buildwork/arch/dispatch-reflection/IMPLEMENTATION-STATUS.md`.
+- `docs/work/history/buildwork/probes/11-decidability.md`.
+- `docs/work/history/buildwork/reports/2026-11-06-soundness-decidability-and-toolchain-investigation.md`.
+- `docs/work/history/buildwork/arch/references/*.md`.
+- `docs/spec/lang/typing/static-evaluation.md`.
 - TDR-0053, TDR-0096, TDR-0097.
 - `telos-semantic/src/{route_kernel.rs, types/relation.rs, types/outcome.rs, static_eval/machine.rs}`.
 - `telos-core/src/{vm/dispatch.rs, typing/reify.rs, primitive/route_reflection.rs, artifact/validate.rs}`.

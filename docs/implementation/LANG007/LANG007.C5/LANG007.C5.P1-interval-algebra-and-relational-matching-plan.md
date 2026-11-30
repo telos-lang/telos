@@ -89,7 +89,7 @@ Re-read named paths before editing; architectural drift requires consultation.
    [interval design](interval-relational-matching-spec.md),
    [Progression design](progression-spec.md), and
    [hotel example](hotel-booking-example.md).
-3. `docs/specs/README.md`, `objects/data-objects.md`, `objects/enums.md`,
+3. `docs/spec/README.md`, `objects/data-objects.md`, `objects/enums.md`,
    `objects/traits.md`, `associated-types.md`, `iterator.md`, `universe.md`,
    `collections/range.md`, and `collection-literals.md`.
 4. `typing/type/type.reflection-pattern.md` T1063–T1078 and

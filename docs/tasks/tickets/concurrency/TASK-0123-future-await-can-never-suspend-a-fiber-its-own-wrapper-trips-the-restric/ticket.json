@@ -1,0 +1,35 @@
+{
+  "id": "TASK-0123",
+  "area": "concurrency",
+  "title": "`Future#await` can never suspend a fiber; its own wrapper trips the restricted-yield guard",
+  "kind": "bug",
+  "status": "done",
+  "severity": "blocker",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "E004"
+  ],
+  "depends_on": [],
+  "related": [
+    "TASK-0052"
+  ],
+  "observations": [
+    {
+      "source": "evidence/imported/errors/E004-await-cannot-suspend.md",
+      "section": "",
+      "note": "- **Status:** **FIXED** at `f479189` — verified 2026-07-19: all three repros below now behave\n- **Severity:** blocker — the feature's central operation could not execute; two secondary failure modes (silent hang, cross-waiter corruption)",
+      "original_path": "docs/work/errors/E004-await-cannot-suspend.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0123-future-await-can-never-suspend-a-fiber-its-own-wrapper-trips-the-restric"
+}

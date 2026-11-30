@@ -1000,7 +1000,7 @@ Do not implement every imaginable helper.
 Normative source already exists in:
 
 ```text
-docs/specs/structural-sums.md
+docs/spec/lang/product/sums-and-variants.md
 ```
 
 Use the canonical form:
@@ -1404,15 +1404,15 @@ Audit and update as needed:
 
 ```text
 docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/structural-sums.md
-docs/specs/static-evaluation.md
-docs/specs/bindings-and-fields.md
-docs/specs/universe.md
-docs/specs/vm/products.md
-docs/specs/callables/arguments.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/product/sums-and-variants.md
+docs/spec/lang/typing/static-evaluation.md
+docs/spec/lang/objects/bindings-and-fields.md
+docs/spec/universe/README.md
+docs/spec/arch/data-representation/README.md
+docs/spec/lang/callables/arguments.md
 ```
 
 ## 14.2 C4 planning/guidance reconciliation

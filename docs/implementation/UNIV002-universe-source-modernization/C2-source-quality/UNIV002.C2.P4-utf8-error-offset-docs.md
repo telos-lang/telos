@@ -29,7 +29,7 @@ behavior.
 ## Invariants
 
 - Preserve getter signatures, bodies, constructors, and `message` behavior.
-- Wording must match `docs/specs/text.md` §6.
+- Wording must match `docs/spec/universe/text.md` §6.
 - No behavior/API change, Category B/C modernization, or runtime/data work.
 
 ## Tasks
@@ -45,7 +45,7 @@ Add only one concise doc comment per getter.
 
 ### T3 — review and validate
 
-Review the scoped diff against `docs/specs/text.md` §6 and run
+Review the scoped diff against `docs/spec/universe/text.md` §6 and run
 `git diff --check`. Do not run tests for this comments-only change. Update the
 C2 checkpoint and create the plan walkthrough and handoff.
 
@@ -58,6 +58,6 @@ C2 checkpoint and create the plan walkthrough and handoff.
 
 ## Outcome
 
-Completed as scoped. Both comments match `docs/specs/text.md` §6;
+Completed as scoped. Both comments match `docs/spec/universe/text.md` §6;
 `git diff --check` passed. No tests were added or run for this comments-only
 change.

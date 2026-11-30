@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0107",
+  "area": "artifact",
+  "title": "trait surface, iteration requirement and realization selection hashed store-relative signatures (FIXED)",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L1b"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L1b: trait surface, iteration requirement and realization selection hashed store-relative signatures (FIXED)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0107-trait-surface-iteration-requirement-and-realization-selection-hashed-sto"
+}

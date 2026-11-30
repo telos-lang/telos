@@ -103,7 +103,7 @@ There are **11 open source-confirmed semantic findings**, **one baseline verific
 | INC-012 | Structural `Map` fails open Tuple/Record shape requirements | P5 | OPEN / SOURCE_CONFIRMED |
 | INC-013 | Open Tuple `Element`/`At` ignore possible remainders | P5 | OPEN / SOURCE_CONFIRMED |
 
-**Audit provenance:** `docs/audit/type-system-2026-10-12/` where available, plus Slice 2–6 audit handoffs. INC-011–013 may exist as supplied downloadable reports before being added to the live repository. An absent GitHub incident file is not evidence that the finding was closed.
+**Audit provenance:** `docs/tasks/evidence/imported/audit/type-system-2026-10-12/` where available, plus Slice 2–6 audit handoffs. INC-011–013 may exist as supplied downloadable reports before being added to the live repository. An absent GitHub incident file is not evidence that the finding was closed.
 
 ## 5. Program-wide acceptance invariants
 

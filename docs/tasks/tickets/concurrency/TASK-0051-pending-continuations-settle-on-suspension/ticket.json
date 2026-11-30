@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0051",
+  "area": "concurrency",
+  "title": "Pending continuations settle on suspension",
+  "kind": "bug",
+  "status": "done",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-CONCURRENCY-002"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md",
+      "section": "",
+      "note": "- Severity: High\n- Confidence: Confirmed by live source and executable probes\n- Status: Reproduced; not fixed. No implementation changes in this audit.",
+      "original_path": "docs/audit/concurrency-control-2026-09-09/AUD-CONCURRENCY-002-continuation-suspension.md"
+    }
+  ],
+  "acceptance": "Original remediation historically implemented; reopen for a demonstrated recurrence, not merely an old log.",
+  "resolution": {
+    "kind": "historical",
+    "note": "C4 remediation closure; broad gate baseline-blocked; P3 owns recertification.",
+    "repository_source": "docs/implementation/CONC002-concurrency-control-and-failure-observability/C1-concurrency-control-and-failure-observability/CONC002.C1.P1-concurrency-control-remediation.md"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/concurrency/TASK-0051-pending-continuations-settle-on-suspension"
+}

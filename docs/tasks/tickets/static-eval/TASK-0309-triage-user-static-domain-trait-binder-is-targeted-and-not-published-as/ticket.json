@@ -1,0 +1,34 @@
+{
+  "id": "TASK-0309",
+  "area": "static-eval",
+  "title": "Triage user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-11-20-gate-partial-run.md",
+      "section": "Appendix",
+      "note": "Partial gate at ff67c633e; unattributed, no baseline.",
+      "original_path": "docs/failures/2026-11-20-gate-partial-run.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::capabilities::traits::user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::capabilities::traits::user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence",
+    "command": "cargo test -p telos-semantic --test semantic semantic::capabilities::traits::user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/static-eval/TASK-0309-triage-user-static-domain-trait-binder-is-targeted-and-not-published-as"
+}

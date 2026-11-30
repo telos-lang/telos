@@ -4,7 +4,7 @@
 - Status: Proposed
 - Amends: [TDR-0017](../accepted/0017-freeze-vm-blessed-primitive-floor.md)
 - Related: [TDR-0092](../accepted/0092-ordered-mutable-hash-collection-native-floor.md), [TDR-0093](../accepted/0093-persistent-hash-collection-native-floor.md), [`typed-dispatch.md`](../../spec/lang/dispatch/typed-dispatch.md)
-- Implementation record: [`typed-dispatch-handoff.md`](../../buildwork/typed-dispatch-handoff.md)
+- Implementation record: [`typed-dispatch-handoff.md`](../../work/history/buildwork/typed-dispatch-handoff.md)
 
 This record is the floor amendment for the typed-dispatch migration. It admits
 only the binding changes listed below. Each rename keeps the existing native

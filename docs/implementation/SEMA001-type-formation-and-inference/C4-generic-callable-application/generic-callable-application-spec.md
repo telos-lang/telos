@@ -1818,7 +1818,7 @@ docs/impl/semantic/semantic-completeness/part-5/05-advanced-kinds-constraints-ef
 docs/impl/semantic/semantic-completeness/part-6/06-language-comparisons-and-design-rationale-REVISED.md
 docs/impl/semantic/semantic-completeness/part-7/07-consolidated-implementation-plan-and-decision-register-REVISED.md
 docs/spec/semantic-analyzer/07-generic-inference-engine.md
-docs/work/deferred/generic-on-getter.md
+docs/tasks/evidence/imported/deferred/generic-on-getter.md
 docs/impl/adt-gadt-associated-lookup/part-3/03-associated-resolution-family-values-generic-specialization-invocation-typing-technical-spec.md
 docs/impl/adt-gadt-associated-lookup/part-3/03-associated-resolution-family-values-generic-specialization-invocation-typing-implementation-plan.md
 ```

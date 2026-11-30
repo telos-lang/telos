@@ -3,7 +3,7 @@
 Sections 0–10 record the initial inventory; their tree-state observations are
 historical. See the implementation state and handoff for subsequent changes.
 
-Read-only inventory (no repo edits, no cargo). Working tree at 2026-10-31; HEAD comparisons via `git show HEAD:`. Authority: TDR-0103 (`docs/decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md`), P5 plan §6/§7, `docs/specs/typing/type-tests.md`.
+Read-only inventory (no repo edits, no cargo). Working tree at 2026-10-31; HEAD comparisons via `git show HEAD:`. Authority: TDR-0103 (`docs/decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md`), P5 plan §6/§7, `docs/spec/lang/typing/type-tests.md`.
 
 ## 0. Current state (blocks everything)
 

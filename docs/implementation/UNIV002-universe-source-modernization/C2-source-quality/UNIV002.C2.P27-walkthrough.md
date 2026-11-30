@@ -33,7 +33,7 @@ source, signature, declaration, import, or owner changed.
 
 ## Decisions and residual work
 
-- `docs/specs/numeric-math.md` requires a nonnegative LCM and zero when either
+- `docs/spec/universe/math.md` requires a nonnegative LCM and zero when either
   input is zero; the live method agrees.
 - P27 makes no semantic or runtime claim. Shadow linking remains unverified,
   runtime parity remains blocked, and STDL001.C9.P1 source/runtime acceptance

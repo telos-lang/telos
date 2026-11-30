@@ -31,7 +31,7 @@ unchanged.
 
 ## Decisions and residual work
 
-- The normative authority is `docs/specs/numeric-math.md`, “Reductions and
+- The normative authority is `docs/spec/universe/math.md`, “Reductions and
   log-domain operations.” The method source matches the documented one-pass
   and edge-case contract.
 - P24 made no consultation or plan amendment and makes no semantic or runtime

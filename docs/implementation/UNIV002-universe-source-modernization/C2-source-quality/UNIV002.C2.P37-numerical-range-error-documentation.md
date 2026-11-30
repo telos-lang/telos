@@ -49,7 +49,7 @@ behavior or ownership.
 
 ## 4. Normative authority
 
-`docs/specs/numeric-math.md` §Errors says `NumericalRangeError` reports a valid
+`docs/spec/universe/math.md` §Errors says `NumericalRangeError` reports a valid
 argument or result outside the supported numeric range. This plan adopts that
 wording without changing the error model.
 

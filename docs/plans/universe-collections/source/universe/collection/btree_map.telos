@@ -1,0 +1,1231 @@
+//! Architectural source draft: persistent sorted B-tree map.
+//!
+//! The tree algorithms in this file are intended to become ordinary Telos
+//! source. Only FrozenOrder/FrozenStorage/BoundedStorage are lower-layer seams.
+//! This draft is not wired into Universe yet.
+
+from .btree_order import FrozenOrder
+from .btree_storage import FrozenStorage, BoundedStorage
+from universe.collection.interval import Bound, Interval
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Ord
+from universe.operators import Index
+from universe.diagnostic.argument import KeyError
+
+// Initial implementation tuning constants. These are not public semantics.
+const BTREE_MAX_KEYS: Int = 31
+const BTREE_MIN_KEYS: Int = 15
+const BTREE_SPLIT_INDEX: Int = 16
+const BTREE_WORK_KEYS: Int = 32
+const BTREE_WORK_CHILDREN: Int = 33
+
+/// Result of searching one node.
+data BTreeSearch {
+  Found(_ index: Int)
+  Child(_ index: Int)
+}
+
+/// Recursive insertion result.
+data BTreeInsert<K, V> {
+  Unchanged(_ node: BTreeNode<K, V>)
+  Updated(_ node: BTreeNode<K, V>, _ added: Bool)
+  Split(
+    _ left: BTreeNode<K, V>,
+    _ key: K,
+    _ value: V,
+    _ right: BTreeNode<K, V>,
+    _ added: Bool
+  )
+}
+
+/// Recursive deletion result.
+data BTreeDelete<K, V> {
+  Missing(_ node: BTreeNode<K, V>)
+  Removed(_ node: Option<BTreeNode<K, V>>, _ value: V)
+}
+
+/// Parent rebuilt so the selected child is safe to descend into.
+data DeletePreparation<K, V>(
+  parent: BTreeNode<K, V>,
+  childIndex: Int
+)
+
+/// Immutable internal B-tree node.
+class BTreeNode<K, V> is Value {
+  _leaf: Bool
+  _keys: FrozenStorage<K>
+  _values: FrozenStorage<V>
+  _children: FrozenStorage<BTreeNode<K, V>>
+
+  init Self(
+    leaf: Bool,
+    keys: FrozenStorage<K>,
+    values: FrozenStorage<V>,
+    children: FrozenStorage<BTreeNode<K, V>>
+  ) {
+    super()
+    _leaf = leaf
+    _keys = keys
+    _values = values
+    _children = children
+  }
+
+  Self.emptyLeaf -> BTreeNode<K, V> {
+    BTreeNode<K, V>(
+      leaf: true,
+      keys: FrozenStorage<K>.empty(),
+      values: FrozenStorage<V>.empty(),
+      children: FrozenStorage<BTreeNode<K, V>>.empty()
+    )
+  }
+
+  leaf -> Bool = _leaf
+  count -> Int = _keys.size
+  childCount -> Int = _children.size
+
+  keyAt(_ index: Int) -> K = _keys.rawAt(index)
+  valueAt(_ index: Int) -> V = _values.rawAt(index)
+  childAt(_ index: Int) -> BTreeNode<K, V> = _children.rawAt(index)
+
+  /// First index whose key is >= query under retained evidence.
+  lowerBoundIndex(_ order: FrozenOrder<K>, _ query: K) -> Int {
+    let mut low = 0
+    let mut high = count
+
+    while low < high {
+      let mid = low + ((high - low) ~/ 2)
+      match order.compare(keyAt(mid), query) {
+        Ordering::Less => { low = mid + 1 }
+        Ordering::Equal => { high = mid }
+        Ordering::Greater => { high = mid }
+        Ordering::Unordered => {
+          throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+        }
+      }
+    }
+
+    return low
+  }
+
+  /// First index whose key is > query under retained evidence.
+  upperBoundIndex(_ order: FrozenOrder<K>, _ query: K) -> Int {
+    let mut low = 0
+    let mut high = count
+
+    while low < high {
+      let mid = low + ((high - low) ~/ 2)
+      match order.compare(keyAt(mid), query) {
+        Ordering::Less => { low = mid + 1 }
+        Ordering::Equal => { low = mid + 1 }
+        Ordering::Greater => { high = mid }
+        Ordering::Unordered => {
+          throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+        }
+      }
+    }
+
+    return low
+  }
+
+  search(_ order: FrozenOrder<K>, _ query: K) -> BTreeSearch {
+    let index = lowerBoundIndex(order, query)
+    if index < count {
+      match order.compare(keyAt(index), query) {
+        Ordering::Equal => return BTreeSearch::Found(index)
+        Ordering::Unordered => {
+          throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+        }
+        _ => {}
+      }
+    }
+    return BTreeSearch::Child(index)
+  }
+}
+/// Transient bounded edit buffer for one immutable node.
+class BTreeNodeBuilder<K, V> {
+  _leaf: Bool
+  _keys: BoundedStorage<K>
+  _values: BoundedStorage<V>
+  _children: BoundedStorage<BTreeNode<K, V>>
+
+  init Self(leaf: Bool) {
+    _leaf = leaf
+    _keys = BoundedStorage<K>(BTREE_WORK_KEYS)
+    _values = BoundedStorage<V>(BTREE_WORK_KEYS)
+    _children = BoundedStorage<BTreeNode<K, V>>(BTREE_WORK_CHILDREN)
+  }
+
+  Self.copying(_ node: BTreeNode<K, V>) -> BTreeNodeBuilder<K, V> {
+    let result = BTreeNodeBuilder<K, V>(leaf: node.leaf)
+    let mut i = 0
+    while i < node.count {
+      result.appendEntry(node.keyAt(i), node.valueAt(i))
+      i = i + 1
+    }
+
+    if not node.leaf {
+      i = 0
+      while i < node.childCount {
+        result.appendChild(node.childAt(i))
+        i = i + 1
+      }
+    }
+    return result
+  }
+
+  leaf -> Bool = _leaf
+  count -> Int = _keys.size
+  childCount -> Int = _children.size
+
+  keyAt(_ index: Int) -> K = _keys.rawAt(index)
+  valueAt(_ index: Int) -> V = _values.rawAt(index)
+  childAt(_ index: Int) -> BTreeNode<K, V> = _children.rawAt(index)
+
+  replaceValue(_ index: Int, _ value: V) -> Unit {
+    _values.rawSet(index, value)
+  }
+
+  replaceEntry(_ index: Int, _ key: K, _ value: V) -> Unit {
+    _keys.rawSet(index, key)
+    _values.rawSet(index, value)
+  }
+
+  replaceChild(_ index: Int, _ child: BTreeNode<K, V>) -> Unit {
+    _children.rawSet(index, child)
+  }
+
+  insertEntry(_ index: Int, _ key: K, _ value: V) -> Unit {
+    _keys.rawInsert(key, at: index)
+    _values.rawInsert(value, at: index)
+  }
+
+  insertChild(_ index: Int, _ child: BTreeNode<K, V>) -> Unit {
+    _children.rawInsert(child, at: index)
+  }
+
+  appendEntry(_ key: K, _ value: V) -> Unit {
+    _keys.rawPush(key)
+    _values.rawPush(value)
+  }
+
+  appendChild(_ child: BTreeNode<K, V>) -> Unit {
+    _children.rawPush(child)
+  }
+
+  removeEntry(_ index: Int) -> (key: K, value: V) {
+    let key = _keys.rawRemove(at: index)
+    let value = _values.rawRemove(at: index)
+    return (key: key, value: value)
+  }
+
+  removeChild(_ index: Int) -> BTreeNode<K, V> {
+    return _children.rawRemove(at: index)
+  }
+
+  freeze -> BTreeNode<K, V> {
+    return BTreeNode<K, V>(
+      leaf: _leaf,
+      keys: _keys.freeze,
+      values: _values.freeze,
+      children: if _leaf { FrozenStorage<BTreeNode<K, V>>.empty() } else { _children.freeze }
+    )
+  }
+
+  /// Splits an overflow builder with 32 keys around index 16.
+  split(_ added: Bool) -> BTreeInsert<K, V> {
+    let pivotKey = keyAt(BTREE_SPLIT_INDEX)
+    let pivotValue = valueAt(BTREE_SPLIT_INDEX)
+
+    let leftKeys = _keys.freezeSlice(0, BTREE_SPLIT_INDEX)
+    let leftValues = _values.freezeSlice(0, BTREE_SPLIT_INDEX)
+    let rightKeys = _keys.freezeSlice(BTREE_SPLIT_INDEX + 1, count)
+    let rightValues = _values.freezeSlice(BTREE_SPLIT_INDEX + 1, count)
+
+    let leftChildren: FrozenStorage<BTreeNode<K, V>> = if _leaf {
+      FrozenStorage<BTreeNode<K, V>>.empty()
+    } else {
+      _children.freezeSlice(0, BTREE_SPLIT_INDEX + 1)
+    }
+
+    let rightChildren: FrozenStorage<BTreeNode<K, V>> = if _leaf {
+      FrozenStorage<BTreeNode<K, V>>.empty()
+    } else {
+      _children.freezeSlice(BTREE_SPLIT_INDEX + 1, childCount)
+    }
+
+    let left = BTreeNode<K, V>(
+      leaf: _leaf,
+      keys: leftKeys,
+      values: leftValues,
+      children: leftChildren
+    )
+
+    let right = BTreeNode<K, V>(
+      leaf: _leaf,
+      keys: rightKeys,
+      values: rightValues,
+      children: rightChildren
+    )
+
+    return BTreeInsert<K, V>::Split(left, pivotKey, pivotValue, right, added)
+  }
+}
+
+impl<K, V> BTreeNodeBuilder<K, V> {
+  /// Appends every entry from node in order.
+  appendEntriesFrom(_ node: BTreeNode<K, V>) -> Unit {
+    let mut i = 0
+    while i < node.count {
+      appendEntry(node.keyAt(i), node.valueAt(i))
+      i = i + 1
+    }
+  }
+
+  /// Appends every child from an internal node.
+  appendChildrenFrom(_ node: BTreeNode<K, V>) -> Unit {
+    if node.leaf { return () }
+    let mut i = 0
+    while i < node.childCount {
+      appendChild(node.childAt(i))
+      i = i + 1
+    }
+  }
+}
+/// Persistent sorted mapping retaining one stable total-order capability.
+///
+/// Keys are partitioned by `Ordering::Equal` under the `FrozenOrder<K>`
+/// captured when the map is created. Replacing an equal key preserves the
+/// first stored key representative and changes only the mapped value.
+///
+/// Updates path-copy only the affected root-to-leaf spine; untouched subtrees
+/// remain shared with older map versions. Point lookup/update/removal are
+/// O(log n) tree height with bounded in-node search. Iteration is ascending.
+///
+/// @typeparam K — Key type with total ordering.
+/// @typeparam V — Mapped value type.
+export class BTreeMap<K |= Ord, V> is Value {
+  _order: FrozenOrder<K>
+  _root: Option<BTreeNode<K, V>>
+  _size: Int
+
+  /// Constructs the canonical empty map and captures `K`'s stable order.
+  init Self() {
+    super()
+    _order = FrozenOrder<K>.capture()
+    _root = Option::None
+    _size = 0
+  }
+
+  private init Self.state(
+    order: FrozenOrder<K>,
+    root: Option<BTreeNode<K, V>>,
+    size: Int
+  ) {
+    super()
+    _order = order
+    _root = root
+    _size = size
+  }
+
+  /// Number of distinct ordering-equivalence key classes. O(1).
+  size -> Int = _size
+
+  /// Whether this map stores no entries. O(1).
+  isEmpty -> Bool = _size == 0
+
+  /// Returns the mapped value for `key`'s ordering-equivalence class.
+  ///
+  /// @returns `None` when no equal key is stored.
+  get(_ key: K) -> Option<V> {
+    let mut current = _root
+    while let Option::Some(node) = current {
+      match node.search(_order, key) {
+        BTreeSearch::Found(index) => return Option::Some(node.valueAt(index))
+        BTreeSearch::Child(index) => {
+          if node.leaf { return Option::None }
+          current = Option::Some(node.childAt(index))
+        }
+      }
+    }
+    return Option::None
+  }
+
+  /// Reports whether an ordering-equal key is stored.
+  containsKey(_ key: K) -> Bool = get(key).isSome
+
+  /// Returns the canonical stored key representative together with its value.
+  /// Internal peer collections use this to preserve representative semantics.
+  internal storedEntry(_ key: K) -> Option<(key: K, value: V)> {
+    let mut current = _root
+    while let Option::Some(node) = current {
+      match node.search(_order, key) {
+        BTreeSearch::Found(index) => {
+          return Option::Some((key: node.keyAt(index), value: node.valueAt(index)))
+        }
+        BTreeSearch::Child(index) => {
+          if node.leaf { return Option::None }
+          current = Option::Some(node.childAt(index))
+        }
+      }
+    }
+    return Option::None
+  }
+
+  /// Returns the least key/value entry, or `None` when empty.
+  firstEntry -> Option<(key: K, value: V)> {
+    let mut current = _root
+    if current.isNone { return Option::None }
+
+    while let Option::Some(node) = current {
+      if node.leaf {
+        return Option::Some((key: node.keyAt(0), value: node.valueAt(0)))
+      }
+      current = Option::Some(node.childAt(0))
+    }
+    return Option::None
+  }
+
+  /// Returns the greatest key/value entry, or `None` when empty.
+  lastEntry -> Option<(key: K, value: V)> {
+    let mut current = _root
+    if current.isNone { return Option::None }
+
+    while let Option::Some(node) = current {
+      if node.leaf {
+        let index = node.count - 1
+        return Option::Some((key: node.keyAt(index), value: node.valueAt(index)))
+      }
+      current = Option::Some(node.childAt(node.childCount - 1))
+    }
+    return Option::None
+  }
+
+  /// Returns the least entry whose key is greater than or equal to `key`.
+  ///
+  /// Runs in O(log n) tree height.
+  lowerBound(_ key: K) -> Option<(key: K, value: V)> {
+    let mut current = _root
+    let mut candidate: Option<(key: K, value: V)> = Option::None
+
+    while let Option::Some(node) = current {
+      let index = node.lowerBoundIndex(_order, key)
+      if index < node.count {
+        candidate = Option::Some((key: node.keyAt(index), value: node.valueAt(index)))
+        match _order.compare(node.keyAt(index), key) {
+          Ordering::Equal => return candidate
+          Ordering::Unordered => {
+            throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+          }
+          _ => {}
+        }
+      }
+
+      if node.leaf { return candidate }
+      current = Option::Some(node.childAt(index))
+    }
+    return candidate
+  }
+
+  /// Returns the least entry whose key is strictly greater than `key`.
+  ///
+  /// Runs in O(log n) tree height.
+  upperBound(_ key: K) -> Option<(key: K, value: V)> {
+    let mut current = _root
+    let mut candidate: Option<(key: K, value: V)> = Option::None
+
+    while let Option::Some(node) = current {
+      let index = node.upperBoundIndex(_order, key)
+      if index < node.count {
+        candidate = Option::Some((key: node.keyAt(index), value: node.valueAt(index)))
+      }
+      if node.leaf { return candidate }
+      current = Option::Some(node.childAt(index))
+    }
+    return candidate
+  }
+
+  /// Returns a persistent map associating `value` with `key`.
+  ///
+  /// When an equal key already exists, preserves its stored representative.
+  /// If the current mapped value is `===` to `value`, returns this map exactly.
+  /// Otherwise only the changed tree spine is rebuilt.
+  setting(_ value: V, for key: K) -> BTreeMap<K, V> {
+    match _root {
+      Option::None => {
+        let builder = BTreeNodeBuilder<K, V>(leaf: true)
+        builder.appendEntry(key, value)
+        return BTreeMap<K, V>.state(
+          order: _order,
+          root: Option::Some(builder.freeze),
+          size: 1
+        )
+      }
+
+      Option::Some(root) => {
+        match BTreeMap<K, V>.insertNode(_order, root, key, value) {
+          BTreeInsert::Unchanged(_) => return self
+
+          BTreeInsert::Updated(node, added) => {
+            return BTreeMap<K, V>.state(
+              order: _order,
+              root: Option::Some(node),
+              size: if added { _size + 1 } else { _size }
+            )
+          }
+
+          BTreeInsert::Split(left, pivotKey, pivotValue, right, added) => {
+            let builder = BTreeNodeBuilder<K, V>(leaf: false)
+            builder.appendEntry(pivotKey, pivotValue)
+            builder.appendChild(left)
+            builder.appendChild(right)
+            return BTreeMap<K, V>.state(
+              order: _order,
+              root: Option::Some(builder.freeze),
+              size: if added { _size + 1 } else { _size }
+            )
+          }
+        }
+      }
+    }
+  }
+
+  Self.insertNode(
+    _ order: FrozenOrder<K>,
+    _ node: BTreeNode<K, V>,
+    _ key: K,
+    _ value: V
+  ) -> BTreeInsert<K, V> {
+    match node.search(order, key) {
+      BTreeSearch::Found(index) => {
+        if node.valueAt(index) === value {
+          return BTreeInsert<K, V>::Unchanged(node)
+        }
+
+        let builder = BTreeNodeBuilder<K, V>.copying(node)
+        builder.replaceValue(index, value)
+        return BTreeInsert<K, V>::Updated(builder.freeze, false)
+      }
+
+      BTreeSearch::Child(index) => {
+        if node.leaf {
+          let builder = BTreeNodeBuilder<K, V>.copying(node)
+          builder.insertEntry(index, key, value)
+          if builder.count <= BTREE_MAX_KEYS {
+            return BTreeInsert<K, V>::Updated(builder.freeze, true)
+          }
+          return builder.split(true)
+        }
+
+        let child = node.childAt(index)
+        match BTreeMap<K, V>.insertNode(order, child, key, value) {
+          BTreeInsert::Unchanged(_) => return BTreeInsert<K, V>::Unchanged(node)
+
+          BTreeInsert::Updated(updatedChild, added) => {
+            let builder = BTreeNodeBuilder<K, V>.copying(node)
+            builder.replaceChild(index, updatedChild)
+            return BTreeInsert<K, V>::Updated(builder.freeze, added)
+          }
+
+          BTreeInsert::Split(left, pivotKey, pivotValue, right, added) => {
+            let builder = BTreeNodeBuilder<K, V>.copying(node)
+            builder.replaceChild(index, left)
+            builder.insertEntry(index, pivotKey, pivotValue)
+            builder.insertChild(index + 1, right)
+            if builder.count <= BTREE_MAX_KEYS {
+              return BTreeInsert<K, V>::Updated(builder.freeze, added)
+            }
+            return builder.split(added)
+          }
+        }
+      }
+    }
+  }
+  /// Returns a persistent map without `key`'s ordering-equivalence class.
+  ///
+  /// An absent key is a semantic no-op and returns the receiver exactly.
+  /// Deletion borrows/merges only along the affected search path.
+  removing(_ key: K) -> BTreeMap<K, V> {
+    match _root {
+      Option::None => return self
+      Option::Some(root) => {
+        match BTreeMap<K, V>.deleteNode(_order, root, key) {
+          BTreeDelete::Missing(_) => return self
+
+          BTreeDelete::Removed(nextRoot, _) => {
+            let normalized: Option<BTreeNode<K, V>> = match nextRoot {
+              Option::None => Option::None
+              Option::Some(candidate) => {
+                if candidate.count != 0 {
+                  Option::Some(candidate)
+                } else if candidate.leaf {
+                  Option::None
+                } else {
+                  Option::Some(candidate.childAt(0))
+                }
+              }
+            }
+
+            return BTreeMap<K, V>.state(
+              order: _order,
+              root: normalized,
+              size: _size - 1
+            )
+          }
+        }
+      }
+    }
+  }
+
+  Self.minimumEntry(_ node: BTreeNode<K, V>) -> (key: K, value: V) {
+    let mut current = node
+    while not current.leaf {
+      current = current.childAt(0)
+    }
+    return (key: current.keyAt(0), value: current.valueAt(0))
+  }
+
+  Self.maximumEntry(_ node: BTreeNode<K, V>) -> (key: K, value: V) {
+    let mut current = node
+    while not current.leaf {
+      current = current.childAt(current.childCount - 1)
+    }
+    let index = current.count - 1
+    return (key: current.keyAt(index), value: current.valueAt(index))
+  }
+
+  Self.deleteNode(
+    _ order: FrozenOrder<K>,
+    _ node: BTreeNode<K, V>,
+    _ key: K
+  ) -> BTreeDelete<K, V> {
+    match node.search(order, key) {
+      BTreeSearch::Found(index) => {
+        let removedValue = node.valueAt(index)
+
+        if node.leaf {
+          let builder = BTreeNodeBuilder<K, V>.copying(node)
+          builder.removeEntry(index)
+          if builder.count == 0 {
+            return BTreeDelete<K, V>::Removed(Option::None, removedValue)
+          }
+          return BTreeDelete<K, V>::Removed(Option::Some(builder.freeze), removedValue)
+        }
+
+        let left = node.childAt(index)
+        let right = node.childAt(index + 1)
+
+        if left.count > BTREE_MIN_KEYS {
+          let predecessor = BTreeMap<K, V>.maximumEntry(left)
+          match BTreeMap<K, V>.deleteNode(order, left, predecessor.key) {
+            BTreeDelete::Missing(_) => {
+              throw Error("BTreeMap deletion invariant violated: predecessor missing")
+            }
+            BTreeDelete::Removed(updated, _) => {
+              match updated {
+                Option::None => {
+                  throw Error("BTreeMap deletion invariant violated: predecessor child emptied")
+                }
+                Option::Some(updatedLeft) => {
+                  let builder = BTreeNodeBuilder<K, V>.copying(node)
+                  builder.replaceEntry(index, predecessor.key, predecessor.value)
+                  builder.replaceChild(index, updatedLeft)
+                  return BTreeDelete<K, V>::Removed(Option::Some(builder.freeze), removedValue)
+                }
+              }
+            }
+          }
+        }
+
+        if right.count > BTREE_MIN_KEYS {
+          let successor = BTreeMap<K, V>.minimumEntry(right)
+          match BTreeMap<K, V>.deleteNode(order, right, successor.key) {
+            BTreeDelete::Missing(_) => {
+              throw Error("BTreeMap deletion invariant violated: successor missing")
+            }
+            BTreeDelete::Removed(updated, _) => {
+              match updated {
+                Option::None => {
+                  throw Error("BTreeMap deletion invariant violated: successor child emptied")
+                }
+                Option::Some(updatedRight) => {
+                  let builder = BTreeNodeBuilder<K, V>.copying(node)
+                  builder.replaceEntry(index, successor.key, successor.value)
+                  builder.replaceChild(index + 1, updatedRight)
+                  return BTreeDelete<K, V>::Removed(Option::Some(builder.freeze), removedValue)
+                }
+              }
+            }
+          }
+        }
+
+        // Both adjacent children are minimal: merge through the separator,
+        // then remove the original key from the merged 31-key child.
+        let mergedParent = BTreeMap<K, V>.mergeAt(node, index)
+        let mergedChild = mergedParent.childAt(index)
+        match BTreeMap<K, V>.deleteNode(order, mergedChild, key) {
+          BTreeDelete::Missing(_) => {
+            throw Error("BTreeMap deletion invariant violated: merged key missing")
+          }
+          BTreeDelete::Removed(updated, _) => {
+            match updated {
+              Option::None => {
+                throw Error("BTreeMap deletion invariant violated: merged child emptied")
+              }
+              Option::Some(updatedChild) => {
+                let builder = BTreeNodeBuilder<K, V>.copying(mergedParent)
+                builder.replaceChild(index, updatedChild)
+                return BTreeDelete<K, V>::Removed(Option::Some(builder.freeze), removedValue)
+              }
+            }
+          }
+        }
+      }
+
+      BTreeSearch::Child(index) => {
+        if node.leaf {
+          return BTreeDelete<K, V>::Missing(node)
+        }
+
+        let child = node.childAt(index)
+        let prepared = if child.count == BTREE_MIN_KEYS {
+          BTreeMap<K, V>.prepareDeleteChild(node, index)
+        } else {
+          DeletePreparation<K, V>(parent: node, childIndex: index)
+        }
+
+        let preparedChild = prepared.parent.childAt(prepared.childIndex)
+        match BTreeMap<K, V>.deleteNode(order, preparedChild, key) {
+          // Structural repair performed only to search for an absent key is
+          // discarded so absent removal can return the original map exactly.
+          BTreeDelete::Missing(_) => return BTreeDelete<K, V>::Missing(node)
+
+          BTreeDelete::Removed(updated, removedValue) => {
+            match updated {
+              Option::None => {
+                throw Error("BTreeMap deletion invariant violated: non-root child emptied")
+              }
+              Option::Some(updatedChild) => {
+                let builder = BTreeNodeBuilder<K, V>.copying(prepared.parent)
+                builder.replaceChild(prepared.childIndex, updatedChild)
+                return BTreeDelete<K, V>::Removed(
+                  Option::Some(builder.freeze),
+                  removedValue
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// Makes a minimal child safe for top-down deletion.
+  Self.prepareDeleteChild(
+    _ parent: BTreeNode<K, V>,
+    _ index: Int
+  ) -> DeletePreparation<K, V> {
+    if index > 0 {
+      let left = parent.childAt(index - 1)
+      if left.count > BTREE_MIN_KEYS {
+        return DeletePreparation<K, V>(
+          parent: BTreeMap<K, V>.borrowFromLeft(parent, index),
+          childIndex: index
+        )
+      }
+    }
+
+    if index + 1 < parent.childCount {
+      let right = parent.childAt(index + 1)
+      if right.count > BTREE_MIN_KEYS {
+        return DeletePreparation<K, V>(
+          parent: BTreeMap<K, V>.borrowFromRight(parent, index),
+          childIndex: index
+        )
+      }
+    }
+
+    if index + 1 < parent.childCount {
+      return DeletePreparation<K, V>(
+        parent: BTreeMap<K, V>.mergeAt(parent, index),
+        childIndex: index
+      )
+    }
+
+    return DeletePreparation<K, V>(
+      parent: BTreeMap<K, V>.mergeAt(parent, index - 1),
+      childIndex: index - 1
+    )
+  }
+  /// Rotates one entry/child from the left sibling through the parent.
+  Self.borrowFromLeft(
+    _ parent: BTreeNode<K, V>,
+    _ index: Int
+  ) -> BTreeNode<K, V> {
+    let left = parent.childAt(index - 1)
+    let target = parent.childAt(index)
+    let leftBuilder = BTreeNodeBuilder<K, V>.copying(left)
+    let targetBuilder = BTreeNodeBuilder<K, V>.copying(target)
+    let parentBuilder = BTreeNodeBuilder<K, V>.copying(parent)
+
+    let leftIndex = leftBuilder.count - 1
+    let borrowedKey = leftBuilder.keyAt(leftIndex)
+    let borrowedValue = leftBuilder.valueAt(leftIndex)
+    let separatorKey = parent.keyAt(index - 1)
+    let separatorValue = parent.valueAt(index - 1)
+
+    targetBuilder.insertEntry(0, separatorKey, separatorValue)
+    if not target.leaf {
+      let movedChild = leftBuilder.removeChild(leftBuilder.childCount - 1)
+      targetBuilder.insertChild(0, movedChild)
+    }
+
+    leftBuilder.removeEntry(leftIndex)
+    parentBuilder.replaceEntry(index - 1, borrowedKey, borrowedValue)
+    parentBuilder.replaceChild(index - 1, leftBuilder.freeze)
+    parentBuilder.replaceChild(index, targetBuilder.freeze)
+    return parentBuilder.freeze
+  }
+
+  /// Rotates one entry/child from the right sibling through the parent.
+  Self.borrowFromRight(
+    _ parent: BTreeNode<K, V>,
+    _ index: Int
+  ) -> BTreeNode<K, V> {
+    let target = parent.childAt(index)
+    let right = parent.childAt(index + 1)
+    let targetBuilder = BTreeNodeBuilder<K, V>.copying(target)
+    let rightBuilder = BTreeNodeBuilder<K, V>.copying(right)
+    let parentBuilder = BTreeNodeBuilder<K, V>.copying(parent)
+
+    let separatorKey = parent.keyAt(index)
+    let separatorValue = parent.valueAt(index)
+    let borrowedKey = rightBuilder.keyAt(0)
+    let borrowedValue = rightBuilder.valueAt(0)
+
+    targetBuilder.appendEntry(separatorKey, separatorValue)
+    if not target.leaf {
+      let movedChild = rightBuilder.removeChild(0)
+      targetBuilder.appendChild(movedChild)
+    }
+
+    rightBuilder.removeEntry(0)
+    parentBuilder.replaceEntry(index, borrowedKey, borrowedValue)
+    parentBuilder.replaceChild(index, targetBuilder.freeze)
+    parentBuilder.replaceChild(index + 1, rightBuilder.freeze)
+    return parentBuilder.freeze
+  }
+
+  /// Merges child[index], parent entry[index], and child[index+1].
+  Self.mergeAt(
+    _ parent: BTreeNode<K, V>,
+    _ index: Int
+  ) -> BTreeNode<K, V> {
+    let left = parent.childAt(index)
+    let right = parent.childAt(index + 1)
+    let merged = BTreeNodeBuilder<K, V>.copying(left)
+
+    merged.appendEntry(parent.keyAt(index), parent.valueAt(index))
+    merged.appendEntriesFrom(right)
+    if not left.leaf {
+      merged.appendChildrenFrom(right)
+    }
+
+    let parentBuilder = BTreeNodeBuilder<K, V>.copying(parent)
+    parentBuilder.removeEntry(index)
+    parentBuilder.replaceChild(index, merged.freeze)
+    parentBuilder.removeChild(index + 1)
+    return parentBuilder.freeze
+  }
+
+  /// Returns an ascending iterator using O(tree height) cursor state.
+  iter -> BTreeMapIter<K, V> = BTreeMapIter<K, V>(self)
+
+  /// Iterates entries whose keys are admitted by `interval`.
+  ///
+  /// The iterator performs one O(log n) lower-bound positioning search, then
+  /// yields k matching entries in O(k) traversal work.
+  entries(in interval: Interval<K>) -> BTreeMapRangeIter<K, V> {
+    return BTreeMapRangeIter<K, V>(self, interval)
+  }
+
+  /// Internal access for iterators and mutable peer.
+  internal orderEvidence -> FrozenOrder<K> = _order
+  internal rootNode -> Option<BTreeNode<K, V>> = _root
+
+  internal emptyPreservingOrder -> BTreeMap<K, V> {
+    if _size == 0 { return self }
+    return BTreeMap<K, V>.state(
+      order: _order,
+      root: Option::None,
+      size: 0
+    )
+  }
+}
+
+/// In-order traversal frame.
+data BTreePathFrame<K, V>(
+  node: BTreeNode<K, V>,
+  index: Int
+)
+
+/// O(height)-state ascending iterator over a persistent `BTreeMap`.
+///
+/// The cursor retains immutable path frames rather than snapshotting entries or
+/// re-searching from the root after every yield. Once exhausted, it remains
+/// exhausted.
+export class BTreeMapIter<K |= Ord, V> {
+  _order: FrozenOrder<K>
+  mut _stack: List<BTreePathFrame<K, V>>
+  mut _done: Bool
+
+  init Self(_ source: BTreeMap<K, V>) {
+    _order = source.orderEvidence
+    _stack = List<BTreePathFrame<K, V>>()
+    _done = false
+    pushLeftSpine(source.rootNode)
+  }
+
+  private init Self.positioned(
+    order: FrozenOrder<K>,
+    root: Option<BTreeNode<K, V>>,
+    key: K,
+    strict: Bool
+  ) {
+    _order = order
+    _stack = List<BTreePathFrame<K, V>>()
+    _done = false
+    seek(root, key: key, strict: strict)
+  }
+
+  Self.lowerBound(_ source: BTreeMap<K, V>, _ key: K) -> BTreeMapIter<K, V> {
+    return BTreeMapIter<K, V>.positioned(
+      order: source.orderEvidence,
+      root: source.rootNode,
+      key: key,
+      strict: false
+    )
+  }
+
+  Self.upperBound(_ source: BTreeMap<K, V>, _ key: K) -> BTreeMapIter<K, V> {
+    return BTreeMapIter<K, V>.positioned(
+      order: source.orderEvidence,
+      root: source.rootNode,
+      key: key,
+      strict: true
+    )
+  }
+
+  pushLeftSpine(_ start: Option<BTreeNode<K, V>>) -> Unit {
+    let mut current = start
+    while let Option::Some(node) = current {
+      _stack.append(BTreePathFrame<K, V>(node: node, index: 0))
+      if node.leaf { return () }
+      current = Option::Some(node.childAt(0))
+    }
+  }
+
+  seek(
+    _ start: Option<BTreeNode<K, V>>,
+    key: K,
+    strict: Bool
+  ) -> Unit {
+    let mut current = start
+    while let Option::Some(node) = current {
+      let index = if strict {
+        node.upperBoundIndex(_order, key)
+      } else {
+        node.lowerBoundIndex(_order, key)
+      }
+
+      _stack.append(BTreePathFrame<K, V>(node: node, index: index))
+      if node.leaf { return () }
+      current = Option::Some(node.childAt(index))
+    }
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return Option::None }
+
+    while _stack.size > 0 {
+      let top = _stack.size - 1
+      let frame = _stack[top]
+      let node = frame.node
+      let index = frame.index
+
+      if index >= node.count {
+        _stack.popLast
+      } else {
+        _stack[top] = BTreePathFrame<K, V>(node: node, index: index + 1)
+        let entry = (key: node.keyAt(index), value: node.valueAt(index))
+
+        if not node.leaf {
+          pushLeftSpine(Option::Some(node.childAt(index + 1)))
+        }
+        return Option::Some(entry)
+      }
+    }
+
+    _done = true
+    return Option::None
+  }
+}
+
+impl<K |= Ord, V> Iter for BTreeMapIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K |= Ord, V> Iterate for BTreeMap<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = BTreeMapIter<K, V>
+  iter -> BTreeMapIter<K, V> = BTreeMapIter<K, V>(self)
+}
+/// Ascending interval-restricted iterator over a persistent `BTreeMap`.
+///
+/// Construction positions at the lower endpoint in O(tree height). The cursor
+/// stops when the retained ordering proves the upper endpoint has been crossed.
+export class BTreeMapRangeIter<K |= Ord, V> {
+  _order: FrozenOrder<K>
+  mut _entries: BTreeMapIter<K, V>
+  _upper: Bound<K>
+  mut _done: Bool
+
+  init Self(_ source: BTreeMap<K, V>, _ interval: Interval<K>) {
+    _order = source.orderEvidence
+    _upper = interval.upper
+    _done = false
+    _entries = match interval.lower {
+      Bound::Unbounded => BTreeMapIter<K, V>(source)
+      Bound::Included(value) => BTreeMapIter<K, V>.lowerBound(source, value)
+      Bound::Excluded(value) => BTreeMapIter<K, V>.upperBound(source, value)
+    }
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return Option::None }
+
+    match _entries.next {
+      Option::None => {
+        _done = true
+        return Option::None
+      }
+
+      Option::Some(entry) => {
+        let admitted = match _upper {
+          Bound::Unbounded => true
+          Bound::Included(value) => {
+            match _order.compare(entry.key, value) {
+              Ordering::Less => true
+              Ordering::Equal => true
+              Ordering::Greater => false
+              Ordering::Unordered => {
+                throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+              }
+            }
+          }
+          Bound::Excluded(value) => {
+            match _order.compare(entry.key, value) {
+              Ordering::Less => true
+              Ordering::Equal => false
+              Ordering::Greater => false
+              Ordering::Unordered => {
+                throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
+              }
+            }
+          }
+        }
+
+        if not admitted {
+          _done = true
+          return Option::None
+        }
+        return Option::Some(entry)
+      }
+    }
+  }
+}
+
+impl<K |= Ord, V> Iter for BTreeMapRangeIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K |= Ord, V> Index<K> for BTreeMap<K, V> {
+  type Output = V
+
+  [_ key: K] -> V {
+    match get(key) {
+      Option::Some(value) => return value
+      Option::None => throw KeyError("BTreeMap key not found")
+    }
+  }
+}
+
+impl<K |= Ord, V> Collect for BTreeMap<K, V> {
+  type Item = (key: K, value: V)
+
+  /// Correctness-first collector. C04 replaces repeated persistent insertion
+  /// with MutBTreeMap build + one freeze.
+  Self.collect<I>(_ source: I) -> BTreeMap<K, V>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let mut result = BTreeMap<K, V>()
+    let mut cursor = source.iter
+    while let Option::Some(entry) = cursor.next {
+      result = result.setting(entry.value, for: entry.key)
+    }
+    return result
+  }
+}
+
+/// Test/debug summary produced by recursive invariant validation.
+data BTreeNodeSummary<K>(
+  minKey: K,
+  maxKey: K,
+  height: Int,
+  entries: Int
+)
+
+impl<K |= Ord, V> BTreeMap<K, V> {
+  /// Internal structural validation hook for focused/property tests.
+  ///
+  /// Production callers should never need this method. A failure means the
+  /// collection implementation has violated its own representation contract.
+  internal validateInvariants -> Unit {
+    match _root {
+      Option::None => {
+        if _size != 0 {
+          throw Error("BTreeMap invariant violated: empty root with nonzero size")
+        }
+        return ()
+      }
+
+      Option::Some(root) => {
+        let summary = BTreeMap<K, V>.validateNode(_order, root, isRoot: true)
+        if summary.entries != _size {
+          throw Error("BTreeMap invariant violated: recursive entry count != size")
+        }
+      }
+    }
+  }
+
+  private Self.requireStrictlyLess(
+    _ order: FrozenOrder<K>,
+    _ left: K,
+    _ right: K,
+    _ message: String
+  ) -> Unit {
+    match order.compare(left, right) {
+      Ordering::Less => return ()
+      Ordering::Equal => throw Error(message)
+      Ordering::Greater => throw Error(message)
+      Ordering::Unordered => {
+        throw Error("BTreeMap Ord invariant violated during validation: Unordered")
+      }
+    }
+  }
+
+  private Self.validateNode(
+    _ order: FrozenOrder<K>,
+    _ node: BTreeNode<K, V>,
+    isRoot: Bool
+  ) -> BTreeNodeSummary<K> {
+    let count = node.count
+
+    if count < 1 {
+      throw Error("BTreeMap invariant violated: published node is empty")
+    }
+    if count > BTREE_MAX_KEYS {
+      throw Error("BTreeMap invariant violated: published node overflow")
+    }
+    if (not isRoot) and count < BTREE_MIN_KEYS {
+      throw Error("BTreeMap invariant violated: non-root node underflow")
+    }
+
+    if node.leaf {
+      if node.childCount != 0 {
+        throw Error("BTreeMap invariant violated: leaf owns children")
+      }
+    } else {
+      if node.childCount != count + 1 {
+        throw Error("BTreeMap invariant violated: internal child count")
+      }
+    }
+
+    let mut keyIndex = 1
+    while keyIndex < count {
+      BTreeMap<K, V>.requireStrictlyLess(
+        order,
+        node.keyAt(keyIndex - 1),
+        node.keyAt(keyIndex),
+        "BTreeMap invariant violated: node keys are not strictly ordered"
+      )
+      keyIndex = keyIndex + 1
+    }
+
+    if node.leaf {
+      return BTreeNodeSummary<K>(
+        minKey: node.keyAt(0),
+        maxKey: node.keyAt(count - 1),
+        height: 1,
+        entries: count
+      )
+    }
+
+    let firstChild = BTreeMap<K, V>.validateNode(
+      order,
+      node.childAt(0),
+      isRoot: false
+    )
+    BTreeMap<K, V>.requireStrictlyLess(
+      order,
+      firstChild.maxKey,
+      node.keyAt(0),
+      "BTreeMap invariant violated: left child crosses separator"
+    )
+
+    let mut expectedHeight = firstChild.height
+    let mut entries = count + firstChild.entries
+    let mut minKey = firstChild.minKey
+    let mut maxKey = node.keyAt(count - 1)
+    let mut childIndex = 1
+
+    while childIndex < node.childCount {
+      let child = BTreeMap<K, V>.validateNode(
+        order,
+        node.childAt(childIndex),
+        isRoot: false
+      )
+
+      if child.height != expectedHeight {
+        throw Error("BTreeMap invariant violated: leaves have unequal depth")
+      }
+
+      BTreeMap<K, V>.requireStrictlyLess(
+        order,
+        node.keyAt(childIndex - 1),
+        child.minKey,
+        "BTreeMap invariant violated: child minimum does not follow separator"
+      )
+
+      if childIndex < count {
+        BTreeMap<K, V>.requireStrictlyLess(
+          order,
+          child.maxKey,
+          node.keyAt(childIndex),
+          "BTreeMap invariant violated: child maximum crosses next separator"
+        )
+      } else {
+        maxKey = child.maxKey
+      }
+
+      entries = entries + child.entries
+      childIndex = childIndex + 1
+    }
+
+    return BTreeNodeSummary<K>(
+      minKey: minKey,
+      maxKey: maxKey,
+      height: expectedHeight + 1,
+      entries: entries
+    )
+  }
+}

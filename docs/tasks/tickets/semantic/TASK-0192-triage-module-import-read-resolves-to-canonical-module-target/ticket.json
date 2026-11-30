@@ -1,0 +1,42 @@
+{
+  "id": "TASK-0192",
+  "area": "semantic",
+  "title": "Triage module_import_read_resolves_to_canonical_module_target",
+  "kind": "failure",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-003"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run.md",
+      "section": "F-003",
+      "note": "| `integration::imported_resolution::module_import_read_resolves_to_canonical_module_target` | `tests/semantic/integration/imported_resolution.rs:134:5` | assertion `left == right` failed | unreached (baseline run stopped) |",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run.md"
+    },
+    {
+      "source": "evidence/imported/failures/2026-10-26-semantic-full-run-panics.md",
+      "section": "integration::imported_resolution::module_import_read_resolves_to_canonical_module_target",
+      "note": "Full panic appendix.",
+      "original_path": "docs/failures/2026-10-26-semantic-full-run-panics.md"
+    }
+  ],
+  "acceptance": "Re-run the exact test at an identified current revision; verify it selected one test. cargo test -p telos-semantic --test semantic semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target -- --exact --nocapture. If it fails, isolate the cause, compare a matching baseline if claiming regression, and repair or supersede with a linked root-cause ticket. A renamed/removed test needs a replacement discriminator, not a silent pass.",
+  "resolution": null,
+  "test": {
+    "crate": "telos-semantic",
+    "target": "semantic",
+    "name": "semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target",
+    "command": "cargo test -p telos-semantic --test semantic semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target -- --exact --nocapture"
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0192-triage-module-import-read-resolves-to-canonical-module-target"
+}

@@ -27,7 +27,7 @@ verification: FOCUSED_TESTED
   unchanged.
 - Exact source diff review and scoped `git diff --check` passed. No tests were
   run. No shadow semantic or runtime claim is made.
-- `docs/specs/callables/callable-values.md` §Value application describes the
+- `docs/spec/lang/callables/callable-values.md` §Value application describes the
   general `call` protocol used by the stored function.
 
 ## Inherited boundaries and decisions

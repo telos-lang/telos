@@ -48,18 +48,18 @@ prepared: 2026-09-22
 
 ### 2.3 Normative specification convergence
 
-- `docs/specs/source-declarations.md`:
+- `docs/spec/lang/objects/source-declarations.md`:
   - Added `intrinsic` to reserved declaration keywords and `ImplementationKind::Intrinsic`.
   - Specified four-way mutually exclusive implementation modifier model.
   - Documented retirement of `@intrinsic` and preservation of `@primitive`.
-- `docs/specs/type-members.md`:
+- `docs/spec/lang/typing/type-members.md`:
   - Updated syntax examples to `intrinsic type ...`.
   - Defined intrinsic type members as pure compiler/semantic normalization with zero VM dispatch.
   - Aligned canonical integer indexing identity: `T[I]` and `T::At<I>` denote one Subscript member identity, with `At` as the named presentation alias.
   - Confirmed unparameterized trait-associated boundary (no GATs).
-- `docs/specs/universe.md`:
+- `docs/spec/universe/README.md`:
   - Aligned Universe metadata and intrinsic type member ownership.
-- `docs/specs/type-level-domains.md` & `docs/specs/structural-products.md`:
+- `docs/spec/lang/typing/type-level-domains.md` & `docs/spec/lang/product/recognized-products.md`:
   - Verified domain separation (`TypePack`, `LabeledTypePack`, `RecordRow`, `Type`).
   - Confirmed closed structural calculus, negative indexing, symbolic open-row mapping, and zero-product distinctions.
 

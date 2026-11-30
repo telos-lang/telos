@@ -1,0 +1,18 @@
+# TASK-0132 — Reproduce Universe unimplemented bootstrap EOF diagnostic
+
+## Scope
+
+Reproduce Universe unimplemented bootstrap EOF diagnostic. This ticket tracks one reported issue, test outcome, or design question. Current status is in [ticket.json](ticket.json); historical evidence is not a current reproduction.
+
+## Acceptance / next action
+
+Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.
+
+## Imported evidence
+
+- [E011-compile-no-diagnostics.md](../../../evidence/imported/errors/E011-compile-no-diagnostics.md)
+  Raw log only; historic syntax and paths may have changed.
+
+## Working notes
+
+Append new observations, decisions, commands and results to [LOG.md](LOG.md). Add ticket-specific files under this folder as needed.

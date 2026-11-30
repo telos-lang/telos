@@ -53,13 +53,13 @@ cover `factorial`.
 
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P27 walkthrough and handoff.
-- `docs/specs/numeric-math.md`, “Integer algorithms”.
+- `docs/spec/universe/math.md`, “Integer algorithms”.
 - `packages/universe/src/math/integer.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its integer
+`docs/spec/universe/math.md` is normative for `universe.math`. Its integer
 algorithm table specifies the exact factorial product and invalid negative
 input. The live method raises `ArgumentError` for negative input and computes
 the specified product for nonnegative `n`. This plan documents those facts;

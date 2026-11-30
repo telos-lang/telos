@@ -28,7 +28,7 @@ executable source, declaration, signature, import, or owner changed.
 
 ## Decisions and residual work
 
-- `docs/specs/numeric-math.md` specifies the floor-root result for
+- `docs/spec/universe/math.md` specifies the floor-root result for
   nonnegative input; the live method raises `ArgumentError` for negative
   input. The comment stays within those facts.
 - P25 required no consultation or plan amendment and makes no semantic or

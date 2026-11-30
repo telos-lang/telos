@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0015",
+  "area": "stdlib",
+  "title": "Buffered flush forgets unaccepted bytes",
+  "kind": "bug",
+  "status": "needs-triage",
+  "severity": "high",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "AUD-RUNTIME-007"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md",
+      "section": "",
+      "note": "Severity: High for data correctness. **Confirmed by source control flow; not executed.** Examined HEAD `1e22b57ff8cd0c61b12aeca4128671c9fabdef6e`. No source changes or tests in this slice.",
+      "original_path": "docs/audit/runtime-2026-09-07/AUD-RUNTIME-007-buffered-writer-flush-contract.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0015-buffered-flush-forgets-unaccepted-bytes"
+}

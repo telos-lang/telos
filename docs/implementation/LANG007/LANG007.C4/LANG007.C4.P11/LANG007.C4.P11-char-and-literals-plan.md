@@ -62,7 +62,7 @@ parser text combinators; those belong to P12.
 
 ### T1 — Normative contract and AST literal path
 
-- Own `docs/specs/objects/characters.md` and register it in the specification
+- Own `docs/spec/lang/objects/characters.md` and register it in the specification
   index.
 - Add a dedicated character token and AST expression carrying a validated
   scalar; do not reuse String or Int expressions.

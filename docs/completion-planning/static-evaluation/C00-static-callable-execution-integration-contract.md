@@ -5,7 +5,7 @@
 **Document type:** implementation integration contract  
 **Status:** proposed first implementation-plan artifact  
 **Primary implementation scope:** P2 phase 7, static callable execution, artifact publication, incremental invalidation, and `packages/measure` execution proof  
-**Normative authorities:** TDR-0100, `docs/specs/static-evaluation.md`, `docs/specs/source-declarations.md`, `docs/specs/compiler-artifacts/telosc.md`  
+**Normative authorities:** TDR-0100, `docs/spec/lang/typing/static-evaluation.md`, `docs/spec/lang/objects/source-declarations.md`, `docs/spec/compiler/telosc.md`
 **Implementation-plan authority:** `docs/implementation-spec/type-system-and-callables/plans/P2-static-data-and-const.md`
 
 ---
@@ -85,7 +85,7 @@ d70b637c  docs: record implementation progress and handoffs
 
 ### 3.1 Existing normative `const` model
 
-TDR-0100 and `docs/specs/static-evaluation.md` already establish:
+TDR-0100 and `docs/spec/lang/typing/static-evaluation.md` already establish:
 
 - static eligibility is a body property;
 - ordinary eligible callables may be inferred within one package;
@@ -1283,7 +1283,7 @@ A dedicated static-body section is required.
 At implementation landing:
 
 - register normative section tag `8` as `STATIC_BODIES`;
-- implement section schema `1` from `docs/specs/compiler-artifacts/telosc.md`;
+- implement section schema `1` from `docs/spec/compiler/telosc.md`;
 - enforce the specified validation limits and fail-closed decoder behavior;
 - preserve independent section/program schema versioning for future evolution.
 
@@ -1391,7 +1391,7 @@ C00 identifies specification gaps that must be patched before final implementati
 
 ## 25.1 Amendment A — execution-reachable helpers
 
-Amend `docs/specs/compiler-artifacts/telosc.md` and, if necessary, `docs/specs/static-evaluation.md` to state:
+Amend `docs/spec/compiler/telosc.md` and, if necessary, `docs/spec/lang/typing/static-evaluation.md` to state:
 
 > A foreign public `const` body may depend on non-public/inferred-static implementation helpers. Their executable bodies may be transported as artifact implementation dependencies without granting source visibility or external entry authority.
 
@@ -2190,8 +2190,8 @@ Recorded at the first implementation landing. This section tracks progress only;
 ## 39.1 Wave 1 contract finalization
 
 - Section 25 amendments A–E are applied to the normative text:
-  - `docs/specs/static-evaluation.md` §15.2: checked-call authority (Amendment C) and proof-incomplete dispatch (Amendment D); §15.3: execution-reachable helpers (Amendment A).
-  - `docs/specs/compiler-artifacts/telosc.md` Static bodies: exact callable program identity (Amendment E), direct body hash versus transitive execution identity (Amendment B), and the three artifact lanes of §13.3.
+  - `docs/spec/lang/typing/static-evaluation.md` §15.2: checked-call authority (Amendment C) and proof-incomplete dispatch (Amendment D); §15.3: execution-reachable helpers (Amendment A).
+  - `docs/spec/compiler/telosc.md` Static bodies: exact callable program identity (Amendment E), direct body hash versus transitive execution identity (Amendment B), and the three artifact lanes of §13.3.
 - Amendments describe target behavior. Their implementation is owned by A01 and A02, which are not started.
 
 ## 39.2 S01 declaration model (partial)

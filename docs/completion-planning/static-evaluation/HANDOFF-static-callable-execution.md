@@ -37,7 +37,7 @@ Read these authorities before editing:
 
 ```text
 AGENTS.md
-docs/specs/static-evaluation.md sections 15-19
+docs/spec/lang/typing/static-evaluation.md sections 15-19
 docs/implementation-spec/type-system-and-callables/plans/P2-static-data-and-const.md sections 5.6-5.10
 docs/implementation-spec/type-system-and-callables/static-callable-architecture.md
 docs/completion-planning/static-evaluation/C00-static-callable-execution-integration-contract.md

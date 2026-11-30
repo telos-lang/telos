@@ -59,7 +59,7 @@ concrete reusable collections
 
 This avoids a real semantic hazard. Because `Iterator => Iterable` is a derived conformance, placing eager `map`/`filter` defaults on `Iterable` and lazy defaults with the same selectors on `Iterator` would force a new trait-precedence/specialization rule. P5 must not invent such a rule. The universal path for an arbitrary reusable iterable is `source.iter.<iterator operation>`; core collections may retain ergonomic eager `source.map(...)` through inherent wrappers that delegate into iterator algorithms and materialize.
 
-Third, parallel `for` setup is no longer ambiguous. `docs/specs/iterator.md` states that all lane source expressions are evaluated exactly once, left-to-right, before traversal begins, and one iterator is then obtained from each lane. The current generalized compiler interleaves `source1 -> iterate1 -> source2 -> iterate2`. P5 must replace this with a two-phase preheader: evaluate/store every source left-to-right, then acquire/store every iterator left-to-right, then begin advancement.
+Third, parallel `for` setup is no longer ambiguous. `docs/spec/next/iteration/iterator.md` states that all lane source expressions are evaluated exactly once, left-to-right, before traversal begins, and one iterator is then obtained from each lane. The current generalized compiler interleaves `source1 -> iterate1 -> source2 -> iterate2`. P5 must replace this with a two-phase preheader: evaluate/store every source left-to-right, then acquire/store every iterator left-to-right, then begin advancement.
 
 Fourth, cursor retirement has one additional production dependency beyond `for`: `VM::has_iteration_protocol` still checks for `iterate(_)` and `iteratorValue(_)` to decide the generic positional `*` expansion lane. That dependency must be migrated or explicitly coordinated with the argument-expansion owner before cursor selectors are deleted. The replacement must not turn the VM into a trait solver.
 
@@ -147,7 +147,7 @@ telos-core/core/universe/src/scalar/string.telos
 telos-core/core/universe/src/collections/.telos
 
 docs/implementation/LANG005/support/core_trait_impls.telos
-docs/specs/objects/impl.md
+docs/spec/lang/objects/impl.md
 ```
 
 The analysis therefore has enough repository evidence to name the semantic ownership and lowering contracts for P5. What it does not have is permission to claim runtime verification without a checkout.
@@ -564,7 +564,7 @@ The semantic checker may obtain those proofs differently, but lowering receives 
 
 # 10. Evaluation-order requirements
 
-The canonical order is now closed by `docs/specs/iterator.md` and must be executable-test-visible.
+The canonical order is now closed by `docs/spec/next/iteration/iterator.md` and must be executable-test-visible.
 
 ### Single lane
 
@@ -1870,7 +1870,7 @@ The pass-2 closure agenda is resolved as follows.
 | Public-name transition | **CLOSED TO SEQUENCE.** Consumer-first migration; runtime classes/core identity removed late; final public names are traits; avoid unnecessary trait declaration identity churn. |
 | Boundedness ownership | **CLOSED.** Existing compiler subsystem remains owner; P5 updates its selector/mode propagation narrowly for canonical iterators and new adapters. |
 | Performance-critical defaults | **CLOSED TO REQUIREMENTS.** Source-authored defaults/stateful classes, no proof per item, no native-combinator explosion; fusion is follow-on optimization. |
-| Current docs/spec reconciliation | **CLOSED TO CENSUS.** Canonical `docs/specs/iterator.md` wins; current cursor guides/specs/LSP/comments update; historical docs remain historical/superseded. |
+| Current docs/spec reconciliation | **CLOSED TO CENSUS.** Canonical `docs/spec/next/iteration/iterator.md` wins; current cursor guides/specs/LSP/comments update; historical docs remain historical/superseded. |
 | Requirement traceability | **CLOSED.** Pass-3 requirements add discriminating coverage through P5-CV-115 and define the implementation sequence needed for the next planning turn. |
 
 ## Final readiness assessment

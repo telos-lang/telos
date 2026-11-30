@@ -231,20 +231,20 @@ docs/decisions/accepted/0089-intrinsic-is-a-first-class-implementation-keyword.m
 ### 4.4 Normative specifications
 
 ```text
-docs/specs/type-level-domains.md
-docs/specs/type-members.md
-docs/specs/structural-products.md
-docs/specs/generic-constraints.md
-docs/specs/associated-types.md
-docs/specs/source-declarations.md
-docs/specs/objects/impl.md
-docs/specs/objects/traits.md
-docs/specs/universe.md
-docs/specs/objects/values.md
-docs/specs/vm/products.md
-docs/specs/vm/values-and-objects.md
-docs/specs/callables/INDEX.md
-docs/specs/callables/dispatch.md
+docs/spec/lang/typing/type-level-domains.md
+docs/spec/lang/typing/type-members.md
+docs/spec/lang/product/recognized-products.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/typing/associated-types.md
+docs/spec/lang/objects/source-declarations.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/objects/traits.md
+docs/spec/universe/README.md
+docs/spec/lang/objects/values.md
+docs/spec/arch/data-representation/README.md
+docs/spec/arch/data-representation/01-value-representation.md
+docs/spec/lang/callables/INDEX.md
+docs/spec/lang/dispatch/README.md
 ```
 
 P3 should not perform another broad specification rewrite. These are read authority unless an integration defect reveals a stale P2 statement.

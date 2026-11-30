@@ -24,7 +24,7 @@ not run. Shadow semantic linking remains unverified and runtime parity remains
 blocked. Keep the C9 gate unverified.
 
 Next is `UNIV002.C2.P34`, a Category A comment update for
-`FloatReduction.sum`, grounded in `docs/specs/numeric-math.md` §3. It may state
+`FloatReduction.sum`, grounded in `docs/spec/universe/math.md` §3. It may state
 the compensated finite-Float sum, zero for empty input,
 `ArgumentError` for non-finite inputs, and `NumericalRangeError` for a
 non-finite result. Preserve the method, its algorithm, and the owner. Exclude

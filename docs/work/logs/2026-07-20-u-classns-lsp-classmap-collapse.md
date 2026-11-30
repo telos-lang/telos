@@ -5,7 +5,7 @@
 - Realizes: [U-CLASSNS implementation-spec.md](../forge/units/U-CLASSNS/implementation-spec.md)
   §8 ("LSP — collapse, do not just re-key"), the last unbuilt piece of
   [TDR-0053](../../decisions/accepted/0053-classes-are-closed.md)
-- Closes: [`docs/deferred/class-sealing-followups.md`](../deferred/class-sealing-followups.md)
+- Closes: [`docs/deferred/class-sealing-followups.md`](../../tasks/evidence/imported/deferred/class-sealing-followups.md)
   item 7, filed earlier the same day
 - Related: [2026-07-20-u-classclose-two-issues-and-five-restored-tests.md](2026-07-20-u-classclose-two-issues-and-five-restored-tests.md)
   (the VM half this completes)

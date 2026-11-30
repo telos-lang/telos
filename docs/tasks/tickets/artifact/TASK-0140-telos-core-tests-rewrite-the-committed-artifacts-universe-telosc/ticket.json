@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0140",
+  "area": "artifact",
+  "title": "telos-core tests rewrite the committed `artifacts/universe.telosc`",
+  "kind": "failure",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "F-007"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/failures/issues/F-007-universe-artifact-rebuilt.md",
+      "section": "",
+      "note": "**Status:** resolved (`352e7e8dd`, option A). The cause (stale fingerprints after the signature-hash change) is probable, not confirmed. The regenerated artifact is committed with that change, and a re-run of `canonical-bootstrap-stack` leaves its hash unchanged.\nAfter a `telos-core` test run, `git status` shows `M artifacts/universe.telosc`. No source file for the artifact was edited.",
+      "original_path": "docs/failures/issues/F-007-universe-artifact-rebuilt.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0140-telos-core-tests-rewrite-the-committed-artifacts-universe-telosc"
+}

@@ -35,7 +35,7 @@ TDR-0081
 LANG005.C1.P1 plan
 LANG005.C1.P1 diagnosis / completion guidance
 LANG005.C1.P3 plan — for boundary awareness only, NOT implementation
-docs/internals/data-representation/
+docs/spec/arch/data-representation/
 ```
 
 The P2 plan is the implementation checklist.
@@ -121,7 +121,7 @@ telos-core/src/compiler/lib/scope.rs
 
 telos-core/src/bytecode.rs
 
-docs/internals/data-representation/
+docs/spec/arch/data-representation/
 ```
 
 Also inspect the final P1 regression tests.

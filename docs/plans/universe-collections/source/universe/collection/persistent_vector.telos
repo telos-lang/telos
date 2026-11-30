@@ -1,0 +1,857 @@
+//! Architectural source draft: runtime-sized persistent indexed vector.
+//!
+//! `PersistentVector<T>` is distinct from the existing `Vector<T,N>`: N is
+//! part of Vector's static type identity, while this type has runtime length.
+//! The reference representation is a 32-way persistent trie plus a <=32-value
+//! tail. It exists partly to validate that FrozenStorage/BoundedStorage are
+//! genuinely reusable beyond B-tree nodes.
+
+from .btree_storage import FrozenStorage, BoundedStorage
+from universe.iteration import Iter, Iterate
+from universe.operators import Index
+from universe.diagnostic.argument import IndexError
+
+const PV_BRANCH: Int = 32
+
+/// Immutable internal node in the persistent-vector trie.
+data PersistentVectorNode<T> {
+  /// Leaf chunk containing up to 32 logical values.
+  Leaf(_ values: FrozenStorage<T>)
+
+  /// Internal node containing up to 32 child nodes.
+  Branch(_ children: FrozenStorage<PersistentVectorNode<T>>)
+}
+
+/// Recursive result when appending one full leaf to the right edge.
+data PersistentVectorPush<T> {
+  /// The updated subtree still fits at its current height.
+  Updated(_ node: PersistentVectorNode<T>)
+
+  /// The subtree overflowed and must be represented by two siblings.
+  Overflow(
+    _ left: PersistentVectorNode<T>,
+    _ right: PersistentVectorNode<T>
+  )
+}
+
+/// Normalized root/height pair after persistent right-edge removal.
+data PersistentVectorRoot<T>(
+  root: Option<PersistentVectorNode<T>>,
+  height: Int
+)
+
+impl<T> PersistentVectorNode<T> {
+  /// Number of direct slots owned by this node.
+  Self.slotCount(_ node: PersistentVectorNode<T>) -> Int {
+    match node {
+      PersistentVectorNode::Leaf(values) => return values.size
+      PersistentVectorNode::Branch(children) => return children.size
+    }
+  }
+
+  /// Returns 32 raised to `exponent` using ordinary integer arithmetic.
+  ///
+  /// This keeps the reference algorithm independent of bit-shift syntax. C05
+  /// may specialize branch-index arithmetic for the fixed power-of-two fanout.
+  Self.power(_ exponent: Int) -> Int {
+    let mut result = 1
+    let mut i = 0
+    while i < exponent {
+      result = result * PV_BRANCH
+      i = i + 1
+    }
+    return result
+  }
+
+  /// Reads `index` from a subtree whose root has `height` levels.
+  ///
+  /// A leaf has height 1.
+  Self.at(
+    _ node: PersistentVectorNode<T>,
+    _ index: Int,
+    _ height: Int
+  ) -> T {
+    match node {
+      PersistentVectorNode::Leaf(values) => {
+        return values.rawAt(index)
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        let childSpan = PersistentVectorNode.power(height - 1)
+        let childIndex = index ~/ childSpan
+        let childOffset = index % childSpan
+        return PersistentVectorNode.at(
+          children.rawAt(childIndex),
+          childOffset,
+          height - 1
+        )
+      }
+    }
+  }
+
+  /// Path-copies one indexed value replacement.
+  Self.setting(
+    _ node: PersistentVectorNode<T>,
+    _ index: Int,
+    _ height: Int,
+    _ value: T
+  ) -> PersistentVectorNode<T> {
+    match node {
+      PersistentVectorNode::Leaf(values) => {
+        let mutable = values.thaw(PV_BRANCH)
+        mutable.rawSet(index, value)
+        return PersistentVectorNode<T>::Leaf(mutable.freeze)
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        let childSpan = PersistentVectorNode.power(height - 1)
+        let childIndex = index ~/ childSpan
+        let childOffset = index % childSpan
+        let child = children.rawAt(childIndex)
+        let updated = PersistentVectorNode.setting(
+          child,
+          childOffset,
+          height - 1,
+          value
+        )
+        let mutable = children.thaw(PV_BRANCH)
+        mutable.rawSet(childIndex, updated)
+        return PersistentVectorNode<T>::Branch(mutable.freeze)
+      }
+    }
+  }
+
+  /// Creates a one-child branch at the same logical level as `child`'s parent.
+  Self.singletonBranch(
+    _ child: PersistentVectorNode<T>
+  ) -> PersistentVectorNode<T> {
+    let children = BoundedStorage<PersistentVectorNode<T>>(PV_BRANCH)
+    children.rawPush(child)
+    return PersistentVectorNode<T>::Branch(children.freeze)
+  }
+
+  /// Returns the rightmost full leaf values in this subtree.
+  Self.rightmostLeaf(
+    _ node: PersistentVectorNode<T>,
+    _ height: Int
+  ) -> FrozenStorage<T> {
+    match node {
+      PersistentVectorNode::Leaf(values) => {
+        if height != 1 {
+          throw Error("PersistentVector invariant violated: leaf height mismatch")
+        }
+        return values
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        if height <= 1 or children.size == 0 {
+          throw Error("PersistentVector invariant violated: malformed branch")
+        }
+        return PersistentVectorNode.rightmostLeaf(
+          children.rawAt(children.size - 1),
+          height - 1
+        )
+      }
+    }
+  }
+
+  /// Returns this subtree without its rightmost leaf.
+  ///
+  /// `None` means the subtree became empty. Any now-singleton root collapse is
+  /// handled by the owning PersistentVector, not recursively here.
+  Self.removingRightmostLeaf(
+    _ node: PersistentVectorNode<T>,
+    _ height: Int
+  ) -> Option<PersistentVectorNode<T>> {
+    if height == 1 {
+      match node {
+        PersistentVectorNode::Leaf(_) => return Option::None
+        _ => throw Error("PersistentVector invariant violated: branch at leaf height")
+      }
+    }
+
+    match node {
+      PersistentVectorNode::Leaf(_) => {
+        throw Error("PersistentVector invariant violated: leaf above height 1")
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        let lastIndex = children.size - 1
+        let updated = PersistentVectorNode.removingRightmostLeaf(
+          children.rawAt(lastIndex),
+          height - 1
+        )
+        let mutable = children.thaw(PV_BRANCH)
+
+        match updated {
+          Option::Some(child) => { mutable.rawSet(lastIndex, child) }
+          Option::None => { mutable.rawRemove(at: lastIndex) }
+        }
+
+        if mutable.size == 0 { return Option::None }
+        return Option::Some(PersistentVectorNode<T>::Branch(mutable.freeze))
+      }
+    }
+  }
+
+  /// Counts represented values while validating node shape and depth.
+  ///
+  /// Every promoted leaf must contain exactly 32 values; partial values live
+  /// only in PersistentVector's tail.
+  Self.validate(
+    _ node: PersistentVectorNode<T>,
+    _ height: Int,
+    isRoot: Bool
+  ) -> Int {
+    match node {
+      PersistentVectorNode::Leaf(values) => {
+        if height != 1 {
+          throw Error("PersistentVector invariant violated: leaf depth mismatch")
+        }
+        if values.size != PV_BRANCH {
+          throw Error("PersistentVector invariant violated: promoted leaf is not full")
+        }
+        return values.size
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        if height <= 1 {
+          throw Error("PersistentVector invariant violated: branch at leaf height")
+        }
+        if children.size < 1 or children.size > PV_BRANCH {
+          throw Error("PersistentVector invariant violated: branch child count")
+        }
+        // A non-root one-child branch may occur on the structurally sparse
+        // right edge after height growth and is therefore legal.
+        let mut total = 0
+        let mut i = 0
+        while i < children.size {
+          total = total + PersistentVectorNode.validate(
+            children.rawAt(i),
+            height - 1,
+            false
+          )
+          i = i + 1
+        }
+        return total
+      }
+    }
+  }
+
+  /// Appends one full leaf to the right edge of this subtree.
+  ///
+  /// `height` is the current node height. Overflow returns two sibling roots
+  /// of the same height, allowing the caller to propagate one level upward.
+  Self.pushLeaf(
+    _ node: PersistentVectorNode<T>,
+    _ height: Int,
+    _ leaf: PersistentVectorNode<T>
+  ) -> PersistentVectorPush<T> {
+    if height == 1 {
+      return PersistentVectorPush<T>::Overflow(node, leaf)
+    }
+
+    match node {
+      PersistentVectorNode::Leaf(_) => {
+        throw Error("PersistentVector invariant violated: leaf above height 1")
+      }
+
+      PersistentVectorNode::Branch(children) => {
+        let lastIndex = children.size - 1
+        let last = children.rawAt(lastIndex)
+
+        match PersistentVectorNode.pushLeaf(last, height - 1, leaf) {
+          PersistentVectorPush::Updated(updatedChild) => {
+            let mutable = children.thaw(PV_BRANCH)
+            mutable.rawSet(lastIndex, updatedChild)
+            return PersistentVectorPush<T>::Updated(
+              PersistentVectorNode<T>::Branch(mutable.freeze)
+            )
+          }
+
+          PersistentVectorPush::Overflow(leftChild, rightChild) => {
+            let mutable = children.thaw(PV_BRANCH)
+            mutable.rawSet(lastIndex, leftChild)
+
+            if mutable.size < PV_BRANCH {
+              mutable.rawPush(rightChild)
+              return PersistentVectorPush<T>::Updated(
+                PersistentVectorNode<T>::Branch(mutable.freeze)
+              )
+            }
+
+            // The current branch is full after replacing its last child. Keep
+            // it as the left sibling and wrap the propagated right child in a
+            // one-child branch of the same height.
+            let left = PersistentVectorNode<T>::Branch(mutable.freeze)
+            let right = PersistentVectorNode.singletonBranch(rightChild)
+            return PersistentVectorPush<T>::Overflow(left, right)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Runtime-sized persistent indexed sequence.
+///
+/// Values are stored in a 32-way structurally shared trie plus a small tail.
+/// Appending normally copies only the tail; a full tail is promoted through
+/// the right spine. Indexed replacement copies one node per trie level.
+///
+/// This type does not replace [`Vector<T,N>`], whose exact static extent is
+/// part of its type.
+///
+/// @typeparam T — Element type.
+export class PersistentVector<T> is Value {
+  _size: Int
+  _height: Int
+  _root: Option<PersistentVectorNode<T>>
+  _tail: FrozenStorage<T>
+
+  /// Constructs the canonical empty persistent vector.
+  init Self() {
+    super()
+    _size = 0
+    _height = 0
+    _root = Option::None
+    _tail = FrozenStorage<T>.empty()
+  }
+
+  private init Self.state(
+    size: Int,
+    height: Int,
+    root: Option<PersistentVectorNode<T>>,
+    tail: FrozenStorage<T>
+  ) {
+    super()
+    _size = size
+    _height = height
+    _root = root
+    _tail = tail
+  }
+
+  /// Number of logical elements. O(1).
+  size -> Int = _size
+
+  /// Whether this vector contains no elements. O(1).
+  isEmpty -> Bool = _size == 0
+
+  /// Index at which the current tail begins.
+  internal tailOffset -> Int = _size - _tail.size
+
+  /// Removes redundant one-child roots after right-edge deletion.
+  private Self.normalizeRoot(
+    _ root: Option<PersistentVectorNode<T>>,
+    _ height: Int
+  ) -> PersistentVectorRoot<T> {
+    let mut current = root
+    let mut currentHeight = height
+
+    while currentHeight > 1 {
+      match current {
+        Option::None => {
+          return PersistentVectorRoot<T>(
+            root: Option::None,
+            height: 0
+          )
+        }
+
+        Option::Some(node) => {
+          match node {
+            PersistentVectorNode::Branch(children) => {
+              if children.size == 1 {
+                current = Option::Some(children.rawAt(0))
+                currentHeight = currentHeight - 1
+              } else {
+                return PersistentVectorRoot<T>(
+                  root: current,
+                  height: currentHeight
+                )
+              }
+            }
+
+            PersistentVectorNode::Leaf(_) => {
+              throw Error("PersistentVector invariant violated: leaf root height mismatch")
+            }
+          }
+        }
+      }
+    }
+
+    if current.isNone {
+      return PersistentVectorRoot<T>(root: Option::None, height: 0)
+    }
+    return PersistentVectorRoot<T>(root: current, height: currentHeight)
+  }
+
+  /// Returns the element at `index`, supporting negative indices.
+  ///
+  /// Trie access is O(log_32 n); tail access is O(1).
+  get(_ index: Int) -> Option<T> {
+    let mut normalized = index
+    if normalized < 0 { normalized = _size + normalized }
+    if normalized < 0 or normalized >= _size { return Option::None }
+
+    let tailStart = tailOffset
+    if normalized >= tailStart {
+      return Option::Some(_tail.rawAt(normalized - tailStart))
+    }
+
+    match _root {
+      Option::None => {
+        throw Error("PersistentVector invariant violated: indexed value has no root")
+      }
+      Option::Some(root) => {
+        return Option::Some(PersistentVectorNode.at(root, normalized, _height))
+      }
+    }
+  }
+
+  /// Returns a vector with `value` appended.
+  ///
+  /// Appending into a non-full tail copies at most 32 values. Promoting a full
+  /// tail path-copies only the right trie spine.
+  appending(_ value: T) -> PersistentVector<T> {
+    if _tail.size < PV_BRANCH {
+      let tail = _tail.thaw(PV_BRANCH)
+      tail.rawPush(value)
+      return PersistentVector<T>.state(
+        size: _size + 1,
+        height: _height,
+        root: _root,
+        tail: tail.freeze
+      )
+    }
+
+    let fullLeaf = PersistentVectorNode<T>::Leaf(_tail)
+    let nextTail = BoundedStorage<T>(PV_BRANCH)
+    nextTail.rawPush(value)
+
+    match _root {
+      Option::None => {
+        return PersistentVector<T>.state(
+          size: _size + 1,
+          height: 1,
+          root: Option::Some(fullLeaf),
+          tail: nextTail.freeze
+        )
+      }
+
+      Option::Some(root) => {
+        match PersistentVectorNode.pushLeaf(root, _height, fullLeaf) {
+          PersistentVectorPush::Updated(updated) => {
+            return PersistentVector<T>.state(
+              size: _size + 1,
+              height: _height,
+              root: Option::Some(updated),
+              tail: nextTail.freeze
+            )
+          }
+
+          PersistentVectorPush::Overflow(left, right) => {
+            let children = BoundedStorage<PersistentVectorNode<T>>(PV_BRANCH)
+            children.rawPush(left)
+            children.rawPush(right)
+            return PersistentVector<T>.state(
+              size: _size + 1,
+              height: _height + 1,
+              root: Option::Some(PersistentVectorNode<T>::Branch(children.freeze)),
+              tail: nextTail.freeze
+            )
+          }
+        }
+      }
+    }
+  }
+
+  /// Returns a vector replacing the element at `index`.
+  ///
+  /// @raises IndexError — If the normalized index is out of bounds.
+  setting(_ value: T, at index: Int) -> PersistentVector<T> {
+    let mut normalized = index
+    if normalized < 0 { normalized = _size + normalized }
+    if normalized < 0 or normalized >= _size {
+      throw IndexError("PersistentVector setting index out of bounds")
+    }
+
+    let tailStart = tailOffset
+    if normalized >= tailStart {
+      let tail = _tail.thaw(PV_BRANCH)
+      tail.rawSet(normalized - tailStart, value)
+      return PersistentVector<T>.state(
+        size: _size,
+        height: _height,
+        root: _root,
+        tail: tail.freeze
+      )
+    }
+
+    match _root {
+      Option::None => {
+        throw Error("PersistentVector invariant violated: tree update has no root")
+      }
+      Option::Some(root) => {
+        return PersistentVector<T>.state(
+          size: _size,
+          height: _height,
+          root: Option::Some(
+            PersistentVectorNode.setting(root, normalized, _height, value)
+          ),
+          tail: _tail
+        )
+      }
+    }
+  }
+
+  /// Returns the final element, or `None` when empty.
+  last -> Option<T> {
+    if _size == 0 { return Option::None }
+    return Option::Some(_tail.rawAt(_tail.size - 1))
+  }
+
+  /// Returns this vector without its final element.
+  ///
+  /// Empty vectors are semantic no-ops. Removing from a multi-element tail
+  /// copies only that tail. When a one-element tail empties, the rightmost full
+  /// trie leaf becomes the new tail and the root spine is path-copied/collapsed.
+  removingLast -> PersistentVector<T> {
+    if _size == 0 { return self }
+
+    if _tail.size > 1 {
+      let tail = _tail.thaw(PV_BRANCH)
+      tail.rawRemove(at: tail.size - 1)
+      return PersistentVector<T>.state(
+        size: _size - 1,
+        height: _height,
+        root: _root,
+        tail: tail.freeze
+      )
+    }
+
+    match _root {
+      Option::None => return PersistentVector<T>()
+
+      Option::Some(root) => {
+        let nextTail = PersistentVectorNode.rightmostLeaf(root, _height)
+        let pruned = PersistentVectorNode.removingRightmostLeaf(root, _height)
+        let normalized = PersistentVector<T>.normalizeRoot(pruned, _height)
+
+        return PersistentVector<T>.state(
+          size: _size - 1,
+          height: normalized.height,
+          root: normalized.root,
+          tail: nextTail
+        )
+      }
+    }
+  }
+
+  /// Validates trie depth, full promoted leaves, and logical cardinality.
+  ///
+  /// This internal hook is intended for focused/property tests.
+  internal validateInvariants -> Unit {
+    if _size < 0 {
+      throw Error("PersistentVector invariant violated: negative size")
+    }
+
+    if _size == 0 {
+      if _height != 0 or _root.isSome or _tail.size != 0 {
+        throw Error("PersistentVector invariant violated: malformed empty state")
+      }
+      return ()
+    }
+
+    if _tail.size < 1 or _tail.size > PV_BRANCH {
+      throw Error("PersistentVector invariant violated: tail size")
+    }
+
+    let expectedTreeValues = tailOffset
+    match _root {
+      Option::None => {
+        if _height != 0 or expectedTreeValues != 0 {
+          throw Error("PersistentVector invariant violated: missing tree")
+        }
+      }
+
+      Option::Some(root) => {
+        if _height < 1 {
+          throw Error("PersistentVector invariant violated: root with zero height")
+        }
+        let treeValues = PersistentVectorNode.validate(root, _height, true)
+        if treeValues != expectedTreeValues {
+          throw Error("PersistentVector invariant violated: tree cardinality")
+        }
+      }
+    }
+
+    if expectedTreeValues + _tail.size != _size {
+      throw Error("PersistentVector invariant violated: size decomposition")
+    }
+  }
+
+  /// Internal immutable root access for the leaf-chunk iterator.
+  internal rootNode -> Option<PersistentVectorNode<T>> = _root
+
+  /// Internal immutable tail access for the leaf-chunk iterator.
+  internal tailStorage -> FrozenStorage<T> = _tail
+
+  /// Returns an O(n) iterator over logical element order.
+  ///
+  /// The cursor traverses each promoted leaf once and then the tail. It never
+  /// calls indexed `get` per element, so full traversal is O(n) with
+  /// O(branch-factor × tree-height) bounded stack state.
+  iter -> PersistentVectorIter<T> = PersistentVectorIter<T>(self)
+}
+
+/// Leaf-chunk cursor for `PersistentVector`.
+///
+/// Branch children are pushed right-to-left onto a LIFO stack, causing leaves
+/// to be visited left-to-right. Each trie node is expanded once; after the
+/// promoted leaves are exhausted the cursor yields the vector's partial tail.
+export class PersistentVectorIter<T> {
+  mut _pending: List<PersistentVectorNode<T>>
+  mut _leaf: Option<FrozenStorage<T>>
+  mut _leafIndex: Int
+  _tail: FrozenStorage<T>
+  mut _tailIndex: Int
+  mut _done: Bool
+
+  /// Creates a cursor before the first logical element.
+  init Self(_ source: PersistentVector<T>) {
+    _pending = List<PersistentVectorNode<T>>()
+    match source.rootNode {
+      Option::Some(root) => { _pending.append(root) }
+      Option::None => {}
+    }
+    _leaf = Option::None
+    _leafIndex = 0
+    _tail = source.tailStorage
+    _tailIndex = 0
+    _done = false
+  }
+
+  /// Loads the next promoted leaf, if any.
+  private loadNextLeaf -> Bool {
+    while _pending.size > 0 {
+      let node = _pending.popLast.unwrap
+
+      match node {
+        PersistentVectorNode::Leaf(values) => {
+          _leaf = Option::Some(values)
+          _leafIndex = 0
+          return true
+        }
+
+        PersistentVectorNode::Branch(children) => {
+          // LIFO traversal: push the rightmost child first.
+          let mut i = children.size
+          while i > 0 {
+            i = i - 1
+            _pending.append(children.rawAt(i))
+          }
+        }
+      }
+    }
+    return false
+  }
+
+  /// Returns the next element in logical index order.
+  next -> Option<T> {
+    if _done { return Option::None }
+
+    while true {
+      match _leaf {
+        Option::Some(values) => {
+          if _leafIndex < values.size {
+            let value = values.rawAt(_leafIndex)
+            _leafIndex = _leafIndex + 1
+            return Option::Some(value)
+          }
+          _leaf = Option::None
+        }
+        Option::None => {}
+      }
+
+      if loadNextLeaf {
+        continue
+      }
+
+      if _tailIndex < _tail.size {
+        let value = _tail.rawAt(_tailIndex)
+        _tailIndex = _tailIndex + 1
+        return Option::Some(value)
+      }
+
+      _done = true
+      return Option::None
+    }
+  }
+}
+
+/// Mutable correctness peer for `PersistentVector`.
+///
+/// The initial representation stores one persistent value and replaces it only
+/// after a complete successful update. This gives strong failure atomicity and
+/// a simple fail-fast mutation-version contract. C05 may later use exclusive
+/// mutable trie/tail storage without changing this API.
+export class MutPersistentVector<T> is Object {
+  mut _value: PersistentVector<T>
+  mut _mutationVersion: Int
+
+  /// Constructs an empty mutable vector.
+  init Self() {
+    _value = PersistentVector<T>()
+    _mutationVersion = 0
+  }
+
+  /// Creates an independent mutable peer from a persistent vector.
+  internal init Self.fromPersistent(_ value: PersistentVector<T>) {
+    _value = value
+    _mutationVersion = 0
+  }
+
+  /// Number of logical elements.
+  size -> Int = _value.size
+
+  /// Whether this vector is empty.
+  isEmpty -> Bool = _value.isEmpty
+
+  /// Returns the element at `index`, supporting the persistent peer's indexing.
+  get(_ index: Int) -> Option<T> = _value.get(index)
+
+  /// Final element, or `None` when empty.
+  last -> Option<T> = _value.last
+
+  /// Appends one value and advances the mutation version exactly once.
+  append(_ value: T) -> Unit {
+    let updated = _value.appending(value)
+    _value = updated
+    _mutationVersion = _mutationVersion + 1
+  }
+
+  /// Replaces an existing element.
+  ///
+  /// A `===`-identical replacement is a semantic no-op and does not invalidate
+  /// active iterators.
+  set(_ value: T, at index: Int) -> Unit {
+    let current = _value.get(index)
+    match current {
+      Option::None => {
+        // Reuse persistent peer validation/error semantics.
+        let _ = _value.setting(value, at: index)
+      }
+      Option::Some(existing) => {
+        if existing === value { return () }
+        let updated = _value.setting(value, at: index)
+        _value = updated
+        _mutationVersion = _mutationVersion + 1
+      }
+    }
+  }
+
+  /// Removes and returns the final value.
+  ///
+  /// Empty pop is a semantic no-op and does not invalidate iterators.
+  popLast -> Option<T> {
+    let previous = _value.last
+    if previous.isNone { return Option::None }
+
+    let updated = _value.removingLast
+    _value = updated
+    _mutationVersion = _mutationVersion + 1
+    return previous
+  }
+
+  /// Removes all values. Clearing an empty vector is a semantic no-op.
+  clear -> Unit {
+    if _value.isEmpty { return () }
+    _value = PersistentVector<T>()
+    _mutationVersion = _mutationVersion + 1
+  }
+
+  /// Returns the current persistent value in O(1) for the correctness wrapper.
+  freeze -> PersistentVector<T> = _value
+
+  /// Internal monotonic version captured by mutable iterators.
+  internal mutationVersion -> Int = _mutationVersion
+
+  /// Fails when `expected` is stale.
+  internal assertVersion(_ expected: Int) -> Unit {
+    if _mutationVersion != expected {
+      throw Error("MutPersistentVector mutated during iteration")
+    }
+  }
+
+  /// Returns a fail-fast logical-order iterator.
+  iter -> MutPersistentVectorIter<T> = MutPersistentVectorIter<T>(self)
+
+  /// Internal persistent snapshot used by iterator construction.
+  internal persistentValue -> PersistentVector<T> = _value
+}
+
+/// Fail-fast cursor over `MutPersistentVector`.
+///
+/// The inner cursor walks the immutable persistent root captured at creation,
+/// while the outer version guard prevents mutation from being silently hidden
+/// by that snapshot.
+export class MutPersistentVectorIter<T> {
+  _source: MutPersistentVector<T>
+  _version: Int
+  _inner: PersistentVectorIter<T>
+  mut _done: Bool
+
+  init Self(_ source: MutPersistentVector<T>) {
+    _source = source
+    _version = source.mutationVersion
+    _inner = source.persistentValue.iter
+    _done = false
+  }
+
+  next -> Option<T> {
+    if _done { return Option::None }
+    _source.assertVersion(_version)
+
+    let value = _inner.next
+    if value.isNone { _done = true }
+    return value
+  }
+}
+
+impl<T> Iter for MutPersistentVectorIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for MutPersistentVector<T> {
+  type Item = T
+  type Cursor = MutPersistentVectorIter<T>
+
+  iter -> MutPersistentVectorIter<T> = MutPersistentVectorIter<T>(self)
+}
+
+impl<T> PersistentVector<T> {
+  /// Returns an independent mutable peer retaining this vector's contents.
+  thaw -> MutPersistentVector<T> = MutPersistentVector<T>.fromPersistent(self)
+}
+
+impl<T> Iter for PersistentVectorIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for PersistentVector<T> {
+  type Item = T
+  type Cursor = PersistentVectorIter<T>
+
+  iter -> PersistentVectorIter<T> = PersistentVectorIter<T>(self)
+}
+
+impl<T> Index<Int> for PersistentVector<T> {
+  type Output = T
+
+  [_ index: Int] -> T {
+    match get(index) {
+      Option::Some(value) => return value
+      Option::None => throw IndexError("PersistentVector index out of bounds")
+    }
+  }
+}

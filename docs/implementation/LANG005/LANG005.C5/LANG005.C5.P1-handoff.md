@@ -80,7 +80,7 @@ coupling.
 
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-CHECKPOINT.md`
 - `docs/implementation/LANG005/LANG005.C5/LANG005.C5-GUIDANCE.md`
-- `docs/specs/objects/traits.md`
+- `docs/spec/lang/objects/traits.md`
 - `telos-semantic/src/traits.rs`
 - `telos-semantic/src/impls.rs`
 - `telos-semantic/src/identity.rs`

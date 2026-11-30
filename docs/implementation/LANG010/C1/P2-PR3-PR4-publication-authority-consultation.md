@@ -31,7 +31,7 @@ where current evidence is recorded below.
 - Worktree: `/Users/altunhasanli/.codex/worktrees/proof-refinement-measure/telos`.
 - Branch: `codex/proof-refinement-measure-integration`; starting HEAD and
   upstream at handoff: `04e600bb9b53ac38325e701e7276560ad1a21434`.
-- Task changes are uncommitted. `docs/buildwork/considering/proposal-5.md` is
+- Task changes are uncommitted. `docs/work/history/buildwork/considering/proposal-5.md` is
   unrelated and both staged and modified (`AM`); preserve both states. The
   main worktree also contains unrelated changes. Do not merge to `main`.
 - Keep `artifacts/universe.telosc` untouched. Its SHA-256 remains

@@ -69,7 +69,7 @@ See INC-C3-20 §§5–14 for the detailed source-range, product, and attempt rec
 
 ## 8. Scoped implementation diff
 
-None. This is a decision packet only. The earlier T13 focused-matrix changes are recorded in the checkpoint/walkthrough and already pushed. The unrelated user edit to `docs/specs/tuple-and-record-typing.md` remains untouched.
+None. This is a decision packet only. The earlier T13 focused-matrix changes are recorded in the checkpoint/walkthrough and already pushed. The unrelated user edit to `docs/spec/lang/typing/tuple-and-record-typing.md` remains untouched.
 
 ## 9. Evidence
 

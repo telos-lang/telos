@@ -23,7 +23,7 @@ verification:  UNVERIFIED | FOCUSED_TESTED | BASELINE_BLOCKED | RELEASE_COMPLETE
 ## 1. Objective and boundary
 
 Implement the ratified decisions in the compiler, VM, metadata, and Universe sources so
-that the normative specifications hold. The specifications in [`docs/specs/`](../../specs/README.md)
+that the normative specifications hold. The specifications in [`docs/specs/`](../../spec/README.md)
 win over every plan and draft here.
 
 Owns: Rust changes in `telos-ast`, `telos-semantic`, `telos-type-meta`, `telos-core`;
@@ -123,11 +123,11 @@ Verify before the affected plan is written. Record the answer here.
 | Gap | Owner spec | Blocks |
 |---|---|---|
 | SG-P1-1 … SG-P1-4 | [P1 plan](plans/P1-classifiers-kinds-and-packs.md) §11 | normative gaps resolved 2026-10-30 in `universe.md`, `type-level-domains.md`, `generic-constraints.md`, `structural-products.md`, and `type-members.md`; registry gate remains unrun |
-| Conformance rows for type-tests §4.4, §28.1, §28.2; §35 diagnostics; cross-surface invariant | [Type Tests](../../specs/typing/type-tests.md) | normative closure applied 2026-10-30; TDR-0103 closes the `Testable`/`TypeTest` conflict. P5 implementation and agreement gates remain. |
+| Conformance rows for type-tests §4.4, §28.1, §28.2; §35 diagnostics; cross-surface invariant | [Type Tests](../../spec/lang/typing/type-tests.md) | normative closure applied 2026-10-30; TDR-0103 closes the `Testable`/`TypeTest` conflict. P5 implementation and agreement gates remain. |
 | Kind-aware module-holder ancestry, lexical `&clamp(…)`, module-function reflection, qualified dispatch, and `CallFunction` validation | `callables/functions.md`, `references.md`, `families.md`, `reflection.md`, `dispatch.md`, `vm/bytecodes.md` | Normative closure applied; P3 implementation remains, including root/nested package ancestry and artifact round-trip tests. P3 T5 is unblocked. |
 | `LoadTypeConst`, `TypeTestPlan`, `TypeTestValue` bytecode contracts | `vm/bytecodes.md` | P4 and P5; `CallFunction` is specified for P3 |
 | `ValueTag::TypeForm` and intern tables | `vm/values-and-objects.md` | P4 |
-| Top-level `fn` and expression-position `module` grammar | [Module Functions](../../specs/callables/functions.md) §§Declaration and Calls | Normative grammar already specified; parser implementation belongs to P3 |
+| Top-level `fn` and expression-position `module` grammar | [Module Functions](../../spec/lang/callables/functions.md) §§Declaration and Calls | Normative grammar already specified; parser implementation belongs to P3 |
 | Catalog entries: `domain.*` (including `invalid-classifier`, `unbound-reference`), `static.*`, `const.*`, `call.*`, `declaration.fn-not-top-level`, `declaration.sealed-type-protocol`, `type-test.invalid-target` runtime cases | diagnostics catalog | Catalog closure remains across P1–P5; track as implementation/documentation work, not an established semantic conflict |
 
 ## 7. Open questions (deferred by the decisions)
@@ -262,7 +262,7 @@ subclass of `Module`; package holders also remain subclasses of `Package`.
 
 The holder and callable identities are unchanged. Module functions remain receiverless at
 the language level, with no source `self` or `super`. TDR-0099 is unchanged. The normative
-owner is [Module Functions](../../specs/callables/functions.md#the-module-class); P3 T5
+owner is [Module Functions](../../spec/lang/callables/functions.md#the-module-class); P3 T5
 owns the implementation and conformance tests. T5 is unblocked, but no implementation or
 verification is claimed.
 
@@ -306,16 +306,16 @@ verification is claimed.
 
 #### Evidence already checked
 
-- [Type Values](../../specs/typing/type-values.md) §§3–8 defines class objects, closed
+- [Type Values](../../spec/lang/typing/type-values.md) §§3–8 defines class objects, closed
   type values, the protocol, authority-filtered shape, and identity independently of
   authority (`RT-OBSERVATION-AUTHORITY`, `RT-IDENTITY-AUTHORITY-INDEPENDENT`).
-- [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md) §§3, 6 requires
+- [Runtime Typing Reflection](../../spec/lang/reflection/runtime-typing.md) §§3, 6 requires
   authority checks at observation time and authority-neutral or appropriately keyed
   caches.
-- [Type Tests](../../specs/typing/type-tests.md) owns common runtime membership behavior.
-- [VM Bytecodes](../../specs/vm/bytecodes.md) now describes validated `CallFunction`
+- [Type Tests](../../spec/lang/typing/type-tests.md) owns common runtime membership behavior.
+- [VM Bytecodes](../../spec/arch/vm/bytecodes.md) now describes validated `CallFunction`
   targets; remaining type-value and membership opcodes still need their own closure.
-- [Module Functions](../../specs/callables/functions.md) already specifies top-level
+- [Module Functions](../../spec/lang/callables/functions.md) already specifies top-level
   `fn` and the expression-position `module`; those are parser implementation work, not
   open grammar questions.
 

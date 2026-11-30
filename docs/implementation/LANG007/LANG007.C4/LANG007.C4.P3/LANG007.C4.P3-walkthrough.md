@@ -101,8 +101,8 @@ All tasks (T0–T9) and verification gates (G1–G4) are implemented, verified, 
 - T8.4: Verified compatibility with C1–C3 and P2 suites.
 - T8.5: Gathered structural proof for fixed-call no-pack invariant.
 - T8.6: Updated specifications:
-  - `docs/specs/vm/bytecodes.md`: documented opcodes 112, 113, 114.
-  - `docs/specs/vm/values-and-objects.md`: documented tags 11 (`UninitializedBinding`) and 12 (`EmptyPack`), immediate representation, and class mapping.
+  - `docs/spec/arch/vm/bytecodes.md`: documented opcodes 112, 113, 114.
+  - `docs/spec/arch/data-representation/01-value-representation.md`: documented tags 11 (`UninitializedBinding`) and 12 (`EmptyPack`), immediate representation, and class mapping.
 
 ### T9 — Lifecycle Closure
 - Updated `LANG007.C4-CHECKPOINT.md` and `LANG007.C4.P3-luna-patch-grade-implementation-plan.md`.

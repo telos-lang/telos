@@ -1,0 +1,95 @@
+//! Proposed C03 Telos tests for the source BTreeMap implementation.
+
+from universe.collection.btree_map import BTreeMap
+from universe.collection.interval import Interval
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn persistentInsertionReplacementAndOldVersions() -> Unit {
+  let empty = BTreeMap<Int, String>()
+  let one = empty.setting("ten", for: 10)
+  let two = one.setting("twenty", for: 20)
+  let replaced = two.setting("TEN", for: 10)
+
+  expectEqual(empty.size, 0)
+  expectEqual(one.size, 1)
+  expectEqual(two.size, 2)
+  expectEqual(replaced.size, 2)
+
+  expectEqual(one.get(10), Option::Some("ten"))
+  expectEqual(two.get(10), Option::Some("ten"))
+  expectEqual(replaced.get(10), Option::Some("TEN"))
+  expectEqual(replaced.get(20), Option::Some("twenty"))
+}
+
+@test
+fn orderedIterationAndBounds() -> Unit {
+  let mut map = BTreeMap<Int, String>()
+  map = map.setting("fifty", for: 50)
+  map = map.setting("ten", for: 10)
+  map = map.setting("thirty", for: 30)
+  map = map.setting("twenty", for: 20)
+  map = map.setting("forty", for: 40)
+
+  let cursor = map.iter
+  let expected: Vector<Int, 5> = [10, 20, 30, 40, 50]
+  let mut i = 0
+  while let Option::Some(entry) = cursor.next {
+    expectEqual(entry.key, expected[i])
+    i = i + 1
+  }
+  expectEqual(i, expected.size)
+
+  expectEqual(map.lowerBound(25).unwrap.key, 30)
+  expectEqual(map.lowerBound(30).unwrap.key, 30)
+  expectEqual(map.upperBound(30).unwrap.key, 40)
+  expect(map.upperBound(50).isNone, message: "no upper bound after maximum")
+}
+
+@test
+fn intervalTraversalStartsAtLowerBound() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 100 {
+    map = map.setting(i * 10, for: i)
+    i = i + 1
+  }
+
+  let cursor = map.entries(in: Interval<Int>.halfOpenRight(25, 30))
+  let mut expected = 25
+  while let Option::Some(entry) = cursor.next {
+    expectEqual(entry.key, expected)
+    expected = expected + 1
+  }
+  expectEqual(expected, 30)
+}
+
+@test
+fn deletionPreservesHistoricalVersions() -> Unit {
+  let mut map = BTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 256 {
+    map = map.setting(i, for: i)
+    i = i + 1
+  }
+
+  let before = map
+  let removedMiddle = map.removing(127)
+  let removedLow = removedMiddle.removing(0)
+  let removedHigh = removedLow.removing(255)
+
+  expectEqual(before.size, 256)
+  expectEqual(before.get(127), Option::Some(127))
+  expect(removedMiddle.get(127).isNone, message: "middle key removed")
+  expect(removedLow.get(0).isNone, message: "minimum key removed")
+  expect(removedHigh.get(255).isNone, message: "maximum key removed")
+  expectEqual(removedHigh.size, 253)
+}
+
+@test
+fn absentRemovalIsSemanticNoop() -> Unit {
+  let map = BTreeMap<Int, Int>().setting(10, for: 10)
+  let same = map.removing(999)
+  expect(map === same, message: "absent persistent removal returns same value")
+}

@@ -532,7 +532,7 @@ Read first:
 telos-modules/src/manifest.rs
 archon/src/discovery.rs
 archon/src/build.rs
-docs/specs/toolchain/package-model-and-manifest.md
+docs/spec/toolchain/package-model-and-manifest.md
 ```
 
 The normalized publication manifest should reuse validated manifest domain types rather than reparse raw TOML in registry code.

@@ -16,7 +16,7 @@ All implementation patches for `CLIT003.C2` (Patches 1–9) have been written an
 Worktree location: `/Users/altunhasanli/telos-lang/.worktrees/next` (branch `next`).
 
 > [!IMPORTANT]
-> The checkout contains pre-existing dirty/untracked WIP changes unrelated to `CLIT003.C2` (`telos-ast/`, `telos-semantic/`, `packages/universe/`, `packages/weave/`, `docs/buildwork/`, `docs/spec/`, `artifacts/universe.telosc`, `telos-core/src/method/object.rs` adding `MethodKind::ProxyStub`). Do **not** revert, format, or reset unrelated files.
+> The checkout contains pre-existing dirty/untracked WIP changes unrelated to `CLIT003.C2` (`telos-ast/`, `telos-semantic/`, `packages/universe/`, `packages/weave/`, `docs/work/history/buildwork/`, `docs/spec/`, `artifacts/universe.telosc`, `telos-core/src/method/object.rs` adding `MethodKind::ProxyStub`). Do **not** revert, format, or reset unrelated files.
 
 ---
 

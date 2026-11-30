@@ -20,7 +20,7 @@ and execution records before broad path migration begins.
 |---|---:|---|---|
 | `docs/impl/` | 134 | NEEDS_REVIEW | Mixed plans, specifications, handoffs, state, and one legacy redirect; classify by file and work family. |
 | `docs/work/pending/` | 125 | MIGRATE-ACTIVE | Map each bucket to a category; keep unresolved ownership explicit. |
-| `docs/work/deferred/` | 14 | MIGRATE-ACTIVE | Keep under the owning program with `status: DEFERRED`; do not create a deferred root. |
+| `docs/tasks/evidence/imported/deferred/` | 14 | MIGRATE-ACTIVE | Keep under the owning program with `status: DEFERRED`; do not create a deferred root. |
 | `docs/work/completed/` | 94 | MIGRATE-AS-BUILT | Preserve completion evidence and add canonical ownership metadata. |
 | `docs/work/analyses/` | 47 | MOVE-TO-DESIGN | Research and analysis are not implementation plans. |
 | `docs/work/logs/` | 25 | MOVE-TO-ARCHIVE | Retain important incidents through linked state records. |

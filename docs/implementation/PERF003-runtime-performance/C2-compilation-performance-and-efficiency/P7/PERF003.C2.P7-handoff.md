@@ -540,8 +540,8 @@ state authority; this handoff does not replace it.
    especially T10, T11/T12, and INV-P7-01 through INV-P7-14.
 6. [Current walkthrough](PERF003.C2.P7-walkthrough.md) and
    [continuation guide](PERF003.C2.P7-implementation-continuation-guide.md).
-7. [Specification authority index](../../../../specs/README.md) and
-   [normative telosc contract](../../../../specs/compiler-artifacts/telosc.md).
+7. [Specification authority index](../../../../spec/README.md) and
+   [normative telosc contract](../../../../spec/compiler/telosc.md).
 
 Then inspect the named owner code and tests below. Do not scan broadly or
 reconstruct the already-established prerequisite diagnosis.

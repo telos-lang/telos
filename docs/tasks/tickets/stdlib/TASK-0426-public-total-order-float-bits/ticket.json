@@ -1,0 +1,28 @@
+{
+  "id": "TASK-0426",
+  "area": "stdlib",
+  "title": "Public total order / Float bits",
+  "kind": "investigation",
+  "status": "deferred",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/deferred/numeric-followups.md",
+      "section": "Public total order / Float bits",
+      "note": "| Public total order / Float bits | Key equivalence needs no public total order; exposing one commits NaN payload and signed-zero policy. | A sorting/interchange use case needs it. |",
+      "original_path": "docs/work/deferred/numeric-followups.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/stdlib/TASK-0426-public-total-order-float-bits"
+}

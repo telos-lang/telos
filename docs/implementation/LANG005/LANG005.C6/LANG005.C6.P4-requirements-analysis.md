@@ -2559,9 +2559,9 @@ P4 cannot be implemented truthfully while the normative documents still say ever
 At minimum P4 should amend the authoritative equivalents of:
 
 ```text
-docs/specs/objects/traits.md
-docs/specs/generic-constraints.md
-docs/specs/iterator.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/next/iteration/iterator.md
 ```
 
 ---

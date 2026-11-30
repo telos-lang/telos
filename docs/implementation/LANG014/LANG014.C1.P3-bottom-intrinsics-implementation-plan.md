@@ -22,7 +22,7 @@ prepared_at: 2026-11-11
 ## 0. Executor contract
 
 Implement the reserved bottom calls under the accepted contract in
-[Bottom Intrinsics](../../specs/bottom-intrinsics.md). This is a cross-layer
+[Bottom Intrinsics](../../spec/lang/intrinsics/README.md). This is a cross-layer
 language/runtime plan, not an extension of module-function route semantics.
 
 The executor must recheck the live worktree and scoped diffs before editing,
@@ -36,7 +36,7 @@ and handoff.
 ### 2026-11-11 continuation amendment
 
 The architecture deliverable is complete in
-[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md) and
+[`docs/spec/lang/intrinsics/README.md`](../../spec/lang/intrinsics/README.md) and
 expanded in [`LANG014-C1-P3-bottom-intrinsics-completion-plan.md`](LANG014-C1-P3-bottom-intrinsics-completion-plan.md).
 The parallel implementation has stopped; P3 remains `IN_PROGRESS / PARTIAL /
 UNVERIFIED`. The current `next` snapshot is committed and pushed at
@@ -119,7 +119,7 @@ Do not re-audit P11/P13 beyond files directly shared with P3.
 
 ## 5. Normative authority
 
-docs/specs/bottom-intrinsics.md owns exact source forms, recognition
+docs/spec/lang/intrinsics/README.md owns exact source forms, recognition
 precedence, Never and non-continuation facts, structured Universe errors,
 bilateral decline, closure/fiber behavior, fatal unreachable(), private VM
 state, source/native parity, artifact limits, and the minimum proof.

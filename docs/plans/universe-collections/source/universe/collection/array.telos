@@ -1,0 +1,175 @@
+//! Fixed-capacity indexed sequence collection.
+//!
+//! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
+//! indexed lookup, slice projections, and iteration.
+//!
+//! Planning replacement draft: aligns strict `at` versus optional `get` with
+//! the authoritative Array contract while retaining the current rawAt ABI.
+
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.diagnostic.argument import IndexError
+
+export Array
+
+/// Fixed-capacity indexed array of elements.
+///
+/// @typeparam T — Element type contained in this array.
+native class Array<T> is Object {
+  internal native rawLength -> Int
+  internal native rawAt(_ index: Int) -> T
+  internal native rawSet(_ index: Int, _ value: T) -> ()
+  internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
+  native toString -> String
+
+  size -> Int = self.rawLength
+
+  first -> Option<T> {
+    if self.size == 0 { return None }
+    return Some(self.at(0))
+  }
+
+  last -> Option<T> {
+    if self.size == 0 { return None }
+    return Some(self.at(self.size - 1))
+  }
+
+  iter -> ArrayIter<T> = ArrayIter(self)
+
+  slice(_ range: Range) -> Slice<T> {
+    return range.rawSliceBounds(self.size).match(
+      ok: |bounds| {
+        let mut start = bounds[0]
+        let mut end = bounds[1]
+        if start > end { end = start }
+        self.rawSlice(start, end)
+      },
+      err: |error| { error.raise() }
+    )
+  }
+
+  /// Strict direct read. Negative/end-relative lookup belongs to `get`.
+  at(_ index: Int) -> T {
+    let n = self.size
+    if index < 0 or index >= n {
+      throw IndexError("Array index out of range")
+    }
+    return self.rawAt(index)
+  }
+
+  /// Optional read accepting negative end-relative indices.
+  get(_ index: Int) -> Option<T> {
+    let n = self.size
+    let mut normalized = index
+    if normalized < 0 { normalized = n + normalized }
+    if normalized < 0 or normalized >= n { return None }
+    return Some(self.rawAt(normalized))
+  }
+
+  [_ index: Int] -> T {
+    let mut raw = self.rawAt(index)
+    let mut len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i >= 0 and i < len {
+      return raw
+    }
+    throw IndexError("Array index out of range")
+  }
+
+  [_ index: Int, default: T] -> T {
+    let mut raw = self.rawAt(index)
+    let mut len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i >= 0 and i < len {
+      return raw
+    }
+    return default
+  }
+
+  get(_ index: Int, orElse: (Int) -> T) -> T {
+    let n = self.size
+    let mut normalized = index
+    if normalized < 0 { normalized = n + normalized }
+    if normalized >= 0 and normalized < n {
+      return self.rawAt(normalized)
+    }
+    return orElse.call(index)
+  }
+
+  /// Replaces the element at `i` and returns the array.
+  at(_ i: Int, put: T) -> Array<T> {
+    let mut len = self.size
+    let mut norm = i
+    if norm < 0 { norm = len + norm }
+    if norm < 0 or norm >= len {
+      throw IndexError("Expected an in-range index, got an out-of-range Number")
+    }
+    self.rawSet(i, put)
+    return self
+  }
+
+  /// Assigns an element through the subscript protocol.
+  [_ i: Int]=(_ val: T) -> Array<T> {
+    return self.at(i, put: val)
+  }
+
+  /// Compares arrays by size and corresponding element equality.
+  ==(_ other: Any) -> Bool {
+    if Array.hasInstance(other) {
+      let mut same = self.size == other.size
+      let mut i = 0
+      while same and i < self.size {
+        same = self.at(i) == other.at(i)
+        i = i + 1
+      }
+      return same
+    }
+    return false
+  }
+
+  /// Returns the inverse of structural array equality.
+  !=(_ other: Any) -> Bool {
+    return not (self == other)
+  }
+
+  toList -> List<T> {
+    let mut out = List<T>()
+    let mut i = 0
+    let mut len = self.size
+    while i < len {
+      out.append(self.at(i))
+      i = i + 1
+    }
+    return out
+  }
+}
+
+class ArrayIter<T> {
+  mut _values: Array<T>
+  mut _index: Int
+
+  init Self(_ values: Array<T>) {
+    _values = values
+    _index = 0
+  }
+
+  next -> Option<T> {
+    if _index < _values.size {
+      let mut value = _values[_index]
+      _index = _index + 1
+      return Some(value)
+    }
+    None
+  }
+}
+
+impl<T> CanonicalIter for ArrayIter<T> {
+  type Item = T
+}
+
+impl<T> CanonicalIterate for Array<T> {
+  type Item = T
+  type Cursor = ArrayIter<T>
+  iter -> ArrayIter<T> = ArrayIter(self)
+}

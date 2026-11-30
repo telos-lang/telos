@@ -46,8 +46,8 @@ all existing work. Verify live signatures before adapting this plan.
 ## 4. Normative authority
 
 - TDR-0105 defines initializer declarations and construction-product identity.
-- `docs/specs/objects/classes.md` owns initializer syntax and lifecycle.
-- `docs/specs/generic-constraints.md` owns callable-local generic constraints.
+- `docs/spec/lang/objects/classes.md` owns initializer syntax and lifecycle.
+- `docs/spec/lang/typing/generic-constraints.md` owns callable-local generic constraints.
 - Existing constructor-generic tests demonstrate the behavior this migration
   preserves; tests do not replace the normative contract.
 
@@ -120,7 +120,7 @@ not re-own or re-form the generic parameters.
 - `telos-semantic/src/db/fingerprint.rs`
 - `telos-semantic/src/source_index/builder.rs`
 - `telos-lsp/src/completion.rs` and related presentation consumers
-- `docs/specs/objects/classes.md`, `generic-constraints.md`, TDR-0105, and
+- `docs/spec/lang/objects/classes.md`, `generic-constraints.md`, TDR-0105, and
   `CHECKPOINT.md`
 - Artifact paths only if exact identity evidence requires it; stop before
   architectural redesign.

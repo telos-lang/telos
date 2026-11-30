@@ -1,0 +1,112 @@
+//! Proposed tests for secondary source-level essential collections.
+
+from universe.collection.binary_heap import BinaryHeap
+from universe.collection.deque import Deque
+from universe.collection.bitset import BitSet
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn binaryHeapMaintainsMaximum() -> Unit {
+  let heap = BinaryHeap<Int>()
+  heap.push(4)
+  heap.push(1)
+  heap.push(9)
+  heap.push(3)
+
+  expectEqual(heap.pop, Option::Some(9))
+  expectEqual(heap.pop, Option::Some(4))
+  expectEqual(heap.pop, Option::Some(3))
+  expectEqual(heap.pop, Option::Some(1))
+  expect(heap.pop.isNone, message: "heap exhausted")
+}
+
+@test
+fn dequeSupportsBothEnds() -> Unit {
+  let deque = Deque<Int>()
+  deque.pushBack(2)
+  deque.pushFront(1)
+  deque.pushBack(3)
+  deque.pushFront(0)
+
+  expectEqual(deque.size, 4)
+  expectEqual(deque.popFront, Option::Some(0))
+  expectEqual(deque.popBack, Option::Some(3))
+  expectEqual(deque.popFront, Option::Some(1))
+  expectEqual(deque.popBack, Option::Some(2))
+  expect(deque.isEmpty, message: "deque empty after endpoint pops")
+}
+
+@test
+fn bitSetTracksMembershipAndCount() -> Unit {
+  let bits = BitSet()
+  expect(bits.insert(1), message: "new bit inserted")
+  expect(bits.insert(62), message: "last bit in first word")
+  expect(bits.insert(63), message: "first bit in second word")
+  expect(not bits.insert(63), message: "duplicate is no-op")
+
+  expect(bits.contains(1), message: "contains bit 1")
+  expect(bits.contains(62), message: "contains bit 62")
+  expect(bits.contains(63), message: "contains bit 63")
+  expectEqual(bits.size, 3)
+
+  expect(bits.remove(62), message: "remove present bit")
+  expect(not bits.contains(62), message: "removed bit absent")
+  expectEqual(bits.size, 2)
+}
+
+@test
+fn binaryHeapBulkConstructionAndPushPopMatchPrioritySemantics() -> Unit {
+  let source = [4, 1, 9, 3, 7, 2]
+  let heap = BinaryHeap<Int>.from(source)
+
+  expectEqual(heap.size, 6)
+  expectEqual(heap.peek, Option::Some(9))
+
+  // Pushing 12 then immediately popping returns 12 without changing the heap.
+  expectEqual(heap.pushPop(12), 12)
+  expectEqual(heap.peek, Option::Some(9))
+
+  // Pushing 5 then popping removes the old maximum and retains 5.
+  expectEqual(heap.pushPop(5), 9)
+  expectEqual(heap.peek, Option::Some(7))
+}
+
+@test
+fn bitSetAlgebraMatchesSetRelationsAcrossWordBoundaries() -> Unit {
+  let left = BitSet()
+  left.insert(1)
+  left.insert(62)
+  left.insert(63)
+  left.insert(130)
+
+  let right = BitSet()
+  right.insert(62)
+  right.insert(64)
+  right.insert(130)
+
+  let union = left.union(right)
+  expectEqual(union.size, 5)
+  expect(union.contains(1), message: "union keeps left-only member")
+  expect(union.contains(64), message: "union keeps right-only member")
+
+  let intersection = left.intersection(right)
+  expectEqual(intersection.size, 2)
+  expect(intersection.contains(62), message: "intersection keeps overlap")
+  expect(intersection.contains(130), message: "intersection crosses words")
+
+  let difference = left.difference(right)
+  expectEqual(difference.size, 2)
+  expect(difference.contains(1), message: "difference keeps left-only bit")
+  expect(difference.contains(63), message: "difference keeps second-word bit")
+
+  let xor = left.symmetricDifference(right)
+  expectEqual(xor.size, 3)
+  expect(xor.contains(1), message: "xor left-only")
+  expect(xor.contains(63), message: "xor left-only second word")
+  expect(xor.contains(64), message: "xor right-only")
+
+  expect(intersection.isSubset(of: left), message: "intersection subset left")
+  expect(intersection.isSubset(of: right), message: "intersection subset right")
+  expect(difference.isDisjoint(with: right), message: "difference disjoint right")
+}

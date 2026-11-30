@@ -1,0 +1,33 @@
+{
+  "id": "TASK-0067",
+  "area": "semantic",
+  "title": "Materialize captured Record row bindings",
+  "kind": "bug",
+  "status": "done",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "INC-005"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/type-system-2026-10-12/incidents/INC-005-record-tail-specialization-incomplete.md",
+      "section": "§3.1",
+      "note": "Historical disposition FIXED for §3.1 and §3.2; current parity not rerun.",
+      "original_path": "docs/audit/type-system-2026-10-12/incidents/INC-005-record-tail-specialization-incomplete.md"
+    }
+  ],
+  "acceptance": "Historical disposition retained; reopen only if new evidence invalidates it.",
+  "resolution": {
+    "kind": "historical",
+    "note": "Disposition recorded in imported source; not newly verified."
+  },
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0067-materialize-captured-record-row-bindings"
+}

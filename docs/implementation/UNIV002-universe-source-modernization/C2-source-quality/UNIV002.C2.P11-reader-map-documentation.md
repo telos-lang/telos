@@ -65,7 +65,7 @@ condition.
 ## 5. Normative authority
 
 The general value-call protocol is described in
-`docs/specs/callables/callable-values.md` §Value application. This comment
+`docs/spec/lang/callables/callable-values.md` §Value application. This comment
 adds no Reader-specific semantic rule; it documents only that a mapped Reader
 transforms the produced value and retains the same environment. Do not claim
 eager execution, callback count, purity, exception behavior, or memoization.

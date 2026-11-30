@@ -1,0 +1,209 @@
+//! Architectural source draft: compact mutable set of nonnegative Int indices.
+//!
+//! Uses 63 payload bits per Int word to avoid depending on host sign-bit
+//! representation. A later packed storage primitive may improve density.
+
+from universe.diagnostic.argument import ArgumentError
+
+const BITSET_WORD_BITS: Int = 63
+
+/// Mutable compact set of nonnegative integer indices.
+///
+/// Values are represented as bits inside 63-bit payload words stored in a
+/// `List<Int>`. Membership, insertion, and removal are O(1) after any required
+/// list growth. The 63-bit width deliberately avoids depending on the signed
+/// representation of Int's highest machine bit.
+export class BitSet is Object {
+  mut _words: List<Int>
+  mut _count: Int
+
+  /// Constructs an empty bit set.
+  init Self() {
+    _words = List<Int>()
+    _count = 0
+  }
+
+  /// Internal constructor from already-packed 63-bit words.
+  private init Self.words(_ words: List<Int>) {
+    _words = words
+    _count = 0
+
+    let mut i = 0
+    while i < _words.size {
+      _count = _count + BitSet.countBits(_words[i])
+      i = i + 1
+    }
+
+    while _words.size > 0 and _words[_words.size - 1] == 0 {
+      let _ = _words.popLast
+    }
+  }
+
+  /// Number of members currently present. O(1).
+  size -> Int = _count
+
+  /// Whether this set contains no members. O(1).
+  isEmpty -> Bool = _count == 0
+
+  private validate(_ value: Int) -> Unit {
+    if value < 0 {
+      throw ArgumentError("BitSet values must be nonnegative")
+    }
+  }
+
+  private wordIndex(_ value: Int) -> Int = value ~/ BITSET_WORD_BITS
+  private bitIndex(_ value: Int) -> Int = value % BITSET_WORD_BITS
+  private mask(_ value: Int) -> Int = 1 << bitIndex(value)
+
+  /// Counts set bits using the source-level `x & (x - 1)` identity.
+  private Self.countBits(_ value: Int) -> Int {
+    let mut word = value
+    let mut count = 0
+    while word != 0 {
+      word = word & (word - 1)
+      count = count + 1
+    }
+    return count
+  }
+
+  /// Number of packed words retained by this set.
+  internal wordCount -> Int = _words.size
+
+  /// Returns packed word `index`, or zero beyond the retained suffix.
+  internal wordAt(_ index: Int) -> Int {
+    if index < 0 or index >= _words.size { return 0 }
+    return _words[index]
+  }
+
+  private ensureWord(_ index: Int) -> Unit {
+    while _words.size <= index {
+      _words.append(0)
+    }
+  }
+
+  /// Reports whether `value` is present. O(1).
+  ///
+  /// @raises ArgumentError — If `value` is negative.
+  contains(_ value: Int) -> Bool {
+    validate(value)
+    let wi = wordIndex(value)
+    if wi >= _words.size { return false }
+    return (_words[wi] & mask(value)) != 0
+  }
+
+  /// Inserts `value` and reports whether membership changed.
+  ///
+  /// @returns `true` only for a newly inserted member.
+  /// @raises ArgumentError — If `value` is negative.
+  insert(_ value: Int) -> Bool {
+    validate(value)
+    let wi = wordIndex(value)
+    let m = mask(value)
+    ensureWord(wi)
+
+    let word = _words[wi]
+    if (word & m) != 0 { return false }
+    _words[wi] = word | m
+    _count = _count + 1
+    return true
+  }
+
+  /// Removes `value` and reports whether membership changed.
+  ///
+  /// @returns `true` only when the bit was previously present.
+  /// @raises ArgumentError — If `value` is negative.
+  remove(_ value: Int) -> Bool {
+    validate(value)
+    let wi = wordIndex(value)
+    if wi >= _words.size { return false }
+
+    let m = mask(value)
+    let word = _words[wi]
+    if (word & m) == 0 { return false }
+
+    // x & ~m is intentionally expressed through xor with the known-present
+    // bit so the draft does not depend on a complement-width policy.
+    _words[wi] = word ^ m
+    _count = _count - 1
+    return true
+  }
+
+  /// Returns the set-theoretic union without mutating either operand.
+  union(_ other: BitSet) -> BitSet {
+    let words = List<Int>()
+    let limit = if wordCount > other.wordCount { wordCount } else { other.wordCount }
+    let mut i = 0
+    while i < limit {
+      words.append(wordAt(i) | other.wordAt(i))
+      i = i + 1
+    }
+    return BitSet.words(words)
+  }
+
+  /// Returns the set-theoretic intersection without mutating either operand.
+  intersection(_ other: BitSet) -> BitSet {
+    let words = List<Int>()
+    let limit = if wordCount < other.wordCount { wordCount } else { other.wordCount }
+    let mut i = 0
+    while i < limit {
+      words.append(wordAt(i) & other.wordAt(i))
+      i = i + 1
+    }
+    return BitSet.words(words)
+  }
+
+  /// Returns members present in this set but not in `other`.
+  difference(_ other: BitSet) -> BitSet {
+    let words = List<Int>()
+    let mut i = 0
+    while i < wordCount {
+      let left = wordAt(i)
+      let overlap = left & other.wordAt(i)
+      // `left ^ overlap` clears exactly the bits also present in `other`
+      // without relying on a fixed-width bitwise-complement policy.
+      words.append(left ^ overlap)
+      i = i + 1
+    }
+    return BitSet.words(words)
+  }
+
+  /// Returns members present in exactly one operand.
+  symmetricDifference(_ other: BitSet) -> BitSet {
+    let words = List<Int>()
+    let limit = if wordCount > other.wordCount { wordCount } else { other.wordCount }
+    let mut i = 0
+    while i < limit {
+      words.append(wordAt(i) ^ other.wordAt(i))
+      i = i + 1
+    }
+    return BitSet.words(words)
+  }
+
+  /// Whether every member of this set is present in `other`.
+  isSubset(of other: BitSet) -> Bool {
+    let mut i = 0
+    while i < wordCount {
+      let left = wordAt(i)
+      if (left ^ (left & other.wordAt(i))) != 0 { return false }
+      i = i + 1
+    }
+    return true
+  }
+
+  /// Whether the two sets have no member in common.
+  isDisjoint(with other: BitSet) -> Bool {
+    let limit = if wordCount < other.wordCount { wordCount } else { other.wordCount }
+    let mut i = 0
+    while i < limit {
+      if (wordAt(i) & other.wordAt(i)) != 0 { return false }
+      i = i + 1
+    }
+    return true
+  }
+
+  /// Removes every member while preserving this set identity.
+  clear -> Unit {
+    _words.clear
+    _count = 0
+  }
+}

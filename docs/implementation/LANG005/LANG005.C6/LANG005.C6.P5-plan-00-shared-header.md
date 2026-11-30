@@ -34,7 +34,7 @@ executor_profile: GPT-5.6-Luna-High-or-Extra-High
 
 **Tech stack:** Rust workspace; `telos-semantic`; `telos-core`; source-authored Telos Universe; canonical trait/generic evidence; associated-type normalization; `ModuleLoweringSemantics`; existing `InvokeTraitSelected` / `InvokeTraitRequirement`; canonical `Option` ADT representation; compiler boundedness metadata; ordinary GC-traced `InstanceObject` fields.
 
-**Primary specification / analysis:** `LANG005.C6.P5-requirements-analysis.md` final pass 3/3; `docs/specs/iterator.md`; `docs/specs/generic-constraints.md`; `docs/specs/objects/traits.md`; `docs/specs/objects/impl.md`; `docs/specs/associated-types.md`; C6 checkpoint/guidance; P4 walkthrough/handoff.
+**Primary specification / analysis:** `LANG005.C6.P5-requirements-analysis.md` final pass 3/3; `docs/spec/next/iteration/iterator.md`; `docs/spec/lang/typing/generic-constraints.md`; `docs/spec/lang/objects/traits.md`; `docs/spec/lang/objects/impl.md`; `docs/spec/lang/typing/associated-types.md`; C6 checkpoint/guidance; P4 walkthrough/handoff.
 
 ---
 
@@ -198,7 +198,7 @@ Planning-grounded facts inherited from the three-pass requirements analysis and 
 15. runtime positional expansion still has a cursor-protocol probe and blocks final cursor deletion until migrated.
 16. compiler boundedness metadata already knows existing lazy selector families and must be adapted rather than replaced with runtime proof.
 17. repository examples such as Sheetcalc `RefRange` still inherit/use the legacy traversal surface and must migrate before retirement.
-18. authoritative `docs/specs/iterator.md` describes the target model while multiple current/historical docs still describe cursor behavior and need final disposition.
+18. authoritative `docs/spec/next/iteration/iterator.md` describes the target model while multiple current/historical docs still describe cursor behavior and need final disposition.
 
 > Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
 
@@ -231,12 +231,12 @@ LANG005.C6.P5-plan-00-shared-header.md
 ## 4.2 Normative language reads
 
 ```text
-docs/specs/README.md
-docs/specs/iterator.md
-docs/specs/generic-constraints.md
-docs/specs/objects/traits.md
-docs/specs/objects/impl.md
-docs/specs/associated-types.md
+docs/spec/README.md
+docs/spec/next/iteration/iterator.md
+docs/spec/lang/typing/generic-constraints.md
+docs/spec/lang/objects/traits.md
+docs/spec/lang/objects/impl.md
+docs/spec/lang/typing/associated-types.md
 ```
 
 ## 4.3 Testing conventions

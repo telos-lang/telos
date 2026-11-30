@@ -104,7 +104,7 @@ The following facts were verified against `feat/telos-collection-upgrade` at `ff
 13. Universe/native identity is explicit across `telos-native-meta`, semantic `CoreDeclarationIds`, `core_classes`, builtin source registration, native primitive installation, `Value::get_class`, rendering, reflection/native-surface generation, and tests.
 14. Current collection source modules live under `telos-core/core/universe/src/collections/` and are exposed by `collections/.telos`; builtin source is enumerated in `telos-modules/src/builtin.rs`.
 15. `BijectionConflictError` is currently only proposed in C1 implementation records; no source class exists on the remote branch.
-16. `docs/specs/README.md` makes `docs/specs/` normative over implementation records and TDR history. The remote branch does not yet contain the checkpoint-referenced `docs/specs/collection-families.md`; T0 must verify the newer worktree version before P7 uses it.
+16. `docs/spec/README.md` makes `docs/specs/` normative over implementation records and TDR history. The remote branch does not yet contain the checkpoint-referenced `docs/specs/collection-families.md`; T0 must verify the newer worktree version before P7 uses it.
 17. `docs/decisions/README.md` makes TDRs historical decision evidence rather than the normative language spec. New floor authority must still be reflected in the owning spec.
 18. `telos-repl/src/snapshot.rs` has an explicit core-class list containing only a subset of classes; P7 should touch it only if live reflection/repl tests establish that Bag/Bijection belong there. Do not expand it merely because a new class exists.
 19. `vm/dispatch.rs` contains special Map expansion paths. Bag/Bijection do not participate in `**`/record expansion by default; do not add special dispatch paths without explicit semantic authority.
@@ -148,13 +148,13 @@ The walkthrough/handoff may not exist at planning time. They are **P7 execution 
 ### Normative/specification authority
 
 ```text
-docs/specs/README.md
+docs/spec/README.md
 docs/specs/collection-families.md              # checkpoint says P6 created it; verify live path
-docs/specs/universe.md
-docs/specs/vm/values-and-objects.md
+docs/spec/universe/README.md
+docs/spec/arch/data-representation/01-value-representation.md
 ```
 
-If `collection-families.md` has been renamed or decomposed, follow `docs/specs/README.md` to the current owner.
+If `collection-families.md` has been renamed or decomposed, follow `docs/spec/README.md` to the current owner.
 
 ### Accepted decisions
 
@@ -3133,7 +3133,7 @@ Remote branch paths verified at `ffa2ab96578acf2f176aa2ddbd31e655590c7d29`:
 
 ```text
 AGENTS.md
-docs/specs/README.md
+docs/spec/README.md
 docs/decisions/README.md
 docs/workflow/implementation-record-lifecycle-convention.md
 docs/implementation/COLL006/COLL006.C1/COLL006.C1.P6-detailed-implementation-plan.md

@@ -20,7 +20,7 @@ Replaced the summary comment above `FloatReduction.log1mexp` with:
 /// NaN propagates, zero returns negative infinity, and negative infinity returns zero.
 ```
 
-The documented domain and special cases match `docs/specs/numeric-math.md`
+The documented domain and special cases match `docs/spec/universe/math.md`
 §3. No executable source, declaration, signature, owner, API, or behavior
 changed.
 

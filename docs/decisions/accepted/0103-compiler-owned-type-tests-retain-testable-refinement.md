@@ -8,7 +8,7 @@
 - Supersedes: none
 - Amends: [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md) type-test facade details; [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md) runtime type-test ownership and surface details
 - Depends on: [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md), [TDR-0101](./0101-classifiers-are-proper-types.md)
-- Related specifications: [Type Values](../../specs/typing/type-values.md), [Type Tests](../../specs/typing/type-tests.md), [`type.type-value`](../../specs/typing/type/type.type-value.md), [Traits](../../specs/objects/traits.md), [Generic Constraints](../../specs/generic-constraints.md)
+- Related specifications: [Type Values](../../spec/lang/typing/type-values.md), [Type Tests](../../spec/lang/typing/type-tests.md), [`type.type-value`](../../spec/lang/typing/type/type.type-value.md), [Traits](../../spec/lang/objects/traits.md), [Generic Constraints](../../spec/lang/typing/generic-constraints.md)
 - Implementation plans: [P4 — Runtime Type Values](../../implementation-spec/type-system-and-callables/plans/P4-type-values.md), [P5 — Membership Kernel](../../implementation-spec/type-system-and-callables/plans/P5-membership-kernel.md)
 
 ## Context

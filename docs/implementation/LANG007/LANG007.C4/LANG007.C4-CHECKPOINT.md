@@ -543,14 +543,14 @@ C4 does not own:
 C4 semantics and structural-static rules are owned by:
 
 - Decision: [TDR-0090](../../../decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)
-- [Bindings and Fields](../../../specs/bindings-and-fields.md)
-- [Static Evaluation](../../../specs/static-evaluation.md)
-- [Type-Level and Static Domains](../../../specs/type-level-domains.md)
-- [Type Members](../../../specs/type-members.md)
-- [Structural Products](../../../specs/structural-products.md)
-- [Structural Sums](../../../specs/structural-sums.md)
-- [Arguments and Parameters](../../../specs/callables/arguments.md)
-- [VM Products](../../../specs/vm/products.md)
+- [Bindings and Fields](../../../spec/lang/objects/bindings-and-fields.md)
+- [Static Evaluation](../../../spec/lang/typing/static-evaluation.md)
+- [Type-Level and Static Domains](../../../spec/lang/typing/type-level-domains.md)
+- [Type Members](../../../spec/lang/typing/type-members.md)
+- [Structural Products](../../../spec/lang/product/recognized-products.md)
+- [Structural Sums](../../../spec/lang/product/sums-and-variants.md)
+- [Arguments and Parameters](../../../spec/lang/callables/arguments.md)
+- [VM Products](../../../spec/arch/data-representation/README.md)
 
 ---
 
@@ -1026,7 +1026,7 @@ non-subclassable for matching, exact literals contribute singleton scalar-set
 coverage, and the complete valid scalar set may prove exhaustiveness. The
 accepted details are recorded in
 [`LANG007.C4.P11-pattern-coverage-incident.md`](LANG007.C4.P11-pattern-coverage-incident.md)
-and the normative contract in [`characters.md`](../../../specs/objects/characters.md).
+and the normative contract in [`characters.md`](../../../spec/lang/objects/characters.md).
 P11 resumed with parser, semantic coverage, semantic products, and executable
 lowering in scope. No tests or crate checks were run; P11 remains
 `IN_PROGRESS / PARTIAL / UNVERIFIED`. The implementation and current evidence
@@ -2227,8 +2227,8 @@ invalid construction path. A derived `@construct`/`@data` path that cannot
 express that call must fail closed rather than return a partially initialized
 child.
 
-P1 T8-spec is now complete. `docs/specs/objects/classes.md` owns the
-source-visible class-field contract and is indexed in `docs/specs/README.md`.
+P1 T8-spec is now complete. `docs/spec/lang/objects/classes.md` owns the
+source-visible class-field contract and is indexed in `docs/spec/README.md`.
 The VM values and bytecode specifications now distinguish immutable-field
 initialization failures from guest-visible `None`, define the checked field
 load, and state that `NewInstance` allocates without evaluating defaults.
@@ -3322,7 +3322,7 @@ The attached principal-architect ruling is **APPROVED WITH MATERIAL PLAN
 AMENDMENT**. It resolves the T7.0 ownership, publication-order, dependency,
 republication, and mixed-cycle questions. The previous blocked disposition is
 superseded by the accepted contract in the active P4 plan and normative
-`docs/specs/static-evaluation.md`.
+`docs/spec/lang/typing/static-evaluation.md`.
 
 Durable decisions:
 

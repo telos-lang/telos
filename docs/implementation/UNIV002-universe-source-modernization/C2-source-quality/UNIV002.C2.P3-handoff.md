@@ -25,7 +25,7 @@ verification: FOCUSED_TESTED
 - C2.P2 completed documentation/formatting in `functional/either.telos`; its
   focused shadow parser/unlinked-interface check selected one test and passed.
 - C2.P3 completed byte-offset documentation in `scalar/string_index.telos`,
-  checked against `docs/specs/text.md` §2.
+  checked against `docs/spec/universe/text.md` §2.
 
 ## Inherited architecture and boundaries
 
@@ -54,4 +54,4 @@ changes.
 - The C2.P1, C2.P2, and C2.P3 plans, walkthroughs, and handoffs
 - `packages/universe/docs/modernization/GUIDELINES.md`
 - `packages/universe/docs/modernization/INVENTORY.md`
-- `docs/specs/text.md`
+- `docs/spec/universe/text.md`

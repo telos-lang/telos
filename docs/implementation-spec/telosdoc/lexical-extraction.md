@@ -7,7 +7,7 @@ This document defines how `///` and `//!` are observed as compiler-owned lexical
 Normative source syntax is defined in:
 
 ```text
-docs/specs/telosdoc/language-format.md
+docs/spec/telosdoc/language-format.md
 ```
 
 ---

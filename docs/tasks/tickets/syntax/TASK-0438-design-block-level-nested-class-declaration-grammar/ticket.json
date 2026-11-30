@@ -1,0 +1,28 @@
+{
+  "id": "TASK-0438",
+  "area": "syntax",
+  "title": "Design block-level nested class declaration grammar",
+  "kind": "design",
+  "status": "deferred",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/deferred/nested-class-syntax.md",
+      "section": "",
+      "note": "",
+      "original_path": "docs/work/deferred/nested-class-syntax.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/syntax/TASK-0438-design-block-level-nested-class-declaration-grammar"
+}

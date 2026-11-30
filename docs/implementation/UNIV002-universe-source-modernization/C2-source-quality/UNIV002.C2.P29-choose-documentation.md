@@ -53,13 +53,13 @@ comment currently documents `choose`.
 
 - Repository `AGENTS.md` and implementation-record lifecycle convention.
 - This plan, C2 checkpoint, and P28 walkthrough and handoff.
-- `docs/specs/numeric-math.md`, “Integer algorithms”.
+- `docs/spec/universe/math.md`, “Integer algorithms”.
 - `packages/universe/src/math/integer.telos` and scoped status/diff.
 - `packages/universe/docs/modernization/INVENTORY.md` and validation ledger.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its integer
+`docs/spec/universe/math.md` is normative for `universe.math`. Its integer
 algorithm table specifies the exact binomial coefficient, invalid negative
 `n`, and zero when `k` is outside `0..n`. The live method agrees and raises
 `ArgumentError` for negative `n`. This plan documents those facts; it does not

@@ -54,13 +54,13 @@ source, spec, and scoped status before editing. Adapt only mechanical drift.
 
 - Repository `AGENTS.md` and `docs/workflow/implementation-record-lifecycle-convention.md`.
 - This plan, C2 `CHECKPOINT.md`, and the P25 walkthrough and handoff.
-- `docs/specs/numeric-math.md`, “Integer algorithms”.
+- `docs/spec/universe/math.md`, “Integer algorithms”.
 - `packages/universe/src/math/integer.telos` and scoped diff/status.
 - `packages/universe/docs/modernization/INVENTORY.md` and `VALIDATION-LEDGER.md`.
 
 ## 5. Normative authority
 
-`docs/specs/numeric-math.md` is normative for `universe.math`. Its integer
+`docs/spec/universe/math.md` is normative for `universe.math`. Its integer
 algorithm table specifies a nonnegative greatest common divisor and
 `gcd(0, 0) == 0`. The live source is consistent. This plan documents those
 facts only; it does not amend or reinterpret the spec.

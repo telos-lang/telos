@@ -1,0 +1,30 @@
+{
+  "id": "TASK-0113",
+  "area": "artifact",
+  "title": "module static binding index hashes raw slots on purpose (documented)",
+  "kind": "investigation",
+  "status": "deferred",
+  "severity": "unrated",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [
+    "FP-L7"
+  ],
+  "depends_on": [],
+  "related": [],
+  "observations": [
+    {
+      "source": "evidence/imported/audit/fingerprint-raw-id-ledger.md",
+      "section": "## L7: module static binding index hashes raw slots on purpose (documented)",
+      "note": "",
+      "original_path": "docs/audit/fingerprint-raw-id-ledger.md"
+    }
+  ],
+  "acceptance": "Recheck this specific behavior against current source and accepted contract; record a minimal discriminator and its exact result. If applicable, resolve or explicitly defer this issue with evidence.",
+  "resolution": null,
+  "verification": "historical-only",
+  "priority": "unranked",
+  "blocked_reason": null,
+  "path": "tickets/artifact/TASK-0113-module-static-binding-index-hashes-raw-slots-on-purpose-documented"
+}

@@ -37,7 +37,7 @@ clean before editing.
   artifact-query closure remain open.
   See the [P13 handoff](exact-route-incrementality-advanced-agent-handoff.md)
   for the full acceptance matrix.
-- The architect prepared [Bottom Intrinsics](../../specs/bottom-intrinsics.md)
+- The architect prepared [Bottom Intrinsics](../../spec/lang/intrinsics/README.md)
   and the [P3 implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md)
   for all three requested forms. Partial semantic/compiler/VM-control
   scaffolding exists in the baseline commit but is unverified; source/native

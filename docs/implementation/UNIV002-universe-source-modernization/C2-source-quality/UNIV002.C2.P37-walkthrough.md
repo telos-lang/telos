@@ -19,7 +19,7 @@ Replaced the comment above `NumericalRangeError` with:
 /// Reports a valid argument or result outside the supported numeric range.
 ```
 
-This matches `docs/specs/numeric-math.md` §Errors, which includes both valid
+This matches `docs/spec/universe/math.md` §Errors, which includes both valid
 arguments and results. No type, superclass, export, executable source, or
 behavior changed.
 

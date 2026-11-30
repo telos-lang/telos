@@ -52,7 +52,7 @@ treated by the current trait surface as an instance requirement, while the
 target implementations are intended to expose class-side `along`, `fromReal`,
 `zero`, and `one` callables.
 
-The normative boundary is explicit in `docs/specs/objects/traits.md`:
+The normative boundary is explicit in `docs/spec/lang/objects/traits.md`:
 
 ```text
 ... no metatype/class-side conformance syntax. Those facilities require
@@ -70,7 +70,7 @@ telos-semantic/src/traits.rs::build_trait_surface
     -> side = DispatchSide::Instance
 telos-semantic/src/impls.rs
     -> conformance/witness matching includes requirement side
-docs/specs/objects/traits.md
+docs/spec/lang/objects/traits.md
     -> class-side/metatype conformance is a non-feature
 ```
 
@@ -139,7 +139,7 @@ metatype/class-object type is introduced. Enum class-side trait requirements
 remain unsupported under the enum semantic boundary; class-side index
 requirements are also excluded.
 
-The normative contract is recorded in `docs/specs/objects/traits.md`. The live
+The normative contract is recorded in `docs/spec/lang/objects/traits.md`. The live
 implementation now publishes `@class` requirements and properties on the
 class side, preserves side through default-body and explicit-witness signature
 formation, prevents instance data components from witnessing class-side

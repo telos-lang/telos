@@ -411,7 +411,7 @@ List-only fallback or numerics-specific semantic path is authorized. See
   bound does not select an element type or trigger open-world type search.
 - **Authority**: Principal-architect ruling recorded in the P7 consultation;
   the accepted language rule is now specified in
-  `docs/specs/generic-constraints.md`, §13.
+  `docs/spec/lang/typing/generic-constraints.md`, §13.
 - **Plan effect**: P7 is amended to implement this contextual rule in the
   existing canonical inference path and to test both successful constrained
   inference and underconstrained cases. No runtime proof search or fabricated

@@ -1,0 +1,36 @@
+timestamp_utc=2026-11-30T07:28:19Z
+root=/Users/altunhasanli/telos-lang/.worktrees/const-data
+branch=feat/const-data
+head=2a52ffec1c2d569e4a735f4a3c895e47ae472137
+origin_head=1cd6d367543263bf23f773277012ab228a89c0d1
+rustc=rustc 1.99.0-nightly (af3d95584 2026-07-09)
+telos=telos 0.1.0
+
+[git-status-summary]
+ D 443
+ M 470
+?? 51
+D  83
+R  10
+
+[relevant-recent-commits]
+2a52ffec1 feat(callables): generalize assumed, abstract-Self, class-side, and existential Families
+2fbf05d92 feat(callables): acquire exact families from assumed trait evidence
+f93d6896c feat(callables): execute trait-backed pattern family members
+d06c948d3 fix(callables): preserve live trait-derived exact family capabilities
+1cd6d3675 core: update compiler, VM, and runtime tests
+e27d895a2 docs: consolidate specs and update implementation records
+fdd3ccfce fix(callables): enforce bound Family receiver opacity
+1ad94f728 spec: ratify callable capabilities and labeled closure semantics
+87aaf5ca4 fix(universe): make invariant guard exit a Unit-valued cleanup
+66f3334d5 fix(clippy): continue fixes and cleanup
+197e0d888 fix(compile): continue compilation blocker fixes
+742e32546 fix(semantic): incremental fixes
+46b45e295 fix(core,universe): fix evidenced dispatch, Option unwrap, and universe artifact
+532fc4e6a feat(attributes): update codebase and testing infrastructure
+189e6d2df feat(attributes): complete reflection artifact closure
+
+[available-binaries]
+-rwxr-xr-x@ 1 altunhasanli  staff   220M Nov 30 09:27 target/debug/telos
+-rwxr-xr-x@ 1 altunhasanli  staff    39M Nov 30 09:28 target/debug/telos-perf
+-rw-r--r--@ 1 altunhasanli  staff    39M Nov 30 08:52 artifacts/universe.telosc
