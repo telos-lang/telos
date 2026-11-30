@@ -53,6 +53,8 @@ impl RuntimeTypeEnvironmentId {
 pub struct RuntimeTypeEnvironment {
     /// Canonical parameter -> runtime type bindings, kept sorted by parameter identity.
     pub bindings: Box<[(StableTypeParameterRef, RuntimeTypeRef)]>,
+    /// Specialized dynamic `Self` receiver type when active.
+    pub self_type: Option<RuntimeTypeRef>,
 }
 
 impl RuntimeTypeEnvironment {
@@ -60,7 +62,13 @@ impl RuntimeTypeEnvironment {
         bindings.sort_by(|(a, _), (b, _)| a.cmp(b));
         Self {
             bindings: bindings.into_boxed_slice(),
+            self_type: None,
         }
+    }
+
+    pub fn with_self_type(mut self, self_type: Option<RuntimeTypeRef>) -> Self {
+        self.self_type = self_type;
+        self
     }
 
     pub fn get(&self, param: &StableTypeParameterRef) -> Option<RuntimeTypeRef> {
@@ -68,7 +76,7 @@ impl RuntimeTypeEnvironment {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bindings.is_empty()
+        self.bindings.is_empty() && self.self_type.is_none()
     }
 
     /// Adds one late ground binding without overwriting compiler-projected
@@ -88,6 +96,7 @@ impl RuntimeTypeEnvironment {
         }
         Some(Self {
             bindings: bindings.into_boxed_slice(),
+            self_type: self.self_type,
         })
     }
 }
@@ -101,7 +110,10 @@ pub struct RuntimeTypeEnvironmentRegistry {
 
 impl Default for RuntimeTypeEnvironmentRegistry {
     fn default() -> Self {
-        let empty_env = RuntimeTypeEnvironment { bindings: Box::new([]) };
+        let empty_env = RuntimeTypeEnvironment {
+            bindings: Box::new([]),
+            self_type: None,
+        };
         let mut interner = HashMap::new();
         interner.insert(empty_env.clone(), RuntimeTypeEnvironmentId::EMPTY);
         Self {
@@ -158,6 +170,20 @@ pub fn instantiate_ground_type_recipe(
     instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Ground, 0)
 }
 
+/// Instantiates bound owner/environment parameters while keeping unbound generic
+/// parameters and `Self` symbolic for signature/contract reflection.
+pub fn instantiate_type_preserving_unbound(
+    ty: RuntimeTypeRef,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeTypeRef> {
+    if env.is_empty() {
+        return Some(ty);
+    }
+    instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::PreserveUnbound, 0)
+}
+
 /// Grounds one compiler-prelowered mapped-result recipe `FR<Arm::Result>`
 /// against an actual call key (XFORM-UNIFORM: `ExposedArm::Result ==
 /// FR<ExposedArm::Source::Result>`).
@@ -189,6 +215,7 @@ pub(crate) fn ground_mapped_result(
 enum RecipeInstantiationMode {
     Erased,
     Ground,
+    PreserveUnbound,
 }
 
 /// Outcome of reducing an associated projection against a runtime call key.
@@ -616,8 +643,20 @@ fn instantiate_type_ref(
                 crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) => {
                     (mode != RecipeInstantiationMode::Ground || name.as_ref() != "Dynamic").then_some(ty)
                 }
-                crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(Some(class)) if mode == RecipeInstantiationMode::Ground => {
-                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }))
+                crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(class_opt) => {
+                    if let Some(self_ty) = env.self_type {
+                        if mode == RecipeInstantiationMode::Ground {
+                            instantiate_type_ref(self_ty, env, context, registry, mode, depth + 1)
+                        } else {
+                            Some(self_ty)
+                        }
+                    } else if let Some(class) = class_opt
+                        && mode == RecipeInstantiationMode::Ground
+                    {
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }))
+                    } else {
+                        (mode != RecipeInstantiationMode::Ground).then_some(ty)
+                    }
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::Surface(row) => {
                     let mut entries = Vec::with_capacity(row.entries.len());
@@ -662,7 +701,7 @@ fn instantiate_type_ref(
                     )))
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceSelf(_) => Some(ty),
-                crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. } | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => {
+                crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. } => {
                     (mode != RecipeInstantiationMode::Ground).then_some(ty)
                 }
             }
@@ -680,6 +719,7 @@ fn instantiate_type_ref(
                         }
                         None
                     }
+                    None if mode == RecipeInstantiationMode::PreserveUnbound => Some(ty),
                     // Ordinary erased dispatch still accepts a missing binding.
                     None => Some(
                         context
@@ -687,9 +727,20 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Dynamic".into())),
                     ),
                 },
-                telos_type_meta::type_node::TypeNode::AssociatedProjection { subject, requirement, .. } => {
-                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *subject }, env, context, registry, mode, depth + 1)?;
-                    match call_key_projection(context, subject, requirement) {
+                telos_type_meta::type_node::TypeNode::AssociatedProjection {
+                    subject,
+                    trait_application,
+                    requirement,
+                } => {
+                    let instantiated_subject = instantiate_type_ref(
+                        RuntimeTypeRef::Base { pool, node: *subject },
+                        env,
+                        context,
+                        registry,
+                        mode,
+                        depth + 1,
+                    )?;
+                    match call_key_projection(context, instantiated_subject, requirement) {
                         CallKeyProjection::Reduced(reduced) => instantiate_type_ref(reduced, env, context, registry, mode, depth + 1),
                         // A requirement of `Call<S>` that has no runtime type term yet.
                         CallKeyProjection::Unrepresentable => {
@@ -698,14 +749,51 @@ fn instantiate_type_ref(
                             }
                             None
                         }
-                        // Not a call-key requirement: projections stay as published.
-                        CallKeyProjection::NotCallKey if mode == RecipeInstantiationMode::Ground => {
-                            if std::env::var_os("TELOS_DEBUG_GROUND").is_some() {
-                                eprintln!("DEBUGGROUND notcallkey {requirement:?} subject={subject:?}");
+                        // Non-CallKey trait associated projections reduce via certified runtime conformance authority.
+                        CallKeyProjection::NotCallKey => {
+                            let mut trait_args = Vec::with_capacity(trait_application.arguments.len());
+                            let mut args_ok = true;
+                            for &arg in trait_application.arguments.iter() {
+                                if let Some(arg_ty) = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: arg }, env, context, registry, mode, depth + 1) {
+                                    trait_args.push(arg_ty);
+                                } else {
+                                    args_ok = false;
+                                    break;
+                                }
                             }
-                            None
+                            if args_ok
+                                && let Some(reduced) = crate::typing::runtime_conformance::reduce_associated_projection_runtime(
+                                    instantiated_subject,
+                                    &trait_application.declaration,
+                                    &trait_args,
+                                    requirement,
+                                    context,
+                                    registry,
+                                )
+                            {
+                                instantiate_type_ref(reduced, env, context, registry, mode, depth + 1)
+                            } else if mode == RecipeInstantiationMode::Ground {
+                                if std::env::var_os("TELOS_DEBUG_GROUND").is_some() {
+                                    eprintln!("DEBUGGROUND notcallkey {requirement:?} subject={instantiated_subject:?}");
+                                }
+                                None
+                            } else {
+                                Some(ty)
+                            }
                         }
-                        CallKeyProjection::NotCallKey => Some(ty),
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::SelfType(_) => {
+                    if let Some(self_ty) = env.self_type {
+                        if mode == RecipeInstantiationMode::Ground {
+                            instantiate_type_ref(self_ty, env, context, registry, mode, depth + 1)
+                        } else {
+                            Some(self_ty)
+                        }
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
                     }
                 }
                 telos_type_meta::type_node::TypeNode::Nominal { .. }
@@ -1005,26 +1093,27 @@ fn instantiate_type_ref(
                     }
                 }
                 telos_type_meta::type_node::TypeNode::Callable(callable) => {
+                    let mut changed = false;
                     let mut new_params = Vec::with_capacity(callable.parameters.len());
                     for p in callable.parameters.iter() {
-                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: p.ty }, env, context, registry, mode, depth + 1)?;
+                        let orig = RuntimeTypeRef::Base { pool, node: p.ty };
+                        let new_ty = instantiate_type_ref(orig, env, context, registry, mode, depth + 1)?;
+                        changed |= new_ty != orig;
                         new_params.push(crate::typing::overlay::RuntimeCallableParameter {
                             label: p.label.clone(),
                             ty: new_ty,
                             rest: p.rest,
                         });
                     }
-                    let new_return = instantiate_type_ref(
-                        RuntimeTypeRef::Base {
-                            pool,
-                            node: callable.return_type,
-                        },
-                        env,
-                        context,
-                        registry,
-                        mode,
-                        depth + 1,
-                    )?;
+                    let orig_return = RuntimeTypeRef::Base {
+                        pool,
+                        node: callable.return_type,
+                    };
+                    let new_return = instantiate_type_ref(orig_return, env, context, registry, mode, depth + 1)?;
+                    changed |= new_return != orig_return;
+                    if !changed && mode == RecipeInstantiationMode::PreserveUnbound {
+                        return Some(ty);
+                    }
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
                         parameters: new_params.into_boxed_slice(),
                         return_type: new_return,
@@ -1282,11 +1371,31 @@ fn instantiate_positional_pack(
                     let bound = env.get(&param)?;
                     instantiate_positional_pack(bound, env, context, registry, mode, depth + 1)
                 }
-                TypeNode::AssociatedProjection { subject, requirement, .. } => {
-                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
-                    match call_key_projection(context, subject, &requirement) {
+                TypeNode::AssociatedProjection {
+                    subject,
+                    trait_application,
+                    requirement,
+                } => {
+                    let instantiated_subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
+                    match call_key_projection(context, instantiated_subject, &requirement) {
                         CallKeyProjection::Reduced(reduced) => instantiate_positional_pack(reduced, env, context, registry, mode, depth + 1),
-                        CallKeyProjection::Unrepresentable | CallKeyProjection::NotCallKey => None,
+                        CallKeyProjection::Unrepresentable => None,
+                        CallKeyProjection::NotCallKey => {
+                            let trait_args = trait_application
+                                .arguments
+                                .iter()
+                                .map(|&arg| instantiate_type_ref(RuntimeTypeRef::Base { pool, node: arg }, env, context, registry, mode, depth + 1))
+                                .collect::<Option<Vec<_>>>()?;
+                            let reduced = crate::typing::runtime_conformance::reduce_associated_projection_runtime(
+                                instantiated_subject,
+                                &trait_application.declaration,
+                                &trait_args,
+                                &requirement,
+                                context,
+                                registry,
+                            )?;
+                            instantiate_positional_pack(reduced, env, context, registry, mode, depth + 1)
+                        }
                     }
                 }
                 TypeNode::TypeMemberProjection(proj)
@@ -1415,11 +1524,31 @@ fn instantiate_labeled_pack(
                     let bound = env.get(&param)?;
                     instantiate_labeled_pack(bound, env, context, registry, mode, depth + 1)
                 }
-                TypeNode::AssociatedProjection { subject, requirement, .. } => {
-                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
-                    match call_key_projection(context, subject, &requirement) {
+                TypeNode::AssociatedProjection {
+                    subject,
+                    trait_application,
+                    requirement,
+                } => {
+                    let instantiated_subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
+                    match call_key_projection(context, instantiated_subject, &requirement) {
                         CallKeyProjection::Reduced(reduced) => instantiate_labeled_pack(reduced, env, context, registry, mode, depth + 1),
-                        CallKeyProjection::Unrepresentable | CallKeyProjection::NotCallKey => None,
+                        CallKeyProjection::Unrepresentable => None,
+                        CallKeyProjection::NotCallKey => {
+                            let trait_args = trait_application
+                                .arguments
+                                .iter()
+                                .map(|&arg| instantiate_type_ref(RuntimeTypeRef::Base { pool, node: arg }, env, context, registry, mode, depth + 1))
+                                .collect::<Option<Vec<_>>>()?;
+                            let reduced = crate::typing::runtime_conformance::reduce_associated_projection_runtime(
+                                instantiated_subject,
+                                &trait_application.declaration,
+                                &trait_args,
+                                &requirement,
+                                context,
+                                registry,
+                            )?;
+                            instantiate_labeled_pack(reduced, env, context, registry, mode, depth + 1)
+                        }
                     }
                 }
                 TypeNode::TypeMemberProjection(proj)
@@ -1563,7 +1692,8 @@ fn require_ground_static_value(
         | StaticValueNode::Int(_)
         | StaticValueNode::FloatBits(_)
         | StaticValueNode::String(_)
-        | StaticValueNode::Symbol(_) => {}
+        | StaticValueNode::Symbol(_)
+        | StaticValueNode::SelectorPattern(_) => {}
     }
     let empty = RuntimeTypeEnvironment::new(Vec::new());
     for node in types {

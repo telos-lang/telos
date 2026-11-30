@@ -41,11 +41,11 @@ pub fn behavior_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
     Ok(vm.alloc_string_value(name))
 }
 
-/// `Behavior.methods` captures the behavior's declared method handles.
+/// `Behavior.methods` observes the behavior's declared logical arms.
 #[telos_native_macros::primitive(Behavior, "methods", types = "() -> MethodTable", effects = [reflection])]
 pub fn behavior_methods(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let class_id = expect_class(vm, receiver)?;
-    let authority = vm.current_caller_authority();
+    let authority = vm.current_native_caller_authority();
     crate::primitive::route_reflection::alloc_method_table(vm, class_id, false, authority)
 }
 
@@ -53,8 +53,38 @@ pub fn behavior_methods(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 #[telos_native_macros::primitive(Behavior, "effectiveMethods", types = "() -> MethodTable", effects = [reflection])]
 pub fn behavior_effective_methods(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let class_id = expect_class(vm, receiver)?;
-    let authority = vm.current_caller_authority();
+    let authority = vm.current_native_caller_authority();
     crate::primitive::route_reflection::alloc_method_table(vm, class_id, true, authority)
+}
+
+/// Explicit checked acquisition; observation alone never grants authority.
+#[telos_native_macros::primitive(Behavior, "acquire(_)", effects = [reflection])]
+pub fn behavior_acquire(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [descriptor] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Behavior#acquire(_)",
+            expected: 1,
+            found: args.len(),
+        }
+        .into());
+    };
+    let behavior = expect_class(vm, receiver)?;
+    crate::primitive::route_reflection::acquire_observed_method(vm, behavior, *descriptor, None)
+}
+
+/// Explicit checked acquisition specialized to exactly one incoming selector.
+#[telos_native_macros::primitive(Behavior, "acquire(_,for)", effects = [reflection])]
+pub fn behavior_acquire_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [descriptor, selector] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Behavior#acquire(_:for:)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    };
+    let behavior = expect_class(vm, receiver)?;
+    crate::primitive::route_reflection::acquire_observed_method(vm, behavior, *descriptor, Some(*selector))
 }
 
 /// `Behavior.declarationMetadata` returns descriptive nominal declaration metadata

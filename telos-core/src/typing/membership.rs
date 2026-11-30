@@ -1,5 +1,5 @@
 //! Canonical runtime value-membership relation for compiler-certified type
-//! tests (`docs/specs/typing/type-tests.md` §9, §20–22, §29, §31).
+//! tests (`docs/spec/lang/typing/type-tests.md` §9, §20–22, §29, §31).
 //!
 //! Compiled `is` executes membership through this module directly. It never
 //! dispatches a user-visible selector, so an overriding `is` method cannot
@@ -142,6 +142,7 @@ pub enum SurfaceStaticValueSpec {
     FloatBits(u64),
     String(Box<str>),
     Symbol(Box<str>),
+    SelectorPattern(Box<str>),
     Type(Box<SurfaceTypeTerm>),
     Tuple(Box<[SurfaceStaticValueSpec]>),
     Sequence {
@@ -556,6 +557,16 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             ReflectedMembership::from_bool(value.as_obj().and_then(|id| vm.heap.as_string(id)).is_some_and(|actual| actual.as_str() == &*s))
         }
         StaticValueNode::Symbol(s) => ReflectedMembership::from_bool(value.as_symbol().ok().is_some_and(|sym| vm.interner.lookup(sym) == &*s)),
+        StaticValueNode::SelectorPattern(encoded) => {
+            let expected = telos_common::selector::SelectorPattern::try_decode_pattern(&encoded).ok();
+            ReflectedMembership::from_bool(
+                expected.is_some()
+                    && value
+                        .as_obj()
+                        .and_then(|id| vm.heap.as_selector_pattern(id))
+                        .is_some_and(|actual| Some(&actual.pattern) == expected.as_ref()),
+            )
+        }
         StaticValueNode::Type(ty_node) | StaticValueNode::StaticTerm(ty_node) => {
             let Some(actual_ty) = reified_value_type_ref(vm, value) else {
                 return ReflectedMembership::NotMember;
@@ -1355,7 +1366,8 @@ fn collect_recipes_from_static_value(val: &SurfaceStaticValueSpec, out: &mut Has
         | SurfaceStaticValueSpec::Int(_)
         | SurfaceStaticValueSpec::FloatBits(_)
         | SurfaceStaticValueSpec::String(_)
-        | SurfaceStaticValueSpec::Symbol(_) => {}
+        | SurfaceStaticValueSpec::Symbol(_)
+        | SurfaceStaticValueSpec::SelectorPattern(_) => {}
         SurfaceStaticValueSpec::Type(term) => collect_recipes_from_term(term, out),
         SurfaceStaticValueSpec::Tuple(elems) => {
             for e in elems.iter() {
@@ -1506,7 +1518,8 @@ fn remap_recipes_in_static_value(val: &mut SurfaceStaticValueSpec, map: &mut imp
         | SurfaceStaticValueSpec::Int(_)
         | SurfaceStaticValueSpec::FloatBits(_)
         | SurfaceStaticValueSpec::String(_)
-        | SurfaceStaticValueSpec::Symbol(_) => {}
+        | SurfaceStaticValueSpec::Symbol(_)
+        | SurfaceStaticValueSpec::SelectorPattern(_) => {}
         SurfaceStaticValueSpec::Type(term) => remap_recipes_in_term(term, map),
         SurfaceStaticValueSpec::Tuple(elems) => {
             for e in elems.iter_mut() {

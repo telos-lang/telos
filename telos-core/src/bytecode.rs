@@ -150,6 +150,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "MakeAcquiredFamily",
     "MakeAssumedFamily",
     "MakeExistentialFamily",
+    "MakeUnboundFamily",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -331,6 +332,15 @@ pub enum Bytecode {
     MakeAssumedFamily(u16),
     /// Acquire an exact live Family from an existential carrier's packed evidence.
     MakeExistentialFamily(u16),
+    /// Acquire a live receiver-independent family from a statically certified
+    /// type/surface selector domain. Unlike `MakeAcquiredFamily`, this opcode
+    /// has no receiver stack operand.
+    MakeUnboundFamily {
+        spec: u16,
+        kind: FamilySpecKind,
+        inventory: u16,
+        callable: bool,
+    },
 
     /// Sends `selector` starting the method walk **above** a statically-known
     /// class, with the original receiver (`self`) — the lowering of a
@@ -628,7 +638,7 @@ pub enum Bytecode {
     BuildVector(u16),
     /// Copies native immutable storage under a checked extent identity proof.
     CopyVector,
-    /// Compiler-certified nominal type test (`docs/specs/typing/type-tests.md`).
+    /// Compiler-certified nominal type test (`docs/spec/lang/typing/type-tests.md`).
     ///
     /// Stack effect: `[subject, class_1 .. class_count]` becomes one `Bool`.
     /// The result is whether the subject's runtime class is, or inherits
@@ -962,7 +972,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 146;
+    pub const VARIANTS: usize = 147;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1119,6 +1129,7 @@ impl Bytecode {
             Bytecode::MakeAcquiredFamily { .. } => 143,
             Bytecode::MakeAssumedFamily(..) => 144,
             Bytecode::MakeExistentialFamily(..) => 145,
+            Bytecode::MakeUnboundFamily { .. } => 146,
         }
     }
 

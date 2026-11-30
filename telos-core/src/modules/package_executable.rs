@@ -956,6 +956,7 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         entry: linked.entry.clone(),
         initialization_order: linked.initialization_order.clone(),
         semantic_metadata: Some(Arc::clone(&package.metadata)),
+        semantic_snapshot: Some(Arc::clone(&generation.snapshot)),
     };
     let _identity = ArtifactIdentityScope::enter(base.projects().as_ref(), Some((package.project, package.identity.clone())));
     vm.materialize_program(&program)?;

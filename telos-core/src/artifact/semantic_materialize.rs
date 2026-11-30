@@ -1338,6 +1338,7 @@ impl SemanticPoolRelocator<'_> {
             P::FloatBits { bits } => V::FloatBits(*bits),
             P::String { text } => V::String(text.as_str().into()),
             P::Symbol { text } => V::Symbol(text.as_str().into()),
+            P::SelectorPattern { encoded } => V::SelectorPattern(encoded.as_str().into()),
             P::Type { ty } => V::Type(Box::new(self.surface_term(ty)?)),
             P::Tuple { elements } => V::Tuple(self.surface_values(elements)?),
             P::Sequence { result_type, elements } => V::Sequence {

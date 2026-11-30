@@ -186,6 +186,10 @@ pub enum Object {
     ///
     /// [ADR-0047]: ../../../docs/adr/accepted/0047-amend-floor-admit-family-call-router.md
     Family(FamilyObject),
+    /// An unbound `&Type#selector` callable reference awaiting a receiver
+    /// (`UnboundFamily<-S, +P>`, `typed-callables.md` §4). Boxed to preserve
+    /// arena slot size.
+    UnboundFamily(Box<UnboundFamilyObject>),
     /// An immutable structural selector pattern compiled from a first-class
     /// selector-spec literal. It is boxed so selector metadata does not grow
     /// every arena slot.
@@ -265,6 +269,34 @@ pub struct FamilyObject {
     /// each activation resolves the target and trait evidence live in the
     /// current dispatch world without freezing a `Method`.
     pub(crate) trait_dispatch: Option<Arc<TraitFamilyDispatch>>,
+}
+
+/// Live unbound selector-family capability awaiting a receiver (`&Type#sel`).
+/// Retains the acquired selector domain, dispatch side, viewer authority, and
+/// any conditional or trait-dispatch evidence without capturing a receiver or
+/// freezing a `Method`.
+#[derive(Debug, Clone)]
+pub struct UnboundFamilyObject {
+    pub spec: FamilySpec,
+    /// Whether acquisition was checked against a contextual callable type.
+    pub(crate) callable: bool,
+    pub side: telos_semantic::identity::DispatchSide,
+    pub(crate) exact_authority: Option<ExactFamilyAuthority>,
+    pub(crate) pattern_authority: Option<UnboundPatternFamilyAuthority>,
+    pub conditional: Arc<[ConditionalFamilyDispatchEntry]>,
+    pub(crate) trait_dispatch: Option<Arc<TraitFamilyDispatch>>,
+}
+
+/// Retained pattern inventory and viewer authority for an `UnboundFamily`.
+/// Binding to a receiver materializes a live `PatternFamilyPublicationLease`
+/// anchored on that receiver's runtime class.
+#[derive(Debug, Clone)]
+pub(crate) struct UnboundPatternFamilyAuthority {
+    pub pattern: telos_common::selector::SelectorPattern,
+    pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
+    pub trait_dispatch: Box<[(u16, TraitFamilyDispatch)]>,
+    pub access: Option<ClassId>,
+    pub origin: crate::method::RuntimeAccessOrigin,
 }
 
 /// Runtime execution payload for one semantically selected trait-derived exact

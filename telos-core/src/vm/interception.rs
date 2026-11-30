@@ -18,7 +18,7 @@ use crate::method::CallOutcome;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::{AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipes, InterceptionHandlerKind};
 use crate::primitive::route_reflection::{
-    InstantiatedArm, ReflectedMembership, fix_route_generics_with_evidence, instantiate_route_arm, instantiate_route_arm_against, reflected_value_membership,
+    InstantiatedArm, ReflectedMembership, fix_route_generics_with_evidence, fix_route_generics_with_receiver, reflected_value_membership,
 };
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
@@ -483,10 +483,36 @@ impl VM {
                 )
             }
         };
-        let generics = fix_route_generics_with_evidence(self, &candidates, supplied, arguments, certified_environment, context)?;
-        let arm = match &binding {
-            super::dispatch_world::WorldMethodBinding::Direct(method) => *method,
-            super::dispatch_world::WorldMethodBinding::Route { head, arms } => match self.select_route_arms(*head, arms, arguments.len())? {
+        let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+        let target_type = crate::typing::runtime_conformance::value_receiver_runtime_type(self, target);
+        let generics = match certified_environment {
+            Some(env) => fix_route_generics_with_evidence(self, &candidates, supplied, &exact_selector, arguments, Some(env), context)?,
+            None => fix_route_generics_with_receiver(self, &candidates, supplied, Some(target_type), &exact_selector, arguments, context)?,
+        };
+        // Attribute forwarding may need a receiver-derived certified environment
+        // that is only available after selection. Keep that path separate until
+        // candidate-specific environment materialization is available.
+        let selected_contract =
+            if !generics.is_empty() && forward_context.is_none() && matches!(&binding, super::dispatch_world::WorldMethodBinding::Route { .. }) {
+                Some(
+                    crate::primitive::route_reflection::select_instantiated_route_arm_with_receiver(
+                        self,
+                        &candidates,
+                        &generics,
+                        Some(target_type),
+                        &exact_selector,
+                        arguments,
+                        context,
+                    )?
+                    .ok_or_else(|| RuntimeError::Message(format!("{context}: target route admits no arm under fixed generic arguments")))?,
+                )
+            } else {
+                None
+            };
+        let arm = match (&selected_contract, &binding) {
+            (Some((arm, _)), _) => *arm,
+            (_, super::dispatch_world::WorldMethodBinding::Direct(method)) => *method,
+            (_, super::dispatch_world::WorldMethodBinding::Route { head, arms }) => match self.select_route_arms(*head, arms, arguments.len())? {
                 super::dispatch::RouteSelection::Selected(arm) => arm,
                 super::dispatch::RouteSelection::NoAdmittingArm(_) => {
                     return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
@@ -500,12 +526,49 @@ impl VM {
             },
             None => None,
         };
-        let (instantiated, conformance_environment) = match forwarded_environment {
-            Some((types, conformances)) => (instantiate_route_arm_against(self, arm, types, arguments, context)?, conformances),
-            None => (
-                instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?,
-                RuntimeConformanceEnvironmentId::EMPTY,
-            ),
+        let caller_conformance = self
+            .frames
+            .last()
+            .map(|frame| frame.conformance_environment)
+            .unwrap_or(RuntimeConformanceEnvironmentId::EMPTY);
+        let (instantiated, conformance_environment) = match (selected_contract, forwarded_environment) {
+            (Some((_, instantiated)), None) => {
+                let conformances = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
+                    self,
+                    arm,
+                    Some(target),
+                    instantiated.environment,
+                    caller_conformance,
+                    context,
+                )?;
+                (instantiated, conformances)
+            }
+            (_, Some((types, conformances))) => {
+                let instantiated = crate::primitive::route_reflection::checked_route_arm(self, arm, types, &exact_selector, arguments, context)?
+                    .ok_or_else(|| RuntimeError::Message(format!("{context}: target arm does not admit the arguments")))?;
+                (instantiated, conformances)
+            }
+            (_, None) => {
+                let types = crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                    self,
+                    &candidates,
+                    arm,
+                    &generics,
+                    Some(target_type),
+                    context,
+                )?;
+                let instantiated = crate::primitive::route_reflection::checked_route_arm(self, arm, types, &exact_selector, arguments, context)?
+                    .ok_or_else(|| RuntimeError::Message(format!("{context}: target arm does not admit the arguments")))?;
+                let conformances = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
+                    self,
+                    arm,
+                    Some(target),
+                    instantiated.environment,
+                    caller_conformance,
+                    context,
+                )?;
+                (instantiated, conformances)
+            }
         };
         Ok(ResolvedTarget {
             arm,
@@ -800,6 +863,7 @@ impl VM {
     /// a fact derived from the selected arm's result.
     fn surface_route_site(&mut self, selector: Symbol, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
         let arity = arm_lanes.len();
+        let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
         let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
         for &arm in &resolved.candidates {
@@ -808,6 +872,7 @@ impl VM {
                 &resolved.candidates,
                 arm,
                 &resolved.generics,
+                &exact_selector,
                 arity,
                 "interception site",
             )?;
@@ -1459,7 +1524,7 @@ impl VM {
             view,
             source_range,
             resolved.instantiated.environment,
-            RuntimeConformanceEnvironmentId::EMPTY,
+            resolved.conformance_environment,
         );
         match outcome {
             Err(error) => {
@@ -1509,20 +1574,14 @@ impl VM {
             if lease.selector != selector || !self.class_descends_from(lease.target_class, class) {
                 continue;
             }
-            let refines = crate::primitive::route_reflection::instantiate_route_arm_contract(
-                self,
-                &[method],
-                method,
-                &lease.type_arguments,
-                lease.arity,
-                "continuation dependency",
-            )
-            .ok()
-            .and_then(|(_, result)| result)
-            .is_some_and(|result| {
-                crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result)
-                    .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result))
-            });
+            let refines = crate::primitive::route_reflection::instantiate_route_arm_result(self, method, &lease.type_arguments, "continuation dependency")
+                .ok()
+                .flatten()
+                .is_some_and(|result| {
+                    crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result).unwrap_or_else(
+                        || crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result),
+                    )
+                });
             if !refines {
                 return Err(RuntimeError::Message(format!(
                     "publication of {} would widen the result an escaped Proceed retains",

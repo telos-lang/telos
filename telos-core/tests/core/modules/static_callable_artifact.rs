@@ -204,6 +204,7 @@ fn contains_proof_predicate(op: &telos_compiler_artifact::semantic::operational:
         Op::Return { value } => value.as_deref().is_some_and(contains_proof_predicate),
         Op::Call { receiver, arguments, .. } => receiver.as_deref().is_some_and(contains_proof_predicate) || arguments.iter().any(contains_proof_predicate),
         Op::FamilyCall { family, arguments, .. } => contains_proof_predicate(family) || arguments.iter().any(contains_proof_predicate),
+        Op::TypeMemberProjection { subject, arguments, .. } => contains_proof_predicate(subject) || arguments.iter().any(contains_proof_predicate),
         Op::While { condition, body } => contains_proof_predicate(condition) || contains_proof_predicate(body),
         Op::Match { scrutinee, arms } => contains_proof_predicate(scrutinee) || arms.iter().any(|arm| contains_proof_predicate(&arm.body)),
         Op::Constant { .. }

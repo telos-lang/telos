@@ -13,7 +13,7 @@
 //! Method and route signature reification call [`plan_published_slot`] for
 //! parameter and return types instead of mapping type nodes themselves.
 //!
-//! Rules enforced here (`docs/specs/typing/runtime-reflection.md`, section 2):
+//! Rules enforced here (`docs/spec/lang/reflection/runtime-typing.md`, section 2):
 //!
 //! * every exact generic argument is kept, in declaration order, phantom ones
 //!   included; nothing is inferred from a runtime class;
@@ -68,6 +68,7 @@ pub enum DescriptorPlan {
     },
     /// `TypeDescriptor.Tuple`; `Unit` is the empty tuple.
     Tuple(Vec<DescriptorPlan>),
+    Pack(PackShapePlan<DescriptorPlan>),
     /// `TypeDescriptor.Record`.
     Record {
         /// Fields in published order.
@@ -98,6 +99,33 @@ pub enum DescriptorPlan {
         /// Parameter index within the binder.
         index: u32,
     },
+}
+
+/// Fixed ordered entries and independent lane tails of a Pack.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackShapePlan<T> {
+    pub elements: Vec<(Option<Box<str>>, T)>,
+    pub positional_tail: PackTailPlan<T>,
+    pub labeled_tail: PackTailPlan<T>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PackTailPlan<T> {
+    Closed,
+    Unconstrained,
+    Typed(Box<T>),
+}
+
+pub(crate) fn plan_pack_tail<T, E>(
+    tail: telos_type_meta::type_node::AnonymousTupleRemainderRef,
+    plan: impl FnOnce(TypeNodeId) -> Result<T, E>,
+) -> Result<PackTailPlan<T>, E> {
+    use telos_type_meta::type_node::AnonymousTupleRemainderRef::*;
+    Ok(match tail {
+        None => PackTailPlan::Closed,
+        Unconstrained => PackTailPlan::Unconstrained,
+        Typed(node) => PackTailPlan::Typed(Box::new(plan(node)?)),
+    })
 }
 
 /// One field of a [`DescriptorPlan::Record`].
@@ -275,6 +303,26 @@ pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Resu
     Planner { bundle, binder_owner: None }.node(node, 0)
 }
 
+pub(crate) fn plan_type_node_with_binder(
+    bundle: &SemanticMetadataBundle,
+    node: TypeNodeId,
+    binder_owner: Option<&StableTypeParameterOwnerRef>,
+) -> Result<DescriptorPlan, ReifyBlock> {
+    Planner { bundle, binder_owner }.node(node, 0)
+}
+
+pub(crate) fn plan_rest_lane_type_node_with_binder(
+    bundle: &SemanticMetadataBundle,
+    node: TypeNodeId,
+    binder_owner: Option<&StableTypeParameterOwnerRef>,
+) -> Result<DescriptorPlan, ReifyBlock> {
+    Planner { bundle, binder_owner }.rest_lane(node, 0)
+}
+
+pub(crate) fn plan_kind_node(bundle: &SemanticMetadataBundle, kind: KindNodeId) -> Result<KindPlan, ReifyBlock> {
+    Planner { bundle, binder_owner: None }.kind(kind, 0)
+}
+
 /// The source-owned descriptor can represent an unconstrained FieldKey
 /// remainder as RowTail::Open, but it cannot retain a restricted key domain.
 /// Require the exact canonical Universe union, not merely matching names.
@@ -285,12 +333,15 @@ pub(crate) fn is_full_record_key_domain(bundle: &SemanticMetadataBundle, node: T
     let Some(TypeNode::Union(members)) = bundle.types.get(node.0 as usize).map(|entry| &entry.form) else {
         return false;
     };
-    members.len() == expected.len() && expected.iter().all(|expected| {
-        members.iter().any(|member| matches!(
-            bundle.types.get(member.0 as usize).map(|entry| &entry.form),
-            Some(TypeNode::Nominal { declaration }) if declaration == expected
-        ))
-    })
+    members.len() == expected.len()
+        && expected.iter().all(|expected| {
+            members.iter().any(|member| {
+                matches!(
+                    bundle.types.get(member.0 as usize).map(|entry| &entry.form),
+                    Some(TypeNode::Nominal { declaration }) if declaration == expected
+                )
+            })
+        })
 }
 
 struct Planner<'a> {
@@ -406,6 +457,20 @@ impl Planner<'_> {
                 .collect::<Result<Vec<_>, _>>()
                 .map(DescriptorPlan::Union),
             TypeNode::Tuple(elements) => self.tuple(elements, next),
+            TypeNode::Pack(pack) => {
+                let mut elements = Vec::with_capacity(pack.elements.len());
+                for entry in &pack.elements {
+                    if entry.presence != StructuralMemberPresenceRef::Required {
+                        return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement));
+                    }
+                    elements.push((entry.label.clone(), self.node(entry.ty, next)?));
+                }
+                Ok(DescriptorPlan::Pack(PackShapePlan {
+                    elements,
+                    positional_tail: plan_pack_tail(pack.positional_remainder, |id| self.node(id, next))?,
+                    labeled_tail: plan_pack_tail(pack.labeled_remainder, |id| self.node(id, next))?,
+                }))
+            }
             TypeNode::Record(fields) => Ok(DescriptorPlan::Record {
                 fields: self.record_fields(fields, next)?,
                 tail: RowTailPlan::Closed,
@@ -414,9 +479,11 @@ impl Planner<'_> {
                 let tail = match record.remainder {
                     AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
                     AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } if is_full_record_key_domain(self.bundle, key_type) => RowTailPlan::Open,
-                    AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
-                            return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail));
-                        }
+                    AnonymousRecordRemainderRef::Typed(_)
+                    | AnonymousRecordRemainderRef::KeyedUnconstrained { .. }
+                    | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
+                        return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail));
+                    }
                 };
                 Ok(DescriptorPlan::Record {
                     fields: self.record_fields(&record.fields, next)?,
@@ -442,6 +509,50 @@ impl Planner<'_> {
         }
     }
 
+    /// A lane annotation is reflected as the captured value Pack, not as
+    /// a proper type descriptor for a kind-level type-pack term.
+    fn rest_lane(&self, id: TypeNodeId, depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
+        if depth > MAX_PLAN_DEPTH {
+            return Err(ReifyBlock::TooDeep);
+        }
+        let next = depth + 1;
+        let elements = match self.form(id)? {
+            TypeNode::TypePack(elements) => elements
+                .iter()
+                .map(|node| Ok((None, self.node(*node, next)?)))
+                .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            TypeNode::LabeledTypePack(elements) => elements
+                .iter()
+                .map(|element| Ok((Some(element.label.clone()), self.node(element.element, next)?)))
+                .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            TypeNode::CompleteTypePack { positionals, labeled } => {
+                let DescriptorPlan::Pack(mut pos) = self.rest_lane(*positionals, next)? else {
+                    return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+                };
+                let DescriptorPlan::Pack(lab) = self.rest_lane(*labeled, next)? else {
+                    return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+                };
+                if pos.positional_tail != PackTailPlan::Closed
+                    || pos.labeled_tail != PackTailPlan::Closed
+                    || lab.positional_tail != PackTailPlan::Closed
+                    || lab.labeled_tail != PackTailPlan::Closed
+                    || pos.elements.iter().any(|(label, _)| label.is_some())
+                    || lab.elements.iter().any(|(label, _)| label.is_none())
+                {
+                    return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+                }
+                pos.elements.extend(lab.elements);
+                pos.elements
+            }
+            _ => return self.node(id, depth),
+        };
+        Ok(DescriptorPlan::Pack(PackShapePlan {
+            elements,
+            positional_tail: PackTailPlan::Closed,
+            labeled_tail: PackTailPlan::Closed,
+        }))
+    }
+
     fn argument(&self, argument: &StaticArgumentRef, depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
         match argument {
             StaticArgumentRef::Term(term) => self.node(*term, depth),
@@ -450,7 +561,9 @@ impl Planner<'_> {
                 let tail = match (&row.tail, &row.remainder) {
                     (None, None) => RowTailPlan::Closed,
                     (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
-                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) if is_full_record_key_domain(self.bundle, *key_type) => RowTailPlan::Open,
+                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) if is_full_record_key_domain(self.bundle, *key_type) => {
+                        RowTailPlan::Open
+                    }
                     _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
                 };
                 Ok(DescriptorPlan::Record {
@@ -709,7 +822,7 @@ pub fn plan_callable_signature(bundle: &SemanticMetadataBundle, record: &Callabl
                 let contract = match contract {
                     RestContractRef::Unconstrained => RestContractPlan::Unconstrained,
                     RestContractRef::Element(slot) => RestContractPlan::Element(planner.slot(slot)?),
-                    RestContractRef::Lane(node) => RestContractPlan::Lane(planner.node(*node, 0)?),
+                    RestContractRef::Lane(node) => RestContractPlan::Lane(planner.rest_lane(*node, 0)?),
                     RestContractRef::Invalid => return Err(ReifyBlock::Unsupported(UnsupportedForm::InvalidRestContract)),
                 };
                 SignatureParameterPlan::Rest { kind, contract }
@@ -1262,6 +1375,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn pack_plan_preserves_label_order_and_independent_tails() {
+        use telos_type_meta::type_node::{AnonymousTupleRemainderRef as Tail, PackTypeRef};
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let int_node = fixture.nominal(&int);
+        let pack = fixture.node(TypeNode::Pack(PackTypeRef {
+            elements: Box::new([
+                element(int_node, None, StructuralMemberPresenceRef::Required),
+                element(int_node, Some("named"), StructuralMemberPresenceRef::Required),
+            ]),
+            positional_remainder: Tail::Typed(int_node),
+            labeled_remainder: Tail::Unconstrained,
+        }));
+        let bundle = fixture.bundle();
+        let ty = applied(&int, vec![]);
+        assert_eq!(
+            plan_type_node(&bundle, pack),
+            Ok(DescriptorPlan::Pack(PackShapePlan {
+                elements: vec![(None, ty.clone()), (Some("named".into()), ty.clone())],
+                positional_tail: PackTailPlan::Typed(Box::new(ty)),
+                labeled_tail: PackTailPlan::Unconstrained,
+            }))
+        );
+    }
+
     fn field(name: &str, ty: TypeNodeId, presence: StructuralMemberPresenceRef) -> RecordFieldRef {
         RecordFieldRef {
             key: FieldKeyRef::Symbol(name.into()),
@@ -1329,7 +1468,10 @@ mod tests {
             remainder: AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: keys[2] },
         }));
         let bundle = fixture.bundle();
-        assert!(matches!(plan_type_node(&bundle, broad), Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })));
+        assert!(matches!(
+            plan_type_node(&bundle, broad),
+            Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })
+        ));
         assert_eq!(plan_type_node(&bundle, narrow), Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)));
     }
 

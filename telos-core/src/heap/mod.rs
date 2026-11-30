@@ -91,10 +91,13 @@ pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACI
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeAttributeRegistration, RuntimeExportRef};
 pub use mutable_bag::MutableBagObject;
-pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
+#[allow(unused_imports)]
+pub(crate) use object::UnboundPatternFamilyAuthority;
 pub use object::{
     BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object,
+    UnboundFamilyObject,
 };
+pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
 pub use ordered_set::OrderedSetObject;
 pub use pack::{PackObject, PackStorage};
 pub use pack_builder::{ArgumentPackBuilderObject, PackBuilderError};
@@ -160,11 +163,19 @@ struct RetainedRuntimeType {
     constructor_evidence: crate::typing::RuntimeConformanceEnvironmentId,
 }
 
+struct MethodTableMetadata {
+    behavior: ClassId,
+    arms: Box<[ObjRef]>,
+}
+
 pub struct Heap {
     /// Backing arena. Generational keys make stale handles resolve to `None`.
     objects: SlotMap<ObjRef, Object>,
     /// Exact specialization attachments share the arena's generational lifetime.
     runtime_types: SecondaryMap<ObjRef, RetainedRuntimeType>,
+    /// Captured route-selection inputs owned by a live observational MethodTable.
+    /// No global method root or guest-visible executable handle is created.
+    method_table_arms: SecondaryMap<ObjRef, MethodTableMetadata>,
     /// Live-object count at which `alloc` next latches `gc_pending`.
     next_gc: usize,
     /// Set by `alloc` when `objects.len()` crosses `next_gc`; serviced only at
@@ -243,6 +254,7 @@ impl Heap {
         Self {
             objects: SlotMap::with_key(),
             runtime_types: SecondaryMap::new(),
+            method_table_arms: SecondaryMap::new(),
             next_gc: INITIAL_GC_THRESHOLD,
             gc_pending: false,
             gc_stress_interval: gc_stress_interval_from_env(),
@@ -250,6 +262,22 @@ impl Heap {
             live_estimated_bytes: 0,
             product_layouts: crate::product::ProductLayoutRegistry::new(),
         }
+    }
+
+    /// Attach internal selection inputs to an immutable MethodTable.
+    pub(crate) fn retain_method_table_arms(&mut self, table: ObjRef, behavior: ClassId, arms: Box<[ObjRef]>) {
+        debug_assert!(self.objects.contains_key(table));
+        debug_assert!(self.objects.contains_key(behavior));
+        debug_assert!(arms.iter().all(|arm| self.objects.contains_key(*arm)));
+        self.method_table_arms.insert(table, MethodTableMetadata { behavior, arms });
+    }
+
+    pub(crate) fn method_table_arms(&self, table: ObjRef) -> Option<&[ObjRef]> {
+        self.method_table_arms.get(table).map(|meta| meta.arms.as_ref())
+    }
+
+    pub(crate) fn method_table_behavior(&self, table: ObjRef) -> Option<ClassId> {
+        self.method_table_arms.get(table).map(|meta| meta.behavior)
     }
 
     pub(crate) fn retained_runtime_type(&self, object: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
@@ -690,6 +718,7 @@ impl Heap {
             Some(Object::Pack(_)) => "Pack",
             Some(Object::Range(_)) => "Range",
             Some(Object::Family(_)) => "Family",
+            Some(Object::UnboundFamily(_)) => "UnboundFamily",
             Some(Object::SelectorPattern(_)) => "SelectorPattern",
             Some(Object::MethodFamily(_)) => "MethodFamily",
             Some(Object::BoundMethodFamily(_)) => "BoundMethodFamily",
@@ -795,6 +824,16 @@ impl Heap {
                     }
                 }
             }
+            if let Some(meta) = self.method_table_arms.get(id) {
+                if objects.contains_key(meta.behavior) && marked.insert(meta.behavior, ()).is_none() {
+                    gray.push(meta.behavior);
+                }
+                for &arm in meta.arms.iter() {
+                    if objects.contains_key(arm) && marked.insert(arm, ()).is_none() {
+                        gray.push(arm);
+                    }
+                }
+            }
             trace_object(object, &self.product_layouts, &mut |child| {
                 if objects.contains_key(child) && marked.insert(child, ()).is_none() {
                     gray.push(child);
@@ -805,6 +844,7 @@ impl Heap {
         let before = self.objects.len();
         self.objects.retain(|id, _| marked.contains_key(id));
         self.runtime_types.retain(|id, _| marked.contains_key(id));
+        self.method_table_arms.retain(|id, _| marked.contains_key(id));
         let live = self.objects.len();
         self.live_estimated_bytes = self.objects.values().map(estimated_object_bytes).sum();
         // Scale the next threshold by how much this cycle actually reclaimed.

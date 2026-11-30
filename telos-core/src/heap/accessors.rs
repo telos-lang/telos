@@ -19,7 +19,7 @@ use crate::heap::TupleObject;
 use crate::heap::Upvalue;
 use crate::method::MethodObject;
 
-use super::object::{BoundMethodFamilyObject, BoundMethodObject, FamilyObject, MethodFamilyObject, SelectorPatternObject};
+use super::object::{BoundMethodFamilyObject, BoundMethodObject, FamilyObject, MethodFamilyObject, SelectorPatternObject, UnboundFamilyObject};
 use super::{ClassId, FiberObject, Heap, ObjRef, Object};
 
 impl Heap {
@@ -785,6 +785,20 @@ impl Heap {
     pub fn as_family(&self, id: ObjRef) -> Option<&FamilyObject> {
         match self.objects.get(id) {
             Some(Object::Family(family)) => Some(family),
+            _ => None,
+        }
+    }
+
+    pub fn unbound_family(&self, id: ObjRef) -> &UnboundFamilyObject {
+        match self.get(id) {
+            Object::UnboundFamily(family) => family,
+            _ => panic!("ObjRef {id:?} is not an Object::UnboundFamily"),
+        }
+    }
+
+    pub fn as_unbound_family(&self, id: ObjRef) -> Option<&UnboundFamilyObject> {
+        match self.objects.get(id) {
+            Some(Object::UnboundFamily(family)) => Some(family),
             _ => None,
         }
     }

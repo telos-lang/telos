@@ -1,29 +1,25 @@
-
 // area: reflection
-// spec: docs/buildwork/ratified/methods.md (typed methods: generic MethodTable resolution)
-// `MethodTable.resolveDynamic` infers the generic argument G of a generic arm
-// from the supplied descriptors; `MethodTable.resolve` validates a supplied G.
-// The resolved DynamicMethod is the arm that dispatch selects and it invokes.
+// spec: docs/spec/lang/dispatch/callable-reflection.md §2
+// Fixed and inferred G yield instantiated observational selection descriptors.
 
-from universe.message import Message
+from universe.pack import Pack
 from universe.selector import Selector
+from universe.reflect.type_descriptor import TypeDescriptor
 
 class C {
   f<T>(_ x: T) -> T { x }
 }
 
-let c = C()
-let ints = (Int,)
-
-let dynamicResult = C.effectiveMethods.resolveDynamic(Symbol("f(_)"), for: ints)
+let selector = Selector.parse("f(_)").unwrap
+let intType = TypeDescriptor.reflect<Int>()
+let ints = Pack(intType)
+let dynamicResult = C.methods.resolveDynamic(selector, for: ints)
 System.print(dynamicResult.isSome)
 let resolution = dynamicResult.unwrap
-System.print(resolution.method.holder == C)
-System.print(resolution.typeArguments.count)
+System.print(resolution.selection.method.selector.unwrap == selector)
+System.print(resolution.inferredTypeArguments.size)
+System.print(resolution.selection.signature.result == intType)
 
-let message = Message<Selector, Pack<***: Any>, Any>(for: Selector.parse("f(_)").unwrap, with: Pack(5)).unwrap
-System.print(resolution.method.invoke(message, on: c))
-
-let fixedResult = C.effectiveMethods.resolve(Symbol("f(_)"), typeArguments: ints, for: ints)
+let fixedResult = C.methods.resolve(selector, typeArguments: ints, for: ints)
 System.print(fixedResult.isSome)
-System.print(fixedResult.unwrap.method.holder == C)
+System.print(fixedResult.unwrap.signature.result == intType)

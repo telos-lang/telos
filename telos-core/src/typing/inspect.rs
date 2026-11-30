@@ -303,6 +303,7 @@ fn display_value(
         StaticValueNode::FloatBits(bits) => f64::from_bits(*bits).to_string(),
         StaticValueNode::String(value) => format!("{value:?}"),
         StaticValueNode::Symbol(value) => format!("#{value}"),
+        StaticValueNode::SelectorPattern(encoded) => format!("#{encoded}"),
         _ => "<value>".to_string(),
     }
 }

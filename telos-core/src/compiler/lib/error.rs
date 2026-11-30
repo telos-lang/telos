@@ -229,7 +229,7 @@ pub enum CompilerError {
 
     /// A type test (`is` / `is not`) reached code generation without a
     /// checker-certified lowering. Type tests never fall back to selector
-    /// dispatch (`docs/specs/typing/type-tests.md` §29).
+    /// dispatch (`docs/spec/lang/typing/type-tests.md` §29).
     #[error("missing type-test lowering specification at {0:?}")]
     MissingTypeTestLowering(SourceRange),
 

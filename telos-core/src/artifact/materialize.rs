@@ -105,8 +105,13 @@ pub(crate) fn bootstrap_vm_with_output(
     VM::install_native_runtime_on_artifact_topology(&mut vm, NativeInstallMode::DescriptorOnly)?;
     crate::native::install::refresh_registered_primitive_origins_from_artifact(&mut vm, &executable.image().native_anchors)
         .map_err(VmBootstrapError::Runtime)?;
-    vm.install_semantic_metadata_bundle(Arc::clone(&artifact.metadata))
+    vm.install_semantic_metadata_bundle_with_snapshot(Arc::clone(&artifact.metadata), Some(Arc::clone(artifact.formal_image.snapshot())))
         .map_err(VmBootstrapError::Runtime)?;
+    for (decl_id, _) in artifact.formal_image.snapshot().trait_headers.iter() {
+        let stable_decl = telos_semantic::metadata::stable_identity::to_stable_declaration(decl_id);
+        vm.typing_registry
+            .register_declaration_identity(decl_id.module.clone(), decl_id.name.clone(), stable_decl);
+    }
     project_universe_static_constants(&mut vm, artifact, executable).map_err(VmBootstrapError::Runtime)?;
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;

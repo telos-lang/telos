@@ -159,7 +159,7 @@ impl Universe {
         // `False` rows (both resolve to `Bool class`) and the absence /
         // collection / message rows. Any newly-added row that breaks the rule
         // fails boot rather than silently mis-dispatching statics.
-        let ordinary_rows: [(&str, ClassId); 47] = [
+        let ordinary_rows: [(&str, ClassId); 49] = [
             ("Number", c.number_class),
             ("Int", c.int_class),
             ("Float", c.float_class),
@@ -172,6 +172,8 @@ impl Universe {
             ("Closure", c.closure_class),
             ("BoundMethod", c.bound_method_class),
             ("Family", c.family_class),
+            ("UnboundFamily", c.unbound_family_class),
+            ("AssociatedFamily", c.associated_family_class),
             ("MethodFamily", c.method_family_class),
             ("BoundMethodFamily", c.bound_method_family_class),
             ("Method", c.method_class),
@@ -230,6 +232,7 @@ impl Universe {
             ("Closure", c.closure_class),
             ("BoundMethod", c.bound_method_class),
             ("Family", c.family_class),
+            ("AssociatedFamily", c.associated_family_class),
             ("BoundMethodFamily", c.bound_method_family_class),
         ] {
             if heap.class(class_id).superclass != Some(c.function_class) {

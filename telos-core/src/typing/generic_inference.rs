@@ -404,7 +404,25 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
                 let subject = self
                     .substitute(RuntimeTypeRef::Base { pool, node: subject }, arguments)
                     .ok_or_else(|| unsupported.clone())?;
-                self.call_key_conforms(pool, subject, &trait_application, arguments)
+                if self.call_key_conforms(pool, subject, &trait_application, arguments) == Some(true) {
+                    Some(true)
+                } else {
+                    let mut instantiated_trait_args = Vec::with_capacity(trait_application.arguments.len());
+                    for &arg in trait_application.arguments.iter() {
+                        instantiated_trait_args.push(
+                            self.substitute(RuntimeTypeRef::Base { pool, node: arg }, arguments)
+                                .ok_or_else(|| unsupported.clone())?,
+                        );
+                    }
+                    crate::typing::runtime_conformance::check_runtime_conformance_constraint(
+                        self.context,
+                        self.registry,
+                        self.heap,
+                        subject,
+                        &trait_application.declaration,
+                        &instantiated_trait_args,
+                    )
+                }
             }
         })
     }

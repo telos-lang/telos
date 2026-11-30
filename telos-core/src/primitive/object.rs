@@ -399,24 +399,54 @@ pub fn object_responds_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     Ok(Value::bool(responds))
 }
 
-/// Signature: `Any::methodFor(_)` — reifies the
+/// Observes one logical arm in the receiver's current behavior. The selector
+/// determines an entry before access is checked; a route head is never a Method
+/// descriptor, and a multi-arm route requires argument-aware reflection.
+///
+/// Authority belongs to the caller, not to this native root implementation.
 #[telos_native_macros::primitive(
     Any,
     "methodFor(_)",
-    params = [Symbol],
-    returns = "Option<Object>",
-    types = "(Symbol) -> Option<Object>",
-    effects = pure
+    types = "(Selector) -> Option<MethodDescriptor>",
+    effects = [reflection]
 )]
 pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let selector = expect_value!(&args[0], Symbol);
-    let receiver_class = receiver.class(vm);
+    let argument = *args.first().ok_or(RuntimeError::Arity {
+        signature: "methodFor(_)",
+        expected: 1,
+        found: 0,
+    })?;
+    let selector = vm.decode_selector_value(argument).ok_or(RuntimeError::Type {
+        expected: "Selector",
+        found: argument.type_name(),
+    })?;
+    let selector_symbol = vm.get_or_intern(&selector.encode());
+    let authority = vm.current_native_caller_authority();
     let capture = vm.capture_dispatch_world();
-    match capture.world().lookup_method(&vm.heap, receiver_class, selector) {
-        Some(binding) if vm.authorize_method_access(binding.head()).is_ok() => Ok(Value::obj(binding.head())),
-        None => Ok(vm.none_value()),
-        Some(_) => Ok(vm.none_value()),
+
+    // Share exact-then-compatible-rest lookup with live Family acquisition.
+    // Observation never falls through to doesNotUnderstand.
+    let binding = vm.lookup_exact_family_binding(*receiver, selector_symbol, &capture);
+    let Some(binding) = binding else {
+        return Ok(vm.none_value());
+    };
+    let method = match binding {
+        crate::method::FrozenMethodBinding::Direct(method) => method,
+        crate::method::FrozenMethodBinding::Route { arms, .. } => match arms.as_ref() {
+            [Some(method)] => *method,
+            _ => return Ok(vm.none_value()),
+        },
+    };
+    if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
+        return Ok(vm.none_value());
     }
+    // A conditional arm is not established solely by selector identity.
+    if vm.typing_registry.method_is_conditional(method) {
+        return Ok(vm.none_value());
+    }
+
+    let descriptor = super::route_reflection::build_method_descriptor(vm, method, None)?;
+    Ok(descriptor.wrap_some()?)
 }
 
 /// Signature: `Any::doesNotUnderstand(_)` — the *default* miss handler

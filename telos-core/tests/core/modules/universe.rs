@@ -1303,7 +1303,7 @@ fn dynamic_rest_repeated_proceed_accepts_observed_arguments() {
 from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
 from universe.callable.dispatch import CallSite, Intercepted
 
-data RepeatObserved()
+const data RepeatObserved()
 impl Attribute for RepeatObserved {}
 impl DeclarationIntercept<Counter> for RepeatObserved {
   intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
@@ -1358,7 +1358,7 @@ fn dynamic_attribute_mediates_positional_rest_with_empty_remainder() {
 from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
 from universe.callable.dispatch import CallSite, Intercepted
 
-data RepeatRest()
+const data RepeatRest()
 impl Attribute for RepeatRest {}
 impl DeclarationIntercept<Summer> for RepeatRest {
   intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Summer, S, Site, Arm>) -> Arm::Result
@@ -1404,7 +1404,7 @@ from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvoc
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import LabeledPack
 
-data RepeatLabeled()
+const data RepeatLabeled()
 impl Attribute for RepeatLabeled {}
 impl DeclarationIntercept<Labeler> for RepeatLabeled {
   intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Labeler, S, Site, Arm>) -> Arm::Result
@@ -1456,7 +1456,7 @@ from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvoc
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import Pack, PositionalPack
 
-data RepeatGenericRest()
+const data RepeatGenericRest()
 impl Attribute for RepeatGenericRest {}
 
 impl<T> DeclarationIntercept<Bucket<T>> for RepeatGenericRest {

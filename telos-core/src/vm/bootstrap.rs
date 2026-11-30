@@ -329,8 +329,14 @@ impl VM {
                     .map_err(crate::error::VmBootstrapError::Runtime)?;
                 trace_semantic_bootstrap!("primitive origins complete");
                 if let Some(metadata_bundle) = canonical.program().semantic_metadata.clone() {
-                    vm.install_semantic_metadata_bundle(metadata_bundle)
+                    let snapshot = std::sync::Arc::clone(canonical.formal_image().snapshot());
+                    vm.install_semantic_metadata_bundle_with_snapshot(metadata_bundle, Some(std::sync::Arc::clone(&snapshot)))
                         .map_err(crate::error::VmBootstrapError::Runtime)?;
+                    for (decl_id, _) in snapshot.trait_headers.iter() {
+                        let stable_decl = telos_semantic::metadata::stable_identity::to_stable_declaration(decl_id);
+                        vm.typing_registry
+                            .register_declaration_identity(decl_id.module.clone(), decl_id.name.clone(), stable_decl);
+                    }
                     vm.pending_metadata_project_universe = Some(canonical.program().project_universe.clone());
                 }
                 trace_semantic_bootstrap!("metadata complete");
@@ -767,6 +773,8 @@ impl VM {
         add_class!(closure_class);
         add_class!(bound_method_class);
         add_class!(family_class);
+        add_class!(unbound_family_class);
+        add_class!(associated_family_class);
         // Callable classes carry no VM-side sealing. Their policy is the source
         // policy (`Function` is `abstract base`; `Closure`, `BoundMethod`, `Family`,
         // `Method` are plain non-base classes, packages/universe/src/callable/*),
@@ -1211,6 +1219,8 @@ impl VM {
             c.fiber_class,
             c.cannot_yield_across_native_frame_class,
             c.family_class,
+            c.unbound_family_class,
+            c.associated_family_class,
         ];
         for class_id in rows {
             self.finalize_class_base_names(class_id);

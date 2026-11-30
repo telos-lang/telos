@@ -20,6 +20,8 @@ use crate::vm::VM;
 
 /// Source name of the `selector` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_SELECTOR_COMPONENT: &str = "selector";
+/// Source name of the fixed route generic arguments component.
+pub(crate) const MESSAGE_TYPE_ARGUMENTS_COMPONENT: &str = "typeArguments";
 /// Source name of the `arguments` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_ARGUMENTS_COMPONENT: &str = "arguments";
 
@@ -54,16 +56,21 @@ impl VM {
         &mut self,
         selector: Symbol,
         args: &[Value],
-        _type_arguments: Value,
+        type_arguments: Value,
         contract: Option<&DataConstructionLoweringSpec>,
     ) -> Result<Value, RuntimeError> {
         let selector_value = self.selector_value(selector)?;
         self.stack.push(selector_value);
         let arguments = self.message_argument_pack(selector, args)?;
         self.stack.push(arguments);
+        self.stack.push(type_arguments);
         match contract {
-            Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, arguments]),
-            None => self.construct_unparameterized_message([(MESSAGE_SELECTOR_COMPONENT, selector_value), (MESSAGE_ARGUMENTS_COMPONENT, arguments)]),
+            Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, type_arguments, arguments]),
+            None => self.construct_unparameterized_message([
+                (MESSAGE_SELECTOR_COMPONENT, selector_value),
+                (MESSAGE_TYPE_ARGUMENTS_COMPONENT, type_arguments),
+                (MESSAGE_ARGUMENTS_COMPONENT, arguments),
+            ]),
         }
     }
 
@@ -73,7 +80,7 @@ impl VM {
     /// descriptor. A send without a caller contract has no `A` or `R` to
     /// reify; its descriptor is interned against the unapplied nominal, which
     /// the message natives read back as `A = Any` slots and `R = Any`.
-    pub(crate) fn construct_unparameterized_message(&mut self, fields: [(&str, Value); 2]) -> Result<Value, RuntimeError> {
+    pub(crate) fn construct_unparameterized_message(&mut self, fields: [(&str, Value); 3]) -> Result<Value, RuntimeError> {
         let owner = telos_semantic::caller_contract::message_declaration();
         let declaration = self
             .data_registry
@@ -88,7 +95,7 @@ impl VM {
     pub(crate) fn construct_message_with_exact_type(
         &mut self,
         exact_type: crate::typing::RuntimeTypeRef,
-        fields: [(&str, Value); 2],
+        fields: [(&str, Value); 3],
     ) -> Result<Value, RuntimeError> {
         let owner = telos_semantic::caller_contract::message_declaration();
         let declaration = self
@@ -97,7 +104,7 @@ impl VM {
             .cloned()
             .ok_or_else(|| RuntimeError::Internal("`Message` data declaration is not registered".into()))?;
         if declaration.components.len() != fields.len() {
-            return Err(RuntimeError::Internal("`Message` data declaration does not have two components".into()));
+            return Err(RuntimeError::Internal("`Message` data declaration does not have three components".into()));
         }
         let mut components = vec![Value::nil(); fields.len()];
         for (name, value) in fields {
@@ -295,6 +302,35 @@ impl VM {
                 }
             }
         }
+    }
+
+    /// Projects the already-fixed route G, if any. The ordinary source
+    /// factory always initializes this component to an empty Pack.
+    pub(crate) fn message_fixed_generics(&mut self, message: Value) -> Result<Option<Vec<crate::typing::RuntimeTypeRef>>, RuntimeError> {
+        let pack = self
+            .message_component(message, MESSAGE_TYPE_ARGUMENTS_COMPONENT)
+            .ok_or_else(|| RuntimeError::Type {
+                expected: "Message",
+                found: message.type_name(),
+            })?;
+        let view = self
+            .pack_view_value(pack)
+            .ok_or_else(|| RuntimeError::Internal("Message.typeArguments is not a Pack".into()))?;
+        if view.labeled_len() != 0 {
+            return Err(RuntimeError::Internal("Message.typeArguments has labeled values".into()));
+        }
+        let descriptors = view.positionals();
+        if descriptors.is_empty() {
+            return Ok(None);
+        }
+        let fixed = descriptors
+            .into_iter()
+            .map(|descriptor| {
+                crate::typing::descriptor_project::project_type_descriptor(self, descriptor)
+                    .map_err(|error| RuntimeError::Message(format!("Message fixed generic argument cannot be projected: {error}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(fixed))
     }
 
     /// Reconstructs the VM's physical invocation window from a reified

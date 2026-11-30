@@ -93,6 +93,15 @@ impl RuntimeTypingRegistry {
         &self.pools
     }
 
+    /// Returns loaded semantic snapshots from newest pool to Universe fallback.
+    pub fn semantic_snapshots(&self) -> impl Iterator<Item = &Arc<telos_semantic::SemanticSnapshot>> {
+        self.pools.iter().rev().filter_map(|loaded| loaded.semantic_snapshot.as_ref())
+    }
+
+    pub fn snapshot_for_pool(&self, id: MetadataPoolId) -> Option<&Arc<telos_semantic::SemanticSnapshot>> {
+        self.get_pool(id).and_then(|loaded| loaded.semantic_snapshot.as_ref())
+    }
+
     pub fn register_nominal_binding(&mut self, decl: StableDeclarationRef, class: ClassId) {
         self.nominal_bindings.insert(decl.clone(), class);
         self.runtime_declarations.insert(class, decl);

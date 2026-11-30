@@ -119,8 +119,8 @@ pub fn message_send_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::
 /// Sends `parts` to `target`, then checks the result against the message's
 /// reified `R` (DSP-RESULT-EXPECTS). An unparameterized message expects `Any`.
 fn send_checked(vm: &mut VM, message: Value, target: Value, parts: &MessageParts) -> crate::error::VmDriveResult<Value> {
-    let viewer_module = vm.current_viewer_module();
-    let result = vm.send_dynamic(target, parts.symbol, &parts.ordered_arguments)?;
+    let viewer_module = vm.current_native_caller_authority().1.module;
+    let result = vm.send_reified_message(target, message)?;
     let Some((_, _, expected)) = vm.message_runtime_type_arguments(message)? else {
         return Ok(result);
     };
@@ -347,6 +347,199 @@ mod tests {
     use super::*;
     use crate::modules::compile::{EntrySelection, ProgramCompiler};
     use std::sync::Arc;
+
+    #[test]
+    fn fixed_message_generics_survive_construction_resend_and_exact_invocation() {
+        use crate::modules::compile::CompiledProgram;
+        use crate::primitive::route_reflection::{dynamic_method_invoke, positional_pack};
+        use crate::typing::descriptor_materialize::reify_top_descriptor;
+
+        fn fixture() -> (tempfile::TempDir, CompiledProgram) {
+            let scratch = tempfile::tempdir().unwrap();
+            let root = scratch.path();
+            std::fs::write(root.join("Archon.toml"), "[package]\nname = \"message_fixed_g_probe\"\nnamespace = \"message_fixed_g_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"message_fixed_g_probe\"\nentry = \"message_fixed_g_probe.main\"\n").unwrap();
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            std::fs::write(root.join("src/.telos"), "expose .main\n").unwrap();
+            std::fs::write(
+                root.join("src/main.telos"),
+                r#"
+                from universe.reflect.type_descriptor import TypeDescriptor
+                from universe.selector import Selector
+                from universe.message import Message
+                from universe.pack import Pack
+                class Probe {
+                    echo<T>(_ value: T) -> TypeDescriptor = TypeDescriptor.reflect<T>()
+                }
+                let probe = Probe()
+                let selector = Selector.parse("echo(_)").unwrap
+                let descriptor = probe.methodFor(selector).unwrap
+                let acquired = Probe.acquire(descriptor).unwrap
+                let empty = Message<Selector, Pack<Int>, TypeDescriptor>(for: selector, with: Pack(5)).unwrap.typeArguments.size
+            "#,
+            )
+            .unwrap();
+            let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("fixed-G fixture compiles");
+            (scratch, program)
+        }
+
+        let (_scratch, program) = fixture();
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("fixed-G fixture executes");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let binding = |vm: &mut VM, name: &str| {
+            let symbol = vm.get_or_intern(name);
+            vm.heap.module(module).get(symbol).unwrap()
+        };
+        let probe = binding(&mut vm, "probe");
+        let acquired = binding(&mut vm, "acquired");
+        assert_eq!(binding(&mut vm, "empty").as_int(), Some(0));
+        let selector = vm.get_or_intern("echo(_)");
+        let top = reify_top_descriptor(&mut vm).unwrap();
+        let fixed = positional_pack(&mut vm, vec![top]).unwrap();
+        let roots = vm.stack.len();
+        let message = vm.reify_message_parts(selector, &[Value::int(5)], fixed, None).unwrap();
+        vm.stack.truncate(roots);
+        vm.stack.push(message);
+        let generic_types = vm.message_fixed_generics(message).unwrap().unwrap();
+        assert_eq!(generic_types.len(), 1);
+        let resent = message_send_to(&mut vm, &message, &[probe]).unwrap();
+        let variant = vm.runtime_variant_of(resent).unwrap();
+        assert_eq!(vm.adt_registry.variant_descriptor(variant).unwrap().semantic_id.selector.name(), Some("Top"));
+        let exact = dynamic_method_invoke(&mut vm, &acquired, &[message, probe]).unwrap();
+        let variant = vm.runtime_variant_of(exact).unwrap();
+        assert_eq!(vm.adt_registry.variant_descriptor(variant).unwrap().semantic_id.selector.name(), Some("Top"));
+        vm.stack.truncate(roots);
+    }
+
+    /// Checked resend validates every captured rest element in both lanes.
+    #[test]
+    fn checked_message_admits_complete_and_split_rest_values() {
+        let source = r#"
+class Router {
+  collect(***items: Int) -> Int { items.size }
+  split(_ first: Int, *rest: Int, **opts: Int) -> Int { rest.size * 10 + opts.size }
+}
+let router = Router()
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("rest fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("rest fixture executes");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let router_name = vm.get_or_intern("router");
+        let router = vm.heap.module(module).get(router_name).unwrap();
+        let invalid = Value::bool(true);
+        let valid = Value::int(1);
+        for (name, good, expected, invalid_slots) in [
+            ("collect(_,tag)", vec![valid, valid], 2, vec![0, 1]),
+            ("split(_,_,tag)", vec![valid, valid, valid], 11, vec![0, 1, 2]),
+        ] {
+            let selector = vm.get_or_intern(name);
+            let message = vm.reify_message(selector, &good, None).expect("valid Message");
+            let result = message_send_to(&mut vm, &message, &[router]).expect("valid rest invocation");
+            assert_eq!(result.as_int(), Some(expected));
+            for index in invalid_slots {
+                let mut bad = good.clone();
+                bad[index] = invalid;
+                let message = vm.reify_message(selector, &bad, None).expect("unchecked Message");
+                let error = message_send_to(&mut vm, &message, &[router]).expect_err("invalid rest element must fail");
+                assert!(error.to_string().contains("does not admit"), "{name} slot {index}: {error}");
+            }
+        }
+    }
+
+    /// A fixed label following rest contributes to G, but captured rest values do not.
+    #[test]
+    fn checked_message_infers_from_fixed_label_after_rest() {
+        let source = r#"
+class Router {
+  pick<T>(*rest: Any, value: T) -> T = value
+  lane(*rest: *(Int, Bool)) -> Int = rest.size
+  genericLane<T>(*rest: *(T, Bool), value: T) -> T = value
+}
+let router = Router()
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("mixed-rest fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("mixed-rest fixture executes");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let router_name = vm.get_or_intern("router");
+        let router = vm.heap.module(module).get(router_name).unwrap();
+
+        for (name, args, expected) in [
+            ("pick(_,value)", vec![Value::bool(true), Value::int(7)], 7),
+            ("lane(_,_)", vec![Value::int(1), Value::bool(true)], 2),
+            ("genericLane(_,_,value)", vec![Value::int(1), Value::bool(true), Value::int(7)], 7),
+        ] {
+            let selector = vm.get_or_intern(name);
+            let message = vm.reify_message(selector, &args, None).expect("Message");
+            let result = message_send_to(&mut vm, &message, &[router]).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(result.as_int(), Some(expected));
+        }
+
+        for (name, args) in [
+            ("lane(_,_)", vec![Value::bool(true), Value::bool(true)]),
+            ("lane(_)", vec![Value::int(1)]),
+            ("genericLane(_,_,value)", vec![Value::bool(true), Value::bool(true), Value::int(7)]),
+        ] {
+            let selector = vm.get_or_intern(name);
+            let message = vm.reify_message(selector, &args, None).expect("Message");
+            assert!(
+                message_send_to(&mut vm, &message, &[router]).is_err(),
+                "{name} admitted an invalid captured lane"
+            );
+        }
+    }
+
+    #[test]
+    fn checked_message_preserves_assigned_value_and_exact_labeled_rest() {
+        let source = r#"
+class Router {
+  mut _state: Int
+  init Self() { _state = 0 }
+  item -> Int = _state
+  item=(_ next: Int) -> Unit { _state = next }
+  [_ index: Int]=(_ next: Int) -> Unit { _state = index + next }
+  labeled(**items: **(tag: Bool)) -> Int = items.size
+  complete(***items: ***(Int, tag: Bool)) -> Int = items.size
+}
+let router = Router()
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("assigned and labeled lane fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("fixture executes");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let router_name = vm.get_or_intern("router");
+        let router = vm.heap.module(module).get(router_name).unwrap();
+        for (name, args, expected) in [("item=(_)", vec![Value::int(5)], 5), ("[_]=(_)", vec![Value::int(2), Value::int(7)], 9)] {
+            let selector = vm.get_or_intern(name);
+            let message = vm.reify_message(selector, &args, None).expect("setter Message");
+            message_send_to(&mut vm, &message, &[router]).expect("setter executes");
+            let getter = vm.get_or_intern("item");
+            assert_eq!(vm.send_dynamic(router, getter, &[]).unwrap().as_int(), Some(expected));
+            let mut wrong = args;
+            *wrong.last_mut().unwrap() = Value::bool(true);
+            let message = vm.reify_message(selector, &wrong, None).expect("wrong setter Message");
+            assert!(message_send_to(&mut vm, &message, &[router]).is_err(), "assigned lane must be checked");
+            assert_eq!(
+                vm.send_dynamic(router, getter, &[]).unwrap().as_int(),
+                Some(expected),
+                "rejected setter must not execute"
+            );
+        }
+        for (name, args, expected) in [
+            ("labeled(tag)", vec![Value::bool(true)], 1),
+            ("complete(_,tag)", vec![Value::int(1), Value::bool(true)], 2),
+        ] {
+            let selector = vm.get_or_intern(name);
+            let message = vm.reify_message(selector, &args, None).expect("lane Message");
+            let result = message_send_to(&mut vm, &message, &[router]).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(result.as_int(), Some(expected));
+            let mut wrong = args;
+            *wrong.last_mut().unwrap() = Value::int(1);
+            let message = vm.reify_message(selector, &wrong, None).expect("wrong lane Message");
+            assert!(message_send_to(&mut vm, &message, &[router]).is_err(), "{name} admitted invalid labeled lane");
+        }
+    }
 
     #[test]
     fn message_send_to_matches_direct_typed_route_selection() {

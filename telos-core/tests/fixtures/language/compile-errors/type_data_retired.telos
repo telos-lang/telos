@@ -1,5 +1,5 @@
 // area: compile-errors
-// spec: docs/specs/typing/type/type.data.md
+// spec: docs/spec/lang/typing/type/type.data.md
 // status: NEGATIVE
 // contract: `type data` is retired; the declaration is reported with `data.retired-type-data` and parses as ordinary `data`
 

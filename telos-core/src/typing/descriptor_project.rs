@@ -186,6 +186,58 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
             }
             Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(projected.into())))
         }
+        "Pack" => {
+            use crate::typing::overlay::RuntimePackRemainder;
+            let shape = payload(vm, descriptor, 0, "Pack")?;
+            let owner = descriptor_owner("PackShapeDescriptor");
+            let entries = positionals(vm, component(vm, shape, &owner, "elements")?, "pack elements")?;
+            let mut elements = Vec::with_capacity(entries.len());
+            let mut labels = std::collections::HashSet::new();
+            for entry in entries {
+                let (label, ty) = match expect_case(vm, entry, "PackElementDescriptor")?.as_str() {
+                    "Positional" => {
+                        if !labels.is_empty() {
+                            return malformed("positional entry after labeled pack entry");
+                        }
+                        (None, payload(vm, entry, 0, "Positional")?)
+                    }
+                    "Labeled" => {
+                        let label = symbol_text(vm, payload(vm, entry, 0, "Labeled")?, "pack label")?;
+                        if !labels.insert(label.clone()) {
+                            return malformed("duplicate pack label");
+                        }
+                        (Some(label), payload(vm, entry, 1, "Labeled")?)
+                    }
+                    _ => return malformed("unknown PackElementDescriptor case"),
+                };
+                elements.push(RuntimeTupleElement {
+                    label,
+                    ty: project(vm, ty, next)?,
+                });
+            }
+            let mut tail = |name| -> Projected<RuntimePackRemainder> {
+                let value = component(vm, shape, &owner, name)?;
+                Ok(match expect_case(vm, value, "PackTailDescriptor")?.as_str() {
+                    "Closed" => RuntimePackRemainder::None,
+                    "Unconstrained" => RuntimePackRemainder::Unconstrained,
+                    "Typed" => RuntimePackRemainder::Typed(project(vm, payload(vm, value, 0, "Typed")?, next)?),
+                    _ => return malformed("unknown PackTailDescriptor case"),
+                })
+            };
+            let positional_remainder = tail("positionalTail")?;
+            let labeled_remainder = tail("labeledTail")?;
+            let elements = elements.into_boxed_slice();
+            let node = if positional_remainder == RuntimePackRemainder::None && labeled_remainder == RuntimePackRemainder::None {
+                RuntimeOverlayTypeNode::Pack(elements)
+            } else {
+                RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                }
+            };
+            Ok(vm.runtime_typing_context.overlay.type_ref(node))
+        }
         "Union" => {
             let members = positionals(vm, payload(vm, descriptor, 0, "Union")?, "union members")?;
             let projected = members.into_iter().map(|member| project(vm, member, next)).collect::<Projected<Vec<_>>>()?;
@@ -630,6 +682,35 @@ mod tests {
             }
         }
         assert!(checked > 0, "no metadata type was reifiable");
+    }
+
+    #[test]
+    fn closed_and_open_pack_descriptors_round_trip_without_tuple_aliasing() {
+        use crate::typing::overlay::RuntimePackRemainder as Tail;
+        let mut vm = VM::new();
+        let class = some_nominal_classes(&vm)[0];
+        let overlay = &mut vm.runtime_typing_context.overlay;
+        let ty = overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class });
+        let entries = Box::new([
+            RuntimeTupleElement { label: None, ty },
+            RuntimeTupleElement {
+                label: Some("named".into()),
+                ty,
+            },
+        ]);
+        let closed = overlay.type_ref(RuntimeOverlayTypeNode::Pack(entries.clone()));
+        let open = overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+            elements: entries,
+            positional_remainder: Tail::Typed(ty),
+            labeled_remainder: Tail::Unconstrained,
+        });
+        let empty = overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([])));
+        for pack in [closed, open, empty] {
+            assert!(round_trips(&mut vm, pack), "Pack must have exact descriptor representation");
+        }
+        let descriptor = reify_runtime_type(&mut vm, empty).unwrap();
+        let variant = vm.runtime_variant_of(descriptor).unwrap();
+        assert_eq!(vm.adt_registry.variant_descriptor(variant).unwrap().semantic_id.selector.name(), Some("Pack"));
     }
 
     #[test]

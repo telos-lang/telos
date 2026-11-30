@@ -11,7 +11,6 @@ use telos_core::primitive::block::block_call;
 use telos_core::primitive::class::{behavior_extract, class_new_};
 use telos_core::primitive::method::method_bind;
 use telos_core::primitive::method_family::{method_family_bind, method_family_method_for, method_family_selectors, method_family_size};
-use telos_core::primitive::object::object_method_for;
 use telos_core::value::Value;
 use telos_core::vm::VM;
 
@@ -58,6 +57,70 @@ fn make_family_uses_explicit_exact_discriminator() {
         }
     )));
     vm.run_compiled(&program).expect("exact family acquires a valid live operation");
+}
+
+#[test]
+fn unbound_exact_family_binds_without_capturing_a_receiver() {
+    let source = r#"
+class Meter {
+  init Self() {}
+  value -> Int = 41
+}
+let unbound = &Meter#value
+let meter = Meter()
+let bound = unbound.bind(meter)
+let result = bound.get()
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("unbound exact Family compiles");
+    assert!(
+        vm.heap
+            .closure(closure)
+            .callable
+            .chunk
+            .code
+            .iter()
+            .any(|opcode| matches!(opcode, Bytecode::MakeUnboundFamily {
+                kind: FamilySpecKind::Exact,
+                callable: false,
+                ..
+            })),
+        "unbound exact acquisition must not imply contextual callable conversion"
+    );
+    vm.run_compiled(&program).expect("unbound exact Family executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let unbound = module_binding(&mut vm, module, "unbound");
+    let bound = module_binding(&mut vm, module, "bound");
+    assert!(matches!(vm.heap.get(unbound.as_obj().unwrap()), Object::UnboundFamily(_)));
+    assert!(matches!(vm.heap.get(bound.as_obj().unwrap()), Object::Family(_)));
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(41));
+}
+
+#[test]
+fn exact_unbound_family_contextually_converts_to_callable_without_changing_runtime_class() {
+    let source = r#"
+class Meter {
+  init Self() {}
+  value -> Int = 41
+  add(_ delta: Int) -> Int { 41 + delta }
+}
+let getter: (Meter) -> Int = &Meter#value
+let add: (Meter, Int) -> Int = &Meter#add(_)
+let getterResult = getter(Meter())
+let addResult = add(Meter(), 1)
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("contextual UnboundFamily compiles");
+    let conversions = vm.heap.closure(closure).callable.chunk.code.iter()
+        .filter(|opcode| matches!(opcode, Bytecode::MakeUnboundFamily { callable: true, .. }))
+        .count();
+    assert_eq!(conversions, 2, "only checked acquisitions may activate as callables");
+    vm.run_compiled(&program).expect("contextual UnboundFamily executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let getter = module_binding(&mut vm, module, "getter");
+    let add = module_binding(&mut vm, module, "add");
+    assert!(matches!(vm.heap.get(getter.as_obj().unwrap()), Object::UnboundFamily(_)));
+    assert!(matches!(vm.heap.get(add.as_obj().unwrap()), Object::UnboundFamily(_)));
+    assert_eq!(module_binding(&mut vm, module, "getterResult"), Value::int(41));
+    assert_eq!(module_binding(&mut vm, module, "addResult"), Value::int(42));
 }
 
 #[test]
@@ -307,7 +370,7 @@ fn captured_method_can_use_dynamic_behavior_on_foreign_receiver() {
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
     let label_selector = vm.get_or_intern("label");
-    let method = object_method_for(&mut vm, &source, &[Value::symbol(label_selector)]).expect("method should exist");
+    let method = Value::obj(source.lookup_method(&vm, label_selector).expect("method should exist"));
     let bound = method_bind(&mut vm, &method, &[target]).expect("foreign receiver should bind");
     assert_eq!(block_call(&mut vm, &bound, &[]).expect("foreign method should activate"), Value::int(42));
 }
@@ -322,7 +385,7 @@ fn captured_method_rejects_foreign_field_layout_before_slot_access() {
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
     let read_selector = vm.get_or_intern("read");
-    let method = object_method_for(&mut vm, &source, &[Value::symbol(read_selector)]).expect("method should exist");
+    let method = Value::obj(source.lookup_method(&vm, read_selector).expect("method should exist"));
     let bound = method_bind(&mut vm, &method, &[target]).expect("foreign receiver should bind");
     let result = block_call(&mut vm, &bound, &[]);
     assert!(
@@ -340,7 +403,7 @@ fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
     let read_selector = vm.get_or_intern("read");
-    let method = object_method_for(&mut vm, &source, &[Value::symbol(read_selector)]).expect("method should exist");
+    let method = Value::obj(source.lookup_method(&vm, read_selector).expect("method should exist"));
     let bound = method_bind(&mut vm, &method, &[target]).expect("foreign receiver should bind");
     let result = block_call(&mut vm, &bound, &[]);
     assert!(matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::IncompatibleMethodLayout { selector, .. }))) if selector == "read"));
@@ -356,12 +419,12 @@ fn captured_method_allows_subclass_layout_and_lexical_super() {
     let child = vm.heap.module(module).get(vm.interner.intern("child")).expect("child should exist");
 
     let read_selector = vm.get_or_intern("read");
-    let read_method = object_method_for(&mut vm, &source, &[Value::symbol(read_selector)]).expect("read method should exist");
+    let read_method = Value::obj(source.lookup_method(&vm, read_selector).expect("read method should exist"));
     let bound_read = method_bind(&mut vm, &read_method, &[child]).expect("subclass receiver should bind");
     assert!(block_call(&mut vm, &bound_read, &[]).is_ok(), "subclass field access should succeed");
 
     let super_selector = vm.get_or_intern("viaSuper");
-    let super_method = object_method_for(&mut vm, &source, &[Value::symbol(super_selector)]).expect("super method should exist");
+    let super_method = Value::obj(source.lookup_method(&vm, super_selector).expect("super method should exist"));
     let bound_super = method_bind(&mut vm, &super_method, &[child]).expect("foreign receiver should bind");
     assert_eq!(block_call(&mut vm, &bound_super, &[]).expect("lexical super should succeed"), Value::int(7));
 }

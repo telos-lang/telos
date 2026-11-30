@@ -14,11 +14,21 @@ use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
 pub struct LoadedSemanticMetadata {
     pub id: MetadataPoolId,
     pub bundle: Arc<SemanticMetadataBundle>,
+    pub semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
 }
 
 impl LoadedSemanticMetadata {
     pub fn new(id: MetadataPoolId, bundle: Arc<SemanticMetadataBundle>) -> Self {
-        Self { id, bundle }
+        Self {
+            id,
+            bundle,
+            semantic_snapshot: None,
+        }
+    }
+
+    pub fn with_semantic_snapshot(mut self, semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>) -> Self {
+        self.semantic_snapshot = semantic_snapshot;
+        self
     }
 }
 

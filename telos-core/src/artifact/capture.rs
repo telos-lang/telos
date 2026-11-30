@@ -1443,7 +1443,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v19() {
+        self.image.compatibility = if self.image.requires_executable_schema_v20() {
+            ExecutableCompatibilityV1::current_v20(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v19() {
             ExecutableCompatibilityV1::current_v19(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v18() {
             ExecutableCompatibilityV1::current_v18(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -2336,6 +2338,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Pack(_) => "pack",
         Object::Range(_) => "range",
         Object::Family(_) => "family",
+        Object::UnboundFamily(_) => "unbound family",
         Object::SelectorPattern(_) => "selector pattern",
         Object::MethodFamily(_) => "method family",
         Object::BoundMethodFamily(_) => "bound method family",

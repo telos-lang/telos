@@ -1,5 +1,6 @@
 //! Runtime typing registry, immutable metadata pools, typing contexts, descriptors, and reification.
 
+pub(crate) mod arm_contract;
 pub mod capability;
 pub mod conformance_environment;
 pub mod context;
@@ -17,6 +18,7 @@ pub mod overlay;
 pub mod registry;
 pub mod reify;
 pub(crate) mod relation;
+pub(crate) mod runtime_conformance;
 pub mod side_table;
 
 pub use capability::*;

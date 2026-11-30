@@ -184,6 +184,7 @@ impl Value {
                 // through `Value::obj` exactly as `Object::List` is; no
                 // `Value::Family` arm (ADR-0010 keeps `Value` minimal).
                 Object::Family(_) => vm.universe.classes.family_class,
+                Object::UnboundFamily(_) => vm.universe.classes.unbound_family_class,
                 Object::SelectorPattern(_) => vm.universe.classes.selector_pattern_class,
                 Object::MethodFamily(_) => vm.universe.classes.method_family_class,
                 Object::BoundMethodFamily(_) => vm.universe.classes.bound_method_family_class,
@@ -212,7 +213,7 @@ impl Value {
                         .expect("registered data descriptor for Data object")
                         .behavior_class
                 }
-                Object::AssociatedFamily(_) => vm.universe.classes.family_class,
+                Object::AssociatedFamily(_) => vm.universe.classes.associated_family_class,
                 Object::Upvalue(_) => panic!("upvalues are not surface values"),
                 Object::PackBuilder(_) => panic!("pack builders are not surface values"),
                 Object::RecordLiteralBuilder(_) => panic!("Record literal builders are not surface values"),
@@ -279,6 +280,7 @@ impl Value {
                 | Object::Pack(_)
                 | Object::Range(_)
                 | Object::Family(_)
+                | Object::UnboundFamily(_)
                 | Object::SelectorPattern(_)
                 | Object::MethodFamily(_)
                 | Object::LargeInt(_)

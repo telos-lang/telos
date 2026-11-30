@@ -1,21 +1,20 @@
-// area: functions
-// spec: callable-surface-object-model-and-parameter-foundations.md §2, §6–7
-// status: PASS
-// User-defined call methods remain callable without inheriting Function, while
-// each VM-backed callable representation reports its own public class.
+from universe.callable import Function, Closure, Family, UnboundFamily
+from universe.selector import Selector
+// User call protocol is open. Reflection and executable families are distinct.
+from universe.reflect.routes import MethodDescriptor
 
 class CallableObject {
   call(_ value: Int) -> Int = value + 1
 }
 
 let object = CallableObject()
-let method = object.methodFor(#call(_))
-let bound = method.bind(object)
-let family = &CallableObject.call...;
+let descriptor: MethodDescriptor = object.methodFor(Selector.parse("call(_)").unwrap).unwrap
+let family = &object.call(_)
+let unbound = &CallableObject#call(_)
 
 System.print(object(4))
 System.print(Function.hasInstance(object))
 System.print(|| { 0 }.class == Closure)
-System.print(method.class == Method)
-System.print(bound.class == BoundMethod)
+System.print(descriptor.selector.isSome)
+System.print(unbound.class == UnboundFamily)
 System.print(family.class == Family)

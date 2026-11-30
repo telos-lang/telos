@@ -14,7 +14,10 @@ use crate::typing::membership::{
     SurfaceArmSpec, SurfaceRecordSpec, SurfaceRecordTailSpec, SurfaceRestMode, SurfaceRowSpec, SurfaceStaticArgument, SurfaceStaticValueSpec,
     SurfaceTupleRemainderSpec, SurfaceTypeTerm,
 };
-use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeRecordRow, RuntimeStaticArgument};
+use crate::typing::overlay::{
+    RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement,
+    RuntimeTypingOverlay,
+};
 use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, RuntimeTypingRegistry, TypingContextData};
 use crate::universe::core_classes::CoreClasses;
 use crate::vm::dispatch_world::DispatchWorld;
@@ -55,7 +58,7 @@ use telos_type_meta::type_node::{
 
 const MAX_RUNTIME_TYPES_CACHE: usize = 65536;
 
-fn build_hierarchy(adapter: &mut RuntimeTypes<'_>, heap: &Heap) -> (MapTypeHierarchy, HashMap<DeclarationId, ClassId>) {
+pub(crate) fn build_hierarchy(adapter: &mut RuntimeTypes<'_>, heap: &Heap) -> (MapTypeHierarchy, HashMap<DeclarationId, ClassId>) {
     let mut hierarchy = MapTypeHierarchy::default();
     let mut decl_to_class = HashMap::new();
 
@@ -766,18 +769,24 @@ pub(crate) fn method_callable_satisfies_target(
     }
 }
 
-struct RuntimeTypes<'a> {
-    context: &'a TypingContextData,
-    registry: &'a RuntimeTypingRegistry,
-    store: TypeStore,
+pub(crate) struct RuntimeTypes<'a> {
+    pub(crate) context: &'a TypingContextData,
+    pub(crate) registry: &'a RuntimeTypingRegistry,
+    pub(crate) store: TypeStore,
     value_store: StaticValueStore,
     parameter_records: HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
     static_domains: HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
     borrowed_parameter_records: Option<&'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>>,
     borrowed_static_domains: Option<&'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>>,
     resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
-    self_replacement: Option<TypeId>,
+    pub(crate) self_replacement: Option<TypeId>,
+    pub(crate) preserve_symbolic_self: bool,
     memo: HashMap<RuntimeTypeRef, TypeId>,
+    reverse_memo: HashMap<TypeId, RuntimeTypeRef>,
+    declaration_type_nodes: HashMap<StableDeclarationRef, RuntimeTypeRef>,
+    parameter_type_nodes: HashMap<StableTypeParameterRef, RuntimeTypeRef>,
+    reverse_declarations: HashMap<DeclarationId, StableDeclarationRef>,
+    reverse_parameters: HashMap<TypeParameterId, StableTypeParameterRef>,
     active_types: HashSet<RuntimeTypeRef>,
     kind_memo: HashMap<(MetadataPoolId, KindNodeId), KindId>,
     active_kinds: HashSet<(MetadataPoolId, KindNodeId)>,
@@ -788,8 +797,16 @@ struct RuntimeTypes<'a> {
 }
 
 impl<'a> RuntimeTypes<'a> {
-    fn new(context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry) -> Self {
-        Self::new_with_recipes(context, registry, None)
+    pub(crate) fn new(context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry) -> Self {
+        Self::new_with_recipes_and_snapshot(context, registry, None, None)
+    }
+
+    pub(crate) fn from_snapshot(
+        context: &'a TypingContextData,
+        registry: &'a RuntimeTypingRegistry,
+        snapshot: Option<&telos_semantic::SemanticSnapshot>,
+    ) -> Self {
+        Self::new_with_recipes_and_snapshot(context, registry, None, snapshot)
     }
 
     fn new_with_recipes(
@@ -797,9 +814,20 @@ impl<'a> RuntimeTypes<'a> {
         registry: &'a RuntimeTypingRegistry,
         resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
     ) -> Self {
+        Self::new_with_recipes_and_snapshot(context, registry, resolved_recipes, None)
+    }
+
+    fn new_with_recipes_and_snapshot(
+        context: &'a TypingContextData,
+        registry: &'a RuntimeTypingRegistry,
+        resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
+        snapshot: Option<&telos_semantic::SemanticSnapshot>,
+    ) -> Self {
         let mut parameter_records = HashMap::new();
         let mut static_domains = HashMap::new();
         let mut param_refs = Vec::new();
+        let mut declaration_type_nodes = HashMap::new();
+        let mut parameter_type_nodes = HashMap::new();
         for loaded in registry.pools() {
             for (index, record) in loaded.bundle.parameters.iter().enumerate() {
                 if parameter_records.entry(record.id.clone()).or_insert((loaded.id, index)) == &(loaded.id, index) {
@@ -809,19 +837,40 @@ impl<'a> RuntimeTypes<'a> {
             for (index, record) in loaded.bundle.static_domains.iter().enumerate() {
                 static_domains.entry(record.declaration.clone()).or_insert((loaded.id, index));
             }
+            for (index, entry) in loaded.bundle.types.iter().enumerate() {
+                let node_ref = RuntimeTypeRef::Base {
+                    pool: loaded.id,
+                    node: telos_type_meta::type_node::TypeNodeId(index as u32),
+                };
+                match &entry.form {
+                    TypeNode::Nominal { declaration } => {
+                        declaration_type_nodes.entry(declaration.clone()).or_insert(node_ref);
+                    }
+                    TypeNode::Parameter(param) => {
+                        parameter_type_nodes.entry(param.clone()).or_insert(node_ref);
+                    }
+                    _ => {}
+                }
+            }
         }
         let mut adapter = Self {
             context,
             registry,
-            store: TypeStore::new(),
-            value_store: StaticValueStore::new(),
+            store: snapshot.map(|s| (*s.store).clone()).unwrap_or_else(TypeStore::new),
+            value_store: snapshot.map(|s| (*s.static_values).clone()).unwrap_or_else(StaticValueStore::new),
             parameter_records,
             static_domains,
             borrowed_parameter_records: None,
             borrowed_static_domains: None,
             resolved_recipes,
             self_replacement: None,
+            preserve_symbolic_self: false,
             memo: HashMap::new(),
+            reverse_memo: HashMap::new(),
+            declaration_type_nodes,
+            parameter_type_nodes,
+            reverse_declarations: HashMap::new(),
+            reverse_parameters: HashMap::new(),
             active_types: HashSet::new(),
             kind_memo: HashMap::new(),
             active_kinds: HashSet::new(),
@@ -830,11 +879,24 @@ impl<'a> RuntimeTypes<'a> {
             value_memo: HashMap::new(),
             active_values: HashSet::new(),
         };
+        let decl_refs: Vec<_> = adapter
+            .registry
+            .pools()
+            .iter()
+            .flat_map(|loaded| loaded.bundle.declarations.iter().map(|d| d.declaration.clone()))
+            .collect();
+        for decl_ref in decl_refs {
+            if let Some(decl_id) = adapter.declaration(&decl_ref) {
+                adapter.reverse_declarations.entry(decl_id).or_insert(decl_ref);
+            }
+        }
         // Pre-intern declared parameters so nominal variance and superclass
         // template lookups (`TypeStore::find_type_parameter_id`) always resolve
         // even when a type parameter does not appear directly in an applied node.
         for param_ref in param_refs {
-            adapter.intern_parameter(&param_ref);
+            if let Some(param_id) = adapter.intern_parameter(&param_ref) {
+                adapter.reverse_parameters.entry(param_id).or_insert(param_ref);
+            }
         }
         adapter
     }
@@ -857,7 +919,13 @@ impl<'a> RuntimeTypes<'a> {
             borrowed_static_domains: Some(borrowed_static_domains),
             resolved_recipes: None,
             self_replacement,
+            preserve_symbolic_self: false,
             memo: HashMap::new(),
+            reverse_memo: HashMap::new(),
+            declaration_type_nodes: HashMap::new(),
+            parameter_type_nodes: HashMap::new(),
+            reverse_declarations: HashMap::new(),
+            reverse_parameters: HashMap::new(),
             active_types: HashSet::new(),
             kind_memo: HashMap::new(),
             active_kinds: HashSet::new(),
@@ -868,45 +936,74 @@ impl<'a> RuntimeTypes<'a> {
         }
     }
 
-    fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
+    pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
         self.registry
             .runtime_module_identity(module)
             .cloned()
             .or_else(|| from_stable_module(module).ok())
     }
 
-    fn declaration(&self, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
+    pub(crate) fn declaration(&self, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
         let [name] = declaration.path.as_ref() else { return None };
         let module = self.module(&declaration.module)?;
         Some(DeclarationId::new(module, name.clone()))
     }
 
-    fn variant(&self, variant: &StableVariantRef) -> Option<VariantId> {
+    pub(crate) fn stable_declaration(&self, declaration: &DeclarationId) -> Option<StableDeclarationRef> {
+        if let Some(found) = self.reverse_declarations.get(declaration) {
+            return Some(found.clone());
+        }
+        let module = self
+            .registry
+            .stable_module_identity(&declaration.module)
+            .cloned()
+            .unwrap_or_else(|| telos_semantic::metadata::stable_identity::to_stable_module(&declaration.module));
+        Some(StableDeclarationRef {
+            module,
+            path: Box::new([declaration.name.clone()]),
+        })
+    }
+
+    pub(crate) fn variant(&self, variant: &StableVariantRef) -> Option<VariantId> {
         let owner = self.declaration(&variant.owner)?;
         let selector = Selector::try_decode_exact(&variant.selector).ok()?;
         Some(VariantId::new(owner, selector))
     }
 
-    fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
+    pub(crate) fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
         let module = self.module(&implementation.module)?;
         Some(ImplId::new(module, ImplLocalId(implementation.local_id)))
     }
 
-    fn callable(&self, callable: &StableCallableRef) -> Option<CallableId> {
+    pub(crate) fn callable(&self, callable: &StableCallableRef) -> Option<CallableId> {
         let owner = match &callable.owner {
             StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(self.declaration(declaration)?),
             StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(self.variant(variant)?),
             StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(self.impl_id(implementation)?),
         };
-        let selector = Selector::try_decode_exact(&callable.selector).ok()?;
+        let (selector_text, local) = telos_semantic::identity::split_source_callable_selector(&callable.selector)?;
+        let selector = Selector::try_decode_exact(selector_text).ok()?;
         let side = match callable.side {
             telos_type_meta::identity::StableDispatchSide::Instance => DispatchSide::Instance,
             telos_type_meta::identity::StableDispatchSide::Class => DispatchSide::Class,
         };
-        Some(CallableId::new(owner, selector, side))
+        Some(CallableId {
+            owner,
+            selector,
+            side,
+            local,
+        })
     }
 
-    fn parameter_owner(&self, owner: &StableTypeParameterOwnerRef) -> Option<TypeParameterOwner> {
+    pub(crate) fn associated_type_requirement(
+        &self,
+        req: &telos_type_meta::generic::StableAssociatedTypeRequirementRef,
+    ) -> Option<telos_semantic::traits::AssociatedTypeRequirementId> {
+        let owner = self.declaration(&req.owner)?;
+        Some(telos_semantic::traits::AssociatedTypeRequirementId::new(owner, req.index))
+    }
+
+    pub(crate) fn parameter_owner(&self, owner: &StableTypeParameterOwnerRef) -> Option<TypeParameterOwner> {
         match owner {
             StableTypeParameterOwnerRef::Declaration(declaration) => self.declaration(declaration).map(TypeParameterOwner::Declaration),
             StableTypeParameterOwnerRef::Callable(callable) => self.callable(callable).map(TypeParameterOwner::Callable),
@@ -946,7 +1043,7 @@ impl<'a> RuntimeTypes<'a> {
         }
     }
 
-    fn intern_parameter(&mut self, param_ref: &StableTypeParameterRef) -> Option<TypeParameterId> {
+    pub(crate) fn intern_parameter(&mut self, param_ref: &StableTypeParameterRef) -> Option<TypeParameterId> {
         if let Some(&id) = self.parameter_memo.get(param_ref) {
             return Some(id);
         }
@@ -1082,6 +1179,10 @@ impl<'a> RuntimeTypes<'a> {
                 StaticValueNode::FloatBits(bits) => self.value_store.intern_float(StaticFloat::from_bits(bits)),
                 StaticValueNode::String(value) => self.value_store.intern_string(&value),
                 StaticValueNode::Symbol(value) => self.value_store.intern_symbol(&value),
+                StaticValueNode::SelectorPattern(encoded) => {
+                    let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&encoded).ok()?;
+                    self.value_store.intern_selector_pattern(pattern)
+                }
                 StaticValueNode::Type(type_node) => {
                     let ty = self.ty(RuntimeTypeRef::Base { pool, node: type_node })?;
                     self.value_store.intern_type(ty, &self.store).ok()?
@@ -1325,7 +1426,7 @@ impl<'a> RuntimeTypes<'a> {
         self.store.static_data(domain, constructor, arguments).ok()
     }
 
-    fn ty(&mut self, ty: RuntimeTypeRef) -> Option<TypeId> {
+    pub(crate) fn ty(&mut self, ty: RuntimeTypeRef) -> Option<TypeId> {
         if let Some(known) = self.memo.get(&ty) {
             return Some(*known);
         }
@@ -1614,7 +1715,40 @@ impl<'a> RuntimeTypes<'a> {
                         }
                     }
                     TypeNode::SurfaceSelf(depth) => self.store.surface_self(depth),
-                    TypeNode::SelfType(_) => return self.self_replacement,
+                    TypeNode::SelfType(self_ref) => {
+                        if let Some(replacement) = self.self_replacement {
+                            return Some(replacement);
+                        }
+                        if !self.preserve_symbolic_self {
+                            return None;
+                        }
+                        let owner = self.declaration(&self_ref.owner)?;
+                        let side = match self_ref.side {
+                            telos_type_meta::identity::StableDispatchSide::Instance => DispatchSide::Instance,
+                            telos_type_meta::identity::StableDispatchSide::Class => DispatchSide::Class,
+                        };
+                        let role = match self_ref.role {
+                            telos_type_meta::type_node::SelfRoleRef::InstanceType => telos_semantic::types::parameter::SelfRole::InstanceType,
+                            telos_type_meta::type_node::SelfRoleRef::ReceiverValue => telos_semantic::types::parameter::SelfRole::ReceiverValue,
+                        };
+                        self.store.self_type(telos_semantic::types::parameter::SelfTypeTerm { owner, side, role })
+                    }
+                    TypeNode::AssociatedProjection {
+                        subject,
+                        trait_application,
+                        requirement,
+                    } => {
+                        let subject = self.ty(child(subject))?;
+                        let trait_decl = self.declaration(&trait_application.declaration)?;
+                        let trait_args = trait_application
+                            .arguments
+                            .iter()
+                            .map(|&arg| self.ty(child(arg)))
+                            .collect::<Option<Vec<_>>>()?;
+                        let trait_ref = telos_semantic::traits::TraitRef::new(trait_decl, trait_args);
+                        let req_id = self.associated_type_requirement(&requirement)?;
+                        self.store.associated_projection(subject, trait_ref, req_id)
+                    }
                     TypeNode::TypeMemberProjection(proj) if proj.arguments.is_empty() => {
                         let subject = self.ty(child(proj.subject))?;
                         match &proj.selector {
@@ -1623,7 +1757,7 @@ impl<'a> RuntimeTypes<'a> {
                             _ => return None,
                         }
                     }
-                    TypeNode::TypeLambda(_) | TypeNode::AssociatedProjection { .. } | TypeNode::TypeMemberProjection(_) => return None,
+                    TypeNode::TypeLambda(_) | TypeNode::TypeMemberProjection(_) => return None,
                 })
             }
             RuntimeTypeRef::Overlay(id) => match self.context.overlay.type_node(id)?.clone() {
@@ -1790,8 +1924,205 @@ impl<'a> RuntimeTypes<'a> {
         self.active_types.remove(&ty);
         if let Some(id) = result {
             self.memo.insert(ty, id);
+            self.reverse_memo.entry(id).or_insert(ty);
         }
         result
+    }
+
+    pub(crate) fn stable_parameter(&self, param_id: TypeParameterId) -> Option<StableTypeParameterRef> {
+        if let Some(found) = self.reverse_parameters.get(&param_id) {
+            return Some(found.clone());
+        }
+        let param_data = self.store.type_parameter(param_id);
+        let owner = match &param_data.owner {
+            TypeParameterOwner::Declaration(decl) => StableTypeParameterOwnerRef::Declaration(self.stable_declaration(decl)?),
+            TypeParameterOwner::Callable(callable) => {
+                let stable_module = |module: &ModuleId| {
+                    self.registry
+                        .stable_module_identity(module)
+                        .cloned()
+                        .unwrap_or_else(|| telos_semantic::metadata::stable_identity::to_stable_module(module))
+                };
+                let owner = match &callable.owner {
+                    CallableOwnerId::Declaration(decl) => StableCallableOwnerRef::Declaration(self.stable_declaration(decl)?),
+                    CallableOwnerId::Variant(var) => StableCallableOwnerRef::Variant(StableVariantRef {
+                        owner: self.stable_declaration(&var.owner)?,
+                        selector: var.selector.encode().into_boxed_str(),
+                    }),
+                    CallableOwnerId::Conformance(imp) => StableCallableOwnerRef::Conformance(StableImplRef {
+                        module: stable_module(&imp.module),
+                        local_id: imp.local.0,
+                    }),
+                };
+                StableTypeParameterOwnerRef::Callable(StableCallableRef {
+                    owner,
+                    selector: telos_semantic::identity::encode_source_callable_selector(&callable.selector, callable.local).into_boxed_str(),
+                    side: match callable.side {
+                        DispatchSide::Instance => telos_type_meta::identity::StableDispatchSide::Instance,
+                        DispatchSide::Class => telos_type_meta::identity::StableDispatchSide::Class,
+                    },
+                })
+            }
+            TypeParameterOwner::Impl(imp) => {
+                let module = self
+                    .registry
+                    .stable_module_identity(&imp.module)
+                    .cloned()
+                    .unwrap_or_else(|| telos_semantic::metadata::stable_identity::to_stable_module(&imp.module));
+                StableTypeParameterOwnerRef::Impl(StableImplRef {
+                    module,
+                    local_id: imp.local.0,
+                })
+            }
+        };
+        Some(StableTypeParameterRef {
+            owner,
+            index: param_data.index,
+        })
+    }
+
+    pub(crate) fn to_runtime_type_ref(&self, overlay: &mut RuntimeTypingOverlay, id: TypeId) -> Option<RuntimeTypeRef> {
+        self.to_runtime_type_ref_depth(overlay, id, 0)
+    }
+
+    fn to_runtime_type_ref_depth(&self, overlay: &mut RuntimeTypingOverlay, id: TypeId, depth: usize) -> Option<RuntimeTypeRef> {
+        if depth > 64 {
+            return None;
+        }
+        if let Some(&known) = self.reverse_memo.get(&id) {
+            return Some(known);
+        }
+        match self.store.get(id).clone() {
+            TypeData::Never => Some(overlay.type_ref(RuntimeOverlayTypeNode::Special("Never".into()))),
+            TypeData::Unit => Some(overlay.type_ref(RuntimeOverlayTypeNode::Special("Unit".into()))),
+            TypeData::Any => Some(overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()))),
+            TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => {
+                let stable = self.stable_declaration(&declaration)?;
+                if let Some(&node) = self.declaration_type_nodes.get(&stable) {
+                    return Some(node);
+                }
+                let class = self.registry.resolve_nominal(&stable)?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class }))
+            }
+            TypeData::Applied { origin, arguments } => {
+                let origin = self.to_runtime_type_ref_depth(overlay, origin, depth + 1)?;
+                let mut runtime_args = Vec::with_capacity(arguments.len());
+                for arg in arguments.iter() {
+                    match arg {
+                        StaticArgument::Term(ty) => {
+                            runtime_args.push(RuntimeStaticArgument::Term(self.to_runtime_type_ref_depth(overlay, *ty, depth + 1)?));
+                        }
+                        StaticArgument::DynamicType => runtime_args.push(RuntimeStaticArgument::DynamicType),
+                        StaticArgument::RecordRow(row_id) => {
+                            let row = self.store.record_row(*row_id).clone();
+                            let tail = match row.tail {
+                                RecordRowTail::Closed => None,
+                                RecordRowTail::Parameter(param) => Some(self.stable_parameter(param)?),
+                                RecordRowTail::Anonymous(_) | RecordRowTail::Projection(_) => return None,
+                            };
+                            let fields = row
+                                .fields
+                                .iter()
+                                .map(|field| {
+                                    Some(RuntimeRecordField {
+                                        key: field.key.clone(),
+                                        ty: self.to_runtime_type_ref_depth(overlay, field.ty, depth + 1)?,
+                                    })
+                                })
+                                .collect::<Option<Box<[_]>>>()?;
+                            runtime_args.push(RuntimeStaticArgument::RecordRow(RuntimeRecordRow { fields, tail }));
+                        }
+                        StaticArgument::Value(_) => return None,
+                    }
+                }
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+                    origin,
+                    arguments: runtime_args.into_boxed_slice(),
+                }))
+            }
+            TypeData::Union(members) => {
+                let members = members
+                    .iter()
+                    .map(|member| self.to_runtime_type_ref_depth(overlay, *member, depth + 1))
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Union(members)))
+            }
+            TypeData::Tuple(tuple) => {
+                if !tuple.is_closed() {
+                    return None;
+                }
+                let elements = tuple
+                    .elements
+                    .iter()
+                    .map(|el| {
+                        Some(RuntimeTupleElement {
+                            label: el.label.clone(),
+                            ty: self.to_runtime_type_ref_depth(overlay, el.ty, depth + 1)?,
+                        })
+                    })
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements)))
+            }
+            TypeData::Pack(pack) => {
+                if !pack.is_closed() {
+                    return None;
+                }
+                let elements = pack
+                    .elements
+                    .iter()
+                    .map(|el| {
+                        Some(RuntimeTupleElement {
+                            label: el.label.clone(),
+                            ty: self.to_runtime_type_ref_depth(overlay, el.ty, depth + 1)?,
+                        })
+                    })
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Pack(elements)))
+            }
+            TypeData::Record(row_id) => {
+                let row = self.store.record_row(row_id).clone();
+                let tail = match row.tail {
+                    RecordRowTail::Closed => None,
+                    RecordRowTail::Parameter(param) => Some(self.stable_parameter(param)?),
+                    RecordRowTail::Anonymous(_) | RecordRowTail::Projection(_) => return None,
+                };
+                let fields = row
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        Some(RuntimeRecordField {
+                            key: field.key.clone(),
+                            ty: self.to_runtime_type_ref_depth(overlay, field.ty, depth + 1)?,
+                        })
+                    })
+                    .collect::<Option<Box<[_]>>>()?;
+                if tail.is_some() {
+                    return None;
+                }
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Record(fields)))
+            }
+            TypeData::Callable(callable) => {
+                let parameters = callable
+                    .parameters
+                    .iter()
+                    .map(|param| {
+                        let rest = !matches!(param.rest, telos_ast::ast::RestMode::None);
+                        Some(RuntimeCallableParameter {
+                            label: param.label.clone(),
+                            ty: self.to_runtime_type_ref_depth(overlay, param.ty, depth + 1)?,
+                            rest,
+                        })
+                    })
+                    .collect::<Option<Box<[_]>>>()?;
+                let return_type = self.to_runtime_type_ref_depth(overlay, callable.return_type, depth + 1)?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Callable { parameters, return_type }))
+            }
+            TypeData::Parameter(param_id) => {
+                let stable = self.stable_parameter(param_id)?;
+                self.parameter_type_nodes.get(&stable).copied()
+            }
+            _ => None,
+        }
     }
 
     fn surface_rest_mode(rest: SurfaceRestMode) -> telos_ast::ast::RestMode {
@@ -1900,6 +2231,10 @@ impl<'a> RuntimeTypes<'a> {
             SurfaceStaticValueSpec::FloatBits(bits) => Some(self.value_store.intern_float(StaticFloat::from_bits(*bits))),
             SurfaceStaticValueSpec::String(s) => Some(self.value_store.intern_string(s)),
             SurfaceStaticValueSpec::Symbol(s) => Some(self.value_store.intern_symbol(s)),
+            SurfaceStaticValueSpec::SelectorPattern(encoded) => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded).ok()?;
+                Some(self.value_store.intern_selector_pattern(pattern))
+            }
             SurfaceStaticValueSpec::Type(term) => {
                 let ty = self.surface_type_term(term)?;
                 if self.store.is_proper_type(ty) {

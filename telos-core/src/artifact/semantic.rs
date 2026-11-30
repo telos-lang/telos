@@ -2324,6 +2324,9 @@ impl SemanticPoolProjector<'_> {
             V::FloatBits(bits) => PortableSurfaceStaticValueV1::FloatBits { bits: *bits },
             V::String(text) => PortableSurfaceStaticValueV1::String { text: text.to_string() },
             V::Symbol(text) => PortableSurfaceStaticValueV1::Symbol { text: text.to_string() },
+            V::SelectorPattern(encoded) => PortableSurfaceStaticValueV1::SelectorPattern {
+                encoded: encoded.to_string(),
+            },
             V::Type(ty) => PortableSurfaceStaticValueV1::Type {
                 ty: Box::new(self.surface_term(ty)?),
             },

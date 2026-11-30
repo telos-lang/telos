@@ -461,6 +461,25 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             // `VM::runtime_conformance_environments` and detached callables
             // via `VM::detached_method_objects`.
         }
+        Object::UnboundFamily(family) => {
+            if let super::object::FamilySpec::Pattern(pattern) = family.spec {
+                push(pattern);
+            }
+            if let Some(authority) = family.exact_authority {
+                for handle in [authority.access, authority.origin.module, authority.origin.package].into_iter().flatten() {
+                    push(handle);
+                }
+            }
+            if let Some(authority) = &family.pattern_authority {
+                for handle in [authority.access, authority.origin.module, authority.origin.package].into_iter().flatten() {
+                    push(handle);
+                }
+            }
+            for entry in family.conditional.iter() {
+                push(entry.declaring_class);
+                push(entry.fallback_method);
+            }
+        }
         Object::SelectorPattern(_) => {}
         Object::MethodFamily(family) => {
             push(family.source_behavior);
@@ -568,9 +587,12 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         trace_value(value, push);
                     }
                 }
-                super::RouteReflectionPayload::DynamicMethod { method, route } => {
+                super::RouteReflectionPayload::DynamicMethod { method, route, authority, .. } => {
                     push(*method);
                     trace_value(*route, push);
+                    for handle in [authority.0, authority.1.module, authority.1.package].into_iter().flatten() {
+                        push(handle);
+                    }
                 }
                 super::RouteReflectionPayload::DynamicRoute(route) => {
                     trace_value(route.selector, push);
@@ -583,6 +605,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                     trace_value(route.methods_view, push);
                     if let Some(declaration) = route.declaration_route {
                         trace_value(declaration, push);
+                    }
+                    if let Some(behavior) = route.behavior {
+                        push(behavior);
                     }
                 }
             }

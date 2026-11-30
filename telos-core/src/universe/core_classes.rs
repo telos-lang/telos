@@ -137,6 +137,8 @@ impl Universe {
         let closure_class = make_core_class(heap, "Closure", function_class, metaclass_class);
         let bound_method_class = make_core_class(heap, "BoundMethod", function_class, metaclass_class);
         let family_class = make_core_class(heap, "Family", function_class, metaclass_class);
+        let unbound_family_class = make_core_class(heap, "UnboundFamily", object_class, metaclass_class);
+        let associated_family_class = make_core_class(heap, "AssociatedFamily", function_class, metaclass_class);
         let method_family_class = make_core_class(heap, "MethodFamily", object_class, metaclass_class);
         let bound_method_family_class = make_core_class(heap, "BoundMethodFamily", function_class, metaclass_class);
         let method_class = make_core_class(heap, "Method", object_class, metaclass_class);
@@ -313,6 +315,8 @@ impl Universe {
             fiber_class,
             cannot_yield_across_native_frame_class,
             family_class,
+            unbound_family_class,
+            associated_family_class,
             resource_class,
             use_after_close_error_class,
             project_manifest_class,
@@ -394,6 +398,8 @@ impl Universe {
             res.bound_method_family_class,
             res.function_class,
             res.family_class,
+            res.unbound_family_class,
+            res.associated_family_class,
             res.class_class,
             res.behavior_class,
             res.metaclass_class,
@@ -649,6 +655,8 @@ pub struct CoreClasses {
     /// (selectors.md §3, [ADR-0047](../../../docs/adr/accepted/0047-amend-floor-admit-family-call-router.md)).
     /// Backed by [`crate::heap::Object::Family`] — no `Value::Family` arm.
     pub family_class: ClassId,
+    pub unbound_family_class: ClassId,
+    pub associated_family_class: ClassId,
     /// `Resource`, kernel disposable handle base class.
     pub resource_class: ClassId,
     /// `UseAfterCloseError`, error raised when acting on closed resource.
@@ -726,6 +734,8 @@ impl CoreClasses {
             UniverseKey::MethodFamily => self.method_family_class,
             UniverseKey::BoundMethodFamily => self.bound_method_family_class,
             UniverseKey::Family => self.family_class,
+            UniverseKey::UnboundFamily => self.unbound_family_class,
+            UniverseKey::AssociatedFamily => self.associated_family_class,
             UniverseKey::Option => self.option_class,
             UniverseKey::Result => self.result_class,
             UniverseKey::Ordering => self.ordering_class,
@@ -894,6 +904,8 @@ impl CoreClasses {
             fiber_class,
             cannot_yield_across_native_frame_class,
             family_class,
+            unbound_family_class,
+            associated_family_class,
             resource_class,
             use_after_close_error_class,
             project_manifest_class,
@@ -977,6 +989,8 @@ impl CoreClasses {
             fiber_class,
             cannot_yield_across_native_frame_class,
             family_class,
+            unbound_family_class,
+            associated_family_class,
             resource_class,
             use_after_close_error_class,
             project_manifest_class,

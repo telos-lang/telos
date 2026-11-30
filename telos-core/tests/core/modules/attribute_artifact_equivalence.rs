@@ -318,7 +318,7 @@ let a = Account(10)
 a.deposit(5)
 let result = match Account.methods.resolve(Selector.parse("balance").unwrap, typeArguments: Pack(), for: Pack()) {
   Option::Some(m) => {
-    let apps = m.descriptor.attributeApplications
+    let apps = m.method.attributeApplications
     let ord = match apps.positionalView {
       PositionalPackView::Entry(first, _) => first.sourceOrdinal
       PositionalPackView::Empty => -1

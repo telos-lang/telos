@@ -918,34 +918,47 @@ impl VM {
         arity: usize,
         type_environment: crate::typing::RuntimeTypeEnvironmentId,
     ) -> PhResult<()> {
-        let templates = crate::primitive::route_reflection::arm_templates(self, method);
-        if templates.is_empty() {
-            return Ok(());
-        }
+        let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+        let leaf = self.resolve_inherited_alias_leaf(method, "checked entry inherited alias has no delegate")?;
+        self.ensure_method_semantics(leaf)?;
         let environment = self
             .runtime_type_environments
             .get(type_environment)
             .cloned()
             .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+        let Some(contract) = crate::typing::arm_contract::argument_contract(self, leaf, &environment, &exact_selector, arity, false)? else {
+            return Ok(());
+        };
         let viewer = self.current_viewer_module().map(|module_obj| self.heap.module(module_obj).id.clone());
-        for (slot, template) in templates {
+        let projected_slots = crate::typing::arm_contract::project_argument_slots(self, &contract, &exact_selector);
+        let is_assigned_kind = matches!(
+            exact_selector.kind,
+            telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
+        );
+        for (slot, expected_opt) in projected_slots.into_iter().enumerate() {
             if slot >= arity {
                 break;
             }
-            let Some(expected) = crate::typing::environment::instantiate_ground_type_recipe(
-                crate::typing::environment::RuntimeTypeRecipe::Template(template),
-                &environment,
-                &mut self.runtime_typing_context,
-                &self.typing_registry,
-            ) else {
+            let Some(expected) = expected_opt else {
                 continue;
             };
             let actual = self.stack[receiver_idx + 1 + slot];
             if let crate::typing::membership::ReflectedMembership::NotMember =
                 crate::typing::membership::reflected_value_membership_with_viewer(self, actual, expected, viewer.as_ref())
             {
+                let assigned = is_assigned_kind && slot + 1 == arity;
                 let slot = u16::try_from(slot).map_err(|_| RuntimeError::Internal("checked entry slot exceeds u16".into()))?;
-                return Err(self.route_type_error(selector, slot, false, actual, expected)?.into());
+                return Err(self.route_type_error(selector, slot, assigned, actual, expected)?.into());
+            }
+        }
+        if contract.has_lanes() {
+            let args_slice = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+            if !crate::typing::arm_contract::value_contract_admits(self, &contract, &exact_selector, &args_slice)? {
+                return Err(RuntimeError::Message(format!(
+                    "checked entry arguments do not satisfy declared rest lane contract for `{}`",
+                    exact_selector.encode()
+                ))
+                .into());
             }
         }
         Ok(())
@@ -1062,6 +1075,64 @@ impl VM {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let receiver_idx = self.stack.len() - arity - 1;
         let receiver = self.stack[receiver_idx];
+        let (mut type_environment, mut conformance_environment) = (type_environment, conformance_environment);
+        if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
+            && conformance_environment == crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+        {
+            let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
+            let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
+            let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
+            if (is_checked_site || is_source_closure)
+                && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
+            {
+                let receiver_ty = crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver);
+                let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+                let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+                let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
+                    self,
+                    &[method],
+                    None,
+                    Some(receiver_ty),
+                    &exact_selector,
+                    &args,
+                    "dynamic send",
+                )
+                .map_err(crate::error::VmDriveError::classify)?;
+                type_environment = crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                    self,
+                    &[method],
+                    method,
+                    &generics,
+                    Some(receiver_ty),
+                    "dynamic send",
+                )
+                .map_err(crate::error::VmDriveError::classify)?;
+                let caller_conf = self
+                    .frames
+                    .last()
+                    .map(|frame| frame.conformance_environment)
+                    .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                let has_receiver_evidence = self
+                    .unwrap_existential(receiver)
+                    .as_obj()
+                    .and_then(|obj| self.heap.constructor_evidence(obj))
+                    .is_some_and(|env| env != crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                if type_environment != crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
+                    || caller_conf != crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                    || has_receiver_evidence
+                {
+                    conformance_environment = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
+                        self,
+                        method,
+                        Some(receiver),
+                        type_environment,
+                        caller_conf,
+                        "dynamic send",
+                    )
+                    .map_err(crate::error::VmDriveError::classify)?;
+                }
+            }
+        }
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
             self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment)?;
         }
@@ -1615,6 +1686,127 @@ impl VM {
         Ok(layout)
     }
 
+    /// Binds an UnboundFamily without re-acquiring authority. Pattern
+    /// publication leases are anchored to the concrete receiver class here;
+    /// the viewer/access provenance remains the one captured at acquisition.
+    pub(crate) fn bind_unbound_family_value(&mut self, id: ObjRef, bound_receiver: Value) -> Value {
+        let unbound = self.heap.unbound_family(id).clone();
+        let pattern_authority = unbound.pattern_authority.map(|authority| {
+            let target_class = self.unwrap_existential(bound_receiver).class(self);
+            let lease = std::sync::Arc::new(crate::heap::PatternFamilyPublicationLease {
+                target_class,
+                pattern: authority.pattern,
+                members: authority.members,
+                trait_dispatch: authority.trait_dispatch,
+            });
+            self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
+            self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
+            crate::heap::PatternFamilyAuthority {
+                lease,
+                access: authority.access,
+                origin: authority.origin,
+            }
+        });
+        let family = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+            receiver: bound_receiver,
+            spec: unbound.spec,
+            exact_authority: unbound.exact_authority,
+            pattern_authority,
+            conditional: unbound.conditional,
+            trait_dispatch: unbound.trait_dispatch,
+        }));
+        Value::obj(family)
+    }
+
+    /// Contextual callable conversion of an UnboundFamily uses the first
+    /// ordinary positional as the receiver, then forwards the remaining lanes
+    /// through the ordinary live Family activation kernel. The object itself
+    /// remains an UnboundFamily; this transient bound Family is only an
+    /// execution adapter for the statically proven conversion.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_unbound_family_callable_in_world(
+        &mut self,
+        id: ObjRef,
+        view: ArgumentView,
+        source_range: SourceRange,
+        call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        capture: &DispatchWorldCapture,
+    ) -> VmDriveResult<CallOutcome> {
+        view.layout().validate_window(view.receiver_index(), self.stack.len())?;
+        let unbound = self.heap.unbound_family(id).clone();
+        if !unbound.callable {
+            return Err(RuntimeError::NotAllowed("UnboundFamily was not acquired through contextual callable conversion".into()).into());
+        }
+        let crate::heap::FamilySpec::Exact(selector) = unbound.spec else {
+            return Err(RuntimeError::NotAllowed("pattern UnboundFamily has no contextual single-selector callable conversion".into()).into());
+        };
+        let (_base, slots, kind) = decode_selector(self.resolve_symbol(selector));
+        let invocation = match kind {
+            SignatureKind::Getter => FamilyInvocationKind::Getter,
+            SignatureKind::Setter => FamilyInvocationKind::Setter,
+            SignatureKind::Method(_) => FamilyInvocationKind::Method,
+            SignatureKind::SubscriptGet(_) => FamilyInvocationKind::SubscriptGet,
+            SignatureKind::SubscriptSet(_) => FamilyInvocationKind::SubscriptSet,
+        };
+        let structural_positionals = slots.iter().filter(|slot| slot.is_none()).count();
+        let expected_labels = slots
+            .iter()
+            .filter_map(|slot| slot.as_ref())
+            .map(|label| self.interner.intern(label))
+            .collect::<Vec<_>>();
+        let has_setter = matches!(kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_));
+        let expected_positionals = 1 + structural_positionals + usize::from(has_setter);
+        if view.positional_count() != expected_positionals || view.labels() != expected_labels.as_slice() {
+            return Err(RuntimeError::Arity {
+                signature: "contextual UnboundFamily call",
+                expected: expected_positionals + expected_labels.len(),
+                found: view.positional_count() + view.labeled_count(),
+            }
+            .into());
+        }
+        let bound_receiver = view
+            .positional(self, 0)
+            .ok_or_else(|| RuntimeError::Internal("contextual UnboundFamily call is missing its receiver argument".into()))?;
+        let positional_values = (0..structural_positionals)
+            .map(|index| {
+                view.positional(self, index + 1)
+                    .ok_or_else(|| RuntimeError::Internal("contextual UnboundFamily call is missing a positional lane".into()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let labeled_values = (0..expected_labels.len())
+            .map(|index| {
+                view.labeled_value(self, index)
+                    .ok_or_else(|| RuntimeError::Internal("contextual UnboundFamily call is missing a labeled lane".into()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let setter_value = if has_setter {
+            Some(
+                view.positional(self, structural_positionals + 1)
+                    .ok_or_else(|| RuntimeError::Internal("contextual UnboundFamily setter call is missing its assigned value".into()))?,
+            )
+        } else {
+            None
+        };
+        let authority = view.caller_authority();
+        let receiver_index = view.receiver_index();
+        let bound_family = self.bind_unbound_family_value(id, bound_receiver);
+        self.stack.truncate(receiver_index);
+        self.stack.push(bound_family);
+        self.stack.extend_from_slice(&positional_values);
+        self.stack.extend_from_slice(&labeled_values);
+        if let Some(value) = setter_value {
+            self.stack.push(value);
+        }
+        let layout = if has_setter {
+            InvocationLayout::setter(structural_positionals, expected_labels.into_boxed_slice())
+        } else {
+            InvocationLayout::ordinary(structural_positionals, expected_labels.into_boxed_slice())
+        };
+        let bound_view = ArgumentView::from_layout(receiver_index, layout, authority.0, authority.1);
+        self.activate_family_with_kind_and_recipe_in_world(bound_view, invocation, source_range, call_environment, send_site, capture)
+    }
+
     /// Activates the concrete representation behind the sealed Function
     /// hierarchy. The current stack window is reused in place; no message or
     /// argument vector is created for ordinary calls.
@@ -1626,6 +1818,10 @@ impl VM {
             }
             .into());
         };
+        if matches!(self.heap.get(id), Object::UnboundFamily(_)) {
+            let capture = self.capture_dispatch_world();
+            return self.activate_unbound_family_callable_in_world(id, view, source_range, None, None, &capture);
+        }
         match self.heap.get(id) {
             Object::Block(block) => self.activate_closure_call(
                 receiver,
@@ -2147,7 +2343,7 @@ impl VM {
 
     /// Resolve exactly one live selector (including compatible method rest).
     /// No fallback to doesNotUnderstand is permitted for a capability grant.
-    fn lookup_exact_family_binding(
+    pub(crate) fn lookup_exact_family_binding(
         &mut self,
         receiver: Value,
         selector: Symbol,
@@ -2210,13 +2406,7 @@ impl VM {
             .lookup_rest_method_with_definer(&self.heap, receiver_class, base)
             .filter(|(binding, defining)| {
                 is_strict_subclass(&self.heap, *defining, entry.declaring_class)
-                    && InvocationLayout::validate_signature_shape(
-                        &self.heap.method(binding.head()).signature,
-                        positionals,
-                        &labels,
-                        false,
-                    )
-                    .is_ok()
+                    && InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
             })
             .map(|(binding, _)| binding)
     }
@@ -3116,6 +3306,35 @@ impl VM {
         let checked_return = self.prepare_checked_return_boundary(selector, send_site.as_ref())?;
         let contract = send_site.as_ref().and_then(|site| site.checked_contract()).map(|spec| &**spec);
         let message = self.reify_message(selector, &args, contract)?;
+        self.forward_reified_message_in_world(
+            receiver_idx,
+            selector,
+            message,
+            args.len(),
+            source_range,
+            caller_authority,
+            send_site,
+            checked_return,
+            capture,
+        )
+    }
+
+    /// Deliver a terminal miss using the original Message (including fixed G
+    /// and caller A/R), never a newly inferred or widened replacement.
+    #[allow(clippy::too_many_arguments)]
+    fn forward_reified_message_in_world(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        message: Value,
+        argument_count: usize,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+        capture: &DispatchWorldCapture,
+    ) -> VmDriveResult<()> {
+        let receiver = self.stack[receiver_idx];
         self.stack.truncate(receiver_idx + 1);
         self.stack.push(message);
 
@@ -3128,7 +3347,7 @@ impl VM {
                     WorldBindingResolution::Selected(method) => method,
                     WorldBindingResolution::Consumed => return Ok(()),
                 };
-                let type_environment = self.does_not_understand_type_environment(method, message, selector, args.len())?;
+                let type_environment = self.does_not_understand_type_environment(method, message, selector, argument_count)?;
                 self.call_method_with_selector_as_and_environments_and_boundary(
                     &receiver,
                     method,
@@ -3233,6 +3452,92 @@ impl VM {
         result
     }
 
+    /// Checked Message delivery. A present selector must use one route G
+    /// (retained or inferred); only a terminal selector miss may enter dNU.
+    /// The original Message is carried to dNU unchanged.
+    pub(crate) fn send_reified_message(&mut self, receiver: Value, message: Value) -> VmDriveResult<Value> {
+        use super::interception::GenericSupply;
+
+        let (selector, arguments) = self.message_physical_invocation(message)?;
+        let fixed = self.message_fixed_generics(message)?;
+        let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
+        let authority = self.current_native_caller_authority();
+        let receiver_idx = self.stack.len();
+        self.stack.push(receiver);
+        self.stack.extend_from_slice(&arguments);
+        let base_frames = self.frames.len();
+        let capture = self.capture_dispatch_world();
+        let class = receiver.class(self);
+        let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
+
+        // Family subscript operations are VM gateways, not nominal methods.
+        // Preserve their existing activation for erased messages. Fixed G
+        // needs its own certified Family adapter instead of being discarded.
+        if matches!(kind, SignatureKind::SubscriptGet(_) | SignatureKind::SubscriptSet(_))
+            && receiver
+                .as_obj()
+                .is_some_and(|id| matches!(self.heap.get(id), Object::Family(_) | Object::AssociatedFamily(_)))
+        {
+            if fixed.is_some() {
+                self.stack.truncate(receiver_idx);
+                return Err(RuntimeError::Message("fixed-G Message cannot yet activate a Family subscript gateway".into()).into());
+            }
+            self.dispatch_selector_window_as_at_site_in_world(receiver_idx, selector, layout, SourceRange::default(), authority, None, capture)?;
+        } else {
+            let exact = capture.world().lookup_method(&self.heap, class, selector).is_some();
+            let rest = if !exact && matches!(kind, SignatureKind::Method(_)) {
+                let base = self.interner.intern(&name);
+                capture.world().lookup_rest_method(&self.heap, class, base).is_some_and(|binding| {
+                    InvocationLayout::validate_signature_shape(
+                        &self.heap.method(binding.head()).signature,
+                        layout.structural_positionals(),
+                        layout.labels(),
+                        false,
+                    )
+                    .is_ok()
+                })
+            } else {
+                false
+            };
+            if exact || rest {
+                let supply = fixed.map_or(GenericSupply::Infer, GenericSupply::Fixed);
+                let resolved = match self.resolve_interception_target(receiver, selector, &arguments, supply, authority.0, authority.1, "Message.send(to:)") {
+                    Ok(resolved) => resolved,
+                    Err(error) => {
+                        self.stack.truncate(receiver_idx);
+                        return Err(error.into());
+                    }
+                };
+                let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
+                self.activate_captured_method_as_with_environment(
+                    receiver,
+                    resolved.arm,
+                    view,
+                    SourceRange::default(),
+                    resolved.instantiated.environment,
+                    resolved.conformance_environment,
+                )?;
+            } else {
+                self.forward_reified_message_in_world(
+                    receiver_idx,
+                    selector,
+                    message,
+                    arguments.len(),
+                    SourceRange::default(),
+                    authority,
+                    None,
+                    None,
+                    &capture,
+                )?;
+            }
+        }
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+        result
+    }
+
     /// Runs one already-selected captured method against an exact call-site
     /// selector without performing method lookup again.
     ///
@@ -3261,7 +3566,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn invoke_captured_method_with_selector_as(
+    pub(crate) fn invoke_captured_method_with_selector_as(
         &mut self,
         method_id: ObjRef,
         receiver: Value,

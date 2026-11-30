@@ -1494,7 +1494,8 @@ pub(super) fn runtime_metadata_type_requirements(
                 let Some(range) = analysis.expressions.get(expression_id).map(|expression| expression.range) else {
                     continue;
                 };
-                if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind {
+                if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
+                | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind {
                     for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
                         Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection),
                         _ => None,
@@ -1890,6 +1891,8 @@ pub struct CompiledProgram {
     pub initialization_order: Vec<ModuleId>,
     /// Immutable semantic metadata bundle, if retained by build profile.
     pub semantic_metadata: Option<Arc<telos_type_meta::SemanticMetadataBundle>>,
+    /// Immutable semantic snapshot carrying conformance and trait authority.
+    pub semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
 }
 
 impl CompiledProgram {
@@ -3299,7 +3302,8 @@ impl ProgramCompiler {
                         continue;
                     };
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
+                    let (telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
+                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. }) = &resolution.kind else {
                         continue;
                     };
                     for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
@@ -3953,7 +3957,8 @@ impl ProgramCompiler {
                     {
                         continue;
                     }
-                    if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind {
+                    if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
+                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind {
                         for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
                             if !capabilities
                                 .iter()
@@ -4384,6 +4389,7 @@ impl ProgramCompiler {
                 .cloned()
                 .collect(),
             semantic_metadata: Some(metadata_bundle),
+            semantic_snapshot: Some(Arc::clone(&analyzed.semantic)),
         })
     }
 

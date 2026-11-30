@@ -70,7 +70,7 @@ impl RouteView {
     }
 }
 
-/// Frozen executable route for one exact selector.
+/// Observational route snapshot for one exact selector.
 ///
 /// `methods` holds the captured arm `Method` objects in canonical arm order.
 /// The slice index is the arm rank, so a selected arm maps to its method
@@ -86,8 +86,7 @@ pub struct DynamicRouteSnapshot {
     pub descriptor: Option<Value>,
     /// Captured arm methods, index-aligned with the descriptor arms.
     pub methods: Arc<[ObjRef]>,
-    /// The `DynamicMethodView` of `methods`, built once at acquisition so warm
-    /// `methods` queries allocate nothing.
+    /// Pack of immutable MethodDescriptors, aligned with the captured arms.
     pub methods_view: Value,
     /// Original `DispatchRoute` declaration for rest-backed snapshots; `None`
     /// for an exact declaration.
@@ -95,6 +94,8 @@ pub struct DynamicRouteSnapshot {
     /// VM world version at acquisition. Later class mutations do not change
     /// this snapshot; the captured methods keep their own live bodies.
     pub world_version: u64,
+    /// Behavior (`ClassId`) this route snapshot was observed from, when any.
+    pub behavior: Option<ClassId>,
 }
 
 /// What a [`RouteReflectionObject`] holds.
@@ -108,8 +109,14 @@ pub enum RouteReflectionPayload {
         method: ObjRef,
         /// Exact or symbolic declaration route retained by this handle.
         route: Value,
+        /// Exact acquired operation, including rest specialization.
+        selector: crate::interner::Symbol,
+        /// Captured lexical authority for this exact entry only.
+        authority: (Option<ClassId>, crate::method::RuntimeAccessOrigin),
+        /// Captured specialized holder/receiver type domain when acquired from a behavior.
+        receiver_type: Option<crate::typing::RuntimeTypeRef>,
     },
-    /// A frozen executable `DynamicRoute`.
+    /// An observational `DynamicRoute` snapshot.
     DynamicRoute(Box<DynamicRouteSnapshot>),
 }
 

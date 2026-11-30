@@ -1,3 +1,5 @@
+from universe.pack import PositionalPackView
+from universe.selector import Selector
 // area: decorators
 // spec: attribute-classes.md §"Decision"/§"Passive metadata"/§"`@On`"
 // status: PASS
@@ -31,4 +33,8 @@ System.print(Engine.attributesOfType(Author).at(0).name)
 System.print(Engine.attributes.size)
 
 let e = Engine()
-System.print(e.methodFor(Symbol("run()")).attributesOfType(Tag).at(0).label)
+let descriptor = e.methodFor(Selector.parse("run()").unwrap).unwrap
+match descriptor.attributes.positionalView {
+  PositionalPackView::Entry(attribute, _) => System.print(attribute.label)
+  PositionalPackView::Empty => System.print("missing")
+}

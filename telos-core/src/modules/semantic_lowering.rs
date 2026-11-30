@@ -472,6 +472,19 @@ pub enum CallableReferenceLoweringSpec {
         pattern_assumed_invocations: Box<[(u16, TraitRequirementInvocationSpec)]>,
         pattern_existential_invocations: Box<[(u16, ExistentialRequirementInvocationSpec)]>,
     },
+    /// Receiver-independent live family acquisition (`&Type#selector`). The
+    /// inventory/evidence layout intentionally mirrors `MakeBoundFamily`, but
+    /// emission never evaluates or captures a receiver.
+    MakeUnboundFamily {
+        spec: BehavioralFamilySpec,
+        callable: bool,
+        admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
+        conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
+        trait_invocation: Option<Box<TraitInvocationSpec>>,
+        pattern_trait_invocations: Box<[(u16, TraitInvocationSpec)]>,
+        pattern_assumed_invocations: Box<[(u16, TraitRequirementInvocationSpec)]>,
+        pattern_existential_invocations: Box<[(u16, ExistentialRequirementInvocationSpec)]>,
+    },
     /// Exact Family acquired from the caller's proven generic or abstract `Self` requirement slot.
     MakeAssumedFamily { invocation: TraitRequirementInvocationSpec },
     /// Exact Family acquired from an existential carrier's packed evidence.
@@ -2353,7 +2366,7 @@ pub struct InheritedDirectAliasLoweringSpec {
 }
 
 /// Certified lowering of one `is` / `is not` expression
-/// (`docs/specs/typing/type-tests.md` §29.1). The compiler evaluates the
+/// (`docs/spec/lang/typing/type-tests.md` §29.1). The compiler evaluates the
 /// subject exactly once and then executes this operation; it never sends
 /// `is`, compiles the target as a value, or re-derives membership.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2406,6 +2419,11 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
 
     for (site, spec) in lowering.callable_references.iter_mut() {
         if let CallableReferenceLoweringSpec::MakeBoundFamily {
+            trait_invocation,
+            pattern_trait_invocations,
+            ..
+        }
+        | CallableReferenceLoweringSpec::MakeUnboundFamily {
             trait_invocation,
             pattern_trait_invocations,
             ..
@@ -4094,8 +4112,8 @@ fn project_bilateral_send_sites(
     Ok(())
 }
 
-/// Component count of `Message<TSel, A, R>`: `selector`, `arguments`.
-pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 2;
+/// Component count of `Message<TSel, A, R>`: selector, fixed G, arguments.
+pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 3;
 
 /// Projects every certified declared route arm owned by `module`.
 pub(crate) fn project_route_arms(
@@ -4338,7 +4356,8 @@ fn static_value_contains_surface(
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
         | StaticValueData::String(_)
-        | StaticValueData::Symbol(_) => false,
+        | StaticValueData::Symbol(_)
+        | StaticValueData::SelectorPattern(_) => false,
         StaticValueData::Type(ty) => type_contains_surface(store, *ty, visited),
         StaticValueData::Tuple(tid) => values
             .get_tuple(*tid)
@@ -4454,7 +4473,8 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
         | StaticValueData::String(_)
-        | StaticValueData::Symbol(_) => {}
+        | StaticValueData::Symbol(_)
+        | StaticValueData::SelectorPattern(_) => {}
         StaticValueData::Type(ty) => collect_maximal_non_surface_roots(store, *ty, out, visited),
         StaticValueData::Tuple(tid) => {
             if let Ok(elems) = values.get_tuple(*tid) {
@@ -4951,6 +4971,7 @@ fn project_surface_static_value(
                 .ok_or_else(|| ProjectionError::DataTypeMetadata("missing static symbol value".into()))?
                 .into(),
         )),
+        StaticValueData::SelectorPattern(pattern) => Ok(SurfaceStaticValueSpec::SelectorPattern(pattern.encode().into())),
         StaticValueData::Type(ty) => Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(store, runtime_types, *ty)?))),
         StaticValueData::Tuple(tid) => {
             let elems = values.get_tuple(*tid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
@@ -5444,6 +5465,7 @@ fn static_value_children(
         | StaticValueData::Float(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
+        | StaticValueData::SelectorPattern(_)
         | StaticValueData::Type(_)
         | StaticValueData::LayoutSlot(_) => Vec::new(),
     };
@@ -8380,6 +8402,99 @@ fn project_callable_reference_resolution(
                 .into_boxed_slice();
             Ok(CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec: spec.clone(),
+                admitted_members,
+                conditional_members,
+                trait_invocation,
+                pattern_trait_invocations: pattern_trait_invocations.into_boxed_slice(),
+                pattern_assumed_invocations: pattern_assumed_invocations.into_boxed_slice(),
+                pattern_existential_invocations: pattern_existential_invocations.into_boxed_slice(),
+            })
+        }
+        CallableReferenceResolutionKind::UnboundFamily {
+            callable_type, spec, members, ..
+        } => {
+            let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
+            let trait_invocation = if matches!(spec, BehavioralFamilySpec::Exact(_))
+                && members.len() == 1
+                && let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = members[0].trait_dispatch.as_ref()
+            {
+                Some(Box::new(project_evidenced_trait_invocation_spec(
+                    selection,
+                    CallEnvironmentSite::for_expression(expr_analysis),
+                    requirement_slots,
+                    runtime_call_environment_recipes,
+                    generic_evidence,
+                    callable_id,
+                    snapshot,
+                    projects,
+                )?))
+            } else {
+                None
+            };
+            let mut pattern_trait_invocations = Vec::new();
+            let mut pattern_assumed_invocations = Vec::new();
+            let mut pattern_existential_invocations = Vec::new();
+            for (index, member) in members.iter().enumerate() {
+                let Some(site) = &member.trait_dispatch else { continue };
+                let index = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
+                match site {
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection) => {
+                        if trait_invocation.is_some() && index == 0 {
+                            continue;
+                        }
+                        let invocation = project_evidenced_trait_invocation_spec(
+                            selection,
+                            CallEnvironmentSite::for_expression(expr_analysis),
+                            requirement_slots,
+                            &BTreeMap::new(),
+                            generic_evidence,
+                            callable_id,
+                            snapshot,
+                            projects,
+                        )?;
+                        pattern_trait_invocations.push((index, invocation));
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
+                        if let Some(invocation) = project_trait_requirement_invocation_for_site(
+                            site,
+                            requirement_slots,
+                            generic_evidence,
+                            callable_id,
+                            snapshot,
+                        )? {
+                            pattern_assumed_invocations.push((index, invocation));
+                        }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                        pattern_existential_invocations.push((
+                            index,
+                            project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?,
+                        ));
+                    }
+                }
+            }
+            let conditional_members = members
+                .iter()
+                .filter_map(|member| {
+                    let selection = member.conditional.as_ref()?;
+                    Some(ExecutableConditionalFamilyEntry {
+                        operation: member.operation.clone(),
+                        impl_id: selection.impl_id.clone(),
+                        callable: selection.callable.clone(),
+                        declaring_owner: selection.declaring_owner.clone(),
+                        side: selection.side,
+                        call_environment_recipe: conditional_call_environment_recipes
+                            .get(&(CallEnvironmentSite::source_range(range), selection.callable.clone()))
+                            .cloned()
+                            .or_else(|| runtime_call_environment_recipes.get(&CallEnvironmentSite::source_range(range)).cloned()),
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            Ok(CallableReferenceLoweringSpec::MakeUnboundFamily {
+                spec: spec.clone(),
+                callable: callable_type.is_some(),
                 admitted_members,
                 conditional_members,
                 trait_invocation,

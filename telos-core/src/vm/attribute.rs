@@ -743,11 +743,13 @@ impl VM {
             Some(recipe) => self.instantiate_in_environment(recipe, caller_environment)?,
             None => crate::typing::reify::runtime_type_of_value(self, receiver),
         };
+        let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let (effective_type_environment, type_arguments) =
             if let Some(generics) = crate::primitive::route_reflection::fixed_route_generics_in_environment(self, &[method], type_environment) {
                 (type_environment, generics.into_boxed_slice())
             } else {
-                let generics = crate::primitive::route_reflection::fix_route_generics(self, &[method], None, arguments, "attribute dynamic mediation")?;
+                let generics =
+                    crate::primitive::route_reflection::fix_route_generics(self, &[method], None, &exact_selector, arguments, "attribute dynamic mediation")?;
                 if generics.is_empty() {
                     (type_environment, generics)
                 } else {
@@ -774,18 +776,9 @@ impl VM {
             .get(effective_type_environment)
             .cloned()
             .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
-        let mut argument_types = vec![None; arguments.len()];
-        for (slot, template) in crate::primitive::route_reflection::arm_templates(self, method) {
-            if slot >= arguments.len() {
-                continue;
-            }
-            argument_types[slot] = crate::typing::instantiate_type_recipe(
-                RuntimeTypeRecipe::Template(template),
-                &environment,
-                &mut self.runtime_typing_context,
-                &self.typing_registry,
-            );
-        }
+        let contract = crate::typing::arm_contract::argument_contract(self, method, &environment, &exact_selector, arguments.len(), false)?
+            .ok_or_else(|| RuntimeError::Internal("attribute arm contract disagrees with the exact call selector".into()))?;
+        let argument_types = crate::typing::arm_contract::project_argument_slots(self, &contract, &exact_selector);
         let lanes = argument_types
             .iter()
             .zip(arguments.iter())

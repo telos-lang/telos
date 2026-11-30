@@ -1,16 +1,8 @@
-// area: functions
-// spec: functions.md; selectors.md
-// status: PASS
-// Graduated by U-LEX-HASH: `#greet(_)` now lexes as a selector symbol,
-// unblocking `Object#methodFor(_)` + `Method#bind(_)` over a real `#`-literal
-// selector (previously only reachable via `Symbol("greet(_)")`, see
-// `functions_method_reflection.telos`).
-
+// Bind an unbound live capability explicitly, not a reflected descriptor.
 class Greeter {
-  greet(_ name: String) -> String {
-    return "Hello, " + name;
-  }
+  greet(_ name: String) -> String = "Hello, " + name
 }
 let g = Greeter()
-let bound = g.methodFor(#greet(_)).bind(g)
+let family = &Greeter#greet(_)
+let bound = family.bind(g)
 System.print(bound("World"))

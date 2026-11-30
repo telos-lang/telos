@@ -812,8 +812,7 @@ let foreignMeta = svcMeta.declaration.declarationMetadata(viewedFrom: TypeDescri
 let foreignStorageCount = foreignMeta.storageMembers.positionalCount
 
 // MethodDescriptor & attributeApplications
-let computeMethod = Service.methods.lookup(#compute(_)).positionalAt(0)
-let md = computeMethod.descriptor
+let md = Service.methods.lookup(Selector.parse("compute(_)").unwrap).positionalAt(0)
 let mdAttrCount = md.attributes.positionalCount
 let mdApps = md.attributeApplications
 let mdAppCount = mdApps.positionalCount

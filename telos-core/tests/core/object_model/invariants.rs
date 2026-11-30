@@ -34,7 +34,7 @@ use telos_core::primitive::boolean::bool_hash;
 use telos_core::primitive::class::{behavior_methods, behavior_name};
 use telos_core::primitive::method::method_bind;
 use telos_core::primitive::number::number_hash;
-use telos_core::primitive::object::{object_hash, object_method_for};
+use telos_core::primitive::object::object_hash;
 use telos_core::primitive::option::some_call;
 use telos_core::primitive::string::string_hash;
 use telos_core::primitive::symbol::symbol_hash;
@@ -1601,7 +1601,7 @@ fn callable_tower_and_reflection_protocol() {
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
     let selector_sym = vm.get_or_intern("greet(_)");
-    let method_value = object_method_for(&mut vm, &g, &[Value::symbol(selector_sym)]).expect("methodFor should succeed");
+    let method_value = Value::obj(g.lookup_method(&vm, selector_sym).expect("methodFor should succeed"));
     assert!(!method_value.is_none(), "methodFor should hit for a defined selector");
 
     // `arity`/`name` on the bare `Method`.
@@ -1673,7 +1673,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
     let selector_sym = vm.get_or_intern("greet(_)");
-    let method_value = object_method_for(&mut vm, &g, &[Value::symbol(selector_sym)]).expect("methodFor should succeed");
+    let method_value = Value::obj(g.lookup_method(&vm, selector_sym).expect("methodFor should succeed"));
 
     let arg = vm.alloc_string_value("World".to_string());
     let method_id = method_value.as_obj().expect("methodFor should return Method");
@@ -1696,7 +1696,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
     let selector_sym = vm.get_or_intern("greet(_)");
-    let method_value = object_method_for(&mut vm, &g, &[Value::symbol(selector_sym)]).expect("methodFor should succeed");
+    let method_value = Value::obj(g.lookup_method(&vm, selector_sym).expect("methodFor should succeed"));
 
     let method_id = method_value.as_obj().expect("methodFor should return Method");
     let result = vm.invoke_method_object(method_id, g, &[]);
@@ -1719,7 +1719,7 @@ fn bind_allows_foreign_receiver_for_representation_independent_method() {
         .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
-    let method = object_method_for(&mut vm, &g, &[Value::symbol(selector)]).expect("methodFor should return Greeter#greet(_)");
+    let method = Value::obj(g.lookup_method(&vm, selector).expect("methodFor should return Greeter#greet(_)"));
     let bound = method_bind(&mut vm, &method, &[Value::int(3)]).expect("foreign receiver should bind");
     let result = block_call(&mut vm, &bound, &[Value::int(3)]).expect("representation-independent method should activate");
     assert_eq!(result, Value::int(3));

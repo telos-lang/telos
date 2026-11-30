@@ -305,6 +305,90 @@ impl<'vm> Compiler<'vm> {
                     );
                 }
             }
+            CallableReferenceLoweringSpec::MakeUnboundFamily {
+                spec,
+                callable,
+                conditional_members,
+                admitted_members,
+                trait_invocation,
+                pattern_trait_invocations,
+                pattern_assumed_invocations,
+                pattern_existential_invocations,
+            } => {
+                if !matches!(&expr.target, CallableReferenceTarget::Unbound { .. }) {
+                    return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
+                }
+                let (spec_idx, kind) = self.compile_behavioral_family_spec(&spec, expr.range)?;
+                let conditional = if conditional_members.is_empty() {
+                    None
+                } else {
+                    Some(self.compile_conditional_family_descriptor(&conditional_members, expr.range)?)
+                };
+                let mut trait_invocations = Vec::new();
+                if let Some(invocation) = trait_invocation {
+                    self.prepare_trait_invocation_methods(&invocation)?;
+                    let index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_trait_invocation(*invocation, expr.range)?;
+                    trait_invocations.push((0, index));
+                }
+                for (member, invocation) in pattern_trait_invocations.into_vec() {
+                    self.prepare_trait_invocation_methods(&invocation)?;
+                    let index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_trait_invocation(invocation, expr.range)?;
+                    trait_invocations.push((member, index));
+                }
+                let mut assumed_invocations = Vec::new();
+                for (member, invocation) in pattern_assumed_invocations.into_vec() {
+                    let index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_trait_requirement_invocation(invocation, expr.range)?;
+                    assumed_invocations.push((member, index));
+                }
+                let mut existential_invocations = Vec::new();
+                for (member, invocation) in pattern_existential_invocations.into_vec() {
+                    let index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_existential_requirement_invocation(invocation, expr.range)?;
+                    existential_invocations.push((member, index));
+                }
+                let inventory = self.functions.last_mut().unwrap().chunk.executable_semantics.add_acquired_family_descriptor(
+                    crate::chunk::AcquiredFamilyDescriptor {
+                        members: Arc::from(admitted_members),
+                        conditional,
+                        trait_invocations: trait_invocations.into_boxed_slice(),
+                        assumed_invocations: assumed_invocations.into_boxed_slice(),
+                        existential_invocations: existential_invocations.into_boxed_slice(),
+                    },
+                    expr.range,
+                )?;
+                self.emit(
+                    Bytecode::MakeUnboundFamily {
+                        spec: spec_idx,
+                        kind,
+                        inventory,
+                        callable,
+                    },
+                    expr.range,
+                );
+            }
             CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target } => {
                 let target_idx = self
                     .functions

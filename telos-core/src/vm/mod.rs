@@ -26,7 +26,7 @@ pub(crate) mod message;
 mod output;
 pub mod proxy;
 pub(crate) mod selector;
-mod send;
+pub(crate) mod send;
 mod storage_cell;
 pub(crate) use send::FamilyInvocationKind;
 pub mod walk;

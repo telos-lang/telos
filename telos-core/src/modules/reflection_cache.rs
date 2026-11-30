@@ -37,9 +37,10 @@ pub struct ReflectionCache {
     child_module_tables: HashMap<ObjRef, ObjRef>,
     projects: HashMap<String, ObjRef>,
     method_descriptors: HashMap<ObjRef, Value>,
+    specialized_method_descriptors: HashMap<(crate::heap::ClassId, ObjRef), Value>,
     /// Exact non-executable semantic identity retained alongside a
-    /// MethodDescriptor. The descriptor is rooted by the existing descriptor
-    /// cache before this entry is published.
+    /// MethodDescriptor. The descriptor's lifetime is managed by the heap;
+    /// this map carries no executable authority.
     method_descriptor_callables: HashMap<ObjRef, RuntimeCallableRef>,
     attribute_stages: HashMap<telos_semantic::attribute_publication::AttributeStageKind, Value>,
     attribute_effects: HashMap<telos_semantic::attribute_publication::AttributeEffectKind, Value>,
@@ -313,11 +314,6 @@ impl ReflectionCache {
         for obj in self.projects.values() {
             push(*obj);
         }
-        for value in self.method_descriptors.values() {
-            if let Some(obj) = value.gc_obj_ref() {
-                push(obj);
-            }
-        }
         for value in self.attribute_stages.values() {
             if let Some(obj) = value.gc_obj_ref() {
                 push(obj);
@@ -336,6 +332,35 @@ impl ReflectionCache {
 
     pub(crate) fn cache_method_descriptor(&mut self, method: ObjRef, descriptor: Value) {
         self.method_descriptors.insert(method, descriptor);
+    }
+
+    pub(crate) fn cached_method_descriptor_for_behavior(&self, behavior: Option<crate::heap::ClassId>, method: ObjRef) -> Option<Value> {
+        match behavior {
+            Some(class_id) => self.specialized_method_descriptors.get(&(class_id, method)).copied(),
+            None => self.cached_method_descriptor(method),
+        }
+    }
+
+    pub(crate) fn cache_method_descriptor_for_behavior(&mut self, behavior: Option<crate::heap::ClassId>, method: ObjRef, descriptor: Value) {
+        match behavior {
+            Some(class_id) => {
+                self.specialized_method_descriptors.insert((class_id, method), descriptor);
+            }
+            None => self.cache_method_descriptor(method, descriptor),
+        }
+    }
+
+    /// Descriptor caches are weak. A live table owns its selection inputs;
+    /// discarded observations cannot pin retired implementations forever.
+    pub(crate) fn prune_method_descriptors(&mut self, heap: &crate::heap::Heap) {
+        self.method_descriptors
+            .retain(|method, descriptor| heap.try_get(*method).is_some() && descriptor.as_obj().is_some_and(|id| heap.try_get(id).is_some()));
+        self.specialized_method_descriptors.retain(|(class_id, method), descriptor| {
+            heap.try_get(*class_id).is_some()
+                && heap.try_get(*method).is_some()
+                && descriptor.as_obj().is_some_and(|id| heap.try_get(id).is_some())
+        });
+        self.method_descriptor_callables.retain(|descriptor, _| heap.try_get(*descriptor).is_some());
     }
 
     pub(crate) fn method_descriptor_callable(&self, descriptor: Value) -> Option<RuntimeCallableRef> {

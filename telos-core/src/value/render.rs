@@ -280,6 +280,7 @@ impl Value {
                 Object::Pack(_) => "<pack>".to_string(),
                 Object::Range(_) => "<range>".to_string(),
                 Object::Family(_) => "<family>".to_string(),
+                Object::UnboundFamily(_) => "<unbound family>".to_string(),
                 Object::SelectorPattern(pat) => format!("SelectorPattern(#{})", pat.pattern.encode()),
                 Object::MethodFamily(_) => "<method family>".to_string(),
                 Object::BoundMethodFamily(_) => "<bound method family>".to_string(),

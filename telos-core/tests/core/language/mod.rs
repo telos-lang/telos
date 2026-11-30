@@ -57,6 +57,8 @@ mod generic_conformance;
 mod inherent_impl;
 #[path = "iteration.rs"]
 mod iteration;
+#[path = "k04_specialization_conformance.rs"]
+mod k04_specialization_conformance;
 #[path = "maps.rs"]
 mod maps;
 #[path = "native_decline.rs"]

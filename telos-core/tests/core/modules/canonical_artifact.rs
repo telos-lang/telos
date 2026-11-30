@@ -577,6 +577,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
             let kind = match &resolution.kind {
                 telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { .. } => "bound_family",
                 telos_semantic::checker::associated::CallableReferenceResolutionKind::Associated(_) => "associated",
+                telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { .. } => "unbound",
             };
             *callable_reference_kinds.entry(kind).or_default() += 1;
         }

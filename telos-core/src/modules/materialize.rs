@@ -227,7 +227,11 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
                 remap_variant_construction(construction, pool_id);
             }
         }
-        C::MakeBoundFamily { .. } | C::MakeAssumedFamily { .. } | C::MakeExistentialFamily { .. } | C::MakeDataComponentThunk { .. } => {}
+        C::MakeBoundFamily { .. }
+        | C::MakeUnboundFamily { .. }
+        | C::MakeAssumedFamily { .. }
+        | C::MakeExistentialFamily { .. }
+        | C::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -347,6 +351,12 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_callable_reference_data_recipes(spec, pool_id);
         match spec {
             crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeBoundFamily {
+                conditional_members,
+                trait_invocation,
+                pattern_trait_invocations,
+                ..
+            }
+            | crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeUnboundFamily {
                 conditional_members,
                 trait_invocation,
                 pattern_trait_invocations,
@@ -471,9 +481,18 @@ impl VM {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn install_semantic_metadata_bundle(
         &mut self,
         metadata_bundle: Arc<telos_type_meta::SemanticMetadataBundle>,
+    ) -> PhResult<crate::typing::handle::MetadataPoolId> {
+        self.install_semantic_metadata_bundle_with_snapshot(metadata_bundle, None)
+    }
+
+    pub(crate) fn install_semantic_metadata_bundle_with_snapshot(
+        &mut self,
+        metadata_bundle: Arc<telos_type_meta::SemanticMetadataBundle>,
+        semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
     ) -> PhResult<crate::typing::handle::MetadataPoolId> {
         let pool_id = crate::typing::handle::MetadataPoolId(self.typing_registry.pool_count() as u32);
         if pool_id.0 > 0 {
@@ -494,7 +513,8 @@ impl VM {
                 }
             }
         }
-        let pool = crate::typing::loader::load_metadata_bundle(pool_id, metadata_bundle, &telos_type_meta::validate::ValidationLimits::default())?;
+        let pool = crate::typing::loader::load_metadata_bundle(pool_id, metadata_bundle, &telos_type_meta::validate::ValidationLimits::default())?
+            .with_semantic_snapshot(semantic_snapshot);
         let registered = self.typing_registry.register_pool(pool);
         debug_assert_eq!(registered, pool_id);
         Ok(registered)
@@ -1224,7 +1244,7 @@ impl VM {
 
         // Phase 8: Load immutable semantic metadata pool into typing registry if present.
         if let Some(ref metadata_bundle) = program.semantic_metadata {
-            let metadata_pool_id = self.install_semantic_metadata_bundle(metadata_bundle.clone())?;
+            let metadata_pool_id = self.install_semantic_metadata_bundle_with_snapshot(metadata_bundle.clone(), program.semantic_snapshot.clone())?;
 
             let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&program.project_universe);
             for module_id in program.modules.keys() {
@@ -1239,6 +1259,13 @@ impl VM {
                         self.typing_registry
                             .register_declaration_identity(module_id.clone(), name.clone(), declaration.declaration.clone());
                     }
+                }
+            }
+            if let Some(ref snapshot) = program.semantic_snapshot {
+                for (decl_id, _) in snapshot.trait_headers.iter() {
+                    let stable_decl = telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(decl_id, &identity_context);
+                    self.typing_registry
+                        .register_declaration_identity(decl_id.module.clone(), decl_id.name.clone(), stable_decl);
                 }
             }
 

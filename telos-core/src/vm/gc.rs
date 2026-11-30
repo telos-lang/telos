@@ -253,7 +253,9 @@ impl VM {
     pub fn force_gc(&mut self) -> usize {
         let mut roots = Vec::new();
         self.collect_roots(&mut roots);
-        self.heap.collect(&roots)
+        let swept = self.heap.collect(&roots);
+        self.reflection_cache.prune_method_descriptors(&self.heap);
+        swept
     }
 
     /// Roots `value` for the collector until the matching

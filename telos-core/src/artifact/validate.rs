@@ -523,7 +523,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
-        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19,
+        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -542,6 +542,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V17
             | EXECUTABLE_SCHEMA_V18
             | EXECUTABLE_SCHEMA_V19
+            | EXECUTABLE_SCHEMA_V20
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -2208,6 +2209,292 @@ fn existential_family_invocation_matches(
         && portable.erases_self_result == expected.erases_self_result
 }
 
+/// Re-certify receiver-independent `#` family acquisition against the exact
+/// checked source site. A portable inventory is not authority by itself: its
+/// selector domain, callable identities, conditional fallbacks, and trait
+/// evidence must all agree with the semantic `UnboundFamily<S, P>` product.
+fn validate_unbound_family_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
+    use telos_compiler_artifact::executable::semantic::PortableAcquiredFamilyMemberV1;
+    use telos_semantic::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
+    use telos_semantic::identity::SourceOwner;
+    use telos_semantic::metadata::stable_identity::from_stable_module;
+
+    if !image.requires_executable_schema_v20() {
+        return Ok(());
+    }
+    let requirement_slots = crate::modules::semantic_lowering::trait_default_requirement_slots(snapshot)
+        .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
+
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeUnboundFamily { .. })) {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        let mut used_inventories = BTreeSet::new();
+
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::MakeUnboundFamily { spec, kind, inventory, callable } = op else {
+                continue;
+            };
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "unbound family inventory",
+                detail: detail.to_owned(),
+            };
+            if !used_inventories.insert(*inventory) {
+                return Err(invalid("unbound acquisition inventory is reused by another instruction"));
+            }
+            let portable = pool
+                .acquired_families
+                .get(*inventory as usize)
+                .ok_or_else(|| invalid("missing acquisition inventory"))?;
+            let span = &prototype.spans[instruction];
+            let mut matches = Vec::new();
+            for (caller, analysis) in snapshot.executable_analyses() {
+                if caller.owner.module() != &module {
+                    continue;
+                }
+                let lexical_matches = match lexical {
+                    Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(caller) == *owner,
+                    Some(ProvenanceFact::Exact(None)) => {
+                        matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                            || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+                    }
+                    _ => false,
+                };
+                if !lexical_matches {
+                    continue;
+                }
+                for (id, resolution) in analysis.callable_reference_resolutions.iter() {
+                    let CallableReferenceResolutionKind::UnboundFamily { spec, members, callable_type, .. } = &resolution.kind else {
+                        continue;
+                    };
+                    let Some(expression) = analysis.expressions.get(id) else {
+                        continue;
+                    };
+                    if expression.range.start as u64 == span.start && expression.range.end as u64 == span.end {
+                        matches.push((caller, spec, members.as_ref(), callable_type.is_some()));
+                    }
+                }
+            }
+            if matches.len() != 1 {
+                return Err(invalid("no unique checked unbound Family acquisition in lexical caller"));
+            }
+            let (caller, checked_spec, members, checked_callable) = matches[0];
+            if *callable != checked_callable {
+                return Err(invalid("contextual callable conversion disagrees with checked unbound acquisition"));
+            }
+
+            let constant = prototype
+                .constants
+                .get(*spec as usize)
+                .and_then(|constant| image.constants.get(constant.0 as usize))
+                .ok_or_else(|| invalid("selector specification constant is absent"))?;
+            match (*kind, checked_spec, constant) {
+                (PortableFamilyKindV1::Exact, BehavioralFamilySpec::Exact(selector), ConstantRecipeV1::Symbol { text })
+                    if text == &selector.encode() => {}
+                (PortableFamilyKindV1::Pattern, BehavioralFamilySpec::Pattern(pattern), ConstantRecipeV1::SelectorPattern { pattern: portable }) => {
+                    let portable = super::materialize::portable_selector_pattern(portable.clone()).map_err(|_| invalid("invalid selector pattern"))?;
+                    if &portable != pattern {
+                        return Err(invalid("selector pattern disagrees with checked unbound acquisition"));
+                    }
+                }
+                _ => return Err(invalid("selector specification disagrees with checked unbound acquisition")),
+            }
+
+            let expected = crate::modules::semantic_lowering::project_acquired_family_members(checked_spec, members, snapshot)
+                .map_err(|_| invalid("checked unbound acquisition inventory cannot be projected"))?;
+            let expected = expected
+                .iter()
+                .map(|member| PortableAcquiredFamilyMemberV1 {
+                    callable: to_stable_callable(&member.callable),
+                    selector: member.domain.fixed().encode(),
+                    positional_rest: member.domain.positional_rest(),
+                    labeled_rest: member.domain.labeled_rest(),
+                })
+                .collect::<Vec<_>>();
+            if portable.members != expected {
+                return Err(invalid("unbound acquisition inventory disagrees with checked member identities or domains"));
+            }
+
+            let trait_members = pool
+                .trait_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let assumed_members = pool
+                .assumed_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let existential_members = pool
+                .existential_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let expected_evidenced_count = members
+                .iter()
+                .filter(|member| matches!(member.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))))
+                .count();
+            let expected_assumed_count = members
+                .iter()
+                .filter(|member| {
+                    matches!(
+                        member.trait_dispatch,
+                        Some(
+                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
+                        )
+                    )
+                })
+                .count();
+            let expected_existential_count = members
+                .iter()
+                .filter(|member| matches!(member.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(_))))
+                .count();
+            if trait_members.len() != expected_evidenced_count
+                || assumed_members.len() != expected_assumed_count
+                || existential_members.len() != expected_existential_count
+            {
+                return Err(invalid("unbound trait evidence inventory disagrees with checked acquisition"));
+            }
+            let caller_evidence = if expected_assumed_count > 0 {
+                Some(crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|_| invalid("caller evidence layout unavailable"))?)
+            } else {
+                None
+            };
+            for (index, member) in members.iter().enumerate() {
+                let Some(site) = &member.trait_dispatch else { continue };
+                match site {
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection) => {
+                        let entry = trait_members
+                            .iter()
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked unbound trait member evidence"))?;
+                        let invocation = pool
+                            .trait_invocations
+                            .get(entry.invocation as usize)
+                            .ok_or_else(|| invalid("unbound trait invocation is absent"))?;
+                        if invocation.source_impl != to_stable_impl(&selection.source_impl)
+                            || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
+                            || !trait_family_target_matches(&invocation.selection, &selection.selection)
+                            || invocation.selection_is_trait_default
+                                != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
+                            || invocation.requirement_targets.len() != selection.requirement_targets.len()
+                            || selection.requirement_targets.iter().any(|(requirement, target)| {
+                                !invocation
+                                    .requirement_targets
+                                    .iter()
+                                    .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
+                            })
+                        {
+                            return Err(invalid("unbound trait member evidence disagrees with checked selection"));
+                        }
+                        let (selected_slot, slots) =
+                            crate::modules::semantic_lowering::project_trait_invocation_requirement_layout(selection, &requirement_slots, None, snapshot)
+                                .map_err(|_| invalid("unbound trait requirement layout cannot be projected"))?;
+                        if invocation.requirement_slot != selected_slot
+                            || invocation.requirement_slots.len() != slots.len()
+                            || slots.iter().any(|(requirement, slot)| {
+                                !invocation
+                                    .requirement_slots
+                                    .iter()
+                                    .any(|row| row.slot == *slot && trait_family_requirement_matches(&row.requirement, requirement))
+                            })
+                            || !trait_family_antecedents_match(invocation, selection, caller, snapshot, pool)
+                        {
+                            return Err(invalid("unbound trait requirement layout disagrees with checked acquisition"));
+                        }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
+                        let entry = assumed_members
+                            .iter()
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked unbound assumed member evidence"))?;
+                        let invocation = pool
+                            .trait_requirement_invocations
+                            .get(entry.invocation as usize)
+                            .ok_or_else(|| invalid("unbound assumed invocation is absent"))?;
+                        let evidence = caller_evidence.as_ref().ok_or_else(|| invalid("caller evidence layout unavailable"))?;
+                        let expected = crate::modules::semantic_lowering::project_trait_requirement_invocation_for_site(
+                            site,
+                            &requirement_slots,
+                            evidence,
+                            caller,
+                            snapshot,
+                        )
+                        .map_err(|_| invalid("checked unbound witness slot unavailable"))?
+                        .ok_or_else(|| invalid("checked unbound witness slot unavailable"))?;
+                        if invocation.requirement_slot != expected.requirement_slot
+                            || !trait_family_requirement_matches(&invocation.requirement, &expected.requirement)
+                            || invocation.call_environment.is_some()
+                        {
+                            return Err(invalid("unbound assumed member evidence disagrees with checked acquisition"));
+                        }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                        let entry = existential_members
+                            .iter()
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked unbound existential member evidence"))?;
+                        let invocation = pool
+                            .existential_requirement_invocations
+                            .get(entry.invocation as usize)
+                            .ok_or_else(|| invalid("unbound existential invocation is absent"))?;
+                        let expected = crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(
+                            selection,
+                            &requirement_slots,
+                            snapshot,
+                        )
+                        .map_err(|_| invalid("checked unbound existential invocation unavailable"))?;
+                        if !existential_family_invocation_matches(invocation, &expected) {
+                            return Err(invalid("unbound existential evidence disagrees with checked acquisition"));
+                        }
+                    }
+                }
+            }
+
+            let conditional_members = members
+                .iter()
+                .filter_map(|member| member.conditional.as_ref().map(|selection| (member, selection)))
+                .collect::<Vec<_>>();
+            let conditional = portable.conditional.and_then(|index| pool.conditional_families.get(index as usize));
+            if conditional_members.len() != conditional.map_or(0, |row| row.entries.len()) || conditional_members.is_empty() != conditional.is_none() {
+                return Err(invalid("unbound conditional fallback inventory disagrees with checked acquisition"));
+            }
+            if let Some(conditional) = conditional {
+                for ((member, selection), entry) in conditional_members.iter().zip(&conditional.entries) {
+                    if entry.operation != super::semantic::portable_operation(&member.operation)
+                        || entry.selector != selection.callable.selector.encode()
+                        || entry.declaring_owner != to_stable_declaration(&selection.declaring_owner)
+                        || entry.side != telos_semantic::metadata::stable_identity::to_stable_dispatch_side(selection.side)
+                        || entry.call_environment.is_none()
+                        || !image
+                            .detached_methods
+                            .iter()
+                            .any(|method| method.callable == to_stable_callable(&selection.callable) && method.method_constant == entry.fallback_method)
+                    {
+                        return Err(invalid("unbound conditional fallback identity disagrees with checked acquisition"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Recertify acquisition inventory against the checked source expression, not
 /// merely against a catalog of existing callable identities. The prototype's
 /// lexical owner and source span must select the same pattern and every member
@@ -2223,6 +2510,7 @@ fn validate_acquired_family_sites(
     use telos_semantic::identity::SourceOwner;
     use telos_semantic::metadata::stable_identity::from_stable_module;
 
+    validate_unbound_family_sites(image, snapshot, activations)?;
     validate_assumed_family_sites(image, snapshot, activations)?;
     validate_existential_family_sites(image, snapshot, activations)?;
     if !image.requires_executable_schema_v16() {
@@ -3361,7 +3649,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
-        I::MakeResolvedBoundMethod { .. } | I::MakeAssociatedFamily { .. } => Ok(linear(0, 1)),
+        I::MakeResolvedBoundMethod { .. } | I::MakeAssociatedFamily { .. } | I::MakeUnboundFamily { .. } => Ok(linear(0, 1)),
         I::MakeTraitBoundMethod { .. } | I::MakeAssumedFamily { .. } | I::MakeExistentialFamily { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))

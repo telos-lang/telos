@@ -30,7 +30,7 @@ use crate::primitive::route_reflection::{
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
     PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, UnsupportedForm,
-    VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
+    VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot,
 };
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
 use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeSurfaceRow};
@@ -147,15 +147,18 @@ pub fn reify_callable_signature_with_result_override(
     result_override: Option<RuntimeTypeRef>,
     force_non_const: bool,
 ) -> Outcome<Value> {
-    let callable = reject_specialization(handle)?;
-    let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let loaded = vm.typing_registry.get_pool(handle.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
     let record = loaded
         .bundle
         .callables
-        .get(callable.record.0 as usize)
+        .get(handle.record.0 as usize)
         .cloned()
         .ok_or(MaterializeError::MissingMetadata)?;
-    let mut plan = plan_callable_signature(&loaded.bundle, &record)?;
+    let mut plan = if let Some(recv_ty) = handle.specialization_receiver {
+        plan_specialized_callable_signature(vm, handle, &loaded.bundle, &record, recv_ty)?
+    } else {
+        plan_callable_signature(&loaded.bundle, &record)?
+    };
     if force_non_const || result_override.is_some() {
         // Generated proxy stubs are never const-eligible (PROXY-NOT-CONST).
         plan.is_const = false;
@@ -188,14 +191,15 @@ pub fn reify_callable_signature_with_result_override(
 /// route origins and declaration reflection can name the declaration itself
 /// without manufacturing a concrete application.
 pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -> Outcome<Value> {
-    let metadata = vm
-        .typing_registry
-        .lookup_declaration_metadata(declaration)
-        .ok_or(MaterializeError::MissingMetadata)?;
-    let loaded = vm.typing_registry.get_pool(metadata.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
-    // Validate/plan before entering the VM-owning materializer so unsupported
-    // trait heads, malformed bounds, and other exactness failures stay explicit.
-    plan_constructor(&loaded.bundle, declaration)?;
+    let loaded = if let Some(metadata) = vm.typing_registry.lookup_declaration_metadata(declaration) {
+        vm.typing_registry.get_pool(metadata.pool).cloned().ok_or(MaterializeError::MissingMetadata)?
+    } else {
+        vm.typing_registry
+            .pools()
+            .last()
+            .cloned()
+            .ok_or(MaterializeError::MissingMetadata)?
+    };
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
@@ -401,6 +405,8 @@ pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
 
 const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
 
+use super::descriptor_plan::{PackShapePlan, PackTailPlan, plan_pack_tail};
+
 enum RuntimePlan {
     Descriptor(DescriptorPlan),
     Generated(ClassId),
@@ -416,6 +422,7 @@ enum RuntimePlan {
         arguments: Vec<RuntimePlan>,
     },
     Tuple(Vec<RuntimePlan>),
+    Pack(PackShapePlan<RuntimePlan>),
     Union(Vec<RuntimePlan>),
     Record {
         fields: Vec<(FieldKeyRef, RuntimePlan, PresencePlan)>,
@@ -429,6 +436,15 @@ enum RuntimePlan {
 }
 
 fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<RuntimePlan> {
+    runtime_plan_with_binder(vm, handle, None, depth)
+}
+
+fn runtime_plan_with_binder(
+    vm: &VM,
+    handle: RuntimeTypeRef,
+    binder_owner: Option<&telos_type_meta::generic::StableTypeParameterOwnerRef>,
+    depth: usize,
+) -> Outcome<RuntimePlan> {
     if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
         return Err(MaterializeError::UnsupportedRuntimeType(
             "runtime type descriptor depth exceeds the reflection limit".into(),
@@ -436,7 +452,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
     }
     let next = depth + 1;
     match handle {
-        RuntimeTypeRef::Base { pool, node } => plan_runtime_base_node(vm, pool, node, depth),
+        RuntimeTypeRef::Base { pool, node } => plan_runtime_base_node_with_binder(vm, pool, node, binder_owner, depth),
         RuntimeTypeRef::Overlay(id) => {
             let node = vm
                 .runtime_typing_context
@@ -456,7 +472,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                     }
                 }
                 RuntimeOverlayTypeNode::Applied { origin, arguments } => {
-                    let origin = runtime_plan(vm, origin, next)?;
+                    let origin = runtime_plan_with_binder(vm, origin, binder_owner, next)?;
                     let (head, is_trait, origin_arguments_empty) = match origin {
                         RuntimePlan::Descriptor(DescriptorPlan::Applied { head, arguments }) => (head, false, arguments.is_empty()),
                         RuntimePlan::Descriptor(DescriptorPlan::Existential { head, arguments }) => (head, true, arguments.is_empty()),
@@ -475,7 +491,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                     let mut planned = Vec::with_capacity(arguments.len());
                     for argument in arguments {
                         match argument {
-                            RuntimeStaticArgument::Term(ty) => planned.push(runtime_plan(vm, ty, next)?),
+                            RuntimeStaticArgument::Term(ty) => planned.push(runtime_plan_with_binder(vm, ty, binder_owner, next)?),
                             RuntimeStaticArgument::RecordRow(_) => {
                                 return Err(MaterializeError::UnsupportedRuntimeType(
                                     "record-row static arguments are not proper TypeDescriptor arguments".into(),
@@ -502,7 +518,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                 RuntimeOverlayTypeNode::Union(members) => members
                     .iter()
                     .copied()
-                    .map(|member| runtime_plan(vm, member, next))
+                    .map(|member| runtime_plan_with_binder(vm, member, binder_owner, next))
                     .collect::<Outcome<Vec<_>>>()
                     .map(RuntimePlan::Union),
                 RuntimeOverlayTypeNode::Tuple(elements) => {
@@ -513,13 +529,44 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                     }
                     elements
                         .iter()
-                        .map(|element| runtime_plan(vm, element.ty, next))
+                        .map(|element| runtime_plan_with_binder(vm, element.ty, binder_owner, next))
                         .collect::<Outcome<Vec<_>>>()
                         .map(RuntimePlan::Tuple)
                 }
-                RuntimeOverlayTypeNode::Pack(_) | RuntimeOverlayTypeNode::OpenPack { .. } => Err(MaterializeError::UnsupportedRuntimeType(
-                    "argument packs have no canonical TypeDescriptor case".into(),
-                )),
+                RuntimeOverlayTypeNode::Pack(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|entry| Ok((entry.label.clone(), runtime_plan_with_binder(vm, entry.ty, binder_owner, next)?)))
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Pack(PackShapePlan {
+                        elements,
+                        positional_tail: PackTailPlan::Closed,
+                        labeled_tail: PackTailPlan::Closed,
+                    }))
+                }
+                RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    use crate::typing::overlay::RuntimePackRemainder;
+                    let tail = |remainder| -> Outcome<PackTailPlan<RuntimePlan>> {
+                        Ok(match remainder {
+                            RuntimePackRemainder::None => PackTailPlan::Closed,
+                            RuntimePackRemainder::Unconstrained => PackTailPlan::Unconstrained,
+                            RuntimePackRemainder::Typed(ty) => PackTailPlan::Typed(Box::new(runtime_plan_with_binder(vm, ty, binder_owner, next)?)),
+                        })
+                    };
+                    let elements = elements
+                        .iter()
+                        .map(|entry| Ok((entry.label.clone(), runtime_plan_with_binder(vm, entry.ty, binder_owner, next)?)))
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Pack(PackShapePlan {
+                        elements,
+                        positional_tail: tail(positional_remainder)?,
+                        labeled_tail: tail(labeled_remainder)?,
+                    }))
+                }
                 RuntimeOverlayTypeNode::Record(fields) => {
                     let fields = fields
                         .iter()
@@ -530,7 +577,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                                 telos_semantic::field_key::FieldKey::Int(value) => FieldKeyRef::Int(StaticInt::new(value.to_bigint())),
                                 telos_semantic::field_key::FieldKey::Bool(value) => FieldKeyRef::Bool(*value),
                             };
-                            Ok((key, runtime_plan(vm, field.ty, next)?, PresencePlan::Required))
+                            Ok((key, runtime_plan_with_binder(vm, field.ty, binder_owner, next)?, PresencePlan::Required))
                         })
                         .collect::<Outcome<Vec<_>>>()?;
                     Ok(RuntimePlan::Record {
@@ -546,19 +593,24 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                                 "runtime callable rest parameters do not retain an exact RestKind contract".into(),
                             ));
                         }
-                        planned.push((parameter.label, runtime_plan(vm, parameter.ty, next)?));
+                        planned.push((parameter.label, runtime_plan_with_binder(vm, parameter.ty, binder_owner, next)?));
                     }
                     Ok(RuntimePlan::Callable {
                         parameters: planned,
-                        result: Box::new(runtime_plan(vm, return_type, next)?),
+                        result: Box::new(runtime_plan_with_binder(vm, return_type, binder_owner, next)?),
                     })
                 }
                 RuntimeOverlayTypeNode::TypeLambda { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "type-level lambdas have no canonical TypeDescriptor case".into(),
                 )),
-                RuntimeOverlayTypeNode::Special(name) => Err(MaterializeError::UnsupportedRuntimeType(
-                    format!("runtime special type `{name}` has no canonical TypeDescriptor case").into(),
-                )),
+                RuntimeOverlayTypeNode::Special(name) => match name.as_ref() {
+                    "Never" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Bottom)),
+                    "Unit" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Tuple(Vec::new()))),
+                    "Any" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Top)),
+                    _ => Err(MaterializeError::UnsupportedRuntimeType(
+                        format!("runtime special type `{name}` has no canonical TypeDescriptor case").into(),
+                    )),
+                },
                 RuntimeOverlayTypeNode::SelfType(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "Self types require lexical source scope and cannot be reconstructed from a runtime value".into(),
                 )),
@@ -581,7 +633,13 @@ fn is_meta_declaration(declaration: &StableDeclarationRef) -> bool {
         && declaration.path.iter().map(AsRef::as_ref).eq(["Meta"])
 }
 
-fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth: usize) -> Outcome<RuntimePlan> {
+fn plan_runtime_base_node_with_binder(
+    vm: &VM,
+    pool: MetadataPoolId,
+    node: TypeNodeId,
+    binder_owner: Option<&telos_type_meta::generic::StableTypeParameterOwnerRef>,
+    depth: usize,
+) -> Outcome<RuntimePlan> {
     if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
         return Err(MaterializeError::UnsupportedRuntimeType(
             "runtime type descriptor depth exceeds the reflection limit".into(),
@@ -601,7 +659,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
         _ => {}
     }
 
-    match plan_type_node(&loaded.bundle, node) {
+    match crate::typing::descriptor_plan::plan_type_node_with_binder(&loaded.bundle, node, binder_owner) {
         Ok(plan) => Ok(RuntimePlan::Descriptor(plan)),
         Err(ReifyBlock::Unsupported(UnsupportedForm::Node("Surface" | "RecursiveSurface"))) => {
             let next = depth + 1;
@@ -613,7 +671,9 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                     };
                     if is_meta_declaration(declaration) {
                         return match arguments.as_ref() {
-                            [StaticArgumentRef::Term(instance)] => Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node(vm, pool, *instance, next)?))),
+                            [StaticArgumentRef::Term(instance)] => {
+                                Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node_with_binder(vm, pool, *instance, binder_owner, next)?)))
+                            }
                             _ => Err(ReifyBlock::MalformedMeta(node).into()),
                         };
                     }
@@ -626,13 +686,19 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                     let mut planned = Vec::with_capacity(arguments.len());
                     for argument in arguments.iter() {
                         match argument {
-                            StaticArgumentRef::Term(term) => planned.push(plan_runtime_base_node(vm, pool, *term, next)?),
+                            StaticArgumentRef::Term(term) => {
+                                planned.push(plan_runtime_base_node_with_binder(vm, pool, *term, binder_owner, next)?)
+                            }
                             StaticArgumentRef::DynamicType => return Err(ReifyBlock::DynamicArgument.into()),
                             StaticArgumentRef::RecordRow(row) => {
                                 let tail = match (&row.tail, &row.remainder) {
                                     (None, None) => RowTailPlan::Closed,
                                     (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
-                                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type })) if is_full_record_key_domain(&loaded.bundle, *key_type) => RowTailPlan::Open,
+                                    (None, Some(AnonymousRecordRemainderRef::KeyedUnconstrained { key_type }))
+                                        if is_full_record_key_domain(&loaded.bundle, *key_type) =>
+                                    {
+                                        RowTailPlan::Open
+                                    }
                                     _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into()),
                                 };
                                 let fields = row
@@ -641,7 +707,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                                     .map(|field| {
                                         Ok((
                                             field.key.clone(),
-                                            plan_runtime_base_node(vm, pool, field.ty, next + 1)?,
+                                            plan_runtime_base_node_with_binder(vm, pool, field.ty, binder_owner, next + 1)?,
                                             match field.presence {
                                                 StructuralMemberPresenceRef::Required => PresencePlan::Required,
                                                 StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
@@ -664,7 +730,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                 }
                 TypeNode::Union(members) => members
                     .iter()
-                    .map(|member| plan_runtime_base_node(vm, pool, *member, next))
+                    .map(|member| plan_runtime_base_node_with_binder(vm, pool, *member, binder_owner, next))
                     .collect::<Outcome<Vec<_>>>()
                     .map(RuntimePlan::Union),
                 TypeNode::Tuple(elements) => {
@@ -676,9 +742,30 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                         if element.presence != StructuralMemberPresenceRef::Required {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
                         }
-                        plans.push(plan_runtime_base_node(vm, pool, element.ty, next)?);
+                        plans.push(plan_runtime_base_node_with_binder(vm, pool, element.ty, binder_owner, next)?);
                     }
                     Ok(RuntimePlan::Tuple(plans))
+                }
+                TypeNode::Pack(pack) => {
+                    let mut elements = Vec::with_capacity(pack.elements.len());
+                    for entry in &pack.elements {
+                        if entry.presence != StructuralMemberPresenceRef::Required {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
+                        }
+                        elements.push((
+                            entry.label.clone(),
+                            plan_runtime_base_node_with_binder(vm, pool, entry.ty, binder_owner, next)?,
+                        ));
+                    }
+                    Ok(RuntimePlan::Pack(PackShapePlan {
+                        elements,
+                        positional_tail: plan_pack_tail(pack.positional_remainder, |id| {
+                            plan_runtime_base_node_with_binder(vm, pool, id, binder_owner, next)
+                        })?,
+                        labeled_tail: plan_pack_tail(pack.labeled_remainder, |id| {
+                            plan_runtime_base_node_with_binder(vm, pool, id, binder_owner, next)
+                        })?,
+                    }))
                 }
                 TypeNode::Record(fields) => {
                     let fields = fields
@@ -686,7 +773,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                         .map(|field| {
                             Ok((
                                 field.key.clone(),
-                                plan_runtime_base_node(vm, pool, field.ty, next)?,
+                                plan_runtime_base_node_with_binder(vm, pool, field.ty, binder_owner, next)?,
                                 match field.presence {
                                     StructuralMemberPresenceRef::Required => PresencePlan::Required,
                                     StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
@@ -702,8 +789,12 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                 TypeNode::AnonymousRecord(record) => {
                     let tail = match record.remainder {
                         AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
-                        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } if is_full_record_key_domain(&loaded.bundle, key_type) => RowTailPlan::Open,
-                        AnonymousRecordRemainderRef::Typed(_) | AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
+                        AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } if is_full_record_key_domain(&loaded.bundle, key_type) => {
+                            RowTailPlan::Open
+                        }
+                        AnonymousRecordRemainderRef::Typed(_)
+                        | AnonymousRecordRemainderRef::KeyedUnconstrained { .. }
+                        | AnonymousRecordRemainderRef::KeyedTyped { .. } => {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into());
                         }
                     };
@@ -713,7 +804,7 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                         .map(|field| {
                             Ok((
                                 field.key.clone(),
-                                plan_runtime_base_node(vm, pool, field.ty, next)?,
+                                plan_runtime_base_node_with_binder(vm, pool, field.ty, binder_owner, next)?,
                                 match field.presence {
                                     StructuralMemberPresenceRef::Required => PresencePlan::Required,
                                     StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
@@ -729,11 +820,20 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
                         if parameter.rest {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane).into());
                         }
-                        parameters.push((parameter.label.clone(), plan_runtime_base_node(vm, pool, parameter.ty, next)?));
+                        parameters.push((
+                            parameter.label.clone(),
+                            plan_runtime_base_node_with_binder(vm, pool, parameter.ty, binder_owner, next)?,
+                        ));
                     }
                     Ok(RuntimePlan::Callable {
                         parameters,
-                        result: Box::new(plan_runtime_base_node(vm, pool, callable.return_type, next)?),
+                        result: Box::new(plan_runtime_base_node_with_binder(
+                            vm,
+                            pool,
+                            callable.return_type,
+                            binder_owner,
+                            next,
+                        )?),
                     })
                 }
                 _ => Err(ReifyBlock::Unsupported(UnsupportedForm::Node("Surface")).into()),
@@ -745,6 +845,306 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
 
 /// Descriptors of specialized handles need receiver substitution, which the
 /// plan does not do; report it instead of returning the unspecialized type.
+fn plan_specialized_callable_signature(
+    vm: &mut VM,
+    handle: RuntimeCallableSignatureRef,
+    bundle: &SemanticMetadataBundle,
+    record: &telos_type_meta::declaration::CallableSemanticRecord,
+    receiver_type: RuntimeTypeRef,
+) -> Outcome<CallableSignaturePlan> {
+    use crate::typing::descriptor_plan::{
+        BoundPlan, CallableSignaturePlan, GenericParameterPlan, RestContractPlan, RestKindPlan, SignatureParameterPlan, VariancePlan,
+        plan_kind_node, plan_rest_lane_type_node_with_binder,
+    };
+    use crate::typing::environment::instantiate_type_preserving_unbound;
+    use telos_type_meta::declaration::{CallableParameterRoleRef, RestContractRef, RestModeRef, StaticCallContractRef};
+    use telos_type_meta::generic::{GenericConstraintRef, GenericParameterModeRef, StableTypeParameterOwnerRef, VarianceRef};
+
+    let spec = crate::typing::runtime_conformance::specialize_callable_ref_environment(
+        vm,
+        handle.pool,
+        handle.record,
+        Some(receiver_type),
+        &[],
+        false,
+        "callable signature specialization",
+    )
+    .map_err(|err| MaterializeError::Runtime(crate::error::RuntimeError::Message(err.to_string())))?;
+
+    if spec.type_env.is_empty() {
+        return plan_callable_signature(bundle, record).map_err(Into::into);
+    }
+
+    let binder_owner = StableTypeParameterOwnerRef::Callable(record.callable.clone());
+    let plan_runtime_to_descriptor = |vm: &VM, ty_ref: RuntimeTypeRef| -> Outcome<DescriptorPlan> {
+        let rt_plan = runtime_plan_with_binder(vm, ty_ref, Some(&binder_owner), 0)?;
+        runtime_plan_to_descriptor(rt_plan)
+    };
+    let plan_slot_specialized = |vm: &mut VM, slot: &PublishedTypeSlot| -> Outcome<DescriptorPlan> {
+        let PublishedTypeSlot::Known { form, .. } = slot else {
+            return Err(ReifyBlock::Unsupported(UnsupportedForm::CallableContractUnavailable).into());
+        };
+        let raw = RuntimeTypeRef::Base {
+            pool: handle.pool,
+            node: *form,
+        };
+        let instantiated = instantiate_type_preserving_unbound(
+            raw,
+            &spec.type_env,
+            &mut vm.runtime_typing_context,
+            &vm.typing_registry,
+        )
+        .unwrap_or(raw);
+        plan_runtime_to_descriptor(vm, instantiated)
+    };
+
+    let mut generics = Vec::new();
+    if let Some(signature_id) = record.generic_signature {
+        let signature = bundle
+            .generic_signatures
+            .get(signature_id.0 as usize)
+            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+        if signature.owner != binder_owner {
+            return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape).into());
+        }
+        for id in signature.parameters.iter() {
+            let parameter = bundle
+                .parameters
+                .iter()
+                .find(|candidate| &candidate.id == id)
+                .ok_or_else(|| ReifyBlock::DanglingParameter(Box::new(id.clone())))?;
+            if parameter.mode != GenericParameterModeRef::Single {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::PackParameter).into());
+            }
+            generics.push(GenericParameterPlan {
+                index: parameter.id.index,
+                kind: plan_kind_node(bundle, parameter.kind)?,
+                variance: match parameter.variance {
+                    VarianceRef::Covariant => VariancePlan::Covariant,
+                    VarianceRef::Contravariant => VariancePlan::Contravariant,
+                    VarianceRef::Invariant => VariancePlan::Invariant,
+                },
+                bounds: Vec::new(),
+            });
+        }
+        for constraint in signature.constraints.iter() {
+            let (subject, bound) = match constraint {
+                GenericConstraintRef::Subtype { lower, upper } => {
+                    let upper_raw = RuntimeTypeRef::Base {
+                        pool: handle.pool,
+                        node: *upper,
+                    };
+                    let upper_inst = instantiate_type_preserving_unbound(
+                        upper_raw,
+                        &spec.type_env,
+                        &mut vm.runtime_typing_context,
+                        &vm.typing_registry,
+                    )
+                    .unwrap_or(upper_raw);
+                    (*lower, BoundPlan::Subtype(plan_runtime_to_descriptor(vm, upper_inst)?))
+                }
+                GenericConstraintRef::Conforms { subject, trait_application } => {
+                    let mut planned_args = Vec::with_capacity(trait_application.arguments.len());
+                    for &arg in trait_application.arguments.iter() {
+                        let arg_raw = RuntimeTypeRef::Base {
+                            pool: handle.pool,
+                            node: arg,
+                        };
+                        let arg_inst = instantiate_type_preserving_unbound(
+                            arg_raw,
+                            &spec.type_env,
+                            &mut vm.runtime_typing_context,
+                            &vm.typing_registry,
+                        )
+                        .unwrap_or(arg_raw);
+                        planned_args.push(plan_runtime_to_descriptor(vm, arg_inst)?);
+                    }
+                    (
+                        *subject,
+                        BoundPlan::Conforms {
+                            head: trait_application.declaration.clone(),
+                            arguments: planned_args,
+                        },
+                    )
+                }
+                GenericConstraintRef::Equivalent { .. } => {
+                    return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape).into());
+                }
+            };
+            let subject_form = &bundle
+                .types
+                .get(subject.0 as usize)
+                .ok_or(ReifyBlock::DanglingNode(subject))?
+                .form;
+            let TypeNode::Parameter(subject) = subject_form else {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape).into());
+            };
+            let slot = signature
+                .parameters
+                .iter()
+                .position(|candidate| candidate == subject)
+                .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+            generics[slot].bounds.push(bound);
+        }
+    }
+
+    let mut parameters = Vec::with_capacity(record.parameters.len());
+    for parameter in record.parameters.iter() {
+        let role = parameter
+            .role
+            .as_ref()
+            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
+        let planned = match role {
+            CallableParameterRoleRef::Positional => SignatureParameterPlan::Positional(plan_slot_specialized(vm, &parameter.ty)?),
+            CallableParameterRoleRef::Labeled => {
+                let label = parameter
+                    .external_label
+                    .clone()
+                    .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
+                SignatureParameterPlan::Labeled {
+                    label,
+                    ty: plan_slot_specialized(vm, &parameter.ty)?,
+                }
+            }
+            CallableParameterRoleRef::Assigned => SignatureParameterPlan::Assigned(plan_slot_specialized(vm, &parameter.ty)?),
+            CallableParameterRoleRef::Rest { mode, contract } => {
+                let kind = match mode {
+                    RestModeRef::Positional => RestKindPlan::Positional,
+                    RestModeRef::Labeled => RestKindPlan::Labeled,
+                    RestModeRef::Complete => RestKindPlan::Complete,
+                    RestModeRef::None | RestModeRef::Anonymous | RestModeRef::Named => {
+                        return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane).into());
+                    }
+                };
+                let contract = match contract {
+                    RestContractRef::Unconstrained => RestContractPlan::Unconstrained,
+                    RestContractRef::Element(slot) => RestContractPlan::Element(plan_slot_specialized(vm, slot)?),
+                    RestContractRef::Lane(node) => {
+                        let raw = RuntimeTypeRef::Base {
+                            pool: handle.pool,
+                            node: *node,
+                        };
+                        let instantiated = instantiate_type_preserving_unbound(
+                            raw,
+                            &spec.type_env,
+                            &mut vm.runtime_typing_context,
+                            &vm.typing_registry,
+                        )
+                        .unwrap_or(raw);
+                        match instantiated {
+                            RuntimeTypeRef::Base { pool, node } => {
+                                let target_bundle = &vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?.bundle;
+                                RestContractPlan::Lane(plan_rest_lane_type_node_with_binder(target_bundle, node, Some(&binder_owner))?)
+                            }
+                            other => match runtime_plan_to_descriptor(vm_plan_helper(vm, other, Some(&binder_owner))?) {
+                                Ok(DescriptorPlan::Pack(pack)) => RestContractPlan::Lane(DescriptorPlan::Pack(pack)),
+                                _ => RestContractPlan::Lane(plan_rest_lane_type_node_with_binder(bundle, *node, Some(&binder_owner))?),
+                            },
+                        }
+                    }
+                    RestContractRef::Invalid => return Err(ReifyBlock::Unsupported(UnsupportedForm::InvalidRestContract).into()),
+                };
+                SignatureParameterPlan::Rest { kind, contract }
+            }
+        };
+        parameters.push(planned);
+    }
+
+    let ret_slot = record
+        .declared_return_type
+        .as_ref()
+        .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableContractUnavailable))?;
+    let result = plan_slot_specialized(vm, ret_slot)?;
+    let is_const = match record
+        .static_call_contract
+        .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableContractUnavailable))?
+    {
+        StaticCallContractRef::RuntimeOrdinary => false,
+        StaticCallContractRef::DeclaredConst => true,
+    };
+    Ok(CallableSignaturePlan {
+        generics,
+        parameters,
+        result,
+        is_const,
+    })
+}
+
+fn vm_plan_helper(
+    vm: &VM,
+    handle: RuntimeTypeRef,
+    binder_owner: Option<&telos_type_meta::generic::StableTypeParameterOwnerRef>,
+) -> Outcome<RuntimePlan> {
+    runtime_plan_with_binder(vm, handle, binder_owner, 0)
+}
+
+fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
+    match plan {
+        RuntimePlan::Descriptor(d) => Ok(d),
+        RuntimePlan::Applied { head, is_trait, arguments } => {
+            let arguments = arguments.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?;
+            if is_trait {
+                Ok(DescriptorPlan::Existential { head, arguments })
+            } else {
+                Ok(DescriptorPlan::Applied { head, arguments })
+            }
+        }
+        RuntimePlan::Tuple(items) => Ok(DescriptorPlan::Tuple(
+            items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
+        )),
+        RuntimePlan::Pack(pack) => Ok(DescriptorPlan::Pack(crate::typing::descriptor_plan::PackShapePlan {
+            elements: pack
+                .elements
+                .into_iter()
+                .map(|(label, ty)| Ok((label, runtime_plan_to_descriptor(ty)?)))
+                .collect::<Outcome<Vec<_>>>()?,
+            positional_tail: match pack.positional_tail {
+                PackTailPlan::Closed => PackTailPlan::Closed,
+                PackTailPlan::Unconstrained => PackTailPlan::Unconstrained,
+                PackTailPlan::Typed(inner) => PackTailPlan::Typed(Box::new(runtime_plan_to_descriptor(*inner)?)),
+            },
+            labeled_tail: match pack.labeled_tail {
+                PackTailPlan::Closed => PackTailPlan::Closed,
+                PackTailPlan::Unconstrained => PackTailPlan::Unconstrained,
+                PackTailPlan::Typed(inner) => PackTailPlan::Typed(Box::new(runtime_plan_to_descriptor(*inner)?)),
+            },
+        })),
+        RuntimePlan::Union(items) => Ok(DescriptorPlan::Union(
+            items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
+        )),
+        RuntimePlan::Record { fields, tail } => Ok(DescriptorPlan::Record {
+            fields: fields
+                .into_iter()
+                .map(|(key, ty, presence)| {
+                    Ok(crate::typing::descriptor_plan::RecordFieldPlan {
+                        key,
+                        ty: runtime_plan_to_descriptor(ty)?,
+                        presence,
+                    })
+                })
+                .collect::<Outcome<Vec<_>>>()?,
+            tail,
+        }),
+        RuntimePlan::Callable { parameters, result } => Ok(DescriptorPlan::Callable(crate::typing::descriptor_plan::CallablePlan {
+            parameters: parameters
+                .into_iter()
+                .map(|(label, ty)| {
+                    let planned = runtime_plan_to_descriptor(ty)?;
+                    Ok(match label {
+                        Some(label) => ParameterPlan::Labeled { label, ty: planned },
+                        None => ParameterPlan::Positional(planned),
+                    })
+                })
+                .collect::<Outcome<Vec<_>>>()?,
+            result: Box::new(runtime_plan_to_descriptor(*result)?),
+        })),
+        RuntimePlan::Meta(inner) => Ok(DescriptorPlan::Meta(Box::new(runtime_plan_to_descriptor(*inner)?))),
+        RuntimePlan::Generated(_) | RuntimePlan::SurfaceOf(_) | RuntimePlan::MetaSurface { .. } | RuntimePlan::RuntimeSurface(_) => {
+            Err(MaterializeError::SpecializedReceiver)
+        }
+    }
+}
+
 fn reject_specialization(handle: RuntimeCallableSignatureRef) -> Outcome<RuntimeCallableSignatureRef> {
     if handle.specialization_receiver.is_some() {
         Err(MaterializeError::SpecializedReceiver)
@@ -797,6 +1197,37 @@ impl Materializer<'_> {
         self.pack(values)
     }
 
+    /// Materialize the same source algebra for portable and overlay packs.
+    fn pack_shape<T>(&mut self, shape: &PackShapePlan<T>, build: fn(&mut Self, &T) -> Outcome<Value>) -> Outcome<Value> {
+        let mut elements = Vec::with_capacity(shape.elements.len());
+        for (label, ty) in &shape.elements {
+            let ty = build(self, ty)?;
+            let entry = match label {
+                Some(label) => {
+                    let label = Value::symbol(self.vm.get_or_intern(label));
+                    self.variant(descriptor_owner("PackElementDescriptor"), "Labeled", vec![label, ty])?
+                }
+                None => self.variant(descriptor_owner("PackElementDescriptor"), "Positional", vec![ty])?,
+            };
+            elements.push(entry);
+        }
+        let elements = self.pack(elements)?;
+        let mut tail = |tail: &PackTailPlan<T>| -> Outcome<Value> {
+            let (case, payload) = match tail {
+                PackTailPlan::Closed => ("Closed", vec![]),
+                PackTailPlan::Unconstrained => ("Unconstrained", vec![]),
+                PackTailPlan::Typed(ty) => ("Typed", vec![build(self, ty)?]),
+            };
+            self.variant(descriptor_owner("PackTailDescriptor"), case, payload)
+        };
+        let positional = tail(&shape.positional_tail)?;
+        let labeled = tail(&shape.labeled_tail)?;
+        self.data(
+            "PackShapeDescriptor",
+            vec![("elements", elements), ("positionalTail", positional), ("labeledTail", labeled)],
+        )
+    }
+
     fn runtime_descriptor(&mut self, plan: &RuntimePlan) -> Outcome<Value> {
         let owner = descriptor_owner("TypeDescriptor");
         match plan {
@@ -834,6 +1265,10 @@ impl Materializer<'_> {
             RuntimePlan::Tuple(elements) => {
                 let elements = self.runtime_descriptors(elements)?;
                 self.variant(owner, "Tuple", vec![elements])
+            }
+            RuntimePlan::Pack(shape) => {
+                let shape = self.pack_shape(shape, Self::runtime_descriptor)?;
+                self.variant(owner, "Pack", vec![shape])
             }
             RuntimePlan::Union(members) => {
                 let members = self.runtime_descriptors(members)?;
@@ -984,6 +1419,10 @@ impl Materializer<'_> {
             DescriptorPlan::Tuple(elements) => {
                 let elements = self.descriptors(elements)?;
                 self.variant(owner, "Tuple", vec![elements])
+            }
+            DescriptorPlan::Pack(shape) => {
+                let shape = self.pack_shape(shape, Self::descriptor)?;
+                self.variant(owner, "Pack", vec![shape])
             }
             DescriptorPlan::Union(members) => {
                 let members = self.descriptors(members)?;
@@ -1227,7 +1666,16 @@ impl Materializer<'_> {
             .lookup_declaration_metadata(declaration)
             .and_then(|metadata| self.vm.typing_registry.get_pool(metadata.pool).cloned());
         let bundle = declaration_bundle.as_ref().map(|loaded| &*loaded.bundle).unwrap_or(self.bundle);
-        let plan = plan_constructor(bundle, declaration)?;
+        let plan = match plan_constructor(bundle, declaration) {
+            Ok(plan) => plan,
+            Err(block @ (ReifyBlock::UndeclaredHead(_) | ReifyBlock::Unsupported(UnsupportedForm::TraitHead))) => {
+                if let Some(value) = self.build_trait_constructor(declaration)? {
+                    return Ok(value);
+                }
+                return Err(MaterializeError::Blocked(Box::new(block)));
+            }
+            Err(block) => return Err(MaterializeError::Blocked(Box::new(block))),
+        };
         let module = self.module_of(&plan)?;
         if let Some(module_id) = module.as_obj().and_then(|object| self.vm.heap.try_get(object)).and_then(|object| match object {
             crate::heap::Object::Module(module) => Some(module.id.clone()),
@@ -1256,6 +1704,203 @@ impl Materializer<'_> {
         )
     }
 
+    /// Materializes a trait `TypeConstructor` from loaded semantic snapshot
+    /// `TraitSurface` / `TraitHeader` authority when the declaration is a trait
+    /// absent from the nominal declaration table.
+    fn build_trait_constructor(&mut self, declaration: &StableDeclarationRef) -> Outcome<Option<Value>> {
+        let [name] = declaration.path.as_ref() else {
+            return Ok(None);
+        };
+        let Some(module_id) = self
+            .vm
+            .typing_registry
+            .runtime_module_identity(&declaration.module)
+            .cloned()
+            .or_else(|| telos_semantic::metadata::stable_identity::from_stable_module(&declaration.module).ok())
+        else {
+            return Ok(None);
+        };
+        let decl_id = telos_semantic::identity::DeclarationId::new(module_id.clone(), name.clone());
+        let found = self.vm.typing_registry.semantic_snapshots().find_map(|snapshot| {
+            let surface = snapshot.trait_surfaces.get(&decl_id).cloned();
+            let header = snapshot.trait_headers.get(&decl_id).cloned();
+            if surface.is_some() || header.is_some() {
+                Some((snapshot.clone(), surface, header))
+            } else {
+                None
+            }
+        });
+        let Some((snapshot, surface, header)) = found else {
+            return Ok(None);
+        };
+
+        let module = self.module_of_declaration(declaration)?;
+        if self.vm.typing_registry.declaration_identity(&module_id, name).is_none() {
+            return Err(MaterializeError::UnsupportedRuntimeType(
+                format!("TypeConstructor `{name}` has no stable declaration registered in this VM for its module").into(),
+            ));
+        }
+
+        let stable_decl_for = |vm: &VM, target: &telos_semantic::identity::DeclarationId| -> StableDeclarationRef {
+            if let Some(existing) = vm.typing_registry.declaration_identity(&target.module, &target.name) {
+                return existing.clone();
+            }
+            let stable_module = vm
+                .typing_registry
+                .stable_module_identity(&target.module)
+                .cloned()
+                .unwrap_or_else(|| telos_semantic::metadata::stable_identity::to_stable_module(&target.module));
+            StableDeclarationRef {
+                module: stable_module,
+                path: Box::new([target.name.clone()]),
+            }
+        };
+
+        let mut overlay = self.vm.runtime_typing_context.overlay.clone();
+        let mut overlay_modified = false;
+
+        let mut supertrait_specs: Vec<(StableDeclarationRef, Vec<RuntimeTypeRef>)> = Vec::new();
+        let mut param_specs: Vec<(Box<str>, KindPlan, VariancePlan, Vec<(bool, Option<RuntimeTypeRef>, Option<(StableDeclarationRef, Vec<RuntimeTypeRef>)>)>)> =
+            Vec::new();
+
+        {
+            let adapter = crate::typing::relation::RuntimeTypes::from_snapshot(
+                &self.vm.runtime_typing_context,
+                &self.vm.typing_registry,
+                Some(snapshot.as_ref()),
+            );
+
+            if let Some(surface) = surface.as_ref() {
+                for supertrait in surface.direct_supertraits.iter() {
+                    let st_decl = stable_decl_for(self.vm, &supertrait.declaration);
+                    let mut st_args = Vec::with_capacity(supertrait.arguments.len());
+                    for &arg_id in supertrait.arguments.iter() {
+                        let Some(arg_ref) = adapter.to_runtime_type_ref(&mut overlay, arg_id) else {
+                            return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
+                        };
+                        overlay_modified = true;
+                        st_args.push(arg_ref);
+                    }
+                    supertrait_specs.push((st_decl, st_args));
+                }
+            }
+
+            let generic_sig = surface
+                .as_ref()
+                .and_then(|s| s.generic_signature.as_ref())
+                .or_else(|| header.as_ref().and_then(|h| h.generic_signature.as_ref()));
+
+            if let Some(sig) = generic_sig {
+                for &param_id in sig.parameters.iter() {
+                    let param = snapshot.store.type_parameter(param_id);
+                    if param.mode != telos_semantic::types::parameter::GenericParameterMode::Single {
+                        return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::PackParameter))));
+                    }
+                    let kind = match snapshot.store.get_kind(param.kind) {
+                        telos_semantic::types::kind::KindData::Type => KindPlan::Type,
+                        _ => return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::KindShape)))),
+                    };
+                    let variance = match param.variance {
+                        telos_semantic::types::variance::Variance::Covariant => VariancePlan::Covariant,
+                        telos_semantic::types::variance::Variance::Contravariant => VariancePlan::Contravariant,
+                        telos_semantic::types::variance::Variance::Invariant => VariancePlan::Invariant,
+                    };
+                    let mut bounds = Vec::new();
+                    for constraint in sig.constraints.iter() {
+                        match constraint {
+                            telos_semantic::types::parameter::GenericConstraint::Subtype { lower, upper } => {
+                                if let telos_semantic::types::parameter::TypeTerm::Canonical(lower_id) = lower
+                                    && matches!(snapshot.store.get(*lower_id), telos_semantic::types::store::TypeData::Parameter(p) if *p == param_id)
+                                    && let telos_semantic::types::parameter::TypeTerm::Canonical(upper_id) = upper
+                                {
+                                    let Some(upper_ref) = adapter.to_runtime_type_ref(&mut overlay, *upper_id) else {
+                                        return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
+                                    };
+                                    overlay_modified = true;
+                                    bounds.push((false, Some(upper_ref), None));
+                                }
+                            }
+                            telos_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref } => {
+                                if let telos_semantic::types::parameter::TypeTerm::Canonical(subject_id) = subject
+                                    && matches!(snapshot.store.get(*subject_id), telos_semantic::types::store::TypeData::Parameter(p) if *p == param_id)
+                                {
+                                    let bound_decl = stable_decl_for(self.vm, &trait_ref.declaration);
+                                    let mut bound_args = Vec::with_capacity(trait_ref.arguments.len());
+                                    for &arg_id in trait_ref.arguments.iter() {
+                                        let Some(arg_ref) = adapter.to_runtime_type_ref(&mut overlay, arg_id) else {
+                                            return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
+                                        };
+                                        overlay_modified = true;
+                                        bound_args.push(arg_ref);
+                                    }
+                                    bounds.push((true, None, Some((bound_decl, bound_args))));
+                                }
+                            }
+                            telos_semantic::types::parameter::GenericConstraint::Equivalent { .. } => {}
+                        }
+                    }
+                    param_specs.push((param.name.clone(), kind, variance, bounds));
+                }
+            }
+        }
+
+        if overlay_modified {
+            self.vm.runtime_typing_context.overlay = overlay;
+        }
+
+        let mut supertrait_values = Vec::with_capacity(supertrait_specs.len());
+        for (st_decl, st_args) in supertrait_specs {
+            let head = self.constructor(&st_decl)?;
+            let mut arg_values = Vec::with_capacity(st_args.len());
+            for arg_ref in st_args {
+                let arg_plan = runtime_plan_with_binder(self.vm, arg_ref, None, 0)?;
+                arg_values.push(self.runtime_descriptor(&arg_plan)?);
+            }
+            let args_pack = self.pack(arg_values)?;
+            let applied = self.variant(descriptor_owner("TypeDescriptor"), "Applied", vec![head, args_pack])?;
+            supertrait_values.push(applied);
+        }
+        let supertraits_pack = self.pack(supertrait_values)?;
+        let form = self.variant(descriptor_owner("DeclarationForm"), "Trait", vec![supertraits_pack])?;
+
+        let mut parameter_plans = Vec::with_capacity(param_specs.len());
+        for (param_name, kind, variance, raw_bounds) in param_specs {
+            let mut bounds = Vec::with_capacity(raw_bounds.len());
+            for (is_conforms, upper_ref, conforms_spec) in raw_bounds {
+                if is_conforms {
+                    if let Some((head, arg_refs)) = conforms_spec {
+                        let arguments = arg_refs
+                            .into_iter()
+                            .map(|arg_ref| runtime_plan_with_binder(self.vm, arg_ref, None, 0).and_then(runtime_plan_to_descriptor))
+                            .collect::<Outcome<Vec<_>>>()?;
+                        bounds.push(BoundPlan::Conforms { head, arguments });
+                    }
+                } else if let Some(upper_ref) = upper_ref {
+                    let plan = runtime_plan_with_binder(self.vm, upper_ref, None, 0).and_then(runtime_plan_to_descriptor)?;
+                    bounds.push(BoundPlan::Subtype(plan));
+                }
+            }
+            parameter_plans.push(TypeParameterPlan {
+                name: param_name,
+                kind,
+                variance,
+                bounds,
+            });
+        }
+
+        let name_val = Value::symbol(self.vm.get_or_intern(name));
+        let parameters = parameter_plans
+            .iter()
+            .map(|parameter| self.type_parameter(parameter))
+            .collect::<Outcome<Vec<_>>>()?;
+        let parameters = self.pack(parameters)?;
+        let ctor = self.data(
+            "TypeConstructor",
+            vec![("name", name_val), ("module", module), ("form", form), ("parameters", parameters)],
+        )?;
+        Ok(Some(ctor))
+    }
+
     /// Finds the live module object of the declaration that owns this constructor.
     ///
     /// Loaded source/package modules resolve through the stable-module reverse
@@ -1263,8 +1908,12 @@ impl Materializer<'_> {
     /// Universe fallback remains for early bootstrap, before every primordial
     /// declaration has necessarily passed through that registration path.
     fn module_of(&mut self, plan: &ConstructorPlan) -> Outcome<Value> {
-        let unresolved = || MaterializeError::ModuleNotResolved(Box::new(plan.declaration.clone()));
-        let module = &plan.declaration.module;
+        self.module_of_declaration(&plan.declaration)
+    }
+
+    fn module_of_declaration(&mut self, declaration: &StableDeclarationRef) -> Outcome<Value> {
+        let unresolved = || MaterializeError::ModuleNotResolved(Box::new(declaration.clone()));
+        let module = &declaration.module;
 
         if let Some(id) = self.vm.typing_registry.runtime_module_identity(module) {
             let object = self.vm.module_registry.get(id).ok_or_else(unresolved)?.object;

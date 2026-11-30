@@ -2613,6 +2613,16 @@ impl VM {
         // selected the captured receiver's actual method.
         let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
         let (selector_base, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
+        if selector_base == "call"
+            && matches!(kind, SignatureKind::Method(_))
+            && let Some(id) = receiver.as_obj()
+            && matches!(self.heap.get(id), Object::UnboundFamily(_))
+        {
+            let authority = self.current_caller_authority();
+            let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
+            self.activate_unbound_family_callable_in_world(id, view, source_range, call_environment, send_site, &dispatch_world)?;
+            return Ok(());
+        }
         if let Some(recipe) = call_environment
             && selector_base == "call"
             && matches!(kind, SignatureKind::Method(_))
@@ -3008,7 +3018,7 @@ impl VM {
     /// Resolves evidence for a type argument from its selected callable alone.
     /// The value receiving the enclosing call has no relation to that argument,
     /// and may answer the same selector with an unrelated method.
-    pub(super) fn resolve_selected_conformance_method_in_world(
+    pub(crate) fn resolve_selected_conformance_method_in_world(
         &mut self,
         callable: &telos_semantic::identity::CallableId,
         selector: &telos_common::selector::Selector,
@@ -3995,6 +4005,155 @@ impl VM {
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
+                Bytecode::MakeUnboundFamily { spec, kind, inventory, callable: contextual_callable } => {
+                    let descriptor = callable
+                        .chunk
+                        .executable_semantics
+                        .acquired_family_descriptors
+                        .get(inventory as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("MakeUnboundFamily inventory index is out of bounds".into()))?;
+                    let spec_value = callable.chunk.constants[spec as usize];
+                    let family_spec = match kind {
+                        crate::bytecode::FamilySpecKind::Exact => {
+                            let Some(symbol) = spec_value.symbol_value() else {
+                                return Err(RuntimeError::Internal("exact MakeUnboundFamily constant is not a Symbol".into()).into());
+                            };
+                            crate::heap::FamilySpec::Exact(symbol)
+                        }
+                        crate::bytecode::FamilySpecKind::Pattern => {
+                            let Some(pattern) = spec_value.as_obj() else {
+                                return Err(RuntimeError::Internal("pattern MakeUnboundFamily constant is not an object".into()).into());
+                            };
+                            if !matches!(self.heap.get(pattern), Object::SelectorPattern(_)) {
+                                return Err(RuntimeError::Internal("pattern MakeUnboundFamily constant is not a selector pattern".into()).into());
+                            }
+                            crate::heap::FamilySpec::Pattern(pattern)
+                        }
+                    };
+                    let dispatch_world = self.capture_dispatch_world();
+                    let entries = descriptor
+                        .conditional
+                        .into_iter()
+                        .flat_map(|index| callable.chunk.executable_semantics.conditional_family_descriptor(index).entries.iter())
+                        .map(|entry| {
+                            let declaring_class = self.resolve_declaration_class(&entry.declaring_owner)?;
+                            let declaring_class = if entry.side == telos_semantic::identity::DispatchSide::Class {
+                                self.heap.class(declaring_class).class
+                            } else {
+                                declaring_class
+                            };
+                            let fallback_method = callable.chunk.constants[entry.fallback_method as usize]
+                                .as_obj()
+                                .ok_or_else(|| RuntimeError::Internal("unbound conditional family fallback is not an object".into()))?;
+                            let (type_environment, conformance_environment) = if let Some(recipe) = &entry.call_environment_recipe {
+                                self.validate_specialized_call(recipe, fallback_method)?;
+                                (
+                                    self.materialize_call_environment(recipe)?,
+                                    self.materialize_conformance_environment_in_world(recipe, &dispatch_world)?,
+                                )
+                            } else {
+                                return Err(RuntimeError::Internal(
+                                    "unbound conditional family entry is missing its selected call environment recipe".into(),
+                                )
+                                .into());
+                            };
+                            Ok(crate::heap::ConditionalFamilyDispatchEntry {
+                                operation: entry.operation.clone(),
+                                selector: entry.selector,
+                                declaring_class,
+                                fallback_method,
+                                type_environment,
+                                conformance_environment,
+                            })
+                        })
+                        .collect::<PhResult<Vec<_>>>()?;
+                    let caller_type_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.type_environment)
+                        .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                    let caller_conformance_environment = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.conformance_environment)
+                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                    let mut trait_dispatch = Vec::with_capacity(
+                        descriptor.trait_invocations.len()
+                            + descriptor.assumed_invocations.len()
+                            + descriptor.existential_invocations.len(),
+                    );
+                    for (member, invocation) in descriptor.trait_invocations.iter() {
+                        trait_dispatch.push((
+                            *member,
+                            crate::heap::TraitFamilyDispatch::Selected(crate::heap::TraitFamilyDispatchEntry {
+                                invocation: Arc::new(callable.chunk.executable_semantics.trait_invocation(*invocation).clone()),
+                                caller_type_environment,
+                                caller_conformance_environment,
+                            }),
+                        ));
+                    }
+                    for (member, invocation) in descriptor.assumed_invocations.iter() {
+                        let requirement = callable.chunk.executable_semantics.trait_requirement_invocation(*invocation).clone();
+                        trait_dispatch.push((
+                            *member,
+                            crate::heap::TraitFamilyDispatch::Assumed {
+                                requirement: requirement.requirement,
+                                slot: requirement.requirement_slot,
+                                caller_type_environment,
+                                caller_conformance_environment,
+                            },
+                        ));
+                    }
+                    for (member, invocation) in descriptor.existential_invocations.iter() {
+                        let requirement = callable.chunk.executable_semantics.existential_requirement_invocation(*invocation).clone();
+                        trait_dispatch.push((*member, crate::heap::TraitFamilyDispatch::Existential(Arc::new(requirement))));
+                    }
+                    let (access, origin) = self.current_caller_authority();
+                    let (exact_authority, pattern_authority, exact_trait_dispatch) = match family_spec {
+                        crate::heap::FamilySpec::Exact(selector) => {
+                            if descriptor.members.len() != 1 || trait_dispatch.iter().any(|(member, _)| *member != 0) {
+                                return Err(RuntimeError::Internal("exact UnboundFamily inventory is not singleton-canonical".into()).into());
+                            }
+                            let exact_trait_dispatch = trait_dispatch
+                                .into_iter()
+                                .find_map(|(member, dispatch)| (member == 0).then(|| Arc::new(dispatch)));
+                            (
+                                Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
+                                None,
+                                exact_trait_dispatch,
+                            )
+                        }
+                        crate::heap::FamilySpec::Pattern(pattern_id) => {
+                            let pattern = match self.heap.get(pattern_id) {
+                                Object::SelectorPattern(pattern) => pattern.pattern.clone(),
+                                _ => return Err(RuntimeError::Internal("UnboundFamily pattern handle is not a selector pattern".into()).into()),
+                            };
+                            (
+                                None,
+                                Some(crate::heap::UnboundPatternFamilyAuthority {
+                                    pattern,
+                                    members: descriptor.members.clone(),
+                                    trait_dispatch: trait_dispatch.into_boxed_slice(),
+                                    access,
+                                    origin,
+                                }),
+                                None,
+                            )
+                        }
+                    };
+                    let family = Object::UnboundFamily(Box::new(crate::heap::UnboundFamilyObject {
+                        spec: family_spec,
+                        callable: contextual_callable,
+                        side: telos_semantic::identity::DispatchSide::Instance,
+                        exact_authority,
+                        pattern_authority,
+                        conditional: Arc::from(entries.into_boxed_slice()),
+                        trait_dispatch: exact_trait_dispatch,
+                    }));
+                    let family_id = self.heap.alloc(family);
+                    self.stack.push(Value::obj(family_id));
+                }
                 Bytecode::FinalizeClass => {
                     if let Some(class_id) = self.stack.last().unwrap().as_obj() {
                         self.finalize_class_base_names(class_id);
@@ -4399,7 +4558,13 @@ impl VM {
                                 .last()
                                 .map(|frame| frame.type_environment)
                                 .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                            let conformance_environment = self
+                                .frames
+                                .last()
+                                .map(|frame| frame.conformance_environment)
+                                .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
                             self.retain_class_runtime_type(value, class_id, environment)?;
+                            self.heap.retain_constructor_evidence(instance_ref, conformance_environment);
                             self.stack.push(value);
                         } else if self.heap.as_instance(class_id).is_some() {
                             // Super-construct (U-INH §3.5): a parent initializer
