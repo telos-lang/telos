@@ -281,7 +281,7 @@ pub struct ResolvedDispatch {
     pub conditional: Option<ConditionalDispatchSelection>,
     /// Published capability for a selected conditional implementation.
     pub conditional_capability: Option<ConditionalSelectedCallCapability>,
-    pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSelection>,
+    pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
     /// True when the result is a semantic trait-contract lookup rather than
     /// executable nominal/conditional dispatch.
     pub abstract_contract: bool,

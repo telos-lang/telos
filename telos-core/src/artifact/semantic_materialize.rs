@@ -220,6 +220,22 @@ impl<'a> SemanticPoolRelocator<'a> {
                     .map(|entry| (entry.member, entry.invocation))
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
+                assumed_invocations: self
+                    .source
+                    .assumed_family_members
+                    .iter()
+                    .filter(|entry| entry.inventory as usize == index)
+                    .map(|entry| (entry.member, entry.invocation))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                existential_invocations: self
+                    .source
+                    .existential_family_members
+                    .iter()
+                    .filter(|entry| entry.inventory as usize == index)
+                    .map(|entry| (entry.member, entry.invocation))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
             });
         }
 

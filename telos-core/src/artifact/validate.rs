@@ -523,7 +523,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
-        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18,
+        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -541,6 +541,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V16
             | EXECUTABLE_SCHEMA_V17
             | EXECUTABLE_SCHEMA_V18
+            | EXECUTABLE_SCHEMA_V19
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -2019,12 +2020,13 @@ fn validate_assumed_family_sites(
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     use telos_semantic::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
-    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
     use telos_semantic::metadata::stable_identity::from_stable_module;
     use telos_semantic::trait_dispatch::TraitDispatchSite;
     if !image.requires_executable_schema_v18() {
         return Ok(());
     }
+    let requirement_slots = crate::modules::semantic_lowering::trait_default_requirement_slots(snapshot)
+        .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeAssumedFamily { .. })) {
             continue;
@@ -2070,31 +2072,140 @@ fn validate_assumed_family_sites(
                     if expression.range.start as u64 != span.start || expression.range.end as u64 != span.end {
                         continue;
                     }
-                    let Some(TraitDispatchSite::Assumed(selection)) = &expression.trait_dispatch else {
+                    let [member] = members.as_ref() else {
                         continue;
                     };
-                    if members.len() == 1 && selector == &selection.requirement.selector {
-                        matches.push((caller, selection));
+                    let Some(site) = member.trait_dispatch.as_ref().or(expression.trait_dispatch.as_ref()) else {
+                        continue;
+                    };
+                    let req = match site {
+                        TraitDispatchSite::Assumed(selection) => &selection.requirement,
+                        TraitDispatchSite::AbstractRequirement { requirement } => requirement,
+                        _ => continue,
+                    };
+                    if selector == &req.selector {
+                        matches.push((caller, site));
                     }
                 }
             }
-            let [(caller, selection)] = matches.as_slice() else {
+            let [(caller, site)] = matches.as_slice() else {
                 return Err(invalid("no unique checked assumed Family acquisition in lexical caller"));
             };
             let evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|_| invalid("caller evidence layout unavailable"))?;
-            let key = GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
-            let slot = crate::modules::semantic_lowering::caller_evidence_slot_for(&evidence, caller, &key, snapshot)
-                .ok_or_else(|| invalid("checked witness slot unavailable"))?;
-            if invocation.requirement_slot != slot
-                || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
+            let expected = crate::modules::semantic_lowering::project_trait_requirement_invocation_for_site(
+                site,
+                &requirement_slots,
+                &evidence,
+                caller,
+                snapshot,
+            )
+            .map_err(|_| invalid("checked witness slot unavailable"))?
+            .ok_or_else(|| invalid("checked witness slot unavailable"))?;
+            if invocation.requirement_slot != expected.requirement_slot
+                || !trait_family_requirement_matches(&invocation.requirement, &expected.requirement)
                 || invocation.call_environment.is_some()
-                || selection.requirement.side.is_class()
             {
                 return Err(invalid("assumed Family evidence disagrees with checked acquisition"));
             }
         }
     }
     Ok(())
+}
+
+fn validate_existential_family_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
+    use telos_semantic::metadata::stable_identity::from_stable_module;
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    if !image.requires_executable_schema_v19() {
+        return Ok(());
+    }
+    let requirement_slots = crate::modules::semantic_lowering::trait_default_requirement_slots(snapshot)
+        .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeExistentialFamily { .. })) {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::MakeExistentialFamily { operand0 } = op else {
+                continue;
+            };
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "existential Family evidence",
+                detail: detail.to_owned(),
+            };
+            let invocation = pool
+                .existential_requirement_invocations
+                .get(*operand0 as usize)
+                .ok_or_else(|| invalid("missing existential requirement invocation"))?;
+            let span = &prototype.spans[instruction];
+            let mut matches = Vec::new();
+            for (caller, analysis) in snapshot.executable_analyses() {
+                if caller.owner.module() != &module
+                    || !matches!(lexical, Some(ProvenanceFact::Exact(Some(owner))) if to_stable_callable(caller) == *owner)
+                        && !matches!(lexical, Some(ProvenanceFact::Exact(None)) if matches!(&analysis.body_source_owner, Some(telos_semantic::identity::SourceOwner::Module(source)) if *source == module) || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>"))
+                {
+                    continue;
+                }
+                for (id, resolution) in analysis.callable_reference_resolutions.iter() {
+                    let CallableReferenceResolutionKind::BoundFamily {
+                        spec: BehavioralFamilySpec::Exact(selector),
+                        members,
+                        ..
+                    } = &resolution.kind
+                    else {
+                        continue;
+                    };
+                    let Some(expression) = analysis.expressions.get(id) else {
+                        continue;
+                    };
+                    if expression.range.start as u64 != span.start || expression.range.end as u64 != span.end {
+                        continue;
+                    }
+                    let [member] = members.as_ref() else {
+                        continue;
+                    };
+                    let Some(TraitDispatchSite::Existential(selection)) = member.trait_dispatch.as_ref().or(expression.trait_dispatch.as_ref()) else {
+                        continue;
+                    };
+                    if selector == &selection.requirement.selector {
+                        matches.push(selection);
+                    }
+                }
+            }
+            let [selection] = matches.as_slice() else {
+                return Err(invalid("no unique checked existential Family acquisition in lexical caller"));
+            };
+            let expected = crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)
+                .map_err(|_| invalid("checked existential Family invocation unavailable"))?;
+            if !existential_family_invocation_matches(invocation, &expected) {
+                return Err(invalid("existential Family evidence disagrees with checked acquisition"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn existential_family_invocation_matches(
+    portable: &telos_compiler_artifact::executable::semantic::PortableExistentialRequirementInvocationV1,
+    expected: &crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec,
+) -> bool {
+    portable.trait_ref == to_stable_declaration(&expected.trait_ref.declaration)
+        && trait_family_requirement_matches(&portable.requirement, &expected.requirement)
+        && portable.view_hint == expected.view_hint
+        && portable.slot == expected.slot
+        && portable.erases_self_result == expected.erases_self_result
 }
 
 /// Recertify acquisition inventory against the checked source expression, not
@@ -2113,6 +2224,7 @@ fn validate_acquired_family_sites(
     use telos_semantic::metadata::stable_identity::from_stable_module;
 
     validate_assumed_family_sites(image, snapshot, activations)?;
+    validate_existential_family_sites(image, snapshot, activations)?;
     if !image.requires_executable_schema_v16() {
         return Ok(());
     }
@@ -2234,48 +2346,129 @@ fn validate_acquired_family_sites(
                 .iter()
                 .filter(|entry| entry.inventory == *inventory)
                 .collect::<Vec<_>>();
-            let expected_trait_count = members.iter().filter(|member| member.trait_dispatch.is_some()).count();
-            if trait_members.len() != expected_trait_count {
+            let assumed_members = pool
+                .assumed_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let existential_members = pool
+                .existential_family_members
+                .iter()
+                .filter(|entry| entry.inventory == *inventory)
+                .collect::<Vec<_>>();
+            let expected_evidenced_count = members
+                .iter()
+                .filter(|member| matches!(member.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))))
+                .count();
+            let expected_assumed_count = members
+                .iter()
+                .filter(|member| {
+                    matches!(
+                        member.trait_dispatch,
+                        Some(
+                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
+                        )
+                    )
+                })
+                .count();
+            let expected_existential_count = members
+                .iter()
+                .filter(|member| matches!(member.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(_))))
+                .count();
+            if trait_members.len() != expected_evidenced_count
+                || assumed_members.len() != expected_assumed_count
+                || existential_members.len() != expected_existential_count
+            {
                 return Err(invalid("trait Family evidence inventory disagrees with checked acquisition"));
             }
+            let caller_evidence = if expected_assumed_count > 0 {
+                Some(crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|_| invalid("caller evidence layout unavailable"))?)
+            } else {
+                None
+            };
             for (index, member) in members.iter().enumerate() {
-                let Some(selection) = &member.trait_dispatch else { continue };
-                let entry = trait_members
-                    .iter()
-                    .find(|entry| usize::from(entry.member) == index)
-                    .ok_or_else(|| invalid("missing checked trait Family member evidence"))?;
-                let invocation = &pool.trait_invocations[entry.invocation as usize];
-                if invocation.source_impl != to_stable_impl(&selection.source_impl)
-                    || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
-                    || !trait_family_target_matches(&invocation.selection, &selection.selection)
-                    || invocation.selection_is_trait_default
-                        != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
-                    || invocation.requirement_targets.len() != selection.requirement_targets.len()
-                    || selection.requirement_targets.iter().any(|(requirement, target)| {
-                        !invocation
-                            .requirement_targets
+                let Some(site) = &member.trait_dispatch else { continue };
+                match site {
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection) => {
+                        let entry = trait_members
                             .iter()
-                            .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
-                    })
-                {
-                    return Err(invalid("trait Family member evidence disagrees with checked selection"));
-                }
-                let (selected_slot, slots) =
-                    crate::modules::semantic_lowering::project_trait_invocation_requirement_layout(selection, &requirement_slots, None, snapshot)
-                        .map_err(|_| invalid("trait Family requirement layout cannot be projected"))?;
-                if invocation.requirement_slot != selected_slot
-                    || invocation.requirement_slots.len() != slots.len()
-                    || slots.iter().any(|(requirement, slot)| {
-                        !invocation
-                            .requirement_slots
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked trait Family member evidence"))?;
+                        let invocation = &pool.trait_invocations[entry.invocation as usize];
+                        if invocation.source_impl != to_stable_impl(&selection.source_impl)
+                            || !trait_family_requirement_matches(&invocation.requirement, &selection.requirement)
+                            || !trait_family_target_matches(&invocation.selection, &selection.selection)
+                            || invocation.selection_is_trait_default
+                                != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
+                            || invocation.requirement_targets.len() != selection.requirement_targets.len()
+                            || selection.requirement_targets.iter().any(|(requirement, target)| {
+                                !invocation
+                                    .requirement_targets
+                                    .iter()
+                                    .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
+                            })
+                        {
+                            return Err(invalid("trait Family member evidence disagrees with checked selection"));
+                        }
+                        let (selected_slot, slots) =
+                            crate::modules::semantic_lowering::project_trait_invocation_requirement_layout(selection, &requirement_slots, None, snapshot)
+                                .map_err(|_| invalid("trait Family requirement layout cannot be projected"))?;
+                        if invocation.requirement_slot != selected_slot
+                            || invocation.requirement_slots.len() != slots.len()
+                            || slots.iter().any(|(requirement, slot)| {
+                                !invocation
+                                    .requirement_slots
+                                    .iter()
+                                    .any(|row| row.slot == *slot && trait_family_requirement_matches(&row.requirement, requirement))
+                            })
+                        {
+                            return Err(invalid("trait Family requirement layout disagrees with checked acquisition"));
+                        }
+                        if !trait_family_antecedents_match(invocation, selection, caller, snapshot, pool) {
+                            return Err(invalid("trait Family antecedent evidence disagrees with checked acquisition"));
+                        }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
+                        let entry = assumed_members
                             .iter()
-                            .any(|row| row.slot == *slot && trait_family_requirement_matches(&row.requirement, requirement))
-                    })
-                {
-                    return Err(invalid("trait Family requirement layout disagrees with checked acquisition"));
-                }
-                if !trait_family_antecedents_match(invocation, selection, caller, snapshot, pool) {
-                    return Err(invalid("trait Family antecedent evidence disagrees with checked acquisition"));
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked assumed Family member evidence"))?;
+                        let invocation = &pool.trait_requirement_invocations[entry.invocation as usize];
+                        let evidence = caller_evidence.as_ref().ok_or_else(|| invalid("caller evidence layout unavailable"))?;
+                        let expected = crate::modules::semantic_lowering::project_trait_requirement_invocation_for_site(
+                            site,
+                            &requirement_slots,
+                            evidence,
+                            caller,
+                            snapshot,
+                        )
+                        .map_err(|_| invalid("checked witness slot unavailable"))?
+                        .ok_or_else(|| invalid("checked witness slot unavailable"))?;
+                        if invocation.requirement_slot != expected.requirement_slot
+                            || !trait_family_requirement_matches(&invocation.requirement, &expected.requirement)
+                            || invocation.call_environment.is_some()
+                        {
+                            return Err(invalid("assumed Family member evidence disagrees with checked acquisition"));
+                        }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                        let entry = existential_members
+                            .iter()
+                            .find(|entry| usize::from(entry.member) == index)
+                            .ok_or_else(|| invalid("missing checked existential Family member evidence"))?;
+                        let invocation = &pool.existential_requirement_invocations[entry.invocation as usize];
+                        let expected = crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(
+                            selection,
+                            &requirement_slots,
+                            snapshot,
+                        )
+                        .map_err(|_| invalid("checked existential Family member invocation unavailable"))?;
+                        if !existential_family_invocation_matches(invocation, &expected) {
+                            return Err(invalid("existential Family member evidence disagrees with checked acquisition"));
+                        }
+                    }
                 }
             }
 
@@ -3169,7 +3362,7 @@ fn instruction_stack_transfer(
             Ok(linear(1, 1))
         }
         I::MakeResolvedBoundMethod { .. } | I::MakeAssociatedFamily { .. } => Ok(linear(0, 1)),
-        I::MakeTraitBoundMethod { .. } | I::MakeAssumedFamily { .. } => {
+        I::MakeTraitBoundMethod { .. } | I::MakeAssumedFamily { .. } | I::MakeExistentialFamily { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -7521,6 +7714,8 @@ mod tests {
             conditional_families: vec![],
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -7575,6 +7770,8 @@ mod tests {
             conditional_families: vec![],
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -8352,6 +8549,8 @@ mod tests {
             conditional_families: vec![],
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],

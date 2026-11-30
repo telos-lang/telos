@@ -1395,3 +1395,274 @@ class Capture {
         assert!(compile_inline(source).is_err(), "unproven generic Family must not compile: {source}");
     }
 }
+
+#[test]
+fn assumed_pattern_family_supports_multiple_requirements_supertraits_rest_and_isolation() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Base {
+  tag -> Int
+}
+trait Tagged |= Base {
+  tag(_ value: Int) -> Int { self.tag + value }
+  tag(*items: String, prefix: String) -> String
+}
+class User {
+  init Self() {}
+  tag -> Int = 10
+  tag(_ a: Int, _ b: Int) -> Int { a + b }
+}
+impl Tagged for User {
+  tag(*items: String, prefix: String) -> String { prefix }
+}
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag... }
+  Self.duplicate<T>(_ value: T) -> Dynamic where T |= Tagged, T |= Base { &value.tag... }
+  Self.forward<T>(_ value: T) -> Dynamic where T |= Tagged { Capture.make(value) }
+  Self.empty<T>(_ value: T) -> Dynamic where T |= Tagged { &value.missing... }
+}
+let user = User()
+let family: Dynamic = Capture.forward(user)
+let dup: Dynamic = Capture.duplicate(user)
+let empty: Dynamic = Capture.empty(user)
+let g = family.get()
+let m = family(32)
+let r = family("a", "b", prefix: "head")
+let dg = dup.value
+let dm = dup(5)
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "g"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "m"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "r").to_string(&vm), "head");
+    assert_eq!(module_binding(&mut vm, module, "dg"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "dm"), Value::int(15));
+    let family = module_binding(&mut vm, module, "family");
+    let empty = module_binding(&mut vm, module, "empty");
+    assert!(matches!(vm.heap.get(family.as_obj().unwrap()), Object::Family(_)));
+    vm.force_gc();
+    let call_one = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(32)]).unwrap(), Value::int(42));
+    // Must NOT discover User's inherent 2-arg `tag(_,_)` outside the statically admitted trait surface.
+    let call_two = vm.get_or_intern("call(_,_)");
+    assert!(
+        vm.send_dynamic(family, call_two, &[Value::int(1), Value::int(2)]).is_err(),
+        "assumed pattern Family must not enumerate runtime class methods outside trait constraints"
+    );
+    let get = vm.get_or_intern("get()");
+    assert!(
+        vm.send_dynamic(empty, get, &[]).is_err(),
+        "empty assumed pattern Family must fail closed on activation"
+    );
+
+    // Distinct ambiguous requirements overlapping the pattern must fail closed at compile time.
+    let ambiguous_pattern = r#"
+trait First { tag -> Int }
+trait Second { tag -> Int }
+class Capture {
+  Self.make<T>(_ value: T) -> Dynamic where T |= First, T |= Second { &value.tag... }
+}
+"#;
+    assert!(
+        compile_inline(ambiguous_pattern).is_err(),
+        "ambiguous overlapping trait requirements in pattern Family must be rejected"
+    );
+}
+
+#[test]
+fn class_side_generic_assumed_exact_and_pattern_family() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Factory {
+  Self.make -> Int
+  Self.make(_ scale: Int) -> Int
+}
+class Widget {
+  init Self() {}
+}
+impl Factory for Widget {
+  Self.make -> Int = 7
+  Self.make(_ scale: Int) -> Int { scale * 3 }
+}
+class Capture {
+  Self.exact<T>() -> Dynamic where T |= Factory { &T.make }
+  Self.exactMethod<T>() -> Dynamic where T |= Factory { &T.make(_) }
+  Self.pattern<T>() -> Dynamic where T |= Factory { &T.make... }
+}
+let exact: Dynamic = Capture.exact<Widget>()
+let exactMethod: Dynamic = Capture.exactMethod<Widget>()
+let pattern: Dynamic = Capture.pattern<Widget>()
+let v1 = exact.get()
+let v2 = exactMethod(6)
+let v3 = pattern.value
+let v4 = pattern(8)
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "v1"), Value::int(7));
+    assert_eq!(module_binding(&mut vm, module, "v2"), Value::int(18));
+    assert_eq!(module_binding(&mut vm, module, "v3"), Value::int(7));
+    assert_eq!(module_binding(&mut vm, module, "v4"), Value::int(24));
+    let exact = module_binding(&mut vm, module, "exact");
+    let pattern = module_binding(&mut vm, module, "pattern");
+    assert!(matches!(vm.heap.get(exact.as_obj().unwrap()), Object::Family(_)));
+    assert!(matches!(vm.heap.get(pattern.as_obj().unwrap()), Object::Family(_)));
+    vm.force_gc();
+    let get = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(exact, get, &[]).unwrap(), Value::int(7));
+    let call_one = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(pattern, call_one, &[Value::int(9)]).unwrap(), Value::int(27));
+}
+
+#[test]
+fn abstract_trait_self_exact_and_pattern_family() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Tagged {
+  tag -> Int
+  tag(_ delta: Int) -> Int { self.tag + delta }
+  captureExact -> Dynamic { &self.tag }
+  capturePattern -> Dynamic { &self.tag... }
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+let user = User()
+let exact: Dynamic = user.captureExact
+let pattern: Dynamic = user.capturePattern
+let a = exact.get()
+let b = pattern.value
+let c = pattern(32)
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "a"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "b"), Value::int(10));
+    assert_eq!(module_binding(&mut vm, module, "c"), Value::int(42));
+    let exact = module_binding(&mut vm, module, "exact");
+    let pattern = module_binding(&mut vm, module, "pattern");
+    assert!(matches!(vm.heap.get(exact.as_obj().unwrap()), Object::Family(_)));
+    assert!(matches!(vm.heap.get(pattern.as_obj().unwrap()), Object::Family(_)));
+    vm.force_gc();
+    let get = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(exact, get, &[]).unwrap(), Value::int(10));
+    let call_one = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(pattern, call_one, &[Value::int(5)]).unwrap(), Value::int(15));
+}
+
+#[test]
+fn assumed_family_generic_requirement_method_specialization() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Show {
+  show -> String
+}
+class Label {
+  _text: String
+  init Self(_ text: String) { _text = text }
+  text -> String = _text
+}
+impl Show for Label {
+  show -> String = self.text
+}
+trait Combiner {
+  prefix -> String
+  combine<U>(_ item: U) -> String where U |= Show
+  defaultCombine<U>(_ item: U) -> String where U |= Show {
+    self.prefix + ":" + item.show
+  }
+}
+class Builder {
+  init Self() {}
+}
+impl Combiner for Builder {
+  prefix -> String = "b"
+  combine<V>(_ item: V) -> String where V |= Show {
+    self.prefix + "-" + item.show
+  }
+}
+class Runner {
+  Self.runImpl<T, W>(_ target: T, _ item: W) -> String where T |= Combiner, W |= Show {
+    let f = &target.combine(_)
+    f(item)
+  }
+  Self.runDefault<T, W>(_ target: T, _ item: W) -> String where T |= Combiner, W |= Show {
+    let f = &target.defaultCombine(_)
+    f(item)
+  }
+}
+let b = Builder()
+let l = Label("ok")
+let r1 = Runner.runImpl(b, l)
+let r2 = Runner.runDefault(b, l)
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "r1").to_string(&vm), "b-ok");
+    assert_eq!(module_binding(&mut vm, module, "r2").to_string(&vm), "b:ok");
+}
+
+#[test]
+fn existential_exact_and_pattern_family_with_supertraits_and_self_erasure() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+trait Base {
+  base -> Int
+}
+trait Printable |= Base {
+  print -> String
+  print(_ suffix: String) -> String { self.print + suffix }
+  cloneSelf -> Self
+}
+class User {
+  _name: String
+  init Self(_ name: String) { _name = name }
+  name -> String = _name
+  base -> Int = 99
+  print(_ a: Int, _ b: Int) -> Int { a + b }
+}
+impl Printable for User {
+  print -> String = self.name
+  cloneSelf -> Self { User(self.name + "!") }
+}
+class Capture {
+  Self.exact(_ value: any Printable) -> Dynamic { &value.print }
+  Self.supertrait(_ value: any Printable) -> Dynamic { &value.base }
+  Self.pattern(_ value: any Printable) -> Dynamic { &value.print... }
+  Self.cloneRef(_ value: any Printable) -> Dynamic { &value.cloneSelf }
+}
+let p: any Printable = User("ada")
+let exact: Dynamic = Capture.exact(p)
+let superRef: Dynamic = Capture.supertrait(p)
+let pattern: Dynamic = Capture.pattern(p)
+let cloneRef: Dynamic = Capture.cloneRef(p)
+let s1 = exact.get()
+let b1 = superRef.get()
+let s2 = pattern.value
+let s3 = pattern("?")
+let cloned: Dynamic = cloneRef.get()
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "s1").to_string(&vm), "ada");
+    assert_eq!(module_binding(&mut vm, module, "b1"), Value::int(99));
+    assert_eq!(module_binding(&mut vm, module, "s2").to_string(&vm), "ada");
+    assert_eq!(module_binding(&mut vm, module, "s3").to_string(&vm), "ada?");
+    let cloned = module_binding(&mut vm, module, "cloned");
+    assert!(
+        cloned.is_existential(),
+        "existential Family returning Self must preserve existential erasure, got {}",
+        cloned.type_name()
+    );
+    let exact = module_binding(&mut vm, module, "exact");
+    let pattern = module_binding(&mut vm, module, "pattern");
+    assert!(matches!(vm.heap.get(exact.as_obj().unwrap()), Object::Family(_)));
+    assert!(matches!(vm.heap.get(pattern.as_obj().unwrap()), Object::Family(_)));
+    vm.force_gc();
+    let get = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(exact, get, &[]).unwrap().to_string(&vm), "ada");
+    let call_two = vm.get_or_intern("call(_,_)");
+    assert!(
+        vm.send_dynamic(pattern, call_two, &[Value::int(1), Value::int(2)]).is_err(),
+        "existential pattern Family must not expose unacquired concrete class overloads"
+    );
+}

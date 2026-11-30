@@ -18885,6 +18885,7 @@ fn settle_conformance_heads_and_routes(
             hierarchy,
             dispatch,
             conformance_index,
+            trait_surfaces,
             route.clone(),
         ) {
             QueryOutcome::Ready(_) => {
@@ -19108,6 +19109,7 @@ fn publish_conformance_witness_plans(
                     hierarchy,
                     dispatch,
                     conformance_index,
+                    trait_surfaces,
                     route_id,
                 ) {
                     QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {

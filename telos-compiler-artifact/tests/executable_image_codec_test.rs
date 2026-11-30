@@ -72,6 +72,8 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         conditional_families: Vec::new(),
         acquired_families: Vec::new(),
         trait_family_members: Vec::new(),
+        assumed_family_members: Vec::new(),
+        existential_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
@@ -1351,5 +1353,87 @@ fn assumed_family_acquisition_requires_schema_eighteen_and_abi_nine() {
     let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
     assert_eq!(decoded, original);
     original.compatibility.portable_bytecode_abi = 8;
+    assert!(original.encode().is_err());
+}
+
+#[test]
+fn generalized_family_acquisition_requires_schema_nineteen_and_abi_ten() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableAcquiredFamilyMemberV1, PortableAcquiredFamilyV1, PortableExistentialRequirementInvocationV1, PortableTraitFamilyMemberV1,
+        PortableTraitRequirementInvocationV1,
+    };
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v18(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let trait_ref = StableDeclarationRef {
+        module: module_ref(),
+        path: Box::new(["Readable".into()]),
+    };
+    let requirement = PortableTraitRequirementV1 {
+        owner: trait_ref.clone(),
+        selector: "read(_)".into(),
+        side: StableDispatchSide::Instance,
+    };
+    original.semantic_pools[0]
+        .existential_requirement_invocations
+        .push(PortableExistentialRequirementInvocationV1 {
+            trait_ref,
+            requirement: requirement.clone(),
+            view_hint: 0,
+            slot: 0,
+            erases_self_result: true,
+        });
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::MakeExistentialFamily { operand0: 0 },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    assert!(original.encode().unwrap_err().to_string().contains("schema 19"));
+    original.compatibility = ExecutableCompatibilityV1::current_v19(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+
+    let mut pattern_img = original.clone();
+    pattern_img.semantic_pools[0].acquired_families.push(PortableAcquiredFamilyV1 {
+        members: vec![PortableAcquiredFamilyMemberV1 {
+            callable: StableCallableRef {
+                owner: StableCallableOwnerRef::Declaration(requirement.owner.clone()),
+                selector: "read(_)".into(),
+                side: StableDispatchSide::Instance,
+            },
+            selector: "read(_)".into(),
+            positional_rest: false,
+            labeled_rest: false,
+        }],
+        conditional: None,
+    });
+    pattern_img.semantic_pools[0]
+        .trait_requirement_invocations
+        .push(PortableTraitRequirementInvocationV1 {
+            requirement,
+            requirement_slot: 0,
+            call_environment: None,
+        });
+    pattern_img.semantic_pools[0].assumed_family_members.push(PortableTraitFamilyMemberV1 {
+        inventory: 0,
+        member: 0,
+        invocation: 0,
+    });
+    let bytes = pattern_img.encode().unwrap();
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, pattern_img);
+
+    // Duplicate evidence for the same (inventory, member) across assumed and existential tables must fail closed.
+    let mut duplicate = pattern_img.clone();
+    duplicate.semantic_pools[0].existential_family_members.push(PortableTraitFamilyMemberV1 {
+        inventory: 0,
+        member: 0,
+        invocation: 0,
+    });
+    assert!(duplicate.encode().unwrap_err().to_string().contains("duplicate existential Family member"));
+
+    original.compatibility.portable_bytecode_abi = 9;
     assert!(original.encode().is_err());
 }

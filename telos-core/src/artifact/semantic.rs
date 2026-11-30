@@ -206,6 +206,20 @@ pub(crate) fn project_semantic_pool(
                 invocation: *invocation,
             });
         }
+        for (member, invocation) in descriptor.assumed_invocations.iter() {
+            project.output.assumed_family_members.push(PortableTraitFamilyMemberV1 {
+                inventory: inventory as u16,
+                member: *member,
+                invocation: *invocation,
+            });
+        }
+        for (member, invocation) in descriptor.existential_invocations.iter() {
+            project.output.existential_family_members.push(PortableTraitFamilyMemberV1 {
+                inventory: inventory as u16,
+                member: *member,
+                invocation: *invocation,
+            });
+        }
         project.output.acquired_families.push(PortableAcquiredFamilyV1 {
             members: descriptor
                 .members
@@ -1934,6 +1948,8 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         conditional_families: Vec::new(),
         acquired_families: Vec::new(),
         trait_family_members: Vec::new(),
+        assumed_family_members: Vec::new(),
+        existential_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),

@@ -3141,7 +3141,7 @@ fn export_callable_analysis_record(
                         trait_dispatch: member
                             .trait_dispatch
                             .as_ref()
-                            .map(|selection| conformance_export.trait_dispatch_selection(selection, 0))
+                            .map(|site| conformance_export.trait_dispatch_site(site, 0))
                             .transpose()?,
                     });
                 }

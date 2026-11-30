@@ -1370,6 +1370,7 @@ pub(crate) fn query_effective_witness_route(
     hierarchy: &dyn TypeHierarchy,
     dispatch: &SurfaceDispatchResolver,
     conformance_index: &crate::impls::ConformanceIndex,
+    trait_surfaces: &crate::traits::TraitSurfaceTable,
     key: EffectiveWitnessRouteKey,
 ) -> QueryOutcome<Arc<EffectiveWitnessRouteProduct>> {
     let query_start = Instant::now();
@@ -1380,7 +1381,15 @@ pub(crate) fn query_effective_witness_route(
     if !contribution.is_lookup_eligible() {
         return query_blocked(db, query_key, BlockReason::SuppressedDependency);
     }
-    if key.requirement.owner != contribution.trait_ref.declaration {
+    let requirement_in_trait = key.requirement.owner == contribution.trait_ref.declaration
+        || trait_surfaces
+            .get(&contribution.trait_ref.declaration)
+            .is_some_and(|surface| surface.members.contains_key(&key.requirement))
+        || db
+            .product(&QueryKey::TraitSurface(contribution.trait_ref.declaration.clone()))
+            .and_then(|product| product.as_trait_surface())
+            .is_some_and(|surface| surface.members.contains_key(&key.requirement));
+    if !requirement_in_trait {
         return query_failure(
             db,
             query_key,

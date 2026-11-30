@@ -2258,7 +2258,7 @@ impl VM {
         spec: crate::heap::FamilySpec,
         members: std::sync::Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
         conditional: &[crate::heap::ConditionalFamilyDispatchEntry],
-        trait_dispatch: Box<[(u16, crate::heap::TraitFamilyDispatchEntry)]>,
+        trait_dispatch: Box<[(u16, crate::heap::TraitFamilyDispatch)]>,
         capture: &DispatchWorldCapture,
     ) -> PhResult<crate::heap::PatternFamilyAuthority> {
         let crate::heap::FamilySpec::Pattern(pattern_id) = spec else {
@@ -2276,18 +2276,46 @@ impl VM {
             let entry = conditional.iter().find(|entry| entry.selector == selector);
             let trait_entry = trait_dispatch.iter().find(|(member, _)| usize::from(*member) == index).map(|(_, entry)| entry);
             let method = if let Some(entry) = trait_entry {
-                if &entry.invocation.requirement.selector != domain.fixed() || entry.invocation.requirement.side != member.callable.side {
-                    return Err(RuntimeError::NotAllowed("trait Family evidence disagrees with acquired declaration".into()).into());
+                match entry {
+                    crate::heap::TraitFamilyDispatch::Selected(entry) => {
+                        if &entry.invocation.requirement.selector != domain.fixed() || entry.invocation.requirement.side != member.callable.side {
+                            return Err(RuntimeError::NotAllowed("trait Family evidence disagrees with acquired declaration".into()).into());
+                        }
+                        let (_, binding, _) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
+                            receiver,
+                            &entry.invocation,
+                            entry.caller_type_environment,
+                            entry.caller_conformance_environment,
+                            &[],
+                            capture,
+                        )?;
+                        Some(binding.head())
+                    }
+                    crate::heap::TraitFamilyDispatch::Assumed {
+                        requirement,
+                        slot,
+                        caller_conformance_environment,
+                        ..
+                    } => {
+                        if &requirement.selector != domain.fixed() || requirement.side != member.callable.side {
+                            return Err(RuntimeError::NotAllowed("assumed Family evidence disagrees with acquired declaration".into()).into());
+                        }
+                        let witness = self
+                            .runtime_conformance_environments
+                            .slot(*caller_conformance_environment, *slot)
+                            .ok_or_else(|| RuntimeError::NotAllowed("missing acquired Family witness slot".into()))?;
+                        let binding = self.live_family_witness_binding_in_world(&witness, requirement, receiver, capture)?;
+                        Some(binding.head())
+                    }
+                    crate::heap::TraitFamilyDispatch::Existential(spec) => {
+                        if &spec.requirement.selector != domain.fixed() || spec.requirement.side != member.callable.side {
+                            return Err(RuntimeError::NotAllowed("existential Family evidence disagrees with acquired declaration".into()).into());
+                        }
+                        let (_, underlying, witness) = self.resolve_existential_family_slot(receiver, spec)?;
+                        let binding = self.live_family_witness_binding_in_world(&witness, &spec.requirement, underlying, capture)?;
+                        Some(binding.head())
+                    }
                 }
-                let (_, binding, _) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
-                    receiver,
-                    &entry.invocation,
-                    entry.caller_type_environment,
-                    entry.caller_conformance_environment,
-                    &[],
-                    capture,
-                )?;
-                Some(binding.head())
             } else if rest {
                 // A conditional rest declaration is authenticated by the
                 // semantically selected fallback, not by an unrelated exact
@@ -2348,7 +2376,7 @@ impl VM {
             }
         }
         let lease = std::sync::Arc::new(crate::heap::PatternFamilyPublicationLease {
-            target_class: receiver.class(self),
+            target_class: self.unwrap_existential(receiver).class(self),
             pattern,
             members,
             trait_dispatch,
@@ -2657,7 +2685,7 @@ impl VM {
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         let selector = authority.selector;
-        let receiver = family.receiver;
+        let mut receiver = family.receiver;
         let receiver_idx = view.receiver_index();
         let caller = view.caller_authority();
         let entry_authority = (authority.access, authority.origin);
@@ -2665,86 +2693,120 @@ impl VM {
         let conditional = family.conditional.iter().find(|entry| entry.selector == conditional_selector);
         let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
         let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
-        let trait_entry = family
-            .trait_dispatch
-            .as_deref()
-            .and_then(|entry| match entry {
-                crate::heap::TraitFamilyDispatch::Selected(entry) => Some(entry),
-                crate::heap::TraitFamilyDispatch::Assumed { .. } => None,
-            })
-            .or_else(|| {
-                let index = acquired_member?;
-                family
-                    .pattern_authority
-                    .as_ref()?
-                    .lease
-                    .trait_dispatch
-                    .iter()
-                    .find(|(member, _)| usize::from(*member) == index)
-                    .map(|(_, entry)| entry)
-            });
-        let assumed_slot = if let Some(crate::heap::TraitFamilyDispatch::Assumed {
-            requirement,
-            slot,
-            caller_type_environment,
-            caller_conformance_environment,
-        }) = family.trait_dispatch.as_deref()
-        {
-            if requirement.selector.encode() != self.resolve_symbol(selector) {
-                return Err(RuntimeError::NotAllowed("Family activation disagrees with assumed requirement".into()).into());
-            }
-            let witness = self
-                .runtime_conformance_environments
-                .slot(*caller_conformance_environment, *slot)
-                .ok_or_else(|| RuntimeError::NotAllowed("acquired Family witness slot is absent".into()))?;
-            Some((witness, requirement, *caller_type_environment, *caller_conformance_environment))
-        } else {
-            None
-        };
-        let binding = if let Some((witness, requirement, caller_types, caller_conformances)) = &assumed_slot {
-            type_environment = if witness.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
-                witness.type_environment
-            } else {
-                *caller_types
-            };
-            conformance_environment = if witness.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
-                self.refresh_family_witness_environment_in_world(witness.conformance_environment, capture)?
-            } else {
-                *caller_conformances
-            };
-            self.live_family_witness_binding_in_world(witness, requirement, receiver, capture)?
-        } else if let Some(entry) = trait_entry {
-            let (trait_conformance, binding, trait_types) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
-                receiver,
-                &entry.invocation,
-                entry.caller_type_environment,
-                entry.caller_conformance_environment,
-                &[],
-                capture,
-            )?;
-            type_environment = trait_types;
-            conformance_environment = trait_conformance;
-            binding
-        } else if let Some(entry) = conditional {
-            let override_binding = if conditional_selector == selector {
-                capture
-                    .world()
-                    .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
-                    .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
-                    .map(|(binding, _)| binding)
-            } else {
-                self.lookup_conditional_family_override(receiver, selector, entry, capture)
-            };
-            if let Some(binding) = override_binding {
+        let mut existential_erase_evidence: Option<crate::typing::RuntimeExistentialEvidenceId> = None;
+        let trait_dispatch = family.trait_dispatch.as_deref().or_else(|| {
+            let index = acquired_member?;
+            family
+                .pattern_authority
+                .as_ref()?
+                .lease
+                .trait_dispatch
+                .iter()
+                .find(|(member, _)| usize::from(*member) == index)
+                .map(|(_, entry)| entry)
+        });
+        let binding = match trait_dispatch {
+            Some(crate::heap::TraitFamilyDispatch::Assumed {
+                requirement,
+                slot,
+                caller_type_environment,
+                caller_conformance_environment,
+            }) => {
+                if requirement.selector.encode() != self.resolve_symbol(conditional_selector) {
+                    return Err(RuntimeError::NotAllowed("Family activation disagrees with assumed requirement".into()).into());
+                }
+                let witness = self
+                    .runtime_conformance_environments
+                    .slot(*caller_conformance_environment, *slot)
+                    .ok_or_else(|| RuntimeError::NotAllowed("acquired Family witness slot is absent".into()))?;
+                let witness_type_env = witness.type_environment;
+                let witness_conf_env = if witness.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                    self.refresh_family_witness_environment_in_world(witness.conformance_environment, capture)?
+                } else {
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                };
+                if call_environment.is_some() {
+                    type_environment = witness_type_env;
+                    conformance_environment = witness_conf_env;
+                } else {
+                    type_environment = if witness_type_env != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+                        witness_type_env
+                    } else {
+                        *caller_type_environment
+                    };
+                    conformance_environment = if witness_conf_env != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                        witness_conf_env
+                    } else {
+                        *caller_conformance_environment
+                    };
+                }
+                let binding = self.live_family_witness_binding_in_world(&witness, requirement, receiver, capture)?;
+                if requirement.side.is_class() && receiver.is_nil() {
+                    if let Some(holder) = self.heap.method(binding.head()).holder {
+                        receiver = Value::obj(holder);
+                    } else if let Some(selection) = witness.selection.as_ref()
+                        && let crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) = &selection.target
+                        && let Some(decl) = callable.owner.try_declaration()
+                        && let Ok(class) = self.resolve_declaration_class(decl)
+                    {
+                        receiver = Value::obj(class);
+                    }
+                }
                 binding
-            } else {
-                type_environment = entry.type_environment;
-                conformance_environment = entry.conformance_environment;
-                super::dispatch_world::WorldMethodBinding::capture(&self.heap, entry.fallback_method)
             }
-        } else {
-            self.lookup_exact_family_binding(receiver, selector, capture)
-                .ok_or_else(|| RuntimeError::NotAllowed("acquired Family operation is absent in the current dispatch world".into()))?
+            Some(crate::heap::TraitFamilyDispatch::Existential(spec)) => {
+                if spec.requirement.selector.encode() != self.resolve_symbol(conditional_selector) {
+                    return Err(RuntimeError::NotAllowed("Family activation disagrees with existential requirement".into()).into());
+                }
+                let (carrier_evidence, underlying, witness) = self.resolve_existential_family_slot(receiver, spec)?;
+                receiver = underlying;
+                type_environment = witness.type_environment;
+                conformance_environment = if witness.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                    self.refresh_family_witness_environment_in_world(witness.conformance_environment, capture)?
+                } else {
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                };
+                if spec.erases_self_result {
+                    existential_erase_evidence = Some(carrier_evidence);
+                }
+                self.live_family_witness_binding_in_world(&witness, &spec.requirement, underlying, capture)?
+            }
+            Some(crate::heap::TraitFamilyDispatch::Selected(entry)) => {
+                let (trait_conformance, binding, trait_types) = self.materialize_trait_environment_with_ground_bindings_against_in_world(
+                    receiver,
+                    &entry.invocation,
+                    entry.caller_type_environment,
+                    entry.caller_conformance_environment,
+                    &[],
+                    capture,
+                )?;
+                type_environment = trait_types;
+                conformance_environment = trait_conformance;
+                binding
+            }
+            None => {
+                if let Some(entry) = conditional {
+                    let override_binding = if conditional_selector == selector {
+                        capture
+                            .world()
+                            .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
+                            .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+                            .map(|(binding, _)| binding)
+                    } else {
+                        self.lookup_conditional_family_override(receiver, selector, entry, capture)
+                    };
+                    if let Some(binding) = override_binding {
+                        binding
+                    } else {
+                        type_environment = entry.type_environment;
+                        conformance_environment = entry.conformance_environment;
+                        super::dispatch_world::WorldMethodBinding::capture(&self.heap, entry.fallback_method)
+                    }
+                } else {
+                    self.lookup_exact_family_binding(receiver, selector, capture)
+                        .ok_or_else(|| RuntimeError::NotAllowed("acquired Family operation is absent in the current dispatch world".into()))?
+                }
+            }
         };
         // Check both the route head and the actual selected implementation
         // against the acquisition authority. Never fall through to dNU.
@@ -2762,64 +2824,26 @@ impl VM {
         };
         self.authorize_method_access_as(method, entry_authority.0, entry_authority.1)?;
         if let Some(recipe) = call_environment {
-            self.validate_specialized_call(recipe, method)?;
-            let call_types = self.materialize_call_environment(recipe)?;
-            let call_conformance = self.materialize_conformance_environment_in_world(recipe, capture)?;
-            if trait_entry.is_some() || assumed_slot.is_some() {
-                if call_types != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
-                    let mut merged = self
-                        .runtime_type_environments
-                        .get(type_environment)
-                        .cloned()
-                        .ok_or_else(|| RuntimeError::Internal("trait family type environment is unavailable".into()))?;
-                    let extra = self
-                        .runtime_type_environments
-                        .get(call_types)
-                        .cloned()
-                        .ok_or_else(|| RuntimeError::Internal("call-site type environment is unavailable".into()))?;
-                    for (parameter, value) in extra.bindings.iter() {
-                        merged = merged
-                            .with_binding_checked(parameter.clone(), *value)
-                            .ok_or_else(|| RuntimeError::Internal("trait family and call-site type bindings disagree".into()))?;
-                    }
-                    type_environment = self.runtime_type_environments.intern(merged);
-                }
-                if call_conformance != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
-                    let mut merged_slots = self
-                        .runtime_conformance_environments
-                        .get(conformance_environment)
-                        .ok_or_else(|| RuntimeError::Internal("trait family conformance environment is unavailable".into()))?
-                        .slots
-                        .to_vec();
-                    let extra_slots = self
-                        .runtime_conformance_environments
-                        .get(call_conformance)
-                        .ok_or_else(|| RuntimeError::Internal("call-site conformance environment is unavailable".into()))?
-                        .slots
-                        .clone();
-                    if extra_slots.len() > merged_slots.len() {
-                        merged_slots.resize(extra_slots.len(), None);
-                    }
-                    for (index, slot) in extra_slots.iter().enumerate() {
-                        if let Some(slot) = slot {
-                            match &merged_slots[index] {
-                                Some(existing) if existing != slot => {
-                                    return Err(
-                                        RuntimeError::Internal(format!("trait family and call-site conformance bindings disagree at slot {index}")).into(),
-                                    );
-                                }
-                                Some(_) => {}
-                                None => merged_slots[index] = Some(slot.clone()),
-                            }
-                        }
-                    }
-                    conformance_environment = self
-                        .runtime_conformance_environments
-                        .intern(crate::typing::RuntimeConformanceEnvironment::new(merged_slots));
-                }
+            if trait_dispatch.is_some() {
+                let call_site_conformance_env = self
+                    .frames
+                    .last()
+                    .map(|frame| frame.conformance_environment)
+                    .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                let (merged_types, merged_conformances) = self.compose_trait_family_call_environments_in_world(
+                    type_environment,
+                    conformance_environment,
+                    method,
+                    recipe,
+                    call_site_conformance_env,
+                    capture,
+                )?;
+                type_environment = merged_types;
+                conformance_environment = merged_conformances;
             } else {
-                type_environment = call_types;
-                conformance_environment = call_conformance;
+                self.validate_specialized_call(recipe, method)?;
+                type_environment = self.materialize_call_environment(recipe)?;
+                conformance_environment = self.materialize_conformance_environment_in_world(recipe, capture)?;
             }
         }
         let actual_selector = self.validate_captured_method_shape(method, view.layout())?;
@@ -2850,7 +2874,7 @@ impl VM {
             entry_authority,
             type_environment,
             conformance_environment,
-            if conditional.is_some() || trait_entry.is_some() || assumed_slot.is_some() || call_environment.is_some() {
+            if conditional.is_some() || trait_dispatch.is_some() || call_environment.is_some() {
                 None
             } else {
                 send_site
@@ -2863,6 +2887,11 @@ impl VM {
             Some(caller),
         )?;
         if self.frames.len() > before {
+            if let Some(carrier_evidence) = existential_erase_evidence
+                && let Some(frame) = self.frames.last_mut()
+            {
+                frame.erases_self_result_with_evidence = Some(carrier_evidence);
+            }
             if matches!(self.heap.method(method).kind, MethodKind::Closure(_))
                 && !self.method_receiver_nominally_compatible(method, receiver)
                 && let Some(layout_owner) = self.heap.method(method).holder
@@ -2875,6 +2904,18 @@ impl VM {
             }
             Ok(CallOutcome::EnteredFrame)
         } else {
+            if let Some(carrier_evidence) = existential_erase_evidence
+                && let Some(last) = self.stack.last_mut()
+                && !last.is_existential()
+            {
+                let carrier_ref = self
+                    .heap
+                    .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
+                        underlying: *last,
+                        evidence: carrier_evidence,
+                    })));
+                *last = Value::existential(carrier_ref);
+            }
             Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
         }
     }
@@ -4105,6 +4146,7 @@ mod tests {
 trait Tagged {
   tag(_ value: Int) -> Int
   wrapped(_ value: Int) -> Int { self.tag(value) }
+  selfFamily -> Dynamic { &self.tag(_) }
 }
 class User {
   init Self() {}
@@ -4119,9 +4161,17 @@ class Capture {
   Self.make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag(_) }
   Self.forward<T>(_ value: T) -> Dynamic where T |= Tagged { Capture.make(value) }
   Self.defaultFamily<T>(_ value: T) -> Dynamic where T |= Tagged { &value.wrapped(_) }
+  Self.assumedPattern<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag... }
+  Self.existentialExact(_ value: any Tagged) -> Dynamic { &value.tag(_) }
+  Self.existentialPattern(_ value: any Tagged) -> Dynamic { &value.tag... }
 }
 let assumed = Capture.forward(user)
 let assumedDefault = Capture.defaultFamily(user)
+let assumedPattern = Capture.assumedPattern(user)
+let abstractSelf = user.selfFamily
+let ex: any Tagged = user
+let existentialExact = Capture.existentialExact(ex)
+let existentialPattern = Capture.existentialPattern(ex)
 "#;
         let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(crate::modules::compile::EntrySelection::Inline(Arc::from(source)))
             .expect("trait-derived family fixture should compile");
@@ -4148,11 +4198,23 @@ let assumedDefault = Capture.defaultFamily(user)
         let assumed = vm.heap.module(module).get(assumed_sym).expect("assumed Family binding");
         let default_sym = vm.get_or_intern("assumedDefault");
         let assumed_default = vm.heap.module(module).get(default_sym).expect("assumed default Family binding");
+        let assumed_pattern_sym = vm.get_or_intern("assumedPattern");
+        let assumed_pattern = vm.heap.module(module).get(assumed_pattern_sym).expect("assumed pattern Family binding");
+        let abstract_self_sym = vm.get_or_intern("abstractSelf");
+        let abstract_self = vm.heap.module(module).get(abstract_self_sym).expect("abstract Self Family binding");
+        let existential_exact_sym = vm.get_or_intern("existentialExact");
+        let existential_exact = vm.heap.module(module).get(existential_exact_sym).expect("existential exact Family binding");
+        let existential_pattern_sym = vm.get_or_intern("existentialPattern");
+        let existential_pattern = vm.heap.module(module).get(existential_pattern_sym).expect("existential pattern Family binding");
         let call_one = vm.get_or_intern("call(_)");
         assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
         assert_eq!(vm.send_dynamic(pattern, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
         assert_eq!(vm.send_dynamic(assumed, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
         assert_eq!(vm.send_dynamic(assumed_default, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(assumed_pattern, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(abstract_self, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(existential_exact, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
+        assert_eq!(vm.send_dynamic(existential_pattern, call_one, &[Value::int(41)]).unwrap(), Value::int(42));
 
         let tag_sel = vm.get_or_intern("tag(_)");
         let user_sym = vm.get_or_intern("user");
@@ -4185,6 +4247,26 @@ let assumedDefault = Capture.defaultFamily(user)
             vm.send_dynamic(assumed_default, call_one, &[Value::int(41)]).unwrap(),
             Value::int(141),
             "assumed default Family must refresh its own nested witness environment"
+        );
+        assert_eq!(
+            vm.send_dynamic(assumed_pattern, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "assumed pattern Family must observe live detached replacement"
+        );
+        assert_eq!(
+            vm.send_dynamic(abstract_self, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "abstract Self Family must observe live detached replacement"
+        );
+        assert_eq!(
+            vm.send_dynamic(existential_exact, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "existential exact Family must observe live detached replacement"
+        );
+        assert_eq!(
+            vm.send_dynamic(existential_pattern, call_one, &[Value::int(41)]).unwrap(),
+            Value::int(141),
+            "existential pattern Family must observe live detached replacement"
         );
     }
 }

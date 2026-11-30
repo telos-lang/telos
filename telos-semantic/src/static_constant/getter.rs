@@ -99,7 +99,6 @@ pub fn certified_static_getter_constants(module: &ModuleId, snapshot: &SemanticS
                     || member.conditional.is_some()
                     || member.conditional_capability.is_some()
                     || member.trait_dispatch.is_some()
-                    || matches!(&root.trait_dispatch, Some(crate::trait_dispatch::TraitDispatchSite::Assumed(_)))
                 {
                     return Err("static getter disagrees with the checked acquisition");
                 }

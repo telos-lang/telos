@@ -1789,10 +1789,45 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                                     push_callable_owner_requirement(module_id, &selection.selection.impl_id.module, range, &mut generated_requirements);
                                     push_callable_owner_requirement(module_id, selection.selection.callable.module(), range, &mut generated_requirements);
                                 }
-                                if let Some(selection) = member.trait_dispatch.as_ref() {
-                                    push_callable_owner_requirement(module_id, &selection.source_impl.module, range, &mut generated_requirements);
-                                    if let Some(callable) = selection.callable.as_ref() {
-                                        push_callable_owner_requirement(module_id, callable.module(), range, &mut generated_requirements);
+                                if let Some(site) = member.trait_dispatch.as_ref() {
+                                    match site {
+                                        crate::trait_dispatch::TraitDispatchSite::Evidenced(selection) => {
+                                            push_callable_owner_requirement(module_id, &selection.source_impl.module, range, &mut generated_requirements);
+                                            if let Some(callable) = selection.callable.as_ref() {
+                                                push_callable_owner_requirement(module_id, callable.module(), range, &mut generated_requirements);
+                                            }
+                                        }
+                                        crate::trait_dispatch::TraitDispatchSite::Assumed(selection) => {
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &selection.conformance.trait_ref.declaration.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &selection.requirement.owner.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                        }
+                                        crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
+                                            push_callable_owner_requirement(module_id, &requirement.owner.module, range, &mut generated_requirements);
+                                        }
+                                        crate::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &selection.trait_ref.declaration.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &selection.requirement.owner.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                        }
                                     }
                                 }
                             }

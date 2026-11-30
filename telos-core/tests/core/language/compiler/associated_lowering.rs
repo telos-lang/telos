@@ -281,6 +281,8 @@ let getterRef = &user.print
             conditional_members,
             trait_invocation,
             pattern_trait_invocations,
+            pattern_assumed_invocations,
+            pattern_existential_invocations,
         } = spec
         else {
             panic!("trait-derived reference `{snippet}` must lower to MakeBoundFamily, got {spec:?}");
@@ -292,6 +294,8 @@ let getterRef = &user.print
         assert_eq!(admitted_members.len(), 1);
         assert!(conditional_members.is_empty());
         assert!(pattern_trait_invocations.is_empty());
+        assert!(pattern_assumed_invocations.is_empty());
+        assert!(pattern_existential_invocations.is_empty());
         let invocation = trait_invocation.as_deref().expect("trait-derived Family must retain TraitInvocationSpec");
         assert_eq!(invocation.selection.requirement.selector.encode(), expected_selector);
     }

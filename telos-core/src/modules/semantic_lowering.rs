@@ -469,9 +469,13 @@ pub enum CallableReferenceLoweringSpec {
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
         trait_invocation: Option<Box<TraitInvocationSpec>>,
         pattern_trait_invocations: Box<[(u16, TraitInvocationSpec)]>,
+        pattern_assumed_invocations: Box<[(u16, TraitRequirementInvocationSpec)]>,
+        pattern_existential_invocations: Box<[(u16, ExistentialRequirementInvocationSpec)]>,
     },
-    /// Exact Family acquired from the caller's proven generic requirement slot.
+    /// Exact Family acquired from the caller's proven generic or abstract `Self` requirement slot.
     MakeAssumedFamily { invocation: TraitRequirementInvocationSpec },
+    /// Exact Family acquired from an existential carrier's packed evidence.
+    MakeExistentialFamily { invocation: ExistentialRequirementInvocationSpec },
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact associated variant constructor reification as a closure thunk.
@@ -3517,7 +3521,7 @@ pub(crate) fn project_module_lowering_with_source(
                     trait_invocations.insert(site, spec);
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
-                    let Some(&raw_slot) = requirement_slots.get(requirement) else {
+                    let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, &requirement_slots, snapshot) else {
                         return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
                     };
                     let requirement_slot = (generic_evidence.len() as u16) + raw_slot;
@@ -3550,48 +3554,9 @@ pub(crate) fn project_module_lowering_with_source(
                     );
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
-                    let surface = snapshot.trait_surfaces.get(&selection.trait_ref.declaration).ok_or_else(|| {
-                        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", selection.trait_ref.declaration))
-                    })?;
-                    let (view_hint, target_trait_ref) = if selection.requirement.owner == selection.trait_ref.declaration {
-                        (0u16, selection.trait_ref.clone())
-                    } else {
-                        let supertrait_match = surface
-                            .transitive_supertraits
-                            .iter()
-                            .enumerate()
-                            .find(|(_, st)| st.declaration == selection.requirement.owner);
-                        if let Some((idx, st)) = supertrait_match {
-                            let substituted_st = substitute_supertrait_ref(surface, &selection.trait_ref.arguments, st, &snapshot.store);
-                            ((idx + 1) as u16, substituted_st)
-                        } else {
-                            (0u16, selection.trait_ref.clone())
-                        }
-                    };
-                    let req_surface = snapshot.trait_surfaces.get(&selection.requirement.owner).ok_or_else(|| {
-                        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for requirement owner {:?}", selection.requirement.owner))
-                    })?;
-                    let slot = req_surface
-                        .requirement_slot(&selection.requirement)
-                        .map(|s| s as u16)
-                        .or_else(|| requirement_slots.get(&selection.requirement).copied())
-                        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
-                    let erases_self_result = selection
-                        .signature
-                        .declared_return
-                        .canonical_type()
-                        .is_some_and(|ret_ty| matches!(snapshot.store.get(ret_ty), TypeData::Existential { .. }));
+                    let spec = project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)?;
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ExistentialRequirementInvoke);
-                    existential_requirement_invocations.insert(
-                        site,
-                        ExistentialRequirementInvocationSpec {
-                            trait_ref: target_trait_ref,
-                            requirement: selection.requirement.clone(),
-                            view_hint,
-                            slot,
-                            erases_self_result,
-                        },
-                    );
+                    existential_requirement_invocations.insert(site, spec);
                 }
                 None => {}
             }
@@ -8197,6 +8162,107 @@ pub(crate) fn project_acquired_family_members(
         .into_boxed_slice())
 }
 
+fn trait_default_surface_slot(
+    callable_id: &telos_semantic::identity::CallableId,
+    requirement: &telos_semantic::traits::TraitRequirementId,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    snapshot: &SemanticSnapshot,
+) -> Option<u16> {
+    if let Some(owner) = callable_id.owner.try_declaration()
+        && let Some(surface) = snapshot.trait_surfaces.get(owner)
+        && let Some(slot) = surface.requirement_slot(requirement)
+    {
+        return u16::try_from(slot).ok();
+    }
+    requirement_slots.get(requirement).copied()
+}
+
+/// Projects an `Assumed` or `AbstractRequirement` trait dispatch site into its
+/// canonical `TraitRequirementInvocationSpec` (without call-site generics).
+pub(crate) fn project_trait_requirement_invocation_for_site(
+    site: &telos_semantic::trait_dispatch::TraitDispatchSite,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    callable_id: &telos_semantic::identity::CallableId,
+    snapshot: &SemanticSnapshot,
+) -> Result<Option<TraitRequirementInvocationSpec>, ProjectionError> {
+    match site {
+        telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection) => {
+            let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
+            let requirement_slot = caller_evidence_slot_for(generic_evidence, callable_id, &key, snapshot)
+                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
+            Ok(Some(TraitRequirementInvocationSpec {
+                requirement: selection.requirement.clone(),
+                requirement_slot,
+                call_environment_recipe: None,
+            }))
+        }
+        telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
+            let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, requirement_slots, snapshot) else {
+                return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
+            };
+            let requirement_slot = u16::try_from(generic_evidence.len())
+                .ok()
+                .and_then(|prefix| prefix.checked_add(raw_slot))
+                .ok_or(ProjectionError::SlotOverflow(generic_evidence.len() + usize::from(raw_slot)))?;
+            Ok(Some(TraitRequirementInvocationSpec {
+                requirement: requirement.clone(),
+                requirement_slot,
+                call_environment_recipe: None,
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Projects an `ExistentialDispatchSelection` into its canonical
+/// `ExistentialRequirementInvocationSpec`, preserving supertrait view index,
+/// requirement slot, and `Self`-result erasure flag.
+pub(crate) fn project_existential_requirement_invocation_spec(
+    selection: &telos_semantic::trait_dispatch::ExistentialDispatchSelection,
+    requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
+    snapshot: &SemanticSnapshot,
+) -> Result<ExistentialRequirementInvocationSpec, ProjectionError> {
+    let surface = snapshot.trait_surfaces.get(&selection.trait_ref.declaration).ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", selection.trait_ref.declaration))
+    })?;
+    let (view_hint, target_trait_ref) = if selection.requirement.owner == selection.trait_ref.declaration {
+        (0u16, selection.trait_ref.clone())
+    } else {
+        let supertrait_match = surface
+            .transitive_supertraits
+            .iter()
+            .enumerate()
+            .find(|(_, st)| st.declaration == selection.requirement.owner);
+        if let Some((idx, st)) = supertrait_match {
+            let substituted_st = substitute_supertrait_ref(surface, &selection.trait_ref.arguments, st, &snapshot.store);
+            ((idx + 1) as u16, substituted_st)
+        } else {
+            (0u16, selection.trait_ref.clone())
+        }
+    };
+    let req_surface = snapshot.trait_surfaces.get(&selection.requirement.owner).ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for requirement owner {:?}", selection.requirement.owner))
+    })?;
+    let slot = req_surface
+        .requirement_slot(&selection.requirement)
+        .map(|s| s as u16)
+        .or_else(|| requirement_slots.get(&selection.requirement).copied())
+        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
+    let erases_self_result = selection
+        .signature
+        .declared_return
+        .canonical_type()
+        .is_some_and(|ret_ty| matches!(snapshot.store.get(ret_ty), TypeData::Existential { .. } | TypeData::SelfType(_)));
+    Ok(ExistentialRequirementInvocationSpec {
+        trait_ref: target_trait_ref,
+        requirement: selection.requirement.clone(),
+        view_hint,
+        slot,
+        erases_self_result,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn project_callable_reference_resolution(
     resolution: &CallableReferenceResolution,
@@ -8213,27 +8279,34 @@ fn project_callable_reference_resolution(
     let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { spec, members, .. } => {
-            if let (BehavioralFamilySpec::Exact(selector), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection))) =
-                (spec, expr_analysis.trait_dispatch.as_ref())
+            if let BehavioralFamilySpec::Exact(selector) = spec
+                && members.len() == 1
+                && let Some(site) = members[0].trait_dispatch.as_ref()
             {
-                if members.len() != 1 || selector != &selection.requirement.selector || selection.requirement.side.is_class() {
-                    return Err(ProjectionError::InvalidCallableReferenceSpec);
+                match site {
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
+                        let invocation = project_trait_requirement_invocation_for_site(site, requirement_slots, generic_evidence, callable_id, snapshot)?
+                            .ok_or(ProjectionError::InvalidCallableReferenceSpec)?;
+                        if selector != &invocation.requirement.selector {
+                            return Err(ProjectionError::InvalidCallableReferenceSpec);
+                        }
+                        return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily { invocation });
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                        if selector != &selection.requirement.selector {
+                            return Err(ProjectionError::InvalidCallableReferenceSpec);
+                        }
+                        let invocation = project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?;
+                        return Ok(CallableReferenceLoweringSpec::MakeExistentialFamily { invocation });
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_) => {}
                 }
-                let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
-                let requirement_slot = caller_evidence_slot_for(generic_evidence, callable_id, &key, snapshot)
-                    .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
-                return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily {
-                    invocation: TraitRequirementInvocationSpec {
-                        requirement: selection.requirement.clone(),
-                        requirement_slot,
-                        call_environment_recipe: None,
-                    },
-                });
             }
             let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
             let trait_invocation = if matches!(spec, BehavioralFamilySpec::Exact(_))
                 && members.len() == 1
-                && let Some(selection) = members[0].trait_dispatch.as_ref()
+                && let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = members[0].trait_dispatch.as_ref()
             {
                 let call_site = CallEnvironmentSite::for_expression(expr_analysis);
                 Some(Box::new(project_evidenced_trait_invocation_spec(
@@ -8250,23 +8323,40 @@ fn project_callable_reference_resolution(
                 None
             };
             let mut pattern_trait_invocations = Vec::new();
+            let mut pattern_assumed_invocations = Vec::new();
+            let mut pattern_existential_invocations = Vec::new();
             if matches!(spec, BehavioralFamilySpec::Pattern(_)) {
                 for (index, member) in members.iter().enumerate() {
-                    if let Some(selection) = &member.trait_dispatch {
-                        let index = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
-                        // A pattern acquisition has no single method specialization.
-                        // Project each selected member independently.
-                        let invocation = project_evidenced_trait_invocation_spec(
-                            selection,
-                            CallEnvironmentSite::for_expression(expr_analysis),
-                            requirement_slots,
-                            &BTreeMap::new(),
-                            generic_evidence,
-                            callable_id,
-                            snapshot,
-                            projects,
-                        )?;
-                        pattern_trait_invocations.push((index, invocation));
+                    let Some(site) = &member.trait_dispatch else { continue };
+                    let index = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
+                    match site {
+                        telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection) => {
+                            // A pattern acquisition has no single method specialization.
+                            // Project each selected member independently.
+                            let invocation = project_evidenced_trait_invocation_spec(
+                                selection,
+                                CallEnvironmentSite::for_expression(expr_analysis),
+                                requirement_slots,
+                                &BTreeMap::new(),
+                                generic_evidence,
+                                callable_id,
+                                snapshot,
+                                projects,
+                            )?;
+                            pattern_trait_invocations.push((index, invocation));
+                        }
+                        telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                        | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
+                            if let Some(invocation) =
+                                project_trait_requirement_invocation_for_site(site, requirement_slots, generic_evidence, callable_id, snapshot)?
+                            {
+                                pattern_assumed_invocations.push((index, invocation));
+                            }
+                        }
+                        telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                            let invocation = project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?;
+                            pattern_existential_invocations.push((index, invocation));
+                        }
                     }
                 }
             }
@@ -8294,6 +8384,8 @@ fn project_callable_reference_resolution(
                 conditional_members,
                 trait_invocation,
                 pattern_trait_invocations: pattern_trait_invocations.into_boxed_slice(),
+                pattern_assumed_invocations: pattern_assumed_invocations.into_boxed_slice(),
+                pattern_existential_invocations: pattern_existential_invocations.into_boxed_slice(),
             })
         }
         CallableReferenceResolutionKind::Associated(associated) => {
@@ -8834,7 +8926,19 @@ pub(crate) fn project_trait_invocation_requirement_layout(
     call_environment_len: Option<usize>,
     snapshot: &SemanticSnapshot,
 ) -> Result<(u16, Box<[(telos_semantic::traits::TraitRequirementId, u16)]>), ProjectionError> {
-    let Some(&raw_slot) = requirement_slots.get(&selection.requirement) else {
+    let default_surface = match &selection.selection {
+        telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => callable
+            .owner
+            .try_declaration()
+            .and_then(|decl| snapshot.trait_surfaces.get(decl)),
+        _ => None,
+    }
+    .or_else(|| snapshot.trait_surfaces.get(&selection.requirement.owner));
+    let Some(raw_slot) = default_surface
+        .and_then(|surface| surface.requirement_slot(&selection.requirement))
+        .and_then(|slot| u16::try_from(slot).ok())
+        .or_else(|| requirement_slots.get(&selection.requirement).copied())
+    else {
         return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
     };
     let callee_generic_evidence_len = if let Some(len) = call_environment_len {
@@ -8863,12 +8967,24 @@ pub(crate) fn project_trait_invocation_requirement_layout(
             .ok_or(ProjectionError::SlotOverflow(usize::from(callee_generic_evidence_len) + usize::from(slot)))
     };
     let requirement_slot = offset_slot(raw_slot)?;
-    let req_slots = requirement_slots
-        .iter()
-        .filter(|(requirement, _)| requirement.owner == selection.requirement.owner)
-        .map(|(requirement, slot)| Ok((requirement.clone(), offset_slot(*slot)?)))
-        .collect::<Result<Vec<_>, ProjectionError>>()?
-        .into_boxed_slice();
+    let req_slots = if let Some(surface) = default_surface {
+        surface
+            .iter()
+            .enumerate()
+            .map(|(slot, (requirement, _))| {
+                let slot = u16::try_from(slot).map_err(|_| ProjectionError::SlotOverflow(slot))?;
+                Ok((requirement.clone(), offset_slot(slot)?))
+            })
+            .collect::<Result<Vec<_>, ProjectionError>>()?
+            .into_boxed_slice()
+    } else {
+        requirement_slots
+            .iter()
+            .filter(|(requirement, _)| requirement.owner == selection.requirement.owner)
+            .map(|(requirement, slot)| Ok((requirement.clone(), offset_slot(*slot)?)))
+            .collect::<Result<Vec<_>, ProjectionError>>()?
+            .into_boxed_slice()
+    };
     Ok((requirement_slot, req_slots))
 }
 

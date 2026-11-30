@@ -1097,6 +1097,9 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 self.ty(*family_type)?;
                 for member in members.iter() {
                     self.ty(member.callable_type)?;
+                    if let Some(site) = &member.trait_dispatch {
+                        self.trait_dispatch_site(site)?;
+                    }
                 }
                 Ok(())
             }

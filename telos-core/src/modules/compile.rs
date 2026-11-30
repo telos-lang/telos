@@ -1495,7 +1495,10 @@ pub(super) fn runtime_metadata_type_requirements(
                     continue;
                 };
                 if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind {
-                    for selection in members.iter().filter_map(|member| member.trait_dispatch.as_ref()) {
+                    for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
+                        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection),
+                        _ => None,
+                    }) {
                         add_conformance_type_roots(module, range, &selection.evidence, &mut roots);
                         if let Some(evidence) = snapshot.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
                             roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
@@ -3299,7 +3302,10 @@ impl ProgramCompiler {
                     let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
                         continue;
                     };
-                    for selection in members.iter().filter_map(|member| member.trait_dispatch.as_ref()) {
+                    for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
+                        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection),
+                        _ => None,
+                    }) {
                         if let Some(evidence) = analyzed.semantic.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
                             add_runtime_trait_environment_roots(
                                 &mut runtime_trait_root_specs,
@@ -3705,8 +3711,6 @@ impl ProgramCompiler {
         }
         let mut call_conformance_slots =
             BTreeMap::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId), Vec<crate::typing::RuntimeConformanceSlotRecipe>>::new();
-        let default_requirement_slots = super::semantic_lowering::trait_default_requirement_slots(&analyzed.semantic)
-            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
 
         let populate_trait_default_nested_slots = |callable: &telos_semantic::identity::CallableId,
                                                    trait_declaration: &telos_modules::DeclarationId,
@@ -3722,11 +3726,12 @@ impl ProgramCompiler {
                     default_evidence.len()
                 ))
             })?;
+            let default_trait_declaration = callable.owner.try_declaration().unwrap_or(trait_declaration);
             let surface = analyzed
                 .semantic
                 .trait_surfaces
-                .get(trait_declaration)
-                .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(format!("missing trait surface for {trait_declaration:?}")))?;
+                .get(default_trait_declaration)
+                .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(format!("missing trait surface for {default_trait_declaration:?}")))?;
             let trait_req_count = u16::try_from(surface.members.len()).map_err(|_| {
                 ProgramCompileError::GenericEvidenceLayout(format!("trait requirement count exceeds executable slot capacity: {}", surface.members.len()))
             })?;
@@ -3735,11 +3740,10 @@ impl ProgramCompiler {
                 .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(format!("trait-default capacity overflows u16 for {callable:?}")))?;
 
             let mut nested_slots = Vec::new();
-            for requirement in default_requirement_slots.keys().filter(|requirement| &requirement.owner == trait_declaration) {
-                let raw_slot = default_requirement_slots
-                    .get(requirement)
-                    .copied()
-                    .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(format!("missing default requirement slot for {requirement:?}")))?;
+            for (raw_slot_usize, (requirement, _)) in surface.iter().enumerate() {
+                let raw_slot = u16::try_from(raw_slot_usize).map_err(|_| {
+                    ProgramCompileError::GenericEvidenceLayout(format!("trait-default requirement slot overflows u16: {raw_slot_usize}"))
+                })?;
                 let selected = match evidence {
                     telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement),
                     telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) => derived.requirements().get(requirement),

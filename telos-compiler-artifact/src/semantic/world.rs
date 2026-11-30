@@ -850,15 +850,55 @@ tagged!(CallableFamilyMemberKindV1 {
     1 => Callable,
 });
 
-record!(CallableBoundBehavioralMemberV1 {
-    operation: FamilyOperationShapeV1,
-    member_kind: CallableFamilyMemberKindV1,
-    target: InvocationTargetV1,
-    callable_type: ArtifactTypeId,
-    conditional: Option<ConditionalDispatchSelectionV1>,
-    conditional_capability: Option<CallableConditionalSelectedCallCapabilityV1>,
-    trait_dispatch: Option<CallableTraitDispatchSelectionV1>,
-});
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableBoundBehavioralMemberV1 {
+    pub operation: FamilyOperationShapeV1,
+    pub member_kind: CallableFamilyMemberKindV1,
+    pub target: InvocationTargetV1,
+    pub callable_type: ArtifactTypeId,
+    pub conditional: Option<ConditionalDispatchSelectionV1>,
+    pub conditional_capability: Option<CallableConditionalSelectedCallCapabilityV1>,
+    pub trait_dispatch: Option<CallableTraitDispatchSiteV1>,
+}
+
+impl Wire for CallableBoundBehavioralMemberV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.operation.write(out)?;
+        self.member_kind.write(out)?;
+        self.target.write(out)?;
+        self.callable_type.write(out)?;
+        self.conditional.write(out)?;
+        self.conditional_capability.write(out)?;
+        self.trait_dispatch.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let operation = FamilyOperationShapeV1::read(input)?;
+            let member_kind = CallableFamilyMemberKindV1::read(input)?;
+            let target = InvocationTargetV1::read(input)?;
+            let callable_type = ArtifactTypeId::read(input)?;
+            let conditional = Option::<ConditionalDispatchSelectionV1>::read(input)?;
+            let conditional_capability = Option::<CallableConditionalSelectedCallCapabilityV1>::read(input)?;
+            let trait_dispatch = match input.semantic_world_schema {
+                Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V28 => {
+                    Option::<CallableTraitDispatchSelectionV1>::read(input)?
+                        .map(|selection| CallableTraitDispatchSiteV1::Evidenced { selection })
+                }
+                _ => Option::<CallableTraitDispatchSiteV1>::read(input)?,
+            };
+            Ok(Self {
+                operation,
+                member_kind,
+                target,
+                callable_type,
+                conditional,
+                conditional_capability,
+                trait_dispatch,
+            })
+        })
+    }
+}
 
 record!(CallableSpecializedAssociatedMemberV1 {
     member: AssociatedMemberV1,
@@ -3172,64 +3212,7 @@ impl SemanticWorldValidationView<'_> {
                     validate_witness_specialization(&capability.applicability, self.type_graph, limits)?;
                 }
                 if let Some(site) = expression.trait_dispatch.as_deref() {
-                    let validate_requirement = |requirement: &CallableRequirementIdentityV1| {
-                        if requirement.selector.is_empty()
-                            || requirement.selector.len() > limits.max_string_bytes
-                            || requirement.side > 1
-                            || !is_canonical_requirement_selector(&requirement.selector)
-                        {
-                            return Err(invalid("callable trait-dispatch requirement identity is invalid"));
-                        }
-                        Ok(())
-                    };
-                    match site {
-                        CallableTraitDispatchSiteV1::AbstractRequirement { requirement } => validate_requirement(requirement)?,
-                        CallableTraitDispatchSiteV1::Assumed {
-                            conformance,
-                            requirement,
-                            signature,
-                        } => {
-                            validate_requirement(requirement)?;
-                            if !self.trait_reaches_requirement_owner(&conformance.trait_ref.declaration, &requirement.owner) {
-                                return Err(invalid("assumed trait dispatch requirement belongs to another trait"));
-                            }
-                            validate_callable_signature(signature, limits)?;
-                        }
-                        CallableTraitDispatchSiteV1::Existential {
-                            trait_ref,
-                            requirement,
-                            signature,
-                        } => {
-                            validate_requirement(requirement)?;
-                            if !self.trait_reaches_requirement_owner(&trait_ref.declaration, &requirement.owner) {
-                                return Err(invalid("existential trait dispatch requirement belongs to another trait"));
-                            }
-                            for argument in &trait_ref.arguments {
-                                self.validate_denotation_type(*argument)?;
-                            }
-                            validate_callable_signature(signature, limits)?;
-                        }
-                        CallableTraitDispatchSiteV1::Evidenced { selection } => {
-                            validate_requirement(&selection.requirement)?;
-                            if selection.exact_target.0 as usize >= self.type_graph.types.len()
-                                || !self.trait_reaches_requirement_owner(&selection.exact_trait_ref.declaration, &selection.requirement.owner)
-                                || selection.requirement_targets.len() > limits.max_semantic_entries_per_family
-                                || selection.requirement_targets.windows(2).any(|pair| {
-                                    (&pair[0].requirement.owner, &pair[0].requirement.selector, pair[0].requirement.side)
-                                        >= (&pair[1].requirement.owner, &pair[1].requirement.selector, pair[1].requirement.side)
-                                })
-                            {
-                                return Err(invalid("evidenced trait dispatch identity or requirement targets are invalid"));
-                            }
-                            for argument in &selection.exact_trait_ref.arguments {
-                                self.validate_denotation_type(*argument)?;
-                            }
-                            validate_callable_signature(&selection.signature, limits)?;
-                            for target in &selection.requirement_targets {
-                                validate_requirement(&target.requirement)?;
-                            }
-                        }
-                    }
+                    self.validate_callable_trait_dispatch_site(site, limits)?;
                 }
                 let Some(call) = &expression.call_specialization else {
                     continue;
@@ -3449,12 +3432,8 @@ impl SemanticWorldValidationView<'_> {
                                 }
                                 validate_witness_specialization(&capability.applicability, self.type_graph, limits)?;
                             }
-                            if let Some(selection) = &member.trait_dispatch {
-                                self.validate_denotation_type(selection.exact_target)?;
-                                for argument in &selection.exact_trait_ref.arguments {
-                                    self.validate_denotation_type(*argument)?;
-                                }
-                                validate_callable_signature(&selection.signature, limits)?;
+                            if let Some(site) = &member.trait_dispatch {
+                                self.validate_callable_trait_dispatch_site(site, limits)?;
                             }
                         }
                     }
@@ -4031,6 +4010,72 @@ impl SemanticWorldValidationView<'_> {
         }
     }
 
+    fn validate_callable_trait_dispatch_site(
+        &self,
+        site: &CallableTraitDispatchSiteV1,
+        limits: &ValidationLimits,
+    ) -> Result<(), ArtifactError> {
+        let validate_requirement = |requirement: &CallableRequirementIdentityV1| {
+            if requirement.selector.is_empty()
+                || requirement.selector.len() > limits.max_string_bytes
+                || requirement.side > 1
+                || !is_canonical_requirement_selector(&requirement.selector)
+            {
+                return Err(invalid("callable trait-dispatch requirement identity is invalid"));
+            }
+            Ok(())
+        };
+        match site {
+            CallableTraitDispatchSiteV1::AbstractRequirement { requirement } => validate_requirement(requirement)?,
+            CallableTraitDispatchSiteV1::Assumed {
+                conformance,
+                requirement,
+                signature,
+            } => {
+                validate_requirement(requirement)?;
+                if !self.trait_reaches_requirement_owner(&conformance.trait_ref.declaration, &requirement.owner) {
+                    return Err(invalid("assumed trait dispatch requirement belongs to another trait"));
+                }
+                validate_callable_signature(signature, limits)?;
+            }
+            CallableTraitDispatchSiteV1::Existential {
+                trait_ref,
+                requirement,
+                signature,
+            } => {
+                validate_requirement(requirement)?;
+                if !self.trait_reaches_requirement_owner(&trait_ref.declaration, &requirement.owner) {
+                    return Err(invalid("existential trait dispatch requirement belongs to another trait"));
+                }
+                for argument in &trait_ref.arguments {
+                    self.validate_denotation_type(*argument)?;
+                }
+                validate_callable_signature(signature, limits)?;
+            }
+            CallableTraitDispatchSiteV1::Evidenced { selection } => {
+                validate_requirement(&selection.requirement)?;
+                if selection.exact_target.0 as usize >= self.type_graph.types.len()
+                    || !self.trait_reaches_requirement_owner(&selection.exact_trait_ref.declaration, &selection.requirement.owner)
+                    || selection.requirement_targets.len() > limits.max_semantic_entries_per_family
+                    || selection.requirement_targets.windows(2).any(|pair| {
+                        (&pair[0].requirement.owner, &pair[0].requirement.selector, pair[0].requirement.side)
+                            >= (&pair[1].requirement.owner, &pair[1].requirement.selector, pair[1].requirement.side)
+                    })
+                {
+                    return Err(invalid("evidenced trait dispatch identity or requirement targets are invalid"));
+                }
+                for argument in &selection.exact_trait_ref.arguments {
+                    self.validate_denotation_type(*argument)?;
+                }
+                validate_callable_signature(&selection.signature, limits)?;
+                for target in &selection.requirement_targets {
+                    validate_requirement(&target.requirement)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn validate_conditional_dispatch_selection(&self, selection: &ConditionalDispatchSelectionV1) -> Result<(), ArtifactError> {
         if selection.side > 1
             || selection.callable.side
@@ -4423,7 +4468,11 @@ pub const SEMANTIC_WORLD_SCHEMA_V25: u32 = 25;
 pub const SEMANTIC_WORLD_SCHEMA_V26: u32 = 26;
 /// Static constant records retain the full evaluation input revision.
 pub const SEMANTIC_WORLD_SCHEMA_V27: u32 = 27;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V27;
+/// Schema V28 generalizes per-member `BoundFamily` trait dispatch evidence from
+/// `Option<TraitDispatchSelection>` to `Option<TraitDispatchSite>`, supporting
+/// evidenced, assumed, abstract-requirement, and existential family members.
+pub const SEMANTIC_WORLD_SCHEMA_V28: u32 = 28;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V28;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -4754,6 +4803,14 @@ impl SemanticWorldV4 {
                     .expressions
                     .iter()
                     .any(|expression| matches!(expression.trait_dispatch.as_deref(), Some(CallableTraitDispatchSiteV1::Existential { .. })))
+                    || analysis.callable_reference_resolutions.iter().any(|resolution| {
+                        let CallableReferenceResolutionKindV1::BoundFamily { members, .. } = &resolution.kind else {
+                            return false;
+                        };
+                        members
+                            .iter()
+                            .any(|member| matches!(member.trait_dispatch.as_ref(), Some(CallableTraitDispatchSiteV1::Existential { .. })))
+                    })
             })
     }
 
@@ -8111,7 +8168,7 @@ fn validate_callable_conformance_evidence_graph(
             if let Some(capability) = &member.conditional_capability {
                 validate_callable_specialization_evidence_references(record, &capability.applicability)?;
             }
-            if let Some(selection) = &member.trait_dispatch {
+            if let Some(CallableTraitDispatchSiteV1::Evidenced { selection }) = &member.trait_dispatch {
                 validate_callable_evidence_reference(record, selection.evidence, None)?;
                 validate_callable_selection_evidence_references(record, &selection.selection, 0, limits.max_recursion_depth)?;
                 for target in &selection.requirement_targets {

@@ -263,6 +263,11 @@ pub struct AcquiredFamilyDescriptor {
     pub conditional: Option<u16>,
     /// Member index and owner-local trait invocation pool index.
     pub trait_invocations: Box<[(u16, u16)]>,
+    /// Member index and owner-local trait requirement invocation pool index
+    /// (for assumed generic evidence and abstract `Self` requirements).
+    pub assumed_invocations: Box<[(u16, u16)]>,
+    /// Member index and owner-local existential requirement invocation pool index.
+    pub existential_invocations: Box<[(u16, u16)]>,
 }
 
 /// Runtime descriptor for one `InvokeConditional` instruction. All constant

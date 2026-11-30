@@ -784,8 +784,112 @@ record!(PortableSemanticPoolV1 {
     variant_constructions: Vec<PortableVariantConstructionV1>,
     acquired_families: Vec<PortableAcquiredFamilyV1>,
     trait_family_members: Vec<PortableTraitFamilyMemberV1>,
+    assumed_family_members: Vec<PortableTraitFamilyMemberV1>,
+    existential_family_members: Vec<PortableTraitFamilyMemberV1>,
     provenance: Option<SpanV1>,
 });
+
+record!(PortableSemanticPoolPreGeneralizedFamiliesV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    variant_constructions: Vec<PortableVariantConstructionV1>,
+    acquired_families: Vec<PortableAcquiredFamilyV1>,
+    trait_family_members: Vec<PortableTraitFamilyMemberV1>,
+    provenance: Option<SpanV1>,
+});
+impl From<PortableSemanticPoolPreGeneralizedFamiliesV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreGeneralizedFamiliesV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: pool.proxy_creation_specs,
+            type_test_surfaces: pool.type_test_surfaces,
+            variant_constructions: pool.variant_constructions,
+            acquired_families: pool.acquired_families,
+            trait_family_members: pool.trait_family_members,
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
+            provenance: pool.provenance,
+        }
+    }
+}
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreGeneralizedFamiliesV1 {
+    type Error = ArtifactError;
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.assumed_family_members.is_empty() || !pool.existential_family_members.is_empty() {
+            return Err(invalid("assumed or existential pattern Family inventories require executable schema 19"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            proxy_creation_specs: pool.proxy_creation_specs.clone(),
+            type_test_surfaces: pool.type_test_surfaces.clone(),
+            variant_constructions: pool.variant_constructions.clone(),
+            acquired_families: pool.acquired_families.clone(),
+            trait_family_members: pool.trait_family_members.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 record!(PortableSemanticPoolPreTraitFamiliesV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
@@ -845,13 +949,15 @@ impl From<PortableSemanticPoolPreTraitFamiliesV1> for PortableSemanticPoolV1 {
             acquired_families: pool.acquired_families,
             provenance: pool.provenance,
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
         }
     }
 }
 impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreTraitFamiliesV1 {
     type Error = ArtifactError;
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.trait_family_members.is_empty() {
+        if !pool.trait_family_members.is_empty() || !pool.assumed_family_members.is_empty() || !pool.existential_family_members.is_empty() {
             return Err(invalid("trait-backed pattern Family inventories require executable schema 17"));
         }
         Ok(Self {
@@ -944,13 +1050,19 @@ impl From<PortableSemanticPoolPreAcquisitionV1> for PortableSemanticPoolV1 {
             provenance: pool.provenance,
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
         }
     }
 }
 impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreAcquisitionV1 {
     type Error = ArtifactError;
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         Ok(Self {
@@ -1016,6 +1128,8 @@ impl From<PortableSemanticPoolPreVariantConstructionsV1> for PortableSemanticPoo
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1049,7 +1163,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreVariantConstruc
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.variant_constructions.is_empty() {
@@ -1121,6 +1239,8 @@ impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1154,7 +1274,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.type_test_surfaces.is_empty() {
@@ -1227,6 +1351,8 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1260,7 +1386,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.proxy_creation_specs.is_empty() {
@@ -1334,6 +1464,8 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1367,7 +1499,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.proxy_creation_specs.is_empty() {
@@ -1442,6 +1578,8 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1475,7 +1613,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.proxy_creation_specs.is_empty() {
@@ -1551,6 +1693,8 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
         Self {
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
+            assumed_family_members: Vec::new(),
+            existential_family_members: Vec::new(),
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
             enum_specs: pool.enum_specs,
@@ -1584,7 +1728,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
-        if !pool.acquired_families.is_empty() || !pool.trait_family_members.is_empty() {
+        if !pool.acquired_families.is_empty()
+            || !pool.trait_family_members.is_empty()
+            || !pool.assumed_family_members.is_empty()
+            || !pool.existential_family_members.is_empty()
+        {
             return Err(invalid("acquired Family inventories require executable schema 16"));
         }
         if !pool.proxy_creation_specs.is_empty() {

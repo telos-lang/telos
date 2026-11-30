@@ -2050,7 +2050,12 @@ impl<'a> CheckingContext<'a> {
         let Some(owner) = resolved
             .trait_dispatch
             .as_ref()
-            .map(|selection| selection.requirement.owner.clone())
+            .map(|site| match site {
+                crate::trait_dispatch::TraitDispatchSite::Evidenced(selection) => selection.requirement.owner.clone(),
+                crate::trait_dispatch::TraitDispatchSite::Assumed(selection) => selection.requirement.owner.clone(),
+                crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => requirement.owner.clone(),
+                crate::trait_dispatch::TraitDispatchSite::Existential(selection) => selection.requirement.owner.clone(),
+            })
             .or_else(|| resolved.callable.try_declaration_owner().cloned())
         else {
             return true;
@@ -2751,6 +2756,16 @@ impl<'a> CheckingContext<'a> {
         self.expression_owners.last().copied()
     }
 
+    /// Runs a dispatch probe while keeping semantic dependency tracking active,
+    /// without mutating expression-level dispatch slots on the enclosing
+    /// expression (e.g., when probing multiple candidates of a pattern Family).
+    pub(crate) fn probe_without_expression_recording<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let saved = std::mem::take(&mut self.expression_owners);
+        let result = f(self);
+        self.expression_owners = saved;
+        result
+    }
+
     pub(crate) fn record_checked_static_application(
         &mut self,
         source_range: SourceRange,
@@ -2781,10 +2796,6 @@ impl<'a> CheckingContext<'a> {
         let mut matches = self.expressions.iter().filter_map(|(id, analysis)| (analysis.range == range).then_some(*id));
         let expression = matches.next()?;
         matches.next().is_none().then_some(expression)
-    }
-
-    pub(crate) fn trait_dispatch_for_current_expression(&self) -> Option<&crate::trait_dispatch::TraitDispatchSite> {
-        self.current_expression_id().and_then(|id| self.resolved_trait_dispatches.get(&id))
     }
 
     pub(crate) fn trait_dispatch_candidates_for_current_expression(&self) -> Option<&[crate::trait_dispatch::TraitEvidencedMemberCandidate]> {
@@ -5340,14 +5351,12 @@ impl<'a> CheckingContext<'a> {
         let signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature);
         self.dependencies.insert(member.callable.clone());
         self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
+        let site = crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
+            requirement: member.requirement.clone(),
+        };
         if let Some(expression) = self.current_expression_id() {
             self.resolved_callables.insert(expression, member.callable.clone());
-            self.resolved_trait_dispatches.insert(
-                expression,
-                crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
-                    requirement: member.requirement.clone(),
-                },
-            );
+            self.resolved_trait_dispatches.insert(expression, site.clone());
         }
         Some(ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
             callable: member.callable.clone(),
@@ -5357,7 +5366,7 @@ impl<'a> CheckingContext<'a> {
             specialization: None,
             conditional: None,
             conditional_capability: None,
-            trait_dispatch: None,
+            trait_dispatch: Some(site),
             abstract_contract: true,
             visited_owners: Box::new([surface.declaration.clone()]),
         }))))
@@ -5455,22 +5464,22 @@ impl<'a> CheckingContext<'a> {
             let callable = member.callable.clone();
             self.dependencies.insert(callable.clone());
             self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
+            let site = if existential_key.as_ref() == Some(&conformance_key) {
+                crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
+                    trait_ref: conformance_key.trait_ref.clone(),
+                    requirement: member.requirement.clone(),
+                    signature: member.signature.clone(),
+                })
+            } else {
+                crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
+                    conformance: conformance_key,
+                    requirement: member.requirement.clone(),
+                    signature: member.signature.clone(),
+                })
+            };
             if let Some(expression) = self.current_expression_id() {
                 self.resolved_callables.insert(expression, callable.clone());
-                let site = if existential_key.as_ref() == Some(&conformance_key) {
-                    crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
-                        trait_ref: conformance_key.trait_ref.clone(),
-                        requirement: member.requirement.clone(),
-                        signature: member.signature.clone(),
-                    })
-                } else {
-                    crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
-                        conformance: conformance_key,
-                        requirement: member.requirement.clone(),
-                        signature: member.signature.clone(),
-                    })
-                };
-                self.resolved_trait_dispatches.insert(expression, site);
+                self.resolved_trait_dispatches.insert(expression, site.clone());
             }
             Some(ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
                 callable,
@@ -5480,7 +5489,7 @@ impl<'a> CheckingContext<'a> {
                 specialization: None,
                 conditional: None,
                 conditional_capability: None,
-                trait_dispatch: None,
+                trait_dispatch: Some(site),
                 abstract_contract: false,
                 visited_owners: vec![].into_boxed_slice(),
             }))))
@@ -5577,7 +5586,7 @@ impl<'a> CheckingContext<'a> {
                     specialization: None,
                     conditional: None,
                     conditional_capability: None,
-                    trait_dispatch: Some(selection),
+                    trait_dispatch: Some(crate::trait_dispatch::TraitDispatchSite::Evidenced(selection)),
                     abstract_contract: false,
                     visited_owners: vec![].into_boxed_slice(),
                 }))))
@@ -5950,7 +5959,7 @@ impl<'a> CheckingContext<'a> {
                                     specialization: None,
                                     conditional: None,
                                     conditional_capability: None,
-                                    trait_dispatch: Some(selection),
+                                    trait_dispatch: Some(crate::trait_dispatch::TraitDispatchSite::Evidenced(selection)),
                                     abstract_contract: false,
                                     visited_owners: vec![].into_boxed_slice(),
                                 }),

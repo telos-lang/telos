@@ -819,16 +819,13 @@ impl<'a> Lowerer<'a> {
         let telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } = &reference.target else {
             return Some(Err((reference.range, StaticBlockReason::Construct("this callable reference kind"))));
         };
-        let (expression, resolution, denotation, trait_dispatch) = self.analyses_at(reference.range).iter().find_map(|candidate| {
+        let (expression, resolution, denotation) = self.analyses_at(reference.range).iter().find_map(|candidate| {
             let resolution = self.analysis.callable_reference_resolutions.get(&candidate.id)?;
             let crate::types::denotation::SemanticDenotation::BehavioralFamily(denotation) = candidate.denotation.as_ref()? else {
                 return None;
             };
-            Some((candidate.id, resolution, denotation, candidate.trait_dispatch.as_ref()))
+            Some((candidate.id, resolution, denotation))
         })?;
-        if matches!(trait_dispatch, Some(crate::trait_dispatch::TraitDispatchSite::Assumed(_))) {
-            return Some(Err((reference.range, StaticBlockReason::ConditionalDispatch)));
-        }
         let CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } = &resolution.kind else {
             return Some(Err((reference.range, StaticBlockReason::Construct("this callable reference kind"))));
         };

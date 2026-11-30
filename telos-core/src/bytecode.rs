@@ -149,6 +149,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "BuildFrozenArray",
     "MakeAcquiredFamily",
     "MakeAssumedFamily",
+    "MakeExistentialFamily",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -328,6 +329,8 @@ pub enum Bytecode {
     MakeTraitBoundMethod(u16),
     /// Acquire an exact live Family from a proven caller witness slot.
     MakeAssumedFamily(u16),
+    /// Acquire an exact live Family from an existential carrier's packed evidence.
+    MakeExistentialFamily(u16),
 
     /// Sends `selector` starting the method walk **above** a statically-known
     /// class, with the original receiver (`self`) — the lowering of a
@@ -959,7 +962,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 145;
+    pub const VARIANTS: usize = 146;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1115,6 +1118,7 @@ impl Bytecode {
             Bytecode::BuildFrozenArray(..) => 142,
             Bytecode::MakeAcquiredFamily { .. } => 143,
             Bytecode::MakeAssumedFamily(..) => 144,
+            Bytecode::MakeExistentialFamily(..) => 145,
         }
     }
 

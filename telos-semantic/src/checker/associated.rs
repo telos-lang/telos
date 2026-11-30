@@ -143,10 +143,10 @@ pub struct BoundBehavioralMember {
     pub conditional: Option<crate::dispatch::ConditionalDispatchSelection>,
     /// Proof-bearing selected-call authority published by canonical dispatch.
     pub conditional_capability: Option<crate::dispatch::ConditionalSelectedCallCapability>,
-    /// Exact trait evidence when this bound member is supplied only by a
-    /// proven conformance. Lowering freezes this selection instead of
-    /// turning the reference back into a live receiver lookup.
-    pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSelection>,
+    /// Per-member trait dispatch evidence when this bound member is supplied by
+    /// a trait conformance, generic assumption, abstract `Self` requirement, or
+    /// existential carrier.
+    pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
 }
 
 /// Semantic resolution product for an ordinary invocation on a first-class family value.
@@ -298,14 +298,19 @@ pub fn resolve_bound_behavioral_family(
     lookup: crate::dispatch::DispatchLookup,
     spec: BehavioralFamilySpec,
     range: SourceRange,
-) -> Result<(DeclarationId, TypeId, Vec<BoundBehavioralMember>), AssociatedResolutionError> {
+) -> Result<(Option<DeclarationId>, TypeId, Vec<BoundBehavioralMember>), AssociatedResolutionError> {
     let mut owner = ctx.dispatch_owner_for_lookup(receiver_type, lookup.clone());
-    let assumed_exact = owner.is_none()
-        && matches!(&spec, BehavioralFamilySpec::Exact(_))
-        && matches!(&lookup, crate::dispatch::DispatchLookup::Normal)
-        && receiver_form.is_none()
-        && matches!(ctx.store.get(receiver_type), TypeData::Parameter(_));
-    if owner.is_none() && !assumed_exact {
+    let side = receiver_form.map_or(DispatchSide::Instance, |_| DispatchSide::Class);
+    let conformance_receiver = receiver_form.unwrap_or(receiver_type);
+    let is_normal = matches!(&lookup, crate::dispatch::DispatchLookup::Normal);
+    let is_assumed_param = is_normal && matches!(ctx.store.get(conformance_receiver), TypeData::Parameter(_));
+    let is_static_app_class = is_normal && receiver_form.is_some() && matches!(ctx.store.get(conformance_receiver), TypeData::StaticApplication { .. });
+    let is_abstract_self =
+        is_normal && receiver_form.is_none() && ctx.trait_surface.is_some() && matches!(ctx.store.get(receiver_type), TypeData::SelfType(_));
+    let is_existential = is_normal && receiver_form.is_none() && matches!(ctx.store.get(receiver_type), TypeData::Existential { .. });
+    let trait_surface_receiver = is_assumed_param || is_static_app_class || is_abstract_self || is_existential;
+
+    if owner.is_none() && !trait_surface_receiver {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AssociatedOwnerUnresolved,
@@ -320,13 +325,7 @@ pub fn resolve_bound_behavioral_family(
 
     match &spec {
         BehavioralFamilySpec::Exact(selector) => {
-            let resolution = ctx.resolve_dispatch_target_with_specialization(
-                receiver_type,
-                receiver_form,
-                receiver_form.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
-                selector,
-                lookup,
-            );
+            let resolution = ctx.resolve_dispatch_target_with_specialization(receiver_type, receiver_form, side, selector, lookup);
             if matches!(resolution, crate::dispatch::ResolvedDispatchResult::Missing { .. }) {
                 ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
@@ -336,7 +335,7 @@ pub fn resolve_bound_behavioral_family(
                 ));
                 return Err(AssociatedResolutionError);
             }
-            if assumed_exact && !matches!(&resolution, crate::dispatch::ResolvedDispatchResult::Found(_)) {
+            if owner.is_none() && !matches!(&resolution, crate::dispatch::ResolvedDispatchResult::Found(_)) {
                 ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
                     DiagnosticCode::TraitDispatchAmbiguous,
@@ -346,12 +345,24 @@ pub fn resolve_bound_behavioral_family(
                 return Err(AssociatedResolutionError);
             }
             if let crate::dispatch::ResolvedDispatchResult::Found(resolved) = resolution {
-                if assumed_exact {
-                    match ctx.trait_dispatch_for_current_expression() {
+                if owner.is_none() {
+                    match &resolved.trait_dispatch {
                         Some(crate::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
                             owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
                         }
-                        _ => {
+                        Some(crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
+                            owner = Some((requirement.owner.clone(), requirement.side));
+                        }
+                        Some(crate::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
+                            owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
+                        }
+                        Some(crate::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
+                            owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
+                        }
+                        None if is_assumed_param && side == DispatchSide::Instance => {
+                            // Resolved through a unique nominal subtype bound `T <: Nominal`.
+                        }
+                        None => {
                             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                                 ctx.current_module.clone(),
                                 DiagnosticCode::AssociatedOwnerUnresolved,
@@ -390,65 +401,169 @@ pub fn resolve_bound_behavioral_family(
             }
         }
         BehavioralFamilySpec::Pattern(pattern) => {
-            let (lookup_owner, side) = owner.as_ref().expect("pattern acquisition requires a nominal owner");
-            let side = *side;
             let base = &pattern.base;
+            let selector_kind_matches = |selector: &Selector| match base {
+                SelectorBase::Named(_) => matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method),
+                SelectorBase::Subscript => matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet),
+            };
             let mut selectors = Vec::new();
-            if let TypeData::ExactCase { variant, .. } = ctx.store.get(receiver_form.unwrap_or(receiver_type)) {
-                let variant = ctx.store.variant_identity(*variant).clone();
-                if let Some(conditional) = ctx
-                    .dispatch_ref()
-                    .get_conditional_members(&crate::impls::InherentImplTarget::ExactEnumCase(variant))
+            if let Some((lookup_owner, owner_side)) = owner.as_ref() {
+                let owner_side = *owner_side;
+                if let TypeData::ExactCase { variant, .. } = ctx.store.get(conformance_receiver) {
+                    let variant = ctx.store.variant_identity(*variant).clone();
+                    if let Some(conditional) = ctx
+                        .dispatch_ref()
+                        .get_conditional_members(&crate::impls::InherentImplTarget::ExactEnumCase(variant))
+                    {
+                        selectors.extend(
+                            conditional
+                                .members
+                                .iter()
+                                .filter(|member| member.callable.side == owner_side && member.callable.selector.base == *base)
+                                .map(|member| member.callable.selector.clone()),
+                        );
+                    }
+                }
+                for owner in ctx.dispatch_ref().dispatch_owners(ctx.hierarchy.inner(), lookup_owner, owner_side) {
+                    if let Some(surface) = ctx.get_surface(&owner.declaration) {
+                        selectors.extend(
+                            surface
+                                .surface(owner.side)
+                                .callable_signatures
+                                .keys()
+                                .filter(|selector| selector.base == *base && selector_kind_matches(selector))
+                                .cloned(),
+                        );
+                    }
+                    if let Some(conditional) = ctx
+                        .dispatch_ref()
+                        .get_conditional_members(&crate::impls::InherentImplTarget::Declaration(owner.declaration.clone()))
+                    {
+                        selectors.extend(
+                            conditional
+                                .members
+                                .iter()
+                                .filter(|member| member.callable.side == owner.side && member.callable.selector.base == *base)
+                                .map(|member| member.callable.selector.clone()),
+                        );
+                    }
+                }
+                if let Some(view) = ctx.conformance_semantics
+                    && let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(ctx.store, conformance_receiver)
                 {
                     selectors.extend(
-                        conditional
-                            .members
-                            .iter()
-                            .filter(|member| member.callable.side == side)
-                            .map(|member| member.callable.selector.clone()),
+                        view.trait_dispatch
+                            .buckets()
+                            .keys()
+                            .filter(|key| key.target_family == target_family && key.side == owner_side && key.selector.base == *base)
+                            .map(|key| key.selector.clone()),
                     );
                 }
             }
-            for owner in ctx.dispatch_ref().dispatch_owners(ctx.hierarchy.inner(), lookup_owner, side) {
-                if let Some(surface) = ctx.get_surface(&owner.declaration) {
+            if is_assumed_param || is_static_app_class {
+                let matching_traits: Vec<DeclarationId> = ctx
+                    .generic_evidence
+                    .conformances()
+                    .keys()
+                    .filter(|key| match &key.subject {
+                        crate::types::parameter::TypeTerm::Canonical(ty) => *ty == conformance_receiver,
+                        crate::types::parameter::TypeTerm::SelfType(st) => {
+                            matches!(ctx.store.get(conformance_receiver), TypeData::SelfType(term) if term == st)
+                        }
+                        crate::types::parameter::TypeTerm::Infer(_) => false,
+                    })
+                    .map(|key| key.trait_ref.declaration.clone())
+                    .collect();
+                for trait_decl in matching_traits {
+                    let surface = ctx
+                        .conformance_semantics
+                        .and_then(|view| view.trait_surfaces.get(&trait_decl).map(|s| s.as_ref()))
+                        .or_else(|| ctx.trait_surface.filter(|s| s.declaration == trait_decl));
+                    if let Some(surface) = surface {
+                        selectors.extend(
+                            surface
+                                .members
+                                .values()
+                                .filter(|member| {
+                                    member.requirement.side == side
+                                        && member.requirement.selector.base == *base
+                                        && selector_kind_matches(&member.requirement.selector)
+                                })
+                                .map(|member| member.requirement.selector.clone()),
+                        );
+                    }
+                }
+                if is_assumed_param && side == DispatchSide::Instance {
+                    use crate::types::parameter::{GenericConstraint, TypeTerm};
+                    let mut bounds = ctx
+                        .effective_generic_evidence()
+                        .constraints()
+                        .iter()
+                        .filter_map(|constraint| match constraint {
+                            GenericConstraint::Subtype {
+                                lower: TypeTerm::Canonical(lower),
+                                upper: TypeTerm::Canonical(upper),
+                            } if *lower == receiver_type => ctx.store.nominal_origin_declaration(*upper).cloned(),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    bounds.sort();
+                    bounds.dedup();
+                    if let [bound_decl] = bounds.as_slice() {
+                        for owner in ctx
+                            .dispatch_ref()
+                            .dispatch_owners(ctx.hierarchy.inner(), bound_decl, DispatchSide::Instance)
+                        {
+                            if let Some(surface) = ctx.get_surface(&owner.declaration) {
+                                selectors.extend(
+                                    surface
+                                        .surface(owner.side)
+                                        .callable_signatures
+                                        .keys()
+                                        .filter(|selector| selector.base == *base && selector_kind_matches(selector))
+                                        .cloned(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            if is_abstract_self {
+                if let Some(surface) = ctx.trait_surface {
                     selectors.extend(
                         surface
-                            .surface(owner.side)
-                            .callable_signatures
-                            .keys()
-                            .filter(|selector| selector.base == *base)
-                            .filter(|selector| match base {
-                                SelectorBase::Named(_) => {
-                                    matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method)
-                                }
-                                SelectorBase::Subscript => matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet),
-                            })
-                            .cloned(),
-                    );
-                }
-                if let Some(conditional) = ctx
-                    .dispatch_ref()
-                    .get_conditional_members(&crate::impls::InherentImplTarget::Declaration(owner.declaration.clone()))
-                {
-                    selectors.extend(
-                        conditional
                             .members
-                            .iter()
-                            .filter(|member| member.callable.side == owner.side && member.callable.selector.base == *base)
-                            .map(|member| member.callable.selector.clone()),
+                            .values()
+                            .filter(|member| {
+                                member.requirement.side == DispatchSide::Instance
+                                    && member.requirement.selector.base == *base
+                                    && selector_kind_matches(&member.requirement.selector)
+                            })
+                            .map(|member| member.requirement.selector.clone()),
                     );
                 }
             }
-            if let Some(view) = ctx.conformance_semantics
-                && let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(ctx.store, receiver_type)
-            {
-                selectors.extend(
-                    view.trait_dispatch
-                        .buckets()
-                        .keys()
-                        .filter(|key| key.target_family == target_family && key.side == side && key.selector.base == *base)
-                        .map(|key| key.selector.clone()),
-                );
+            if is_existential {
+                if let TypeData::Existential { trait_ref, .. } = ctx.store.get(receiver_type) {
+                    let trait_decl = trait_ref.declaration.clone();
+                    let surface = ctx
+                        .conformance_semantics
+                        .and_then(|view| view.trait_surfaces.get(&trait_decl).map(|s| s.as_ref()))
+                        .or_else(|| ctx.trait_surface.filter(|s| s.declaration == trait_decl));
+                    if let Some(surface) = surface {
+                        selectors.extend(
+                            surface
+                                .members
+                                .values()
+                                .filter(|member| {
+                                    member.requirement.side == DispatchSide::Instance
+                                        && member.requirement.selector.base == *base
+                                        && selector_kind_matches(&member.requirement.selector)
+                                })
+                                .map(|member| member.requirement.selector.clone()),
+                        );
+                    }
+                }
             }
             selectors.sort();
             selectors.dedup();
@@ -456,40 +571,53 @@ pub fn resolve_bound_behavioral_family(
                 if !seen.insert(selector.clone()) {
                     continue;
                 }
-                let resolution = ctx.resolve_dispatch_target_with_specialization(
-                    receiver_type,
-                    receiver_form,
-                    receiver_form.map_or(DispatchSide::Instance, |_| DispatchSide::Class),
-                    &selector,
-                    lookup.clone(),
-                );
-                let crate::dispatch::ResolvedDispatchResult::Found(resolved) = resolution else {
-                    continue;
-                };
-                // A pattern selects the acquiring viewer's visible surface,
-                // not every behavior sharing its base.
-                if resolved.access_denied || !resolved.signature.intersects_selector_pattern(pattern) {
-                    continue;
-                }
-                let Some(callable_type) = callable_type_from_signature(ctx, &resolved.signature) else {
-                    // An incomplete signature cannot contribute a proven
-                    // operation to the typed acquisition inventory.
-                    continue;
-                };
-                let member_kind = if selector.kind == SelectorKind::Getter {
-                    crate::types::family::FamilyMemberTypeKind::Value
-                } else {
-                    crate::types::family::FamilyMemberTypeKind::Callable
-                };
-                members.push(BoundBehavioralMember {
-                    operation: FamilyOperationShape::new(selector.kind, selector.slots.clone()),
-                    member_kind,
-                    target: InvocationTargetId::Behavioral(resolved.callable),
-                    callable_type,
-                    conditional: resolved.conditional.clone(),
-                    conditional_capability: resolved.conditional_capability.clone(),
-                    trait_dispatch: resolved.trait_dispatch.clone(),
+                let resolution = ctx.probe_without_expression_recording(|ctx| {
+                    ctx.resolve_dispatch_target_with_specialization(receiver_type, receiver_form, side, &selector, lookup.clone())
                 });
+                match resolution {
+                    crate::dispatch::ResolvedDispatchResult::Found(resolved) => {
+                        // A pattern selects the acquiring viewer's visible surface,
+                        // not every behavior sharing its base.
+                        if resolved.access_denied || !resolved.signature.intersects_selector_pattern(pattern) {
+                            continue;
+                        }
+                        let Some(callable_type) = callable_type_from_signature(ctx, &resolved.signature) else {
+                            // An incomplete signature cannot contribute a proven
+                            // operation to the typed acquisition inventory.
+                            continue;
+                        };
+                        let member_kind = if selector.kind == SelectorKind::Getter {
+                            crate::types::family::FamilyMemberTypeKind::Value
+                        } else {
+                            crate::types::family::FamilyMemberTypeKind::Callable
+                        };
+                        members.push(BoundBehavioralMember {
+                            operation: FamilyOperationShape::new(selector.kind, selector.slots.clone()),
+                            member_kind,
+                            target: InvocationTargetId::Behavioral(resolved.callable),
+                            callable_type,
+                            conditional: resolved.conditional.clone(),
+                            conditional_capability: resolved.conditional_capability.clone(),
+                            trait_dispatch: resolved.trait_dispatch.clone(),
+                        });
+                    }
+                    crate::dispatch::ResolvedDispatchResult::Ambiguous(candidates) => {
+                        if trait_surface_receiver
+                            && candidates
+                                .iter()
+                                .any(|candidate| !candidate.access_denied && candidate.signature.intersects_selector_pattern(pattern))
+                        {
+                            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::TraitDispatchAmbiguous,
+                                format!("ambiguous trait requirement `{}` in pattern Family acquisition", selector.encode()),
+                                range,
+                            ));
+                            return Err(AssociatedResolutionError);
+                        }
+                    }
+                    _ => continue,
+                }
             }
         }
     }
@@ -509,8 +637,7 @@ pub fn resolve_bound_behavioral_family(
         })
         .collect::<Vec<_>>();
     let family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
-    let (lookup_owner, _) = owner.ok_or(AssociatedResolutionError)?;
-    Ok((lookup_owner, family_type, members))
+    Ok((owner.map(|(lookup_owner, _)| lookup_owner), family_type, members))
 }
 
 pub(super) fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature) -> Option<TypeId> {

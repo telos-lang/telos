@@ -5515,6 +5515,40 @@ fn import_callable_trait_selection(
     })
 }
 
+fn import_callable_trait_dispatch_site(
+    site: &telos_compiler_artifact::semantic::world::CallableTraitDispatchSiteV1,
+    evidence_nodes: &[telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1],
+    importer: &mut CallableEvidenceImporter<'_>,
+) -> Result<crate::trait_dispatch::TraitDispatchSite, ArtifactError> {
+    use telos_compiler_artifact::semantic::world::CallableTraitDispatchSiteV1 as Portable;
+    Ok(match site {
+        Portable::AbstractRequirement { requirement } => crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
+            requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
+        },
+        Portable::Assumed {
+            conformance,
+            requirement,
+            signature,
+        } => crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
+            conformance: import_generic_conformance_key_with_allocation_budget(conformance, importer.relocation, importer.allocations)?,
+            requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
+            signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
+        }),
+        Portable::Existential {
+            trait_ref,
+            requirement,
+            signature,
+        } => crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
+            trait_ref: import_trait_ref_identity(trait_ref, importer.relocation, importer.allocations)?,
+            requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
+            signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
+        }),
+        Portable::Evidenced { selection } => {
+            crate::trait_dispatch::TraitDispatchSite::Evidenced(import_callable_trait_selection(selection, evidence_nodes, importer)?)
+        }
+    })
+}
+
 fn import_callable_iteration_requirement(
     requirement: &telos_compiler_artifact::semantic::world::CallableForIterationRequirementV1,
     evidence_nodes: &[telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1],
@@ -5933,7 +5967,7 @@ pub(super) fn import_callable_resolution_authority(
                         trait_dispatch: member
                             .trait_dispatch
                             .as_ref()
-                            .map(|selection| import_callable_trait_selection(selection, &record.conformance_evidence, &mut importer))
+                            .map(|site| import_callable_trait_dispatch_site(site, &record.conformance_evidence, &mut importer))
                             .transpose()?,
                     });
                 }

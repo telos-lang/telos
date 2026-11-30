@@ -159,7 +159,13 @@ impl<'vm> Compiler<'vm> {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
-                self.compile_expr((**receiver).clone())?;
+                let prev_class_side = self.is_class_side_receiver;
+                if invocation.requirement.side.is_class() {
+                    self.is_class_side_receiver = true;
+                }
+                let compile_res = self.compile_expr((**receiver).clone());
+                self.is_class_side_receiver = prev_class_side;
+                compile_res?;
                 let index = self
                     .functions
                     .last_mut()
@@ -169,19 +175,41 @@ impl<'vm> Compiler<'vm> {
                     .add_trait_requirement_invocation(invocation, expr.range)?;
                 self.emit(Bytecode::MakeAssumedFamily(index), expr.range);
             }
+            CallableReferenceLoweringSpec::MakeExistentialFamily { invocation } => {
+                let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
+                    return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
+                };
+                self.compile_expr((**receiver).clone())?;
+                let index = self
+                    .functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_existential_requirement_invocation(invocation, expr.range)?;
+                self.emit(Bytecode::MakeExistentialFamily(index), expr.range);
+            }
             CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec,
                 conditional_members,
                 admitted_members,
                 trait_invocation,
                 pattern_trait_invocations,
+                pattern_assumed_invocations,
+                pattern_existential_invocations,
             } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
                 if let Some(invocation) = trait_invocation {
                     self.prepare_trait_invocation_methods(&invocation)?;
-                    self.compile_expr((**receiver).clone())?;
+                    let prev_class_side = self.is_class_side_receiver;
+                    if invocation.selection.requirement.side.is_class() {
+                        self.is_class_side_receiver = true;
+                    }
+                    let compile_res = self.compile_expr((**receiver).clone());
+                    self.is_class_side_receiver = prev_class_side;
+                    compile_res?;
                     let target_idx = self
                         .functions
                         .last_mut()
@@ -195,7 +223,15 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::MakeTraitBoundMethod(target_idx), expr.range);
                     return Ok(());
                 }
-                self.compile_expr((**receiver).clone())?;
+                let class_side_pattern = admitted_members.iter().any(|member| member.callable.side.is_class())
+                    || pattern_assumed_invocations.iter().any(|(_, inv)| inv.requirement.side.is_class());
+                let prev_class_side = self.is_class_side_receiver;
+                if class_side_pattern {
+                    self.is_class_side_receiver = true;
+                }
+                let compile_res = self.compile_expr((**receiver).clone());
+                self.is_class_side_receiver = prev_class_side;
+                compile_res?;
                 let (spec_idx, kind) = self.compile_behavioral_family_spec(&spec, expr.range)?;
                 if matches!(spec, BehavioralFamilySpec::Pattern(_)) {
                     let conditional = if conditional_members.is_empty() {
@@ -215,11 +251,35 @@ impl<'vm> Compiler<'vm> {
                             .add_trait_invocation(invocation, expr.range)?;
                         trait_invocations.push((member, index));
                     }
+                    let mut assumed_invocations = Vec::new();
+                    for (member, invocation) in pattern_assumed_invocations.into_vec() {
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .unwrap()
+                            .chunk
+                            .executable_semantics
+                            .add_trait_requirement_invocation(invocation, expr.range)?;
+                        assumed_invocations.push((member, index));
+                    }
+                    let mut existential_invocations = Vec::new();
+                    for (member, invocation) in pattern_existential_invocations.into_vec() {
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .unwrap()
+                            .chunk
+                            .executable_semantics
+                            .add_existential_requirement_invocation(invocation, expr.range)?;
+                        existential_invocations.push((member, index));
+                    }
                     let inventory = self.functions.last_mut().unwrap().chunk.executable_semantics.add_acquired_family_descriptor(
                         crate::chunk::AcquiredFamilyDescriptor {
                             members: Arc::from(admitted_members),
                             conditional,
                             trait_invocations: trait_invocations.into_boxed_slice(),
+                            assumed_invocations: assumed_invocations.into_boxed_slice(),
+                            existential_invocations: existential_invocations.into_boxed_slice(),
                         },
                         expr.range,
                     )?;

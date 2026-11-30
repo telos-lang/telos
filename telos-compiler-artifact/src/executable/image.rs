@@ -116,6 +116,17 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v19(&self) -> bool {
+        self.semantic_pools
+            .iter()
+            .any(|pool| !pool.assumed_family_members.is_empty() || !pool.existential_family_members.is_empty())
+            || self
+                .prototypes
+                .iter()
+                .flat_map(|p| &p.code)
+                .any(|op| matches!(op, PortableInstructionV1::MakeExistentialFamily { .. }))
+    }
+
     pub fn requires_executable_schema_v18(&self) -> bool {
         self.prototypes
             .iter()
@@ -322,6 +333,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreTraitFamiliesV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V19 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreGeneralizedFamiliesV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -387,6 +404,7 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V15 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
             super::EXECUTABLE_SCHEMA_V16 | super::EXECUTABLE_SCHEMA_V17 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V8,
             super::EXECUTABLE_SCHEMA_V18 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V9,
+            super::EXECUTABLE_SCHEMA_V19 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V10,
             _ => false,
         };
         if !compatible_abi
@@ -439,6 +457,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V19 && self.requires_executable_schema_v19() {
+            return Err(invalid("assumed/existential pattern or existential exact Family acquisition requires executable schema 19"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V18 && self.requires_executable_schema_v18() {
             return Err(invalid("assumed Family acquisition requires executable schema 18"));
@@ -1079,6 +1100,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V16
             | super::EXECUTABLE_SCHEMA_V17
             | super::EXECUTABLE_SCHEMA_V18
+            | super::EXECUTABLE_SCHEMA_V19
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1155,6 +1177,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V17 {
         read_vec_with_cap::<PortableSemanticPoolPreTraitFamiliesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V19 {
+        read_vec_with_cap::<PortableSemanticPoolPreGeneralizedFamiliesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1597,6 +1624,8 @@ impl PortableSemanticPoolV1 {
             add(family.members.len())?;
         }
         add(self.trait_family_members.len())?;
+        add(self.assumed_family_members.len())?;
+        add(self.existential_family_members.len())?;
         for operation in &self.family_operations {
             add(operation.slots.len())?;
         }
@@ -1778,6 +1807,40 @@ impl PortableSemanticPoolV1 {
                 || member.callable.side != invocation.requirement.side
             {
                 return Err(invalid("invalid or duplicate trait Family member evidence"));
+            }
+        }
+        for entry in &self.assumed_family_members {
+            let member = self
+                .acquired_families
+                .get(entry.inventory as usize)
+                .and_then(|family| family.members.get(entry.member as usize))
+                .ok_or_else(|| invalid("assumed Family member index out of bounds"))?;
+            let invocation = self
+                .trait_requirement_invocations
+                .get(entry.invocation as usize)
+                .ok_or_else(|| invalid("assumed Family requirement invocation index out of bounds"))?;
+            if !trait_members.insert((entry.inventory, entry.member))
+                || member.selector != invocation.requirement.selector
+                || member.callable.side != invocation.requirement.side
+            {
+                return Err(invalid("invalid or duplicate assumed Family member evidence"));
+            }
+        }
+        for entry in &self.existential_family_members {
+            let member = self
+                .acquired_families
+                .get(entry.inventory as usize)
+                .and_then(|family| family.members.get(entry.member as usize))
+                .ok_or_else(|| invalid("existential Family member index out of bounds"))?;
+            let invocation = self
+                .existential_requirement_invocations
+                .get(entry.invocation as usize)
+                .ok_or_else(|| invalid("existential Family requirement invocation index out of bounds"))?;
+            if !trait_members.insert((entry.inventory, entry.member))
+                || member.selector != invocation.requirement.selector
+                || member.callable.side != invocation.requirement.side
+            {
+                return Err(invalid("invalid or duplicate existential Family member evidence"));
             }
         }
         for environment in &self.call_environments {

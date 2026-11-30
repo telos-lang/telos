@@ -227,7 +227,7 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
                 remap_variant_construction(construction, pool_id);
             }
         }
-        C::MakeBoundFamily { .. } | C::MakeAssumedFamily { .. } | C::MakeDataComponentThunk { .. } => {}
+        C::MakeBoundFamily { .. } | C::MakeAssumedFamily { .. } | C::MakeExistentialFamily { .. } | C::MakeDataComponentThunk { .. } => {}
     }
 }
 

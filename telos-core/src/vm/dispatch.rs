@@ -2235,10 +2235,46 @@ impl VM {
             .selection
             .as_ref()
             .ok_or_else(|| RuntimeError::NotAllowed("live Family requires canonical conformance witness provenance".into()))?;
-        if selection.selector != requirement.selector || requirement.side.is_class() {
+        if selection.selector != requirement.selector {
             return Err(RuntimeError::NotAllowed("live Family witness disagrees with acquired requirement".into()).into());
         }
+        if requirement.side.is_class() && receiver.is_nil() {
+            return match &selection.target {
+                crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => {
+                    self.resolve_selected_conformance_method_in_world(callable, &selection.selector, capture)
+                }
+                crate::chunk::ExecutableTraitSelectionTarget::DataComponent(_) => {
+                    Err(RuntimeError::NotAllowed("class-side live Family cannot target a data component".into()).into())
+                }
+            };
+        }
         self.trait_binding_for_selection_in_world(receiver, &selection.target, &selection.selector, capture)
+    }
+
+    pub(super) fn resolve_existential_family_slot(
+        &self,
+        receiver: Value,
+        spec: &crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec,
+    ) -> PhResult<(crate::typing::RuntimeExistentialEvidenceId, Value, crate::typing::RuntimeConformanceSlot)> {
+        let carrier = self
+            .existential_carrier(receiver)
+            .ok_or_else(|| RuntimeError::NotAllowed("existential Family target is not an existential carrier".into()))?;
+        let carrier_evidence = carrier.evidence;
+        let underlying = carrier.underlying;
+        let evidence = self
+            .runtime_existential_evidence
+            .get(carrier_evidence)
+            .ok_or_else(|| RuntimeError::NotAllowed("existential Family evidence is absent".into()))?;
+        let view = evidence
+            .views
+            .get(spec.view_hint as usize)
+            .filter(|v| v.trait_ref == spec.trait_ref)
+            .or_else(|| evidence.view_for(&spec.trait_ref))
+            .ok_or_else(|| RuntimeError::NotAllowed("existential Family evidence has no matching trait view".into()))?;
+        let witness = view
+            .slot(spec.slot)
+            .ok_or_else(|| RuntimeError::NotAllowed("existential Family witness slot is absent".into()))?;
+        Ok((carrier_evidence, underlying, witness))
     }
 
     /// Refresh the selected witness's own proof environment, not the acquiring
@@ -2405,10 +2441,30 @@ impl VM {
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
+        self.compose_trait_family_call_environments_in_world(
+            slot_entry.type_environment,
+            slot_entry.conformance_environment,
+            witness,
+            recipe,
+            caller_conformance_env_id,
+            capture,
+        )
+    }
+
+    pub(super) fn compose_trait_family_call_environments_in_world(
+        &mut self,
+        witness_type_env_id: crate::typing::RuntimeTypeEnvironmentId,
+        witness_conf_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        witness: crate::heap::ObjRef,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        call_site_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
         let method = match self.heap.method(witness).kind {
             crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
             _ => witness,
         };
+        let method = self.resolve_inherited_alias_leaf(method, "trait requirement inherited alias has no exact delegate")?;
         self.ensure_method_semantics(method)?;
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
         let selected_is_rest = self.heap.method(method).signature.rest.is_some();
@@ -2457,7 +2513,7 @@ impl VM {
 
         let mut merged_type_env = self
             .runtime_type_environments
-            .get(slot_entry.type_environment)
+            .get(witness_type_env_id)
             .cloned()
             .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
         for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
@@ -2486,12 +2542,12 @@ impl VM {
 
         let mut method_slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot_recipe in recipe.conformance_slots.iter() {
-            method_slots.push(self.materialize_single_conformance_slot_in_world(slot_recipe, caller_conformance_env_id, capture)?);
+            method_slots.push(self.materialize_single_conformance_slot_in_world(slot_recipe, call_site_conformance_env_id, capture)?);
         }
 
-        let mut combined_slots = if slot_entry.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+        let mut combined_slots = if witness_conf_env_id != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
             self.runtime_conformance_environments
-                .get(slot_entry.conformance_environment)
+                .get(witness_conf_env_id)
                 .ok_or_else(|| RuntimeError::Internal("trait requirement witness conformance environment is unavailable".into()))?
                 .slots
                 .to_vec()
@@ -2499,10 +2555,10 @@ impl VM {
             Vec::new()
         };
 
-        if actual_callable == recipe.callable {
-            // TraitDefault witnesses lay out [owner_slots..., Self_slot, method_slots..., requirement_slots...]
-            // with `None` slots reserved ahead of the trailing requirement slots.
-            if !method_slots.is_empty() {
+        if !method_slots.is_empty() {
+            if actual_callable == recipe.callable && combined_slots.iter().any(|slot| slot.is_none()) {
+                // TraitDefault witnesses lay out [owner_slots..., Self_slot, method_slots..., requirement_slots...]
+                // with `None` slots reserved ahead of the trailing requirement slots.
                 let last_none = combined_slots
                     .iter()
                     .rposition(|slot| slot.is_none())
@@ -2512,11 +2568,14 @@ impl VM {
                     .and_then(|end| end.checked_sub(method_slots.len()))
                     .ok_or_else(|| RuntimeError::Internal("trait-default witness environment has insufficient open slots for method generics".into()))?;
                 for (offset, slot) in method_slots.into_iter().enumerate() {
+                    if combined_slots[start + offset].is_some() {
+                        return Err(RuntimeError::Internal("trait-default witness environment open slot collision for method generics".into()).into());
+                    }
                     combined_slots[start + offset] = slot;
                 }
+            } else {
+                combined_slots.extend(method_slots);
             }
-        } else {
-            combined_slots.extend(method_slots);
         }
 
         let method_conf_env = self
@@ -2553,8 +2612,10 @@ impl VM {
         // materialization until the Family has derived its selector and
         // selected the captured receiver's actual method.
         let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
+        let (selector_base, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
         if let Some(recipe) = call_environment
-            && self.resolve_symbol(selector_sym) == "call(***)"
+            && selector_base == "call"
+            && matches!(kind, SignatureKind::Method(_))
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
         {
             let authority = self.current_caller_authority();
@@ -2578,7 +2639,6 @@ impl VM {
         // A Family owns the selector shape of a callable reference. Bracket
         // sends therefore activate the family directly instead of looking up
         // the Family protocol's ordinary methods.
-        let (_, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
         if matches!(kind, SignatureKind::SubscriptGet(_) | SignatureKind::SubscriptSet(_))
             && receiver
                 .as_obj()
@@ -3881,22 +3941,45 @@ impl VM {
                                 .last()
                                 .map(|f| f.conformance_environment)
                                 .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-                            let trait_dispatch = descriptor
-                                .trait_invocations
-                                .iter()
-                                .map(|(member, invocation)| {
-                                    (
-                                        *member,
-                                        crate::heap::TraitFamilyDispatchEntry {
-                                            invocation: Arc::new(callable.chunk.executable_semantics.trait_invocation(*invocation).clone()),
-                                            caller_type_environment,
-                                            caller_conformance_environment,
-                                        },
-                                    )
-                                })
-                                .collect::<Vec<_>>()
-                                .into_boxed_slice();
-                            self.acquire_pattern_family_authority(recv, family_spec, descriptor.members, &entries, trait_dispatch, &dispatch_world)
+                            let mut trait_dispatch = Vec::with_capacity(
+                                descriptor.trait_invocations.len()
+                                    + descriptor.assumed_invocations.len()
+                                    + descriptor.existential_invocations.len(),
+                            );
+                            for (member, invocation) in descriptor.trait_invocations.iter() {
+                                trait_dispatch.push((
+                                    *member,
+                                    crate::heap::TraitFamilyDispatch::Selected(crate::heap::TraitFamilyDispatchEntry {
+                                        invocation: Arc::new(callable.chunk.executable_semantics.trait_invocation(*invocation).clone()),
+                                        caller_type_environment,
+                                        caller_conformance_environment,
+                                    }),
+                                ));
+                            }
+                            for (member, invocation) in descriptor.assumed_invocations.iter() {
+                                let spec = callable.chunk.executable_semantics.trait_requirement_invocation(*invocation).clone();
+                                trait_dispatch.push((
+                                    *member,
+                                    crate::heap::TraitFamilyDispatch::Assumed {
+                                        requirement: spec.requirement,
+                                        slot: spec.requirement_slot,
+                                        caller_type_environment,
+                                        caller_conformance_environment,
+                                    },
+                                ));
+                            }
+                            for (member, invocation) in descriptor.existential_invocations.iter() {
+                                let spec = callable.chunk.executable_semantics.existential_requirement_invocation(*invocation).clone();
+                                trait_dispatch.push((*member, crate::heap::TraitFamilyDispatch::Existential(Arc::new(spec))));
+                            }
+                            self.acquire_pattern_family_authority(
+                                recv,
+                                family_spec,
+                                descriptor.members,
+                                &entries,
+                                trait_dispatch.into_boxed_slice(),
+                                &dispatch_world,
+                            )
                         })
                         .transpose()?;
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &entries, &dispatch_world)?;
@@ -4882,6 +4965,29 @@ impl VM {
                             caller_type_environment,
                             caller_conformance_environment,
                         })),
+                    }));
+                    self.stack.push(Value::obj(family_id));
+                }
+                Bytecode::MakeExistentialFamily(index) => {
+                    let spec = callable.chunk.executable_semantics.existential_requirement_invocation(index).clone();
+                    let receiver = *self
+                        .stack
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("stack underflow in MakeExistentialFamily".into()))?;
+                    let capture = self.capture_dispatch_world();
+                    let (_, underlying, witness) = self.resolve_existential_family_slot(receiver, &spec)?;
+                    let binding = self.live_family_witness_binding_in_world(&witness, &spec.requirement, underlying, &capture)?;
+                    let (access, origin) = self.current_caller_authority();
+                    self.authorize_method_access_as(binding.head(), access, origin)?;
+                    let selector = self.interner.intern(&spec.requirement.selector.encode());
+                    self.stack.pop();
+                    let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        receiver,
+                        spec: crate::heap::FamilySpec::Exact(selector),
+                        exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
+                        pattern_authority: None,
+                        conditional: Arc::from([]),
+                        trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatch::Existential(Arc::new(spec)))),
                     }));
                     self.stack.push(Value::obj(family_id));
                 }

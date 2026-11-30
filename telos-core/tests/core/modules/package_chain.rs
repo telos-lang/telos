@@ -1350,3 +1350,113 @@ System.print(family(32))
     loaded.install_into(&mut vm).expect("execute assumed Family");
     assert_eq!(captured.bytes(), b"42\n");
 }
+
+#[test]
+fn generalized_assumed_abstract_class_and_existential_families_survive_source_free_loading() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "genfamilies",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+trait Tagged {
+  tag -> Int
+  tag(_ delta: Int) -> Int { self.tag + delta }
+  selfRef -> Dynamic { &self.tag... }
+}
+trait Factory {
+  Self.make -> Int
+}
+class User {
+  init Self() {}
+}
+impl Tagged for User {
+  tag -> Int = 10
+}
+impl Factory for User {
+  Self.make -> Int = 7
+}
+class Capture {
+  Self.assumedPattern<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag... }
+  Self.classSide<T>() -> Dynamic where T |= Factory { &T.make }
+  Self.existentialExact(_ value: any Tagged) -> Dynamic { &value.tag }
+  Self.existentialPattern(_ value: any Tagged) -> Dynamic { &value.tag... }
+}
+let user = User()
+let ap: Dynamic = Capture.assumedPattern(user)
+let cs: Dynamic = Capture.classSide<User>()
+let sr: Dynamic = user.selfRef
+let ex: any Tagged = user
+let ee: Dynamic = Capture.existentialExact(ex)
+let ep: Dynamic = Capture.existentialPattern(ex)
+System.print(ap.get())
+System.print(ap(32))
+System.print(cs.get())
+System.print(sr(5))
+System.print(ee.get())
+System.print(ep(12))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish generalized Families");
+    let forged_assumed_pattern = with_edited_executable(&artifact.bytes, &limits, |image| {
+        assert_eq!(image.compatibility.executable_schema, 19);
+        let pool = image
+            .semantic_pools
+            .iter_mut()
+            .find(|pool| !pool.assumed_family_members.is_empty())
+            .expect("assumed pattern member evidence");
+        pool.assumed_family_members.pop();
+    });
+    let forged_existential_exact = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let (pool, row) = image
+            .prototypes
+            .iter()
+            .find_map(|prototype| {
+                prototype.code.iter().find_map(|op| match op {
+                    PortableInstructionV1::MakeExistentialFamily { operand0 } => Some((prototype.semantics.0 as usize, *operand0 as usize)),
+                    _ => None,
+                })
+            })
+            .expect("existential acquisition opcode");
+        image.semantic_pools[pool].existential_requirement_invocations[row].erases_self_result = true;
+    });
+    let forged_existential_pattern = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let pool = image
+            .semantic_pools
+            .iter_mut()
+            .find(|pool| !pool.existential_family_members.is_empty())
+            .expect("existential pattern member evidence");
+        pool.existential_family_members.pop();
+    });
+    remove_package_source(&project);
+    let err = load_package_telosc_from_bytes(&forged_assumed_pattern, &universe, &[], &limits)
+        .err()
+        .expect("missing assumed pattern evidence must fail closed");
+    assert!(err.to_string().contains("trait Family evidence inventory"), "{err}");
+    let err = load_package_telosc_from_bytes(&forged_existential_exact, &universe, &[], &limits)
+        .err()
+        .expect("forged existential erases_self_result must fail closed");
+    assert!(err.to_string().contains("existential Family evidence"), "{err}");
+    let err = load_package_telosc_from_bytes(&forged_existential_pattern, &universe, &[], &limits)
+        .err()
+        .expect("missing existential pattern evidence must fail closed");
+    assert!(err.to_string().contains("trait Family evidence inventory"), "{err}");
+
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load generalized Families without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute generalized Families");
+    assert_eq!(captured.bytes(), b"10\n42\n7\n15\n10\n22\n");
+}

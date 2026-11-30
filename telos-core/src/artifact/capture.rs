@@ -1443,7 +1443,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v18() {
+        self.image.compatibility = if self.image.requires_executable_schema_v19() {
+            ExecutableCompatibilityV1::current_v19(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v18() {
             ExecutableCompatibilityV1::current_v18(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v17() {
             ExecutableCompatibilityV1::current_v17(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -2280,6 +2282,8 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         conditional_families: Vec::new(),
         acquired_families: Vec::new(),
         trait_family_members: Vec::new(),
+        assumed_family_members: Vec::new(),
+        existential_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),

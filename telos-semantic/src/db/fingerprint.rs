@@ -3114,20 +3114,6 @@ fn hash_trait_dispatch_selection(selection: &crate::trait_dispatch::TraitDispatc
     }
 }
 
-fn hash_optional_trait_dispatch_selection(
-    selection: Option<&crate::trait_dispatch::TraitDispatchSelection>,
-    identity: &PortableIdentity<'_>,
-    hasher: &mut impl Hasher,
-) {
-    match selection {
-        None => 0u8.hash(hasher),
-        Some(selection) => {
-            1u8.hash(hasher);
-            hash_trait_dispatch_selection(selection, identity, hasher);
-        }
-    }
-}
-
 /// Hashes the generic arguments and conformance sources selected for a call
 /// site. Lowering projects this product and never re-solves it.
 fn hash_call_specialization(specialization: Option<&crate::checker::analysis::CallSpecialization>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
@@ -3336,7 +3322,7 @@ fn hash_callable_reference_resolutions(
                     identity.ty(member.callable_type).hash(hasher);
                     member.conditional.hash(hasher);
                     hash_conditional_selected_call_capability(member.conditional_capability.as_ref(), identity, hasher);
-                    hash_optional_trait_dispatch_selection(member.trait_dispatch.as_ref(), identity, hasher);
+                    hash_trait_dispatch_site(member.trait_dispatch.as_ref(), identity, hasher);
                 }
             }
             CallableReferenceResolutionKind::Associated(associated) => {

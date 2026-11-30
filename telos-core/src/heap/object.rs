@@ -278,8 +278,8 @@ pub(crate) struct TraitFamilyDispatchEntry {
     pub caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
 }
 
-/// Exact Family evidence. Assumed acquisitions retain the caller environment
-/// identity and canonical requirement slot, never a frozen method.
+/// Exact or pattern-member Family trait evidence. Assumed and existential
+/// acquisitions retain provenance/view identity, never a frozen method.
 #[derive(Debug, Clone)]
 pub(crate) enum TraitFamilyDispatch {
     Selected(TraitFamilyDispatchEntry),
@@ -289,6 +289,7 @@ pub(crate) enum TraitFamilyDispatch {
         caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
         caller_conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     },
+    Existential(Arc<crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec>),
 }
 
 /// A bounded live-operation grant, not a retained implementation.
@@ -312,7 +313,7 @@ pub(crate) struct PatternFamilyPublicationLease {
     pub target_class: ClassId,
     pub pattern: telos_common::selector::SelectorPattern,
     pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
-    pub trait_dispatch: Box<[(u16, TraitFamilyDispatchEntry)]>,
+    pub trait_dispatch: Box<[(u16, TraitFamilyDispatch)]>,
 }
 
 #[derive(Debug, Clone, Copy)]
