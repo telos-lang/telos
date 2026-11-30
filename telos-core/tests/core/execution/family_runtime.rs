@@ -57,7 +57,105 @@ fn make_family_uses_explicit_exact_discriminator() {
             ..
         }
     )));
-    vm.run_compiled(&program).expect("family construction does not resolve target method");
+    vm.run_compiled(&program).expect("exact family acquires a valid live operation");
+}
+
+#[test]
+fn exact_family_retains_private_operation_authority_after_escape() {
+    let source = r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+  grant() -> Dynamic { &self.secret }
+}
+let vault = Vault()
+let family = vault.grant()
+let result = family.get()
+"#;
+    let (mut vm, module) = run_inline_module(source);
+    let result = vm.get_or_intern("result");
+    assert_eq!(vm.heap.module(module).get(result), Some(Value::int(42)));
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    vm.force_gc();
+    let getter = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(42));
+    let vault_name = vm.get_or_intern("vault");
+    let vault = vm.heap.module(module).get(vault_name).unwrap();
+    let secret = vm.get_or_intern("secret");
+    assert!(
+        vm.send_dynamic(vault, secret, &[]).is_err(),
+        "possession must not make the original receiver's secret public"
+    );
+}
+
+#[test]
+fn exact_family_activation_observes_replacement_without_freezing_method() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+  grant() -> Dynamic { &self.secret }
+}
+let vault = Vault()
+let family = vault.grant()
+"#,
+    );
+    let vault_name = vm.get_or_intern("vault");
+    let vault = vm.heap.module(module).get(vault_name).unwrap();
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    let getter = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(42));
+    let class = vault.class(&vm);
+    let selector = vm.get_or_intern("secret");
+    let mut replacement = MethodObject::new_primitive(Signature::new(selector, SignatureKind::Getter, 0), |_, _, _| Ok(Value::int(73)), class);
+    replacement.visibility = telos_core::method::MemberVisibility::Private;
+    let replacement = vm.heap.alloc(Object::Method(Box::new(replacement)));
+    vm.install_method_binding(class, selector, replacement).unwrap();
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(73));
+    assert!(vm.send_dynamic(vault, selector, &[]).is_err());
+}
+
+#[test]
+fn exact_family_acquires_only_one_rest_specialization() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Counter {
+  init Self() {}
+  private count(*items: Int) -> Int { items.size }
+  grant() -> Dynamic { &self.count(_, _) }
+}
+let counter = Counter()
+let family = counter.grant()
+let result = family(1, 2)
+"#,
+    );
+    let result = vm.get_or_intern("result");
+    assert_eq!(vm.heap.module(module).get(result), Some(Value::int(2)));
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    let call_one = vm.get_or_intern("call(_)");
+    assert!(vm.send_dynamic(family, call_one, &[Value::int(1)]).is_err());
+}
+
+#[test]
+fn exact_family_acquisition_rejects_private_operation_from_outside() {
+    let source = r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+}
+let vault = Vault()
+let leaked = &vault.secret
+"#;
+    // Either semantic rejection or runtime acquisition rejection is valid;
+    // successful construction is never valid.
+    if let Ok((mut vm, program, _)) = compile_inline(source) {
+        let error = vm.run_compiled(&program).expect_err("unauthorized exact acquisition must fail");
+        assert!(format!("{error:?}").contains("member.private_access"), "{error:?}");
+    }
 }
 
 #[test]
@@ -76,7 +174,7 @@ fn make_family_compiles_pattern_object_without_punctuation_heuristic() {
     assert!(pattern.is_some(), "pattern must be a first-class immutable heap object");
     assert!(chunk.code.iter().any(|opcode| matches!(
         opcode,
-        Bytecode::MakeFamily {
+        Bytecode::MakeAcquiredFamily {
             kind: FamilySpecKind::Pattern,
             ..
         }
@@ -331,13 +429,29 @@ fn method_family_reflection_exposes_snapshot_routes_without_allocation_access() 
 
 #[test]
 fn any_named_bound_family_prefers_method_shape_over_accessor_shapes() {
+    // Exercise the frozen snapshot router directly. The retired source-level
+    // Behavior >> pattern operation is not the ratified acquisition API.
     let (mut vm, module) = run_inline_module(
-        "class Source {\n  init Self() {}\n  mark -> Int = 1\n  mark() -> Int = 2\n  mark=(_ value: Int) -> Int = 3\n  mark(_ value: Int) -> Int = 4\n}\nlet source = Source()\nlet family = Source >> #mark(...)\nlet bound = family.bind(source)\nlet nullary = bound()\nlet unary = bound(9)\n",
+        "class Source {
+  init Self() {}
+  mark -> Int = 1
+  mark() -> Int = 2
+  mark=(_ value: Int) -> Int = 3
+  mark(_ value: Int) -> Int = 4
+}
+let source = Source()
+",
     );
-    let nullary = vm.heap.module(module).get(vm.interner.intern("nullary")).expect("nullary result should exist");
-    let unary = vm.heap.module(module).get(vm.interner.intern("unary")).expect("unary result should exist");
-    assert_eq!(nullary, Value::int(2));
-    assert_eq!(unary, Value::int(4));
+    let source_name = vm.get_or_intern("source");
+    let source = vm.heap.module(module).get(source_name).expect("source instance");
+    let class = source.class(&vm);
+    let pattern = vm.alloc_selector_pattern(SelectorPattern::try_decode_pattern("mark...").expect("any-named pattern"));
+    let family = behavior_extract(&mut vm, &Value::obj(class), &[Value::obj(pattern)]).expect("snapshot extraction");
+    let bound = method_family_bind(&mut vm, &family, &[source]).expect("snapshot binding");
+    let nullary = vm.get_or_intern("call()");
+    let unary = vm.get_or_intern("call(_)");
+    assert_eq!(vm.send_dynamic(bound, nullary, &[]).expect("nullary method"), Value::int(2));
+    assert_eq!(vm.send_dynamic(bound, unary, &[Value::int(9)]).expect("unary method"), Value::int(4));
 }
 
 #[test]
@@ -498,4 +612,130 @@ fn method_family_and_bound_receiver_are_gc_edges() {
     assert!(vm.heap.try_get(method).is_none());
     assert!(vm.heap.try_get(pattern).is_none());
     assert!(vm.heap.try_get(receiver).is_none());
+}
+
+#[test]
+fn broad_family_retains_only_acquired_private_operations_across_worlds() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+  private secret(_ value: Int) -> Int = value
+  grant() -> Dynamic { &self.secret... }
+}
+let vault = Vault()
+let family = vault.grant()
+let got = family.get()
+let called = family(19)
+"#,
+    );
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    let vault_name = vm.get_or_intern("vault");
+    let vault = vm.heap.module(module).get(vault_name).unwrap();
+    let getter = vm.get_or_intern("get()");
+    let call = vm.get_or_intern("call(_)");
+    let call_two = vm.get_or_intern("call(_,_)");
+    vm.force_gc();
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(42));
+    assert_eq!(vm.send_dynamic(family, call, &[Value::int(19)]).unwrap(), Value::int(19));
+    let class = vault.class(&vm);
+    let selector = vm.get_or_intern("secret");
+    let mut replacement = MethodObject::new_primitive(Signature::new(selector, SignatureKind::Getter, 0), |_, _, _| Ok(Value::int(73)), class);
+    replacement.visibility = telos_core::method::MemberVisibility::Private;
+    let replacement = vm.heap.alloc(Object::Method(Box::new(replacement)));
+    vm.install_method_binding(class, selector, replacement).unwrap();
+    assert_eq!(vm.send_dynamic(family, getter, &[]).unwrap(), Value::int(73));
+    let new_selector = vm.get_or_intern("secret(_,_)");
+    let mut new_method = MethodObject::new_primitive(Signature::new(new_selector, SignatureKind::Method(2), 2), |_, _, _| Ok(Value::int(99)), class);
+    new_method.visibility = telos_core::method::MemberVisibility::Private;
+    let new_method = vm.heap.alloc(Object::Method(Box::new(new_method)));
+    vm.install_method_binding(class, new_selector, new_method).unwrap();
+    let error = vm
+        .send_dynamic(family, call_two, &[Value::int(1), Value::int(2)])
+        .expect_err("late overload cannot extend acquired inventory");
+    assert!(format!("{error:?}").contains("acquired operation inventory"), "{error:?}");
+    assert!(vm.send_dynamic(vault, selector, &[]).is_err());
+}
+
+#[test]
+fn broad_family_preserves_symbolic_private_rest_domain() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Counter {
+  init Self() {}
+  private count(*items: Int) -> Int { items.size }
+  grant() -> Dynamic { &self.count(_, ...) }
+}
+let counter = Counter()
+let family = counter.grant()
+let result = family(1, 2)
+"#,
+    );
+    let result = vm.get_or_intern("result");
+    assert_eq!(vm.heap.module(module).get(result), Some(Value::int(2)));
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    let call_one = vm.get_or_intern("call(_)");
+    let call_three = vm.get_or_intern("call(_,_,_)");
+    let call_zero = vm.get_or_intern("call()");
+    assert_eq!(vm.send_dynamic(family, call_one, &[Value::int(1)]).unwrap(), Value::int(1));
+    assert_eq!(
+        vm.send_dynamic(family, call_three, &[Value::int(1), Value::int(2), Value::int(3)]).unwrap(),
+        Value::int(3)
+    );
+    assert!(
+        vm.send_dynamic(family, call_zero, &[]).is_err(),
+        "pattern remains a restriction on the symbolic rest domain"
+    );
+}
+
+#[test]
+fn empty_broad_family_does_not_gain_operations_after_acquisition() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+}
+let vault = Vault()
+let family: Dynamic = &vault.secret...
+"#,
+    );
+    let family_name = vm.get_or_intern("family");
+    let family = vm.heap.module(module).get(family_name).unwrap();
+    let getter = vm.get_or_intern("get()");
+    let error = vm.send_dynamic(family, getter, &[]).expect_err("inaccessible operation was never acquired");
+    assert!(format!("{error:?}").contains("acquired operation inventory"), "{error:?}");
+}
+
+#[test]
+fn static_family_materializes_aliases_and_distinct_allocations() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const first = &counter.count
+const second = &counter.count
+const alias = first
+let runtimeFirst: Dynamic = first
+let runtimeSecond: Dynamic = second
+let runtimeAlias: Dynamic = alias
+let result = runtimeAlias.get()
+"#,
+    );
+    let first_name = vm.get_or_intern("runtimeFirst");
+    let second_name = vm.get_or_intern("runtimeSecond");
+    let alias_name = vm.get_or_intern("runtimeAlias");
+    let result_name = vm.get_or_intern("result");
+    let first = vm.heap.module(module).get(first_name).unwrap();
+    let second = vm.heap.module(module).get(second_name).unwrap();
+    let alias = vm.heap.module(module).get(alias_name).unwrap();
+    assert_eq!(first, alias);
+    assert_ne!(first, second);
+    assert_eq!(vm.heap.module(module).get(result_name), Some(Value::int(42)));
+    vm.force_gc();
+    let getter = vm.get_or_intern("get()");
+    assert_eq!(vm.send_dynamic(first, getter, &[]).unwrap(), Value::int(42));
 }

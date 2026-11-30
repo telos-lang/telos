@@ -4,9 +4,10 @@ use std::sync::Arc;
 use telos_common::selector::SelectorSlot;
 use telos_core::bytecode::Bytecode;
 use telos_core::error::PhError;
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::modules::compile::{EntrySelection, ProgramCompileError, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
+use telos_semantic::diagnostic::DiagnosticCode;
 
 fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();
@@ -70,30 +71,23 @@ let ctor = &Option<Int>::Some(_)
 }
 
 #[test]
-fn data_and_const_data_component_references_reify_and_execute_at_runtime() {
+fn data_and_const_data_getter_references_reify_and_execute_at_runtime() {
     let source = r#"
 data PlainVersion(_ major: Int, minor: Int)
 const data ConstVersion(_ major: Int, minor: Int)
 
 let plain = PlainVersion(1, minor: 2)
 let plainBound = &plain.major
-let plainAssoc = &PlainVersion::minor
 let plainFromBound = plainBound.value + plainBound.get()
-let plainFromAssoc = plainAssoc(plain)
+let plainFromGetters = plain.major + plain.minor
 
 let cver = ConstVersion(3, minor: 4)
 let constBound = &cver.minor
-let constAssoc = &ConstVersion::major
 let constFromBound = constBound.value + constBound.get()
-let constFromAssoc = constAssoc(cver)
+let constFromGetters = cver.major + cver.minor
 "#;
-    let (vm, module) = run_inline(source).expect("component references should execute");
-    for (name, expected) in [
-        ("plainFromBound", 2),
-        ("plainFromAssoc", 2),
-        ("constFromBound", 8),
-        ("constFromAssoc", 3),
-    ] {
+    let (vm, module) = run_inline(source).expect("generated getter references should execute");
+    for (name, expected) in [("plainFromBound", 2), ("plainFromGetters", 3), ("constFromBound", 8), ("constFromGetters", 7)] {
         assert_eq!(
             vm.heap.module(module).get(vm.interner.find(name).expect("binding symbol")),
             Some(Value::int(expected)),
@@ -101,28 +95,23 @@ let constFromAssoc = constAssoc(cver)
         );
     }
 
-    let assoc_only = r#"
-data PlainVersion(_ major: Int, minor: Int)
-let reader = &PlainVersion::major
+    let associated_components = r#"
+data PlainVersion(_ major: Int)
+let missingLookup = PlainVersion::major
+let missingReference = &PlainVersion::major
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(assoc_only)))
-        .expect("associated component reference should compile");
-    let spec = program.modules[&program.entry]
-        .lowering
-        .callable_references
-        .values()
-        .next()
-        .expect("component reference lowering");
-    let telos_core::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeDataComponentThunk {
-        component,
-        logical_index,
-    } = spec
-    else {
-        panic!("expected component thunk lowering, got {spec:?}");
+    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(associated_components)))
+        .expect_err("data components must not become associated values or callable references");
+    let ProgramCompileError::Semantic(diagnostics) = error else {
+        panic!("expected associated-member semantic diagnostics, got {error:?}");
     };
-    assert_eq!(component.owner.name.as_ref(), "PlainVersion");
-    assert_eq!(component.index, 0);
-    assert_eq!(*logical_index, 0);
+    let associated_member_missing = diagnostics
+        .by_module
+        .values()
+        .flatten()
+        .filter(|diagnostic| diagnostic.code == DiagnosticCode::AssociatedFamilyMissing)
+        .count();
+    assert_eq!(associated_member_missing, 2, "both associated forms should be rejected: {diagnostics:#?}");
 }
 
 #[test]

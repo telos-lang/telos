@@ -1,8 +1,8 @@
 // area: family
 // spec: docs/spec/callables/family.md §1 and §3
 // status: PASS
-// Family construction never probes the receiver. A missing exact getter can
-// still be called through a receiver-side doesNotUnderstand hook.
+// Ordinary receiver-side doesNotUnderstand remains available for ordinary sends.
+// This case does not acquire a Family.
 
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message

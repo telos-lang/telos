@@ -961,6 +961,7 @@ impl VM {
         // WORLD-PROOF-STABLE: an escaped continuation's retained result bound
         // must survive this publication.
         self.validate_continuation_dependencies(target_class, selector, method)?;
+        self.validate_family_publication(target_class, selector, method)?;
         if let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(method).route.as_deref() {
             let (rank, arm_count) = (usize::from(arm.rank), usize::from(arm.arm_count));
             return self.install_route_arm(target_class, selector, method, rank, arm_count);
@@ -3646,16 +3647,32 @@ impl VM {
                             crate::heap::FamilySpec::Pattern(pattern)
                         }
                     };
-                    let recv = self.stack.pop().unwrap();
+                    let recv = *self
+                        .stack
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("stack underflow in MakeFamily".into()))?;
+                    let dispatch_world = self.capture_dispatch_world();
+                    let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &[], &dispatch_world)?;
+                    self.stack.pop();
                     let family = Object::Family(crate::heap::FamilyObject {
                         receiver: recv,
                         spec: family_spec,
+                        exact_authority,
+                        pattern_authority: None,
                         conditional: Arc::from([]),
                     });
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
-                Bytecode::MakeConditionalFamily { spec, kind, conditional } => {
+                Bytecode::MakeConditionalFamily { spec, kind, .. } | Bytecode::MakeAcquiredFamily { spec, kind, .. } => {
+                    let (conditional, inventory) = match opcode {
+                        Bytecode::MakeConditionalFamily { conditional, .. } => (Some(conditional), None),
+                        Bytecode::MakeAcquiredFamily { inventory, .. } => {
+                            let descriptor = &callable.chunk.executable_semantics.acquired_family_descriptors[inventory as usize];
+                            (descriptor.conditional, Some(descriptor.members.clone()))
+                        }
+                        _ => unreachable!(),
+                    };
                     let spec_value = callable.chunk.constants[spec as usize];
                     let family_spec = match kind {
                         crate::bytecode::FamilySpecKind::Exact => {
@@ -3679,12 +3696,9 @@ impl VM {
                         .last()
                         .ok_or(RuntimeError::Internal("stack underflow in MakeConditionalFamily".into()))?;
                     let dispatch_world = self.capture_dispatch_world();
-                    let entries = callable
-                        .chunk
-                        .executable_semantics
-                        .conditional_family_descriptor(conditional)
-                        .entries
-                        .iter()
+                    let entries = conditional
+                        .into_iter()
+                        .flat_map(|index| callable.chunk.executable_semantics.conditional_family_descriptor(index).entries.iter())
                         .map(|entry| {
                             let declaring_class = self.resolve_declaration_class(&entry.declaring_owner)?;
                             let declaring_class = if entry.side == telos_semantic::identity::DispatchSide::Class {
@@ -3714,10 +3728,16 @@ impl VM {
                             })
                         })
                         .collect::<PhResult<Vec<_>>>()?;
+                    let pattern_authority = inventory
+                        .map(|members| self.acquire_pattern_family_authority(recv, family_spec, members, &entries, &dispatch_world))
+                        .transpose()?;
+                    let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &entries, &dispatch_world)?;
                     self.stack.pop();
                     let family = Object::Family(crate::heap::FamilyObject {
                         receiver: recv,
                         spec: family_spec,
+                        exact_authority,
+                        pattern_authority,
                         conditional: Arc::from(entries.into_boxed_slice()),
                     });
                     let family_id = self.heap.alloc(family);
@@ -4800,10 +4820,7 @@ impl VM {
                         }
                         crate::modules::semantic_lowering::ExecutableFamilyTarget::DataComponent { logical_index, .. } => {
                             if argc != 1 {
-                                return Err(RuntimeError::Message(format!(
-                                    "data component associated family expects 1 argument, got {argc}"
-                                ))
-                                .into());
+                                return Err(RuntimeError::Message(format!("data component associated family expects 1 argument, got {argc}")).into());
                             }
                             let logical_index = *logical_index;
                             let receiver = self.pop()?;

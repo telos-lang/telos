@@ -407,19 +407,17 @@ fn values() {
 
 #[test]
 fn family() {
-    // Current Family semantics (`docs/spec/callables/family.md` §§1–5):
-    // bound exact getter/nullary/method/setter references retain selector
-    // identity, structural patterns route live overload shapes, class-side
-    // and inherited receivers remain bound, and a receiver-side
-    // `doesNotUnderstand` can handle a missing exact route.
+    // Live bound Family references retain selector identity and dispatch
+    // in the current world. The corpus also exercises legacy reflection
+    // and ordinary (non-Family) doesNotUnderstand sends.
     support::check_pass("family");
 }
 
 #[test]
 fn family_negative() {
-    // Current Family negatives: exact and pattern construction defers missing
-    // route errors until call time, exact Families reject incompatible call
-    // shapes, and missing pattern routes reach ordinary dNU.
+    // Exact acquisition rejects absent operations; incompatible activation
+    // shapes fail independently. Pattern cases still cover the legacy
+    // runtime lane pending canonical acquired-inventory transport.
     support::check_negative("family/negative");
 }
 

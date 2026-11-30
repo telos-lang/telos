@@ -151,6 +151,7 @@ fn remap_static_constant_data_recipes(
                     remap(component, pool_id);
                 }
             }
+            D::BoundFamily { receiver, .. } => remap(Arc::make_mut(receiver), pool_id),
             D::LayoutSlot { dynamic_type, .. } => {
                 if let Some(exact) = dynamic_type {
                     *exact = remap_runtime_type_ref(*exact, pool_id);

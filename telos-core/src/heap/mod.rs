@@ -884,3 +884,5 @@ mod gc_stress_tests {
         assert_eq!(parse_gc_stress_interval(Some("100")), Some(100));
     }
 }
+
+pub(crate) use object::{ExactFamilyAuthority, PatternFamilyAuthority, PatternFamilyPublicationLease};

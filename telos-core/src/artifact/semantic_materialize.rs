@@ -192,6 +192,29 @@ impl<'a> SemanticPoolRelocator<'a> {
             });
         }
 
+        for row in &self.source.acquired_families {
+            let members = row
+                .members
+                .iter()
+                .map(|member| {
+                    let selector = Selector::try_decode_exact(&member.selector).map_err(|e| internal(e.to_string()))?;
+                    let domain = if member.positional_rest || member.labeled_rest {
+                        telos_common::selector::SelectorDomain::with_rest(selector, member.positional_rest, member.labeled_rest)
+                    } else {
+                        telos_common::selector::SelectorDomain::exact(selector)
+                    };
+                    Ok(crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember {
+                        callable: from_stable_callable(&member.callable).map_err(internal)?,
+                        domain,
+                    })
+                })
+                .collect::<PhResult<Vec<_>>>()?;
+            output.acquired_family_descriptors.push(crate::chunk::AcquiredFamilyDescriptor {
+                members: Arc::from(members.into_boxed_slice()),
+                conditional: row.conditional,
+            });
+        }
+
         output.family_operations = self.source.family_operations.iter().map(family_operation).collect();
 
         for row in self.source.family_candidate_sets.clone() {

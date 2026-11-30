@@ -82,6 +82,7 @@ pub(crate) fn project_semantic_pool(
         associated_target_caches: _,
         family_descriptors: _,
         conditional_family_descriptors: _,
+        acquired_family_descriptors: _,
         family_operations: _,
         family_candidate_sets: _,
         trait_invocations: _,
@@ -196,6 +197,21 @@ pub(crate) fn project_semantic_pool(
             });
         }
         project.output.conditional_families.push(PortableConditionalFamilyV1 { entries });
+    }
+    for descriptor in &source.acquired_family_descriptors {
+        project.output.acquired_families.push(PortableAcquiredFamilyV1 {
+            members: descriptor
+                .members
+                .iter()
+                .map(|member| PortableAcquiredFamilyMemberV1 {
+                    callable: to_stable_callable(&member.callable),
+                    selector: member.domain.fixed().encode(),
+                    positional_rest: member.domain.positional_rest(),
+                    labeled_rest: member.domain.labeled_rest(),
+                })
+                .collect(),
+            conditional: descriptor.conditional,
+        });
     }
     project.output.family_operations = source.family_operations.iter().map(portable_operation).collect();
     for candidates in &source.family_candidate_sets {
@@ -1909,6 +1925,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         associated_targets: Vec::new(),
         family_descriptors: Vec::new(),
         conditional_families: Vec::new(),
+        acquired_families: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
@@ -1952,7 +1969,7 @@ fn portable_layout(layout: &crate::product::ProductLayoutSpec) -> PortableProduc
     }
 }
 
-fn portable_operation(operation: &telos_semantic::types::family::FamilyOperationShape) -> PortableFamilyOperationV1 {
+pub(crate) fn portable_operation(operation: &telos_semantic::types::family::FamilyOperationShape) -> PortableFamilyOperationV1 {
     use telos_common::selector::{SelectorKind, SelectorSlot};
     PortableFamilyOperationV1 {
         kind: match operation.kind {

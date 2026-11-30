@@ -189,3 +189,52 @@ let result = family(7)
         .expect("result binding");
     assert_eq!(result, Value::int(7));
 }
+
+#[test]
+fn bound_family_lowering_retains_admitted_declarations_and_symbolic_rest() {
+    use telos_common::selector::Selector;
+    use telos_core::modules::semantic_lowering::CallableReferenceLoweringSpec;
+    let source = r#"
+class Router {
+  route -> Int = 0
+  route(*items: Int) -> Int { items.size }
+}
+let router = Router()
+let broad = &router.route...
+let exact = &router.route(_, _)
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("source should analyze");
+    let lowering = &program.modules[&program.entry].lowering;
+    let selector = |text| Selector::try_decode_exact(text).unwrap();
+    let broad = lowering
+        .callable_references
+        .iter()
+        .find(|(site, _)| &source[site.range.start..site.range.end] == "&router.route...")
+        .unwrap()
+        .1;
+    let exact = lowering
+        .callable_references
+        .iter()
+        .find(|(site, _)| &source[site.range.start..site.range.end] == "&router.route(_, _)")
+        .unwrap()
+        .1;
+    let CallableReferenceLoweringSpec::MakeBoundFamily { admitted_members, .. } = broad else {
+        panic!("broad acquisition must lower to Family");
+    };
+    assert_eq!(admitted_members.len(), 2);
+    let getter = admitted_members.iter().find(|m| m.domain.fixed().kind == SelectorKind::Getter).unwrap();
+    assert!(getter.domain.contains(&selector("route")));
+    let method = admitted_members.iter().find(|m| m.domain.fixed().kind == SelectorKind::Method).unwrap();
+    assert!(method.domain.positional_rest());
+    assert!(!method.domain.labeled_rest());
+    assert!(method.domain.contains(&selector("route(_,_,_)")));
+    assert!(!method.domain.contains(&selector("route(label)")));
+    let CallableReferenceLoweringSpec::MakeBoundFamily { admitted_members, .. } = exact else {
+        panic!("exact acquisition must lower to Family");
+    };
+    assert_eq!(admitted_members.len(), 1);
+    assert!(!admitted_members[0].domain.positional_rest());
+    assert!(admitted_members[0].domain.contains(&selector("route(_,_)")));
+    assert!(!admitted_members[0].domain.contains(&selector("route(_)")));
+    assert_eq!(admitted_members[0].callable, method.callable);
+}

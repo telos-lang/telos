@@ -462,6 +462,8 @@ pub struct VM {
     /// contents after the last send/fiber lease drops; GC upgrades live entries
     /// only long enough to trace their retained method/route handles.
     pub(crate) retired_dispatch_worlds: Vec<Weak<dispatch_world::DispatchWorld>>,
+    /// Weak publication dependencies owned by live pattern Family values.
+    pub(crate) family_publication_leases: Vec<Weak<crate::heap::PatternFamilyPublicationLease>>,
     /// Live **open** upvalue cells keyed by absolute value-stack index.
     ///
     /// Realizes the Lua-style shared-cell rule

@@ -236,6 +236,8 @@ pub(crate) struct ValidatedExecutableImage {
     /// Certified typed route arm of each method constant a `RouteArm`
     /// instruction marks, keyed by image constant index.
     route_arms: BTreeMap<u32, CertifiedRouteArmRef>,
+    /// Static getter bindings recertified in the receiving semantic generation.
+    static_getters: BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef>,
     /// Validated executable attribute payload (hidden layouts, chains, P5, P4.2, reflection).
     attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
 }
@@ -253,6 +255,10 @@ pub(crate) struct CertifiedRouteArmRef {
 }
 
 impl ValidatedExecutableImage {
+    pub(crate) fn static_getters(&self) -> &BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef> {
+        &self.static_getters
+    }
+
     pub(crate) fn image(&self) -> &ExecutableImageV1 {
         &self.image
     }
@@ -286,7 +292,7 @@ impl ValidatedExecutableImage {
     }
 }
 
-#[cfg_attr(test, derive(Default))]
+#[derive(Default)]
 struct ExecutableValidationContext<'a> {
     snapshot: Option<&'a telos_semantic::SemanticSnapshot>,
     linked_modules: BTreeMap<StableModuleRef, &'a LinkedModule>,
@@ -516,7 +522,7 @@ impl<'a> ExecutableValidationContext<'a> {
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
-        EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15,
+        EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -531,6 +537,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V13
             | EXECUTABLE_SCHEMA_V14
             | EXECUTABLE_SCHEMA_V15
+            | EXECUTABLE_SCHEMA_V16
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -626,7 +633,33 @@ pub(crate) fn validate_package_executable_image(
     // can seed the compiler-certified diagnostic product before initializer
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
+    if image.requires_executable_schema_v16() {
+        let mut context = ExecutableValidationContext {
+            snapshot: Some(snapshot),
+            ..Default::default()
+        };
+        context.class_declarations.extend(
+            snapshot
+                .declarations
+                .iter()
+                .filter(|(_, info)| info.class_object_type.is_some())
+                .map(|(id, _)| to_stable_declaration(id)),
+        );
+        for (id, info) in snapshot.enum_semantics.enums.iter() {
+            context.class_declarations.insert(to_stable_declaration(id));
+            for variant in info.variants.iter() {
+                let stable = to_stable_variant(variant);
+                context.variants.insert(stable.clone());
+                if let Some(info) = snapshot.enum_semantics.variant_info(variant) {
+                    context.variant_field_counts.insert(stable, info.fields.len());
+                }
+            }
+        }
+        let activations = collect_executable_provenance(&image, &context, false)?;
+        validate_acquired_family_sites(&image, snapshot, &activations)?;
+    }
     Ok(ValidatedExecutableImage {
+        static_getters: certify_static_getters(snapshot, &image)?,
         image,
         route_arms,
         attributes: None,
@@ -685,12 +718,14 @@ pub(crate) fn validate_executable_image(
     validate_prototypes(&image, &context)?;
     validate_method_recipes(&image)?;
     validate_detached_methods(&image, &context)?;
-    validate_executable_provenance(&image, &context)?;
+    let activations = collect_executable_provenance(&image, &context, true)?;
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
+    validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
     Ok(ValidatedExecutableImage {
+        static_getters: certify_static_getters(formal_image.snapshot(), &image)?,
         image,
         route_arms,
         attributes: None,
@@ -1831,6 +1866,184 @@ fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<
     sets
 }
 
+fn certify_static_getters(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    image: &ExecutableImageV1,
+) -> Result<BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef>, ExecutableValidationError> {
+    use telos_semantic::metadata::stable_identity::to_stable_module;
+    use telos_semantic::static_value::StaticValueData;
+    let modules: BTreeSet<_> = snapshot.static_constants().iter().filter_map(|(id, product)| {
+        matches!(snapshot.static_values().get(product.value?), Ok(StaticValueData::BoundFamily(_))).then_some(id.module())
+    }).collect();
+    let mut getters = BTreeMap::new();
+    for module in modules {
+        let stable = to_stable_module(module);
+        if image.modules.iter().any(|row| row.identity == stable) {
+            getters.extend(telos_semantic::static_constant::getter::certified_static_getter_constants(module, snapshot)
+                .map_err(|reason| ExecutableValidationError::PackageAuthority(format!("static getter in {module}: {reason}")))?);
+        }
+    }
+    Ok(getters)
+}
+
+/// Recertify acquisition inventory against the checked source expression, not
+/// merely against a catalog of existing callable identities. The prototype's
+/// lexical owner and source span must select the same pattern and every member
+/// (including exact rest lanes) as canonical semantic lowering.
+fn validate_acquired_family_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
+    use telos_compiler_artifact::executable::semantic::PortableAcquiredFamilyMemberV1;
+    use telos_semantic::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
+    use telos_semantic::identity::SourceOwner;
+    use telos_semantic::metadata::stable_identity::from_stable_module;
+
+    if !image.requires_executable_schema_v16() {
+        return Ok(());
+    }
+
+    // Index only actual acquisition-bearing modules, avoiding a full scan
+    // of their semantic expression tables for each emitted instruction.
+    let mut modules = BTreeSet::new();
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeAcquiredFamily { .. })) {
+            let module = prototype_module(image, index)?;
+            modules.insert(from_stable_module(module).map_err(ExecutableValidationError::PackageAuthority)?);
+        }
+    }
+    let mut sites = BTreeMap::<_, Vec<_>>::new();
+    for (callable, analysis) in snapshot.executable_analyses() {
+        let module = callable.owner.module();
+        if !modules.contains(module) {
+            continue;
+        }
+        for (expression, resolution) in analysis.callable_reference_resolutions.iter() {
+            let CallableReferenceResolutionKind::BoundFamily {
+                spec: BehavioralFamilySpec::Pattern(_),
+                ..
+            } = &resolution.kind
+            else {
+                continue;
+            };
+            let Some(expression) = analysis.expressions.get(expression) else {
+                continue;
+            };
+            sites
+                .entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
+                .or_default()
+                .push((callable, analysis, resolution));
+        }
+    }
+
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeAcquiredFamily { .. })) {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        // Method bodies are nested transport prototypes, not lexical
+        // children of the initializer. The installation/closure CFG proves
+        // the actual callable or module activation authority.
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        let mut used_inventories = BTreeSet::new();
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::MakeAcquiredFamily {
+                spec,
+                kind: PortableFamilyKindV1::Pattern,
+                inventory,
+            } = op
+            else {
+                continue;
+            };
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "acquired family inventory",
+                detail: detail.to_owned(),
+            };
+            if !used_inventories.insert(*inventory) {
+                return Err(invalid("acquisition inventory is reused by another instruction"));
+            }
+            let portable = &pool.acquired_families[*inventory as usize];
+            let constant = prototype.constants[*spec as usize];
+            let ConstantRecipeV1::SelectorPattern { pattern } = &image.constants[constant.0 as usize] else {
+                return Err(invalid("missing selector pattern"));
+            };
+            let pattern = super::materialize::portable_selector_pattern(pattern.clone()).map_err(|_| invalid("invalid selector pattern"))?;
+            let span = &prototype.spans[instruction];
+            let candidates = sites
+                .get(&(module.clone(), span.start, span.end))
+                .ok_or_else(|| invalid("no checked Family acquisition at this source site"))?;
+            let mut matching = candidates.iter().filter(|(callable, analysis, _)| match lexical {
+                Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(callable) == *owner,
+                Some(ProvenanceFact::Exact(None)) => {
+                    matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                        || callable.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+                }
+                _ => false,
+            });
+            let (_, _, resolution) = matching
+                .next()
+                .ok_or_else(|| invalid("Family acquisition does not belong to the prototype's lexical owner"))?;
+            if matching.next().is_some() {
+                return Err(invalid("ambiguous checked Family acquisition site"));
+            }
+            let CallableReferenceResolutionKind::BoundFamily { spec, members, .. } = &resolution.kind else {
+                unreachable!()
+            };
+            if spec != &BehavioralFamilySpec::Pattern(pattern) {
+                return Err(invalid("selector pattern disagrees with checked acquisition"));
+            }
+            let expected = crate::modules::semantic_lowering::project_acquired_family_members(spec, members, snapshot)
+                .map_err(|_| invalid("checked acquisition inventory cannot be projected"))?;
+            let expected = expected
+                .iter()
+                .map(|member| PortableAcquiredFamilyMemberV1 {
+                    callable: to_stable_callable(&member.callable),
+                    selector: member.domain.fixed().encode(),
+                    positional_rest: member.domain.positional_rest(),
+                    labeled_rest: member.domain.labeled_rest(),
+                })
+                .collect::<Vec<_>>();
+            if portable.members != expected {
+                return Err(invalid("acquisition inventory disagrees with checked member identities or domains"));
+            }
+
+            let conditional_members = members
+                .iter()
+                .filter_map(|member| member.conditional.as_ref().map(|selection| (member, selection)))
+                .collect::<Vec<_>>();
+            let conditional = portable.conditional.map(|index| &pool.conditional_families[index as usize]);
+            if conditional_members.len() != conditional.map_or(0, |row| row.entries.len()) || conditional_members.is_empty() != conditional.is_none() {
+                return Err(invalid("conditional fallback inventory disagrees with checked acquisition"));
+            }
+            if let Some(conditional) = conditional {
+                for ((member, selection), entry) in conditional_members.iter().zip(&conditional.entries) {
+                    if entry.operation != super::semantic::portable_operation(&member.operation)
+                        || entry.selector != selection.callable.selector.encode()
+                        || entry.declaring_owner != to_stable_declaration(&selection.declaring_owner)
+                        || entry.side != telos_semantic::metadata::stable_identity::to_stable_dispatch_side(selection.side)
+                        || entry.call_environment.is_none()
+                        || !image
+                            .detached_methods
+                            .iter()
+                            .any(|method| method.callable == to_stable_callable(&selection.callable) && method.method_constant == entry.fallback_method)
+                    {
+                        return Err(invalid("conditional fallback identity disagrees with checked acquisition"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Certifies every portable typed route instruction against the route sets
 /// the semantic snapshot formed, and returns the source callable realized by
 /// each marked arm method.
@@ -2224,6 +2437,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::AssociatedTarget
         | OperandDomainV1::CallEnvironment
         | OperandDomainV1::ConditionalFamily
+        | OperandDomainV1::AcquiredFamily
         | OperandDomainV1::DataConstruction
         | OperandDomainV1::DataDeclaration
         | OperandDomainV1::DataTarget
@@ -2599,7 +2813,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(0, 0))
         }
-        I::MakeFamily { .. } | I::MakeConditionalFamily { .. } | I::PackExistential { .. } => {
+        I::MakeFamily { .. } | I::MakeConditionalFamily { .. } | I::MakeAcquiredFamily { .. } | I::PackExistential { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -3353,7 +3567,16 @@ struct PrototypeProvenanceEffects {
     class_allocations: Vec<(StableDeclarationRef, InstructionSite)>,
 }
 
+#[cfg(test)]
 fn validate_executable_provenance(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
+    collect_executable_provenance(image, context, true).map(|_| ())
+}
+
+fn collect_executable_provenance(
+    image: &ExecutableImageV1,
+    context: &ExecutableValidationContext<'_>,
+    full_validation: bool,
+) -> Result<Vec<Option<PrototypeActivationProvenance>>, ExecutableValidationError> {
     let roles = classify_prototype_activation_roles(image)?;
     let mut activations = vec![None::<PrototypeActivationProvenance>; image.prototypes.len()];
     let mut pending = std::collections::VecDeque::new();
@@ -3445,7 +3668,7 @@ fn validate_executable_provenance(image: &ExecutableImageV1, context: &Executabl
         let activation = activations[prototype_index]
             .clone()
             .unwrap_or_else(|| activation_with_unknown_captures(prototype, ProvenanceFact::Unknown));
-        let effects = analyze_prototype_provenance(image, context, prototype_index, prototype, &activation, roles[prototype_index])?;
+        let effects = analyze_prototype_provenance(image, context, prototype_index, prototype, &activation, roles[prototype_index], full_validation)?;
 
         for (declaration, site) in effects.class_allocations {
             class_allocations.entry(declaration).or_default().insert(site);
@@ -3488,7 +3711,9 @@ fn validate_executable_provenance(image: &ExecutableImageV1, context: &Executabl
         }
     }
 
-    validate_forwarded_conformance_authority(image, context, &activations)?;
+    if full_validation {
+        validate_forwarded_conformance_authority(image, context, &activations)?;
+    }
 
     for installation in installs_by_method.values() {
         if let InstallationTarget::Class {
@@ -3520,7 +3745,7 @@ fn validate_executable_provenance(image: &ExecutableImageV1, context: &Executabl
         }
     }
 
-    Ok(())
+    Ok(activations)
 }
 
 fn installation_callable(route: &InstallationRoute) -> StableCallableRef {
@@ -3679,6 +3904,7 @@ fn analyze_prototype_provenance(
     prototype: &PortablePrototypeV1,
     activation: &PrototypeActivationProvenance,
     activation_roles: PrototypeActivationRoles,
+    full_validation: bool,
 ) -> Result<PrototypeProvenanceEffects, ExecutableValidationError> {
     use PortableInstructionV1 as I;
 
@@ -3908,10 +4134,10 @@ fn analyze_prototype_provenance(
                     prove_variant_method_installation(image, context, prototype_index, instruction_index, method_value, variant, selector)?;
                 effects.installations.push((route, body, site, authority));
             }
-            I::GetField { operand0 } | I::GetFieldChecked { operand0, .. } => {
+            I::GetField { operand0 } | I::GetFieldChecked { operand0, .. } if full_validation => {
                 validate_field_receiver(image, context, prototype_index, instruction_index, operand0, state.values.last())?;
             }
-            I::SetField { operand0 } => {
+            I::SetField { operand0 } if full_validation => {
                 validate_field_receiver(
                     image,
                     context,
@@ -4718,6 +4944,7 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::AssociatedTarget => pool.associated_targets.len(),
         OperandDomainV1::CallEnvironment => pool.call_environments.len(),
         OperandDomainV1::ConditionalFamily => pool.conditional_families.len(),
+        OperandDomainV1::AcquiredFamily => pool.acquired_families.len(),
         OperandDomainV1::DataConstruction => pool.data_constructions.len(),
         OperandDomainV1::DataDeclaration => pool.data_specs.len(),
         OperandDomainV1::DataTarget => pool.data_targets.len(),
@@ -4766,6 +4993,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::ClosureTemplateConstant => "closure-template constant",
         OperandDomainV1::Component => "component ordinal",
         OperandDomainV1::ConditionalFamily => "conditional-family reference",
+        OperandDomainV1::AcquiredFamily => "acquired-family reference",
         OperandDomainV1::Constant => "constant-pool reference",
         OperandDomainV1::Count => "count operand",
         OperandDomainV1::DataConstruction => "data-construction reference",
@@ -5109,6 +5337,11 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                 if let Some(target) = &candidate.target {
                     validate_invocation_target(pool_index, "family candidate", row, pool, context, target)?;
                 }
+            }
+        }
+        for (row, family) in pool.acquired_families.iter().enumerate() {
+            for member in &family.members {
+                require_p7_callable(context, pool_index, "acquired family member", row, &member.callable)?;
             }
         }
         for (row, family) in pool.conditional_families.iter().enumerate() {
@@ -6883,6 +7116,7 @@ mod tests {
             associated_targets: vec![],
             family_descriptors: vec![],
             conditional_families: vec![],
+            acquired_families: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -6935,6 +7169,7 @@ mod tests {
             associated_targets: vec![],
             family_descriptors: vec![],
             conditional_families: vec![],
+            acquired_families: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],
@@ -7710,6 +7945,7 @@ mod tests {
             associated_targets: vec![],
             family_descriptors: vec![],
             conditional_families: vec![],
+            acquired_families: Vec::new(),
             family_operations: vec![],
             family_candidate_sets: vec![],
             trait_invocations: vec![],

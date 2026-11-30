@@ -100,6 +100,8 @@ impl VM {
             // themselves; entries that still upgrade correspond to an external
             // send/fiber Arc lease and must trace that world's heap handles.
             retired_dispatch_worlds,
+            // Weak leases do not root the Family or its receiver.
+            family_publication_leases: _,
             // A bilateral operator may retain an older immutable world across
             // candidate frames and fiber suspension. It is execution authority
             // and therefore roots every method/route handle in that world.

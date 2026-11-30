@@ -117,6 +117,11 @@ impl Compiler<'_> {
                     labeled: checked_product_count("attribute configuration Pack labels", labeled.len(), range)?,
                 }
             }
+            D::BoundFamily { .. } => {
+                return Err(CompilerError::Message(
+                    "identity-bearing Family is not an attribute configuration descriptor".into(),
+                ));
+            }
             D::LayoutSlot {
                 application,
                 key,

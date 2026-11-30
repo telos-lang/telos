@@ -155,13 +155,38 @@ impl<'vm> Compiler<'vm> {
             .ok_or(CompilerError::CallableReferenceNotLoweredYet(expr.range))?;
 
         match spec {
-            CallableReferenceLoweringSpec::MakeBoundFamily { spec, conditional_members } => {
+            CallableReferenceLoweringSpec::MakeBoundFamily {
+                spec,
+                conditional_members,
+                admitted_members,
+            } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
                 self.compile_expr((**receiver).clone())?;
                 let (spec_idx, kind) = self.compile_behavioral_family_spec(&spec, expr.range)?;
-                if conditional_members.is_empty() {
+                if matches!(spec, BehavioralFamilySpec::Pattern(_)) {
+                    let conditional = if conditional_members.is_empty() {
+                        None
+                    } else {
+                        Some(self.compile_conditional_family_descriptor(&conditional_members, expr.range)?)
+                    };
+                    let inventory = self.functions.last_mut().unwrap().chunk.executable_semantics.add_acquired_family_descriptor(
+                        crate::chunk::AcquiredFamilyDescriptor {
+                            members: Arc::from(admitted_members),
+                            conditional,
+                        },
+                        expr.range,
+                    )?;
+                    self.emit(
+                        Bytecode::MakeAcquiredFamily {
+                            spec: spec_idx,
+                            kind,
+                            inventory,
+                        },
+                        expr.range,
+                    );
+                } else if conditional_members.is_empty() {
                     self.emit(Bytecode::MakeFamily { spec: spec_idx, kind }, expr.range);
                 } else {
                     let conditional_idx = self.compile_conditional_family_descriptor(&conditional_members, expr.range)?;

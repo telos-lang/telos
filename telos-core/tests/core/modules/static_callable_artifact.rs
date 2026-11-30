@@ -188,6 +188,7 @@ fn contains_proof_predicate(op: &telos_compiler_artifact::semantic::operational:
         Op::WriteLocal { value, .. }
         | Op::Unary { operand: value, .. }
         | Op::MemberProjection { target: value, .. }
+        | Op::BoundFamily { receiver: value, .. }
         | Op::ComponentProjection { target: value, .. } => contains_proof_predicate(value),
         Op::Binary { left, right, .. } => contains_proof_predicate(left) || contains_proof_predicate(right),
         Op::StaticApplication { arguments, .. }
@@ -202,6 +203,7 @@ fn contains_proof_predicate(op: &telos_compiler_artifact::semantic::operational:
         Op::Block { statements, result, .. } => statements.iter().any(contains_proof_predicate) || result.as_deref().is_some_and(contains_proof_predicate),
         Op::Return { value } => value.as_deref().is_some_and(contains_proof_predicate),
         Op::Call { receiver, arguments, .. } => receiver.as_deref().is_some_and(contains_proof_predicate) || arguments.iter().any(contains_proof_predicate),
+        Op::FamilyCall { family, arguments, .. } => contains_proof_predicate(family) || arguments.iter().any(contains_proof_predicate),
         Op::While { condition, body } => contains_proof_predicate(condition) || contains_proof_predicate(body),
         Op::Match { scrutinee, arms } => contains_proof_predicate(scrutinee) || arms.iter().any(|arm| contains_proof_predicate(&arm.body)),
         Op::Constant { .. }
@@ -785,10 +787,12 @@ const data ConstVersion(_ major: Int, minor: Int)
 impl ConstVersion {
   const sumRefs -> Int {
     let boundRef = &self.major
-    let assocRef = &ConstVersion::minor
-    boundRef.value + assocRef(self)
+    let secondBoundRef = &self.minor
+    boundRef.value + secondBoundRef.get()
   }
 }
+
+export PlainVersion, ConstVersion
 "#,
             ),
         ],
@@ -809,17 +813,19 @@ impl ConstVersion {
 from versions.main import PlainVersion, ConstVersion
 
 const cv = ConstVersion(1, minor: 2)
-const directConst = (&cv.major).value + (&ConstVersion::minor)(cv)
+const directConst = (&cv.major).value + (&cv.minor).get()
+const directGetter = cv.major + cv.minor
 const helperConst = ConstVersion(4, minor: 5).sumRefs
 
 let plain = PlainVersion(7, minor: 8)
 let plainBound = &plain.major
-let plainAssoc = &PlainVersion::minor
-let runtimeSum = plainBound.get() + plainAssoc(plain)
+let plainMinor = &plain.minor
+let runtimeSum = plainBound.get() + plainMinor.value
 
-print(directConst)
-print(helperConst)
-print(runtimeSum)
+System.print(directConst)
+System.print(directGetter)
+System.print(helperConst)
+System.print(runtimeSum)
 "#,
             ),
         ],
@@ -828,7 +834,7 @@ print(runtimeSum)
         build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
             .expect("build consumer package using imported component references without provider sources");
     let world = semantic_world(&consumer_artifact.bytes, &limits);
-    assert_static_constants_reduced(&world, &["directConst", "helperConst"]);
+    assert_static_constants_reduced(&world, &["directConst", "directGetter", "helperConst"]);
 
     std::fs::remove_dir_all(consumer.join("src")).expect("remove consumer sources");
     let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
@@ -838,5 +844,5 @@ print(runtimeSum)
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute source-free component-reference package chain");
-    assert_eq!(captured.bytes(), b"3\n9\n15\n");
+    assert_eq!(captured.bytes(), b"3\n3\n9\n15\n");
 }

@@ -200,7 +200,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for global in &module.globals {
                 trace_value(*global, push);
             }
-            for constant in module.static_constants.values() {
+            for constant in module.static_constants.values().chain(module.static_family_allocations.values()) {
                 trace_value(*constant, push);
             }
             for registration in &module.attribute_registrations {
@@ -441,6 +441,16 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             trace_value(family.receiver, push);
             if let super::object::FamilySpec::Pattern(pattern) = family.spec {
                 push(pattern);
+            }
+            if let Some(authority) = family.exact_authority {
+                for handle in [authority.access, authority.origin.module, authority.origin.package].into_iter().flatten() {
+                    push(handle);
+                }
+            }
+            if let Some(authority) = &family.pattern_authority {
+                for handle in [authority.access, authority.origin.module, authority.origin.package].into_iter().flatten() {
+                    push(handle);
+                }
             }
             for entry in family.conditional.iter() {
                 push(entry.declaring_class);

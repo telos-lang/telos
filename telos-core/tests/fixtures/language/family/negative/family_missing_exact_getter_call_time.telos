@@ -1,10 +1,8 @@
 // area: family/negative
-// spec: docs/spec/callables/family.md §1–3
+// spec: docs/spec/lang/dispatch/typed-callables.md (FAM-EXACT-PRESENT)
 // status: NEGATIVE
-// Exact Family construction does not probe the receiver. The missing nullary
-// method reaches ordinary doesNotUnderstand only when the Family is called.
+// A missing exact operation is rejected at acquisition, even without activation.
 
 class Foo {}
 let f = Foo()
 let g = &f.typo()
-System.print(g())

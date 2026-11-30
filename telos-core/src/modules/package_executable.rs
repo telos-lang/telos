@@ -918,7 +918,7 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             base.projects().as_ref(),
             &runtime_data_type_roots,
             &upstream_static_contracts,
-            true,
+            Some(executable.static_getters()),
         )
         .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact static-constant projection failed for {id}: {error}")))?;
         // Typed route arms are executable authority: the validator recertified

@@ -107,7 +107,7 @@ pub(crate) fn bootstrap_vm_with_output(
         .map_err(VmBootstrapError::Runtime)?;
     vm.install_semantic_metadata_bundle(Arc::clone(&artifact.metadata))
         .map_err(VmBootstrapError::Runtime)?;
-    project_universe_static_constants(&mut vm, artifact).map_err(VmBootstrapError::Runtime)?;
+    project_universe_static_constants(&mut vm, artifact, executable).map_err(VmBootstrapError::Runtime)?;
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     ExecutableMaterializer::new(&mut vm, executable)
@@ -129,7 +129,7 @@ pub(crate) fn bootstrap_vm_with_output(
     Ok(vm)
 }
 
-fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact) -> PhResult<()> {
+fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact, executable: &super::validate::ValidatedExecutableImage) -> PhResult<()> {
     let image = &artifact.formal_image;
     let snapshot = image.snapshot();
     let projects = image.modules().linked().universe.as_ref();
@@ -143,7 +143,7 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
             projects,
             &runtime_data_type_roots,
             &telos_semantic::static_value::EmptyStaticValueContractLookup,
-            true,
+            Some(executable.static_getters()),
         )
         .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
         let object = vm

@@ -256,6 +256,13 @@ pub struct ConditionalFamilyDescriptor {
     pub entries: Box<[ConditionalFamilyEntry]>,
 }
 
+/// A live acquisition inventory, separate from associated frozen Families.
+#[derive(Debug, Clone)]
+pub struct AcquiredFamilyDescriptor {
+    pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
+    pub conditional: Option<u16>,
+}
+
 /// Runtime descriptor for one `InvokeConditional` instruction. All constant
 /// and call-environment references remain owner-local to this Chunk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -435,6 +442,7 @@ pub struct ExecutableSemanticPool {
     pub associated_target_caches: Vec<Cell<Option<AssociatedTargetCache>>>,
     pub family_descriptors: Vec<Arc<ExecutableFamilyDescriptor>>,
     pub conditional_family_descriptors: Vec<ConditionalFamilyDescriptor>,
+    pub acquired_family_descriptors: Vec<AcquiredFamilyDescriptor>,
     pub family_operations: Vec<FamilyOperationShape>,
     pub family_candidate_sets: Vec<ExecutableFamilyCandidateSet>,
     /// Full source semantic invocation retained for portable artifact capture.
@@ -606,6 +614,15 @@ impl ExecutableSemanticPool {
 
     pub fn conditional_family_descriptor(&self, index: u16) -> &ConditionalFamilyDescriptor {
         &self.conditional_family_descriptors[index as usize]
+    }
+
+    pub fn add_acquired_family_descriptor(&mut self, descriptor: AcquiredFamilyDescriptor, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.acquired_family_descriptors.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "AcquiredFamilyDescriptor",
+            span,
+        })?;
+        self.acquired_family_descriptors.push(descriptor);
+        Ok(index)
     }
 
     pub fn add_family_operation(&mut self, operation: FamilyOperationShape, span: SourceRange) -> Result<u16, CompilerError> {

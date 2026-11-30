@@ -1,13 +1,15 @@
 //! Runtime materialization of canonical checked static-constant descriptors.
 
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::{ArrayObject, Object, VectorObject};
+use crate::heap::{ArrayObject, ObjRef, Object, VectorObject};
 use crate::modules::linkage::RuntimeStaticConstantRef;
 use crate::modules::semantic_lowering::{StaticConstantLoweringSpec, StaticConstantRuntimeDescriptor};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
 use telos_semantic::static_value::StaticInt;
+use telos_semantic::static_eval::StaticAllocationId;
+use std::collections::HashMap;
 
 impl VM {
     pub(crate) fn static_constant_spec(&self, module: &telos_modules::ModuleId, name: &str) -> Option<StaticConstantLoweringSpec> {
@@ -26,15 +28,41 @@ impl VM {
     }
 
     pub(crate) fn materialize_runtime_descriptor(&mut self, descriptor: &StaticConstantRuntimeDescriptor, owner: &dyn std::fmt::Display) -> PhResult<Value> {
+        // A compound constant may fail after constructing a nested capability.
+        // Keep new allocations rooted by the descriptor walk and publish them
+        // together only when the entire value has been constructed.
+        let depth = self.temp_root_depth();
+        let mut pending = HashMap::new();
+        let result = self.materialize_descriptor_in_transaction(descriptor, owner, &mut pending);
+        self.truncate_temp_roots(depth);
+        let value = result?;
+        // Represented data construction can re-enter the VM. Never replace an
+        // identity that another successful materialization published meanwhile.
+        if pending.iter().any(|(id, (module, _))| self.heap.module(*module).static_family_allocations.contains_key(*id)) {
+            return Err(RuntimeError::NotAllowed("reentrant static Family allocation".into()).into());
+        }
+        for (id, (module, family)) in pending {
+            self.heap.module_mut(module).static_family_allocations.insert(id.clone(), family);
+        }
+        self.push_temp_root(value);
+        Ok(value)
+    }
+
+    fn materialize_descriptor_in_transaction<'a>(
+        &mut self,
+        descriptor: &'a StaticConstantRuntimeDescriptor,
+        owner: &dyn std::fmt::Display,
+        pending: &mut HashMap<&'a StaticAllocationId, (ObjRef, Value)>,
+    ) -> PhResult<Value> {
         use StaticConstantRuntimeDescriptor as D;
 
         let value = match descriptor {
-            D::Materialized(descriptor) => self.materialize_descriptor(descriptor, owner)?,
+            D::Materialized(descriptor) => return self.materialize_descriptor(descriptor, owner),
             D::Sequence { kind, elements } => {
                 let mut values = Vec::new();
                 values.try_reserve_exact(elements.len()).map_err(|_| RuntimeError::ResourceLimit)?;
                 for element in elements.iter() {
-                    values.push(self.materialize_runtime_descriptor(element, owner)?);
+                    values.push(self.materialize_descriptor_in_transaction(element, owner, pending)?);
                 }
                 let object = match kind {
                     SequenceMaterializationKind::Vector => Object::Vector(VectorObject::new(values.into_boxed_slice())),
@@ -45,26 +73,26 @@ impl VM {
             D::Tuple(elements) => {
                 let mut values = Vec::with_capacity(elements.len());
                 for element in elements.iter() {
-                    values.push(self.materialize_runtime_descriptor(element, owner)?);
+                    values.push(self.materialize_descriptor_in_transaction(element, owner, pending)?);
                 }
                 crate::product::finish_tuple(self, values, Vec::new()).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
             }
             D::Record(fields) => {
                 let mut values = Vec::with_capacity(fields.len());
                 for (key, field) in fields.iter() {
-                    values.push((key.clone(), self.materialize_runtime_descriptor(field, owner)?));
+                    values.push((key.clone(), self.materialize_descriptor_in_transaction(field, owner, pending)?));
                 }
                 crate::product::finish_record(self, values).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
             }
             D::Pack { positionals, labeled } => {
                 let mut positional_values = Vec::with_capacity(positionals.len());
                 for element in positionals.iter() {
-                    positional_values.push(self.materialize_runtime_descriptor(element, owner)?);
+                    positional_values.push(self.materialize_descriptor_in_transaction(element, owner, pending)?);
                 }
                 let mut labeled_values = Vec::with_capacity(labeled.len());
                 for (name, element) in labeled.iter() {
                     let symbol = self.interner.intern(name);
-                    labeled_values.push((symbol, self.materialize_runtime_descriptor(element, owner)?));
+                    labeled_values.push((symbol, self.materialize_descriptor_in_transaction(element, owner, pending)?));
                 }
                 crate::product::finish_pack(self, positional_values, labeled_values).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
             }
@@ -76,7 +104,7 @@ impl VM {
                 let mut fields = Vec::new();
                 fields.try_reserve_exact(payload.len()).map_err(|_| RuntimeError::ResourceLimit)?;
                 for field in payload.iter() {
-                    fields.push(self.materialize_runtime_descriptor(field, owner)?);
+                    fields.push(self.materialize_descriptor_in_transaction(field, owner, pending)?);
                 }
                 self.construct_variant_value(runtime_variant, fields)?
             }
@@ -84,12 +112,60 @@ impl VM {
                 let mut arguments = Vec::new();
                 arguments.try_reserve_exact(components.len()).map_err(|_| RuntimeError::ResourceLimit)?;
                 for component in components.iter() {
-                    arguments.push(self.materialize_runtime_descriptor(component, owner)?);
+                    arguments.push(self.materialize_descriptor_in_transaction(component, owner, pending)?);
                 }
                 self.drive_construct_data_from_spec(construction, arguments).map_err(|error| match error {
                     crate::error::VmDriveError::Guest(err) => err,
                     _ => RuntimeError::NotAllowed("represented static data construction suspended unexpectedly".into()).into(),
                 })?
+            }
+            D::BoundFamily {
+                allocation,
+                receiver,
+                callable,
+            } => {
+                let module = self
+                    .module_registry
+                    .get(&allocation.root.owner_module)
+                    .ok_or_else(|| RuntimeError::Internal(format!("static Family {owner} has no allocation owner module")))?
+                    .object;
+                if let Some(value) = self.heap.module(module).static_family_allocations.get(allocation).copied().or_else(|| pending.get(allocation).map(|(_, value)| *value)) {
+                    value
+                } else {
+                    let receiver = self.materialize_descriptor_in_transaction(receiver, owner, pending)?;
+                    let class = self.resolve_declaration_class(
+                        callable
+                            .try_declaration_owner()
+                            .ok_or_else(|| RuntimeError::Internal("static Family has no nominal owner".into()))?,
+                    )?;
+                    if receiver.class(self) != class {
+                        return Err(RuntimeError::NotAllowed("static Family receiver does not match its admitted declaration".into()).into());
+                    }
+                    let selector = self.get_or_intern(&callable.selector.encode());
+                    let world = self.capture_dispatch_world();
+                    let Some(crate::method::FrozenMethodBinding::Direct(method)) = world.world().local_method(class, selector) else {
+                        return Err(RuntimeError::NotAllowed("static Family requires a directly admitted ordinary method".into()).into());
+                    };
+                    let method = self.heap.method(method);
+                    if method.visibility != crate::method::MemberVisibility::Public || method.signature.rest.is_some() || method.route.is_some() {
+                        return Err(RuntimeError::NotAllowed("static Family requires a public ordinary exact operation".into()).into());
+                    }
+                    // No ambient materializer authority is retained. A public
+                    // operation needs neither lexical class nor module access.
+                    let value = Value::obj(self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        receiver,
+                        spec: crate::heap::FamilySpec::Exact(selector),
+                        exact_authority: Some(crate::heap::ExactFamilyAuthority {
+                            selector,
+                            access: None,
+                            origin: crate::method::RuntimeAccessOrigin::none(),
+                        }),
+                        pattern_authority: None,
+                        conditional: std::sync::Arc::from([]),
+                    })));
+                    pending.insert(allocation, (module, value));
+                    value
+                }
             }
             D::LayoutSlot {
                 application,
@@ -118,6 +194,22 @@ impl VM {
             D::Data { construction, components, .. } => {
                 self.data_registry.behavior_class_for_declaration(&construction.constructor.owner).is_some()
                     && components.iter().all(|component| self.runtime_descriptor_ready(component))
+            }
+            D::BoundFamily {
+                allocation,
+                receiver,
+                callable,
+            } => {
+                self.module_registry.get(&allocation.root.owner_module).is_some()
+                    && self.runtime_descriptor_ready(receiver)
+                    && callable
+                        .try_declaration_owner()
+                        .and_then(|owner| self.resolve_declaration_class(owner).ok())
+                        .is_some_and(|class| {
+                            self.interner
+                                .find(&callable.selector.encode())
+                                .is_some_and(|selector| self.capture_dispatch_world().world().local_method(class, selector).is_some())
+                        })
             }
             D::LayoutSlot { dynamic_type, .. } => self.attribute_layout_slot_class_ready(dynamic_type.is_some()),
         }
@@ -511,6 +603,41 @@ mod tests {
         assert!(matches!(vm.heap.get(tuple_values[1].as_obj().unwrap()), Object::Str(_)));
         assert_eq!(vm.record_view_value(record).expect("materialized Record").entries(), vec![(key, Value::int(8))]);
         assert_eq!(vm.temp_root_depth(), 0, "owner publication releases temporary roots");
+    }
+
+    #[test]
+    fn static_family_allocations_publish_only_after_the_enclosing_value_succeeds() {
+        use StaticConstantRuntimeDescriptor as D;
+
+        let (mut vm, entry) = VM::run_inline_for_test(
+            "const data Counter(_ count: Int)\nconst counter = Counter(42)\nconst first = &counter.count\nlet live: Dynamic = first",
+        );
+        let module = entry.expect("initialize Counter and its getter");
+        let owner = vm.heap.module(module).id.clone();
+        let first = vm.static_constant_spec(&owner, "first").unwrap();
+        let mut fresh = first.runtime_descriptor.as_deref().unwrap().clone();
+        let D::BoundFamily { allocation, .. } = &mut fresh else { panic!("expected a static getter") };
+        allocation.ordinal += 1;
+        let id = allocation.clone();
+        let depth = vm.temp_root_depth();
+        let existing = vm.heap.module(module).static_family_allocations.len();
+        let invalid = D::Materialized(MaterializationDescriptor::DeferredStructural(DeferredStructuralKind::Tuple));
+        let bad = D::Tuple(Arc::from([fresh.clone(), invalid]));
+        assert!(vm.materialize_runtime_descriptor(&bad, &owner).is_err());
+        assert_eq!(vm.temp_root_depth(), depth);
+        assert_eq!(vm.heap.module(module).static_family_allocations.len(), existing);
+        assert!(!vm.heap.module(module).static_family_allocations.contains_key(&id));
+        vm.force_gc();
+
+        let good = D::Tuple(Arc::from([fresh.clone(), fresh]));
+        let tuple = vm.materialize_runtime_descriptor(&good, &owner).unwrap();
+        let published = vm.heap.module(module).static_family_allocations[&id];
+        assert_eq!(vm.tuple_view_value(tuple).unwrap().values(), &[published, published]);
+        assert_eq!(vm.heap.module(module).static_family_allocations.len(), existing + 1);
+        vm.truncate_temp_roots(depth);
+        vm.force_gc();
+        let get = vm.get_or_intern("get()");
+        assert_eq!(vm.send_dynamic(published, get, &[]).unwrap(), Value::int(42));
     }
 
     #[test]

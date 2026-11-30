@@ -168,6 +168,59 @@ impl DispatchWorld {
 }
 
 impl VM {
+    /// Until publication can prove route-contract refinement for a new exact
+    /// overload, conservatively refuse to shadow a live Family's symbolic rest
+    /// operation with an exact declaration that was not acquired. A rest
+    /// declaration is one symbolic grant, not an enumeration of future methods.
+    /// Called before any class dictionary mutation.
+    pub(crate) fn validate_family_publication(&mut self, class: ClassId, selector: Symbol, method: ObjRef) -> crate::error::PhResult<()> {
+        use telos_common::selector::Selector;
+        self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
+        let candidate = self.heap.method(method);
+        // The current check concerns newly shadowing exact operations only;
+        // it does not certify arbitrary replacement result contracts.
+        if candidate.signature.rest.is_some() {
+            return Ok(());
+        }
+        let Ok(selector) = Selector::try_decode_exact(self.resolve_symbol(selector)) else {
+            return Ok(());
+        };
+        for lease in self.family_publication_leases.iter().filter_map(std::sync::Weak::upgrade) {
+            if !lease.pattern.matches(&selector) {
+                continue;
+            }
+            let mut cursor = Some(lease.target_class);
+            let mut affected = false;
+            while let Some(current) = cursor {
+                if current == class {
+                    affected = true;
+                    break;
+                }
+                cursor = self.heap.class(current).superclass;
+            }
+            if !affected {
+                continue;
+            }
+            let mut rest_admitted = false;
+            let mut exact_admitted = false;
+            for member in lease.members.iter().filter(|member| member.domain.contains(&selector)) {
+                if member.domain.positional_rest() || member.domain.labeled_rest() {
+                    rest_admitted = true;
+                } else {
+                    exact_admitted = true;
+                }
+            }
+            if rest_admitted && !exact_admitted {
+                return Err(crate::error::RuntimeError::NotAllowed(format!(
+                    "publication of {} would shadow a live Family's acquired symbolic rest domain without a route compatibility proof",
+                    selector.encode()
+                ))
+                .into());
+            }
+        }
+        Ok(())
+    }
+
     /// Publishes one behavior mutation into a fresh immutable dispatch world.
     ///
     /// Call this only after the heap class row has been updated successfully.

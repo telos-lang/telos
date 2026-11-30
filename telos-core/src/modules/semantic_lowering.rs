@@ -230,6 +230,14 @@ pub struct ExecutableFamilyCandidateSet {
     pub candidates: Box<[ExecutableFamilyCandidate]>,
 }
 
+/// Immutable acquisition inventory entry. The callable identity authenticates
+/// the admitted declaration; it is not a frozen runtime method handle.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutableAcquiredFamilyMember {
+    pub callable: CallableId,
+    pub domain: telos_common::selector::SelectorDomain,
+}
+
 /// Semantic selection evidence for one conditional member retained by a
 /// receiver-bound behavior family. The compiler turns the canonical callable
 /// into a fallback method handle; it does not re-solve the impl domain.
@@ -295,10 +303,7 @@ pub enum AssociatedLoweringSpec {
         construction: Arc<DataConstructionLoweringSpec>,
     },
     /// Exact data component reification as closure thunk.
-    MakeDataComponentThunk {
-        component: DataComponentId,
-        logical_index: u32,
-    },
+    MakeDataComponentThunk { component: DataComponentId, logical_index: u32 },
     /// Frozen whole-family capture.
     MakeAssociatedFamily { descriptor: Arc<ExecutableFamilyDescriptor> },
     /// Dynamic associated invocation over frozen candidate set.
@@ -380,6 +385,13 @@ pub enum StaticConstantRuntimeDescriptor {
         construction: Arc<DataConstructionLoweringSpec>,
         components: Arc<[StaticConstantRuntimeDescriptor]>,
     },
+    /// Identity-bearing static capability; its receiver is materialized
+    /// recursively but the Family allocation itself is owner-cached.
+    BoundFamily {
+        allocation: telos_semantic::static_eval::StaticAllocationId,
+        receiver: Arc<StaticConstantRuntimeDescriptor>,
+        callable: CallableId,
+    },
     LayoutSlot {
         application: telos_semantic::attribute_analysis::AttributeApplicationId,
         key: Arc<str>,
@@ -451,6 +463,7 @@ pub enum CallableReferenceLoweringSpec {
     /// receiver and performs live behavioral dispatch on future invocation.
     MakeBoundFamily {
         spec: BehavioralFamilySpec,
+        admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
     },
     /// Exact receiver-bound trait selection. The runtime captures the
@@ -471,10 +484,7 @@ pub enum CallableReferenceLoweringSpec {
         construction: Arc<DataConstructionLoweringSpec>,
     },
     /// Exact associated data component reification as a closure thunk.
-    MakeDataComponentThunk {
-        component: DataComponentId,
-        logical_index: u32,
-    },
+    MakeDataComponentThunk { component: DataComponentId, logical_index: u32 },
     /// Frozen associated family capture.
     MakeAssociatedFamily { descriptor: Arc<ExecutableFamilyDescriptor> },
 }
@@ -3738,7 +3748,7 @@ pub(crate) fn project_module_lowering_with_source(
         projects,
         runtime_data_type_roots,
         &telos_semantic::static_value::EmptyStaticValueContractLookup,
-        false,
+        None,
     )?;
     let attribute_values = privileged_attribute_static_values(module, snapshot)
         .into_iter()
@@ -3749,7 +3759,7 @@ pub(crate) fn project_module_lowering_with_source(
                 projects,
                 runtime_data_type_roots,
                 &telos_semantic::static_value::EmptyStaticValueContractLookup,
-                false,
+                StaticProjection::Source,
                 value,
             )
             .map(|descriptor| (value, Arc::new(descriptor)))
@@ -4409,6 +4419,11 @@ fn static_value_contains_surface(
                 .is_ok_and(|elems| elems.iter().any(|(_, e)| static_value_contains_surface(store, e.value_id(), visited)));
             pos || lab
         }
+        StaticValueData::BoundFamily(family) => {
+            type_contains_surface(store, family.receiver_type, visited)
+                || type_contains_surface(store, family.family_type, visited)
+                || static_value_contains_surface(store, family.receiver.value_id(), visited)
+        }
         StaticValueData::LayoutSlot(id) => values
             .get_layout_slot(*id)
             .is_ok_and(|slot| type_contains_surface(store, slot.result_type, visited)),
@@ -4543,6 +4558,11 @@ fn collect_static_value_non_surface_roots(
                     collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
                 }
             }
+        }
+        StaticValueData::BoundFamily(family) => {
+            collect_maximal_non_surface_roots(store, family.receiver_type, out, visited);
+            collect_maximal_non_surface_roots(store, family.family_type, out, visited);
+            collect_static_value_non_surface_roots(store, family.receiver.value_id(), out, visited);
         }
         StaticValueData::LayoutSlot(id) => {
             if let Ok(slot) = values.get_layout_slot(*id) {
@@ -5058,6 +5078,9 @@ fn project_surface_static_value(
                 .collect::<Result<Box<[_]>, ProjectionError>>()?;
             Ok(SurfaceStaticValueSpec::Pack { positionals, labeled })
         }
+        StaticValueData::BoundFamily(_) => Err(ProjectionError::DataTypeMetadata(
+            "identity-bearing static Family cannot be projected as a structural surface value".into(),
+        )),
         StaticValueData::LayoutSlot(_) => Err(ProjectionError::DataTypeMetadata(
             "layout slot handle cannot be projected as surface value".into(),
         )),
@@ -5366,13 +5389,19 @@ fn project_existential_pack(
     Ok(ExistentialPackSpec { target_trait_ref, recipe })
 }
 
+#[derive(Clone, Copy)]
+enum StaticProjection {
+    Source,
+    Artifact { getter: Option<telos_semantic::static_value::StaticValueRef> },
+}
+
 pub(crate) fn project_static_constants(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     upstream_contracts: &dyn telos_semantic::static_value::StaticValueContractLookup,
-    artifact_runtime: bool,
+    certified: Option<&BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef>>,
 ) -> Result<BTreeMap<String, StaticConstantLoweringSpec>, ProjectionError> {
     let mut projected = BTreeMap::new();
     let static_constants_table = snapshot.static_constants();
@@ -5388,7 +5417,10 @@ pub(crate) fn project_static_constants(
                             projects,
                             runtime_data_type_roots,
                             upstream_contracts,
-                            artifact_runtime,
+                            match certified {
+                                Some(getters) => StaticProjection::Artifact { getter: getters.get(&product.id).copied() },
+                                None => StaticProjection::Source,
+                            },
                             value,
                         )?))
                     }
@@ -5457,6 +5489,7 @@ fn static_value_children(
                     .map(|(_, child)| child),
             )
             .collect(),
+        StaticValueData::BoundFamily(family) => vec![family.receiver],
         StaticValueData::Unit
         | StaticValueData::Bool(_)
         | StaticValueData::Char(_)
@@ -5485,7 +5518,10 @@ fn static_value_requires_runtime_registration(
     if !active.insert(id) {
         return Err(ProjectionError::StaticDataProjection("cyclic static-value graph".to_string()));
     }
-    let requires_registration = matches!(store.get(value), Ok(StaticValueData::Data(_) | StaticValueData::Variant(_)));
+    let requires_registration = matches!(
+        store.get(value),
+        Ok(StaticValueData::Data(_) | StaticValueData::Variant(_) | StaticValueData::BoundFamily(_))
+    );
     let mut requires_registration = requires_registration;
     for child in static_value_children(store, value)? {
         requires_registration |= static_value_requires_runtime_registration(store, child, active, memo)?;
@@ -5501,7 +5537,7 @@ fn project_static_constant_runtime_descriptor(
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     upstream_contracts: &dyn telos_semantic::static_value::StaticValueContractLookup,
-    artifact_runtime: bool,
+    origin: StaticProjection,
     value: telos_semantic::static_value::StaticValueRef,
 ) -> Result<StaticConstantRuntimeDescriptor, ProjectionError> {
     use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
@@ -5510,7 +5546,7 @@ fn project_static_constant_runtime_descriptor(
     let store = snapshot.static_values();
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
     let child =
-        |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, artifact_runtime, value);
+        |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
         StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
             store
@@ -5654,12 +5690,53 @@ fn project_static_constant_runtime_descriptor(
                 &construction.component_to_logical,
                 construction.layout.components.len(),
             )?;
-            if artifact_runtime {
+            if matches!(origin, StaticProjection::Artifact { .. }) {
                 construction.exact_type = None;
             }
             StaticConstantRuntimeDescriptor::Data {
                 construction: Arc::new(construction),
                 components: data.components.iter().map(|(_, value)| child(*value)).collect::<Result<Vec<_>, _>>()?.into(),
+            }
+        }
+        StaticValueData::BoundFamily(family) => {
+            // First executable checkpoint: ordinary exact instance capability.
+            // Never reconstruct class/trait/conditional authority from a module
+            // viewer or portable member list alone.
+            let [callable] = family.members.as_ref() else {
+                return Err(ProjectionError::StaticDataProjection(
+                    "static Family materialization requires one exact instance operation".into(),
+                ));
+            };
+            let BehavioralFamilySpec::Exact(selector) = &family.spec else {
+                return Err(ProjectionError::StaticDataProjection(
+                    "static pattern Family materialization is not supported yet".into(),
+                ));
+            };
+            let owner = callable
+                .try_declaration_owner()
+                .ok_or_else(|| ProjectionError::StaticDataProjection("static Family requires a declaration-owned operation".into()))?;
+            let signature = snapshot
+                .callable_signatures()
+                .get(callable)
+                .ok_or_else(|| ProjectionError::StaticDataProjection("static Family callable has no authenticated signature".into()))?;
+            if callable.side != telos_semantic::identity::DispatchSide::Instance
+                || !callable.local.is_primary()
+                || selector != &callable.selector
+                || snapshot.store.nominal_origin_declaration(family.receiver_type) != Some(owner)
+                || signature.generics.is_some()
+                || signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+            {
+                return Err(ProjectionError::StaticDataProjection(
+                    "static Family requires an ordinary exact nominal instance operation".into(),
+                ));
+            }
+            if let StaticProjection::Artifact { getter } = origin && getter != Some(value) {
+                return Err(ProjectionError::StaticDataProjection("static Family lacks checked getter acquisition evidence".into()));
+            }
+            StaticConstantRuntimeDescriptor::BoundFamily {
+                allocation: family.allocation.clone(),
+                receiver: Arc::new(child(family.receiver)?),
+                callable: callable.clone(),
             }
         }
         StaticValueData::LayoutSlot(id) => {
@@ -6188,9 +6265,9 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
             collect_anonymous_product_pack(&e.args, out);
         }
         Expr::CallableReference(e) => match &e.target {
-            telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. } | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
-                collect_anonymous_product_expr(receiver, out)
-            }
+            telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+            | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
+            | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => collect_anonymous_product_expr(receiver, out),
             telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => collect_anonymous_product_expr(receiver, out),
         },
         Expr::RecordConstruction(e) => e.entries.iter().for_each(|entry| collect_anonymous_product_expr(&entry.value, out)),
@@ -7788,15 +7865,7 @@ fn project_associated_resolution(
                     // whether it comes from source, a native, or a constant.
                     let construction = match snapshot.enum_semantics.enum_info(&v.owner) {
                         Some(info) if info.generic_signature.is_none() => None,
-                        _ => build_variant_construction_spec(
-                            snapshot,
-                            projects,
-                            v,
-                            *value_type,
-                            0,
-                            runtime_data_type_roots.get(value_type).copied(),
-                        )
-                        .ok(),
+                        _ => build_variant_construction_spec(snapshot, projects, v, *value_type, 0, runtime_data_type_roots.get(value_type).copied()).ok(),
                     };
                     AssociatedLoweringSpec::SingletonLoad {
                         variant: v.clone(),
@@ -8102,6 +8171,50 @@ fn project_associated_resolution(
     }
 }
 
+/// Canonical acquisition inventory projection shared by emission and artifact
+/// verification. Never reconstruct the inventory from runtime method tables.
+pub(crate) fn project_acquired_family_members(
+    spec: &BehavioralFamilySpec,
+    members: &[telos_semantic::checker::associated::BoundBehavioralMember],
+    snapshot: &SemanticSnapshot,
+) -> Result<Box<[ExecutableAcquiredFamilyMember]>, ProjectionError> {
+    Ok(members
+        .iter()
+        .map(|member| {
+            let InvocationTargetId::Behavioral(callable) = &member.target else {
+                return Err(ProjectionError::InvalidCallableReferenceSpec);
+            };
+            let domain = match spec {
+                BehavioralFamilySpec::Exact(selector) => telos_common::selector::SelectorDomain::exact(selector.clone()),
+                BehavioralFamilySpec::Pattern(pattern) => {
+                    let TypeData::Callable(ty) = snapshot.store.get(member.callable_type) else {
+                        return Err(ProjectionError::InvalidCallableReferenceSpec);
+                    };
+                    use telos_ast::ast::RestMode;
+                    let positional = ty.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
+                    let labeled = ty.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
+                    let selector = Selector::new(pattern.base.clone(), member.operation.kind, member.operation.slots.clone())
+                        .map_err(|_| ProjectionError::InvalidCallableReferenceSpec)?;
+                    let domain = if positional || labeled {
+                        telos_common::selector::SelectorDomain::with_rest(selector, positional, labeled)
+                    } else {
+                        telos_common::selector::SelectorDomain::exact(selector)
+                    };
+                    if !domain.intersects(pattern) {
+                        return Err(ProjectionError::InvalidCallableReferenceSpec);
+                    }
+                    domain
+                }
+            };
+            Ok(ExecutableAcquiredFamilyMember {
+                callable: callable.clone(),
+                domain,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_boxed_slice())
+}
+
 fn project_callable_reference_resolution(
     resolution: &CallableReferenceResolution,
     snapshot: &SemanticSnapshot,
@@ -8121,6 +8234,7 @@ fn project_callable_reference_resolution(
                     invocation: project_trait_invocation_spec(selection, snapshot)?,
                 });
             }
+            let admitted_members = project_acquired_family_members(spec, members, snapshot)?;
             let conditional_members = members
                 .iter()
                 .filter_map(|member| {
@@ -8141,6 +8255,7 @@ fn project_callable_reference_resolution(
                 .into_boxed_slice();
             Ok(CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec: spec.clone(),
+                admitted_members,
                 conditional_members,
             })
         }

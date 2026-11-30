@@ -1443,7 +1443,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v15() {
+        self.image.compatibility = if self.image.requires_executable_schema_v16() {
+            ExecutableCompatibilityV1::current_v16(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v15() {
             ExecutableCompatibilityV1::current_v15(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v14() {
             ExecutableCompatibilityV1::current_v14(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -1933,6 +1935,12 @@ fn project_static_descriptor(
                 .map(|e| project_static_descriptor(e, projector, identity))
                 .collect::<Result<Vec<_>, _>>()?,
         },
+        S::BoundFamily { .. } => {
+            return Err(super::semantic::SemanticProjectionError {
+                family: "attribute static Family",
+                reason: "identity-bearing Family is not an attribute configuration descriptor".into(),
+            });
+        }
         S::LayoutSlot {
             application,
             key,
@@ -2266,6 +2274,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         associated_targets: Vec::new(),
         family_descriptors: Vec::new(),
         conditional_families: Vec::new(),
+        acquired_families: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),

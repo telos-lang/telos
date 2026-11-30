@@ -369,6 +369,9 @@ impl StagedTeloscCompilerWire {
                 })
                 .collect::<Vec<_>>();
             let upstream_static_contracts = AdmittedPrefixStaticContracts::new(&generations);
+            let upstream_callable_signatures = generations.iter()
+                .map(|generation| Arc::clone(&generation.snapshot.callable_signatures))
+                .collect::<Vec<_>>();
             let upstream_dispatch = generations
                 .iter()
                 .map(|generation| Arc::clone(&generation.snapshot.dispatch))
@@ -385,6 +388,7 @@ impl StagedTeloscCompilerWire {
                 &mut receiving_static_values,
                 &upstream_witness_fingerprints,
                 &upstream_static_contracts,
+                &upstream_callable_signatures,
                 &upstream_dispatch,
                 &upstream_hierarchies,
                 limits,
@@ -753,6 +757,7 @@ impl StagedTeloscCompilerWire {
         receiving_static_values: &mut StaticValueStore,
         upstream_witness_fingerprints: &[(telos_semantic::identity::ConformanceHeadId, telos_semantic::db::ProductFingerprint)],
         upstream_static_contracts: &dyn StaticValueContractLookup,
+        upstream_callable_signatures: &[Arc<telos_semantic::signature::CallableSignatureTable>],
         upstream_dispatch: &[Arc<telos_semantic::dispatch::SurfaceDispatchResolver>],
         upstream_hierarchies: &[Arc<telos_semantic::types::relation::MapTypeHierarchy>],
         limits: &ValidationLimits,
@@ -778,6 +783,7 @@ impl StagedTeloscCompilerWire {
             &mut static_candidate,
             upstream_witness_fingerprints,
             upstream_static_contracts,
+            upstream_callable_signatures,
             upstream_dispatch,
             upstream_hierarchies,
             limits,

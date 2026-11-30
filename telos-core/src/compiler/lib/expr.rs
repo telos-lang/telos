@@ -2376,6 +2376,24 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::Field { value, kind, range } => {
+                // Data backing slots are logical product projections, not
+                // entries in the enclosing class's physical field layout.
+                let component_index = self.lowering().and_then(|lowering| {
+                    lowering.associated.iter().find_map(|(site, spec)| {
+                        if site.range == range && site.kind == LoweringSiteKind::AssociatedLookup {
+                            if let AssociatedLoweringSpec::GetDataComponent { logical_index, .. } = spec {
+                                return Some(*logical_index);
+                            }
+                        }
+                        None
+                    })
+                });
+                if let Some(index) = component_index {
+                    let index = u16::try_from(index).map_err(|_| CompilerError::Message("data component index exceeds bytecode limit".into()))?;
+                    self.emit_self(range);
+                    self.emit(Bytecode::GetDataComponent(index), range);
+                    return Ok(());
+                }
                 let name_sym = self.vm.interner.intern(&value);
                 let class_key = self.current_class.ok_or_else(|| CompilerError::FieldRequiresClassContext {
                     field: value.clone(),

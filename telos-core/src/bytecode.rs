@@ -147,6 +147,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "TypeTestReified",
     "RetainRuntimeType",
     "BuildFrozenArray",
+    "MakeAcquiredFamily",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -609,6 +610,12 @@ pub enum Bytecode {
 
     /// Builds an immutable Array from checked static elements.
     BuildFrozenArray(u16),
+    /// Typed behavioral Family with a proof-directed, immutable inventory.
+    MakeAcquiredFamily {
+        spec: u16,
+        kind: FamilySpecKind,
+        inventory: u16,
+    },
     /// Builds immutable Vector storage from exactly `n` operands.
     BuildVector(u16),
     /// Copies native immutable storage under a checked extent identity proof.
@@ -947,7 +954,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 143;
+    pub const VARIANTS: usize = 144;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1101,6 +1108,7 @@ impl Bytecode {
             Bytecode::TypeTestReified { .. } => 140,
             Bytecode::RetainRuntimeType(..) => 141,
             Bytecode::BuildFrozenArray(..) => 142,
+            Bytecode::MakeAcquiredFamily { .. } => 143,
         }
     }
 

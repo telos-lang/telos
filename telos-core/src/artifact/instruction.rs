@@ -138,6 +138,11 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::GetLinked(operand0) => PortableInstructionV1::GetLinked { operand0 },
         Bytecode::LoadStaticConstant(operand0) => PortableInstructionV1::LoadStaticConstant { operand0 },
         Bytecode::MakeFamily { spec, kind } => PortableInstructionV1::MakeFamily { spec, kind: kind.into() },
+        Bytecode::MakeAcquiredFamily { spec, kind, inventory } => PortableInstructionV1::MakeAcquiredFamily {
+            spec,
+            kind: kind.into(),
+            inventory,
+        },
         Bytecode::FinalizeClass => PortableInstructionV1::FinalizeClass {},
         Bytecode::InvokeLocal(operand0, operand1, operand2) => PortableInstructionV1::InvokeLocal { operand0, operand1, operand2 },
         Bytecode::InvokeConst(operand0, operand1, operand2) => PortableInstructionV1::InvokeConst { operand0, operand1, operand2 },
@@ -328,6 +333,11 @@ impl Bytecode {
             PortableInstructionV1::GetLinked { operand0 } => Self::GetLinked(operand0),
             PortableInstructionV1::LoadStaticConstant { operand0 } => Self::LoadStaticConstant(operand0),
             PortableInstructionV1::MakeFamily { spec, kind } => Self::MakeFamily { spec, kind: kind.into() },
+            PortableInstructionV1::MakeAcquiredFamily { spec, kind, inventory } => Self::MakeAcquiredFamily {
+                spec,
+                kind: kind.into(),
+                inventory,
+            },
             PortableInstructionV1::FinalizeClass {} => Self::FinalizeClass,
             PortableInstructionV1::InvokeLocal { operand0, operand1, operand2 } => Self::InvokeLocal(operand0, operand1, operand2),
             PortableInstructionV1::InvokeConst { operand0, operand1, operand2 } => Self::InvokeConst(operand0, operand1, operand2),

@@ -750,3 +750,103 @@ System.print(accepted)
     loaded.install_into(&mut vm).expect("intact checked site runs");
     assert_eq!(captured.bytes(), b"1\n");
 }
+
+#[test]
+fn acquired_family_inventory_survives_source_free_loading_and_rejects_forgery() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "familyinventory",
+        &[],
+        &[
+            (
+                ".telos",
+                "expose .main
+",
+            ),
+            (
+                "main.telos",
+                r#"
+class Vault {
+  private read(_ n: Int) -> Int = n + 40
+  acquire() -> Dynamic = &self.read(...)
+}
+let vault = Vault()
+let family: Dynamic = vault.acquire()
+System.print(family(2))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish acquired Family");
+    let tampered = with_edited_executable(&artifact.bytes, &limits, |image| {
+        assert!(
+            image
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|op| matches!(op, PortableInstructionV1::MakeAcquiredFamily { .. }))
+        );
+        let row = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.acquired_families)
+            .find(|row| !row.members.is_empty())
+            .expect("nonempty inventory");
+        row.members.clear();
+    });
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load acquired Family without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute escaped Family");
+    assert_eq!(
+        String::from_utf8_lossy(&captured.bytes()),
+        "42
+"
+    );
+    let error = load_package_telosc_from_bytes(&tampered, &universe, &[], &limits)
+        .err()
+        .expect("reject removed acquisition inventory");
+    assert!(error.to_string().contains("acquisition inventory disagrees"), "{error}");
+}
+
+#[test]
+fn static_family_public_getter_survives_source_free_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        scratch.path(),
+        "staticgetter",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+const data Counter(_ count: Int)
+const counter = Counter(42)
+const first = &counter.count
+const second = &counter.count
+const alias = first
+let a: Dynamic = first
+let b: Dynamic = second
+let c: Dynamic = alias
+System.print(c.get())
+System.print(a === c)
+System.print(a === b)
+"#)],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static getter Family");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free getter");
+    let mut vm = universe.new_vm().expect("source-free Universe");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free getter");
+    assert_eq!(captured.bytes(), b"42\ntrue\nfalse\n");
+}

@@ -252,10 +252,37 @@ pub struct FamilyObject {
     /// Exact selectors remain compact interned symbols; patterns are heap
     /// objects so their structural predicate can be shared by all calls.
     pub spec: FamilySpec,
+    /// Authority checked at acquisition for an exact selector.
+    pub(crate) exact_authority: Option<ExactFamilyAuthority>,
+    /// Closed pattern inventory and its acquiring viewer.
+    pub(crate) pattern_authority: Option<PatternFamilyAuthority>,
     /// Canonical conditional selections retained by semantic lowering. Each
     /// entry carries only its selected fallback and declaring runtime owner;
     /// it is not a generic-argument or impl-domain table.
     pub conditional: Arc<[ConditionalFamilyDispatchEntry]>,
+}
+
+/// A bounded live-operation grant, not a retained implementation.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ExactFamilyAuthority {
+    pub selector: Symbol,
+    pub access: Option<ClassId>,
+    pub origin: crate::method::RuntimeAccessOrigin,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct PatternFamilyAuthority {
+    pub lease: Arc<PatternFamilyPublicationLease>,
+    pub access: Option<ClassId>,
+    pub origin: crate::method::RuntimeAccessOrigin,
+}
+
+/// A live Family retains a contract dependency, not an old Method or world.
+#[derive(Debug)]
+pub(crate) struct PatternFamilyPublicationLease {
+    pub target_class: ClassId,
+    pub pattern: telos_common::selector::SelectorPattern,
+    pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
 }
 
 #[derive(Debug, Clone, Copy)]

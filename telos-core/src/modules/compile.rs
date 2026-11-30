@@ -10,8 +10,8 @@ use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_modules::layout::{MAIN_SOURCE_FILE, PACKAGE_ROOT_FILE};
 use telos_modules::{
-    EntryOwnership, ExecutableLinkedProgram, FilesystemSourceProvider, ImportSurface, InterfaceBuilder, InterfaceError, LinkError, LinkedModule,
-    LinkedReadSpec, ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectUniverse,
+    EntryOwnership, ExecutableLinkedProgram, FilesystemSourceProvider, InterfaceBuilder, InterfaceError, LinkError, LinkedModule, LinkedReadSpec,
+    ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectUniverse,
     RuntimeDependencyReason, RuntimeDependencyRequirement, RuntimeRequirementProducer, RuntimeRequirementProduct, RuntimeRequirementProvenance,
     RuntimeRequirementTarget, RuntimeRequirementTiming, SourceError, SourceId, SourceLocation, SourceProvider, SymbolId, UniverseSourceProvider,
     classify_entry_ownership,
@@ -2514,28 +2514,20 @@ impl ProgramAnalyzer {
                     interfaces.insert(module.clone(), provider.load_interface(&module)?);
                     sources.insert(module.clone(), provider.load_parsed(&module)?);
                 }
-                let mut resolved = BTreeMap::new();
-                for (module, interface) in &interfaces {
-                    if !module.project.is_universe() {
-                        continue;
-                    }
-                    for import in &interface.imports {
-                        let path = match import {
-                            ImportSurface::Module(decl) => &decl.path,
-                            ImportSurface::Selective(decl) => &decl.path,
-                            ImportSurface::ReExport(decl) => &decl.path,
-                        };
-                        let target = resolver.resolve_import(module, path)?;
-                        resolved.insert((module.clone(), path.to_string()), target.id);
-                    }
-                }
-                let linker = ModuleLinker::new(universe.clone(), interfaces);
+                // The seed set names conformance roots, not their full import
+                // closure. Resolve and discover dependencies through the same
+                // graph walk used by standalone source compilation.
+                let pending = std::iter::once(entry_id.clone())
+                    .chain(interfaces.keys().filter(|module| module.project.is_universe()).cloned())
+                    .collect::<Vec<_>>();
+                let discovered = discover_reachable_dependencies(&mut resolver, &universe, interfaces, sources, BTreeMap::new(), pending, Some(&entry_id))?;
+                let linker = ModuleLinker::new(universe.clone(), discovered.interfaces);
                 let runtime_modules = BTreeSet::from([entry_id.clone()]);
                 let (linked, semantic) = link_analyze_finalize(
                     &linker,
                     entry_id.clone(),
-                    &resolved,
-                    &sources,
+                    &discovered.resolved,
+                    &discovered.sources,
                     &runtime_modules,
                     SemanticAnalysisSettings {
                         generation: 0,
@@ -2550,7 +2542,7 @@ impl ProgramAnalyzer {
                     project_universe: universe,
                     linked,
                     semantic,
-                    sources,
+                    sources: discovered.sources,
                     runtime_modules,
                     entry: entry_id,
                 })
@@ -4380,12 +4372,21 @@ impl ProgramCompiler {
     /// Compiles an entry selection while projecting runtime requirements for
     /// the selected contract guard mode.
     pub fn compile_entry_selection_with_mode(entry: EntrySelection, compile_mode: CompileMode) -> Result<CompiledProgram, ProgramCompileError> {
-        // Debug-mode compiles against a configured disk Universe artifact need
-        // no canonical source; other modes keep the source-built authority.
-        if compile_mode == CompileMode::Debug
-            && let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact()
-        {
-            return artifact.compile_user_entry(entry);
+        // Debug user compiles use one canonical Universe authority regardless
+        // of whether it was loaded from disk or constructed from source.
+        // The latter must not re-check a partial conformance-source closure in
+        // an ordinary user semantic context.
+        if compile_mode == CompileMode::Debug {
+            if let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact() {
+                return artifact.compile_user_entry(entry);
+            }
+            let canonical = crate::modules::canonical_universe_program().map_err(|error| ProgramCompileError::AvailabilityContract(error.to_string()))?;
+            return Self::compile_entry_selection_with_options_image_and_availability(
+                entry,
+                canonical.shared_formal_image(),
+                Arc::new(canonical.availability_after_bootstrap().clone()),
+                &ProgramCompilationOptions::default(),
+            );
         }
         let analyzed = ProgramAnalyzer::analyze_entry_selection_with_mode(entry, compile_mode)?;
         Self::compile_analyzed(&analyzed)

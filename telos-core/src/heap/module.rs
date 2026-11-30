@@ -71,6 +71,8 @@ pub struct ModuleObject {
     /// Canonically materialized values of source-owned static constants.
     /// This is runtime storage, not a language-level binding table.
     pub static_constants: HashMap<Symbol, Value>,
+    /// Generative static Family identities, shared by aliases and nested graphs.
+    pub(crate) static_family_allocations: HashMap<telos_semantic::static_eval::StaticAllocationId, Value>,
     /// Maps a global name [`Symbol`] to its slot index in [`Self::globals`].
     pub name_to_slot: HashMap<Symbol, usize>,
     /// Bumped **only** when [`Self::declare`] allocates a *new* slot; guards the
@@ -127,6 +129,7 @@ impl ModuleObject {
             closure: None,
             globals: Vec::new(),
             static_constants: HashMap::new(),
+            static_family_allocations: HashMap::new(),
             name_to_slot: HashMap::new(),
             globals_version: 0,
             sources: source.into_iter().collect(),

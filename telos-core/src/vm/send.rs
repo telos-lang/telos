@@ -410,7 +410,7 @@ impl VM {
         };
         let allowed = match visibility {
             MemberVisibility::Public => true,
-            MemberVisibility::Private => caller == owner,
+            MemberVisibility::Private => owner.is_some() && caller == owner,
             MemberVisibility::Protected => owner.is_some_and(|owner| caller.is_some_and(|caller| self.is_subclass_of(caller, owner))),
             MemberVisibility::Module => caller_origin.module.is_some() && caller_origin.module == origin.module,
             MemberVisibility::Package => caller_origin.package.is_some() && caller_origin.package == origin.package,
@@ -458,6 +458,7 @@ impl VM {
         type_environment: crate::typing::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         checked_return: Option<crate::frame::CheckedReturnBoundary>,
+        forwarding_caller: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<()> {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let kind = self.heap.method(method).kind;
@@ -484,8 +485,8 @@ impl VM {
                     method,
                     access_owner,
                     origin,
-                    caller_access: caller_authority.0,
-                    caller_origin: caller_authority.1,
+                    caller_access: forwarding_caller.0,
+                    caller_origin: forwarding_caller.1,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
@@ -848,6 +849,7 @@ impl VM {
             send_site,
             None,
             selected_send,
+            None,
         )
     }
 
@@ -1001,7 +1003,11 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         checked_return_override: Option<crate::frame::CheckedReturnBoundary>,
         selected_send: Option<SelectedSend<'_>>,
+        forwarding_caller: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
     ) -> VmDriveResult<()> {
+        // Capability entry permission and ambient forwarding permission are
+        // distinct: a native gateway must never borrow a Family's viewer.
+        let native_caller = forwarding_caller.unwrap_or(caller_authority);
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
             match self.select_route_arm(method, arity)? {
@@ -1049,6 +1055,7 @@ impl VM {
                 type_environment,
                 conformance_environment,
                 checked_return,
+                native_caller,
             );
         }
 
@@ -1097,7 +1104,7 @@ impl VM {
                     .into());
                 }
                 self.check_native_activation()?;
-                let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
+                let view = ArgumentView::from_layout(receiver_idx, layout, native_caller.0, native_caller.1);
                 let method_obj = self.heap.method(method);
                 let selector_sym = method_obj.signature.selector;
                 let class_name = method_obj
@@ -1113,8 +1120,8 @@ impl VM {
                     method,
                     access_owner,
                     origin,
-                    caller_access: caller_authority.0,
-                    caller_origin: caller_authority.1,
+                    caller_access: native_caller.0,
+                    caller_origin: native_caller.1,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
@@ -1204,6 +1211,7 @@ impl VM {
                     send_site,
                     checked_return,
                     selected_send,
+                    forwarding_caller,
                 )
             }
             MethodKind::ModuleProjection(projection) => match projection {
@@ -1289,6 +1297,7 @@ impl VM {
                         send_site,
                         checked_return,
                         None,
+                        forwarding_caller,
                     )
                 }
             },
@@ -2136,6 +2145,156 @@ impl VM {
         Err(RuntimeError::Message("captured MethodFamily has no method for this call shape".into()).into())
     }
 
+    /// Resolve exactly one live selector (including compatible method rest).
+    /// No fallback to doesNotUnderstand is permitted for a capability grant.
+    fn lookup_exact_family_binding(
+        &mut self,
+        receiver: Value,
+        selector: Symbol,
+        capture: &DispatchWorldCapture,
+    ) -> Option<super::dispatch_world::WorldMethodBinding> {
+        let receiver_class = receiver.class(self);
+        if let Some(binding) = capture.world().lookup_method(&self.heap, receiver_class, selector) {
+            return Some(binding);
+        }
+        let (base, slots, kind) = decode_selector(self.resolve_symbol(selector));
+        if !matches!(kind, SignatureKind::Method(_)) {
+            return None;
+        }
+        let labels = slots
+            .iter()
+            .filter_map(|slot| slot.as_ref())
+            .map(|label| self.interner.intern(label))
+            .collect::<Vec<_>>();
+        let positionals = slots.iter().filter(|slot| slot.is_none()).count();
+        let base = self.interner.intern(&base);
+        capture
+            .world()
+            .lookup_rest_method(&self.heap, receiver_class, base)
+            .filter(|binding| InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok())
+    }
+
+    /// A selector-only exact reference has a closed authority domain. Validate
+    /// the effective target under the acquisition frame, without freezing it.
+    pub(crate) fn acquire_exact_family_authority(
+        &mut self,
+        receiver: Value,
+        spec: crate::heap::FamilySpec,
+        conditional: &[crate::heap::ConditionalFamilyDispatchEntry],
+        capture: &DispatchWorldCapture,
+    ) -> PhResult<Option<crate::heap::ExactFamilyAuthority>> {
+        let crate::heap::FamilySpec::Exact(selector) = spec else {
+            return Ok(None);
+        };
+        let (access, origin) = self.current_caller_authority();
+        let target = if let Some(entry) = conditional.iter().find(|entry| entry.selector == selector) {
+            capture
+                .world()
+                .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
+                .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+                .map(|(binding, _)| binding.head())
+                .unwrap_or(entry.fallback_method)
+        } else {
+            self.lookup_exact_family_binding(receiver, selector, capture)
+                .map(|binding| binding.head())
+                .ok_or_else(|| RuntimeError::NotAllowed(format!("cannot acquire exact Family for missing selector `{}`", self.resolve_symbol(selector))))?
+        };
+        self.authorize_method_access_as(target, access, origin)?;
+        Ok(Some(crate::heap::ExactFamilyAuthority { selector, access, origin }))
+    }
+
+    /// Authorize the semantic inventory, not the receiver's runtime name index.
+    /// A symbolic rest domain is checked against its declared fixed lanes.
+    pub(crate) fn acquire_pattern_family_authority(
+        &mut self,
+        receiver: Value,
+        spec: crate::heap::FamilySpec,
+        members: std::sync::Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
+        conditional: &[crate::heap::ConditionalFamilyDispatchEntry],
+        capture: &DispatchWorldCapture,
+    ) -> PhResult<crate::heap::PatternFamilyAuthority> {
+        let crate::heap::FamilySpec::Pattern(pattern_id) = spec else {
+            return Err(RuntimeError::NotAllowed("acquisition inventory requires a selector pattern".into()).into());
+        };
+        let pattern = self.heap.selector_pattern(pattern_id).pattern.clone();
+        let (access, origin) = self.current_caller_authority();
+        for member in members.iter() {
+            let domain = &member.domain;
+            if !domain.intersects(&pattern) || domain.fixed() != &member.callable.selector {
+                return Err(RuntimeError::NotAllowed("invalid acquired Family declaration domain".into()).into());
+            }
+            let selector = self.get_or_intern(&domain.fixed().encode());
+            let rest = domain.positional_rest() || domain.labeled_rest();
+            let entry = conditional.iter().find(|entry| entry.selector == selector);
+            let method = if rest {
+                // A rest declaration is not authenticated by an unrelated
+                // exact overload at its minimum shape.
+                let base = self.get_or_intern(domain.fixed().name().expect("method selector has a name"));
+                if let Some(entry) = entry {
+                    // Conditional rest is selected at acquisition, but its
+                    // symbolic activation requires a specialized fallback route.
+                    // Do not silently treat a minimum shape as that route.
+                    return Err(RuntimeError::NotAllowed(format!(
+                        "symbolic conditional Family operation is not executable yet: {}",
+                        self.resolve_symbol(entry.selector)
+                    ))
+                    .into());
+                }
+                capture.world().lookup_rest_method(&self.heap, receiver.class(self), base).map(|b| b.head())
+            } else if let Some(entry) = entry {
+                capture
+                    .world()
+                    .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
+                    .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+                    .map(|(binding, _)| binding.head())
+                    .or(Some(entry.fallback_method))
+            } else {
+                self.lookup_exact_family_binding(receiver, selector, capture).map(|b| b.head())
+            }
+            .ok_or_else(|| RuntimeError::NotAllowed(format!("acquired Family declaration is absent: {}", domain.fixed().encode())))?;
+            self.authorize_method_access_as(method, access, origin)?;
+            if rest {
+                let layout = self
+                    .heap
+                    .method(method)
+                    .signature
+                    .rest
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::NotAllowed("acquired rest declaration no longer admits its symbolic domain".into()))?;
+                let fixed = domain.fixed();
+                let positions = fixed
+                    .slots
+                    .iter()
+                    .take_while(|s| **s == telos_common::selector::SelectorSlot::Positional)
+                    .count();
+                let labels = fixed.slots[positions..].iter().map(|s| match s {
+                    telos_common::selector::SelectorSlot::Label(label) => label.as_str(),
+                    _ => unreachable!("canonical selector slots"),
+                });
+                let (positional, labeled) = match layout.mode() {
+                    crate::method::RestMode::Positional { .. } => (true, false),
+                    crate::method::RestMode::Labeled { .. } => (false, true),
+                    crate::method::RestMode::Split { .. } | crate::method::RestMode::Complete { .. } => (true, true),
+                };
+                if layout.fixed_positionals() as usize != positions
+                    || !layout.fixed_labels().iter().map(|label| self.resolve_symbol(*label)).eq(labels)
+                    || (domain.positional_rest() && !positional)
+                    || (domain.labeled_rest() && !labeled)
+                {
+                    return Err(RuntimeError::NotAllowed("acquired rest declaration no longer admits its symbolic domain".into()).into());
+                }
+            }
+        }
+        let lease = std::sync::Arc::new(crate::heap::PatternFamilyPublicationLease {
+            target_class: receiver.class(self),
+            pattern,
+            members,
+        });
+        self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
+        self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
+        Ok(crate::heap::PatternFamilyAuthority { lease, access, origin })
+    }
+
     #[allow(unused)]
     pub(crate) fn activate_family_with_kind(
         &mut self,
@@ -2340,28 +2499,38 @@ impl VM {
                 }
             }
         };
+        // Shape validation precedes use of the retained grant. Root the
+        // capability itself until the selected activation has taken ownership.
+        let authority = if let Some(pattern) = &family.pattern_authority {
+            let structural =
+                telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)).map_err(|e| RuntimeError::Internal(e.to_string()))?;
+            if !pattern.lease.members.iter().any(|member| member.domain.contains(&structural)) {
+                return Err(RuntimeError::NotAllowed("Family activation exceeds its acquired operation inventory".into()).into());
+            }
+            Some(crate::heap::ExactFamilyAuthority {
+                selector,
+                access: pattern.access,
+                origin: pattern.origin,
+            })
+        } else {
+            family.exact_authority
+        };
+        if let Some(authority) = authority {
+            if authority.selector != selector {
+                return Err(RuntimeError::NotAllowed("Family activation exceeds its acquired selector".into()).into());
+            }
+            let depth = self.temp_root_depth();
+            self.push_temp_root(Value::obj(family_id));
+            let result = self.activate_acquired_exact_family(&family, authority, view, source_range, call_environment, send_site, capture);
+            self.truncate_temp_roots(depth);
+            return result;
+        }
         let conditional = family.conditional.iter().find(|entry| entry.selector == selector).cloned();
         if let Some(entry) = conditional {
             return self.dispatch_conditional_family_entry(receiver_idx, family.receiver, &entry, view, source_range, call_environment, capture);
         }
         if let Some(recipe) = call_environment {
-            let (name, slots, kind) = decode_selector(self.resolve_symbol(selector));
-            let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
-            let labels = slots
-                .iter()
-                .filter_map(|slot| slot.as_ref())
-                .map(|label| self.interner.intern(label))
-                .collect::<Vec<_>>();
-            let receiver_class = family.receiver.class(self);
-            let binding = capture.world().lookup_method(&self.heap, receiver_class, selector).or_else(|| {
-                if !matches!(kind, SignatureKind::Method(_)) {
-                    return None;
-                }
-                let base = self.interner.intern(&name);
-                capture.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
-                    InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false).is_ok()
-                })
-            });
+            let binding = self.lookup_exact_family_binding(family.receiver, selector, capture);
             if let Some(binding) = binding {
                 let before = self.frames.len();
                 let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), view.caller_authority())? {
@@ -2387,6 +2556,121 @@ impl VM {
             send_site,
             capture.clone(),
         )
+    }
+
+    /// Activate an acquired exact operation in the current send's world.
+    /// The grant authorizes only entry into the selected operation; native
+    /// forwarding continues to observe the actual activation caller.
+    #[allow(clippy::too_many_arguments)]
+    fn activate_acquired_exact_family(
+        &mut self,
+        family: &crate::heap::FamilyObject,
+        authority: crate::heap::ExactFamilyAuthority,
+        view: ArgumentView,
+        source_range: SourceRange,
+        call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        capture: &DispatchWorldCapture,
+    ) -> VmDriveResult<CallOutcome> {
+        let selector = authority.selector;
+        let receiver = family.receiver;
+        let receiver_idx = view.receiver_index();
+        let caller = view.caller_authority();
+        let entry_authority = (authority.access, authority.origin);
+        let conditional = family.conditional.iter().find(|entry| entry.selector == selector);
+        let mut type_environment = crate::typing::RuntimeTypeEnvironmentId::EMPTY;
+        let mut conformance_environment = crate::typing::RuntimeConformanceEnvironmentId::EMPTY;
+        let binding = if let Some(entry) = conditional {
+            if let Some((binding, _)) = capture
+                .world()
+                .lookup_method_with_definer(&self.heap, receiver.class(self), selector)
+                .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+            {
+                binding
+            } else {
+                type_environment = entry.type_environment;
+                conformance_environment = entry.conformance_environment;
+                super::dispatch_world::WorldMethodBinding::capture(&self.heap, entry.fallback_method)
+            }
+        } else {
+            self.lookup_exact_family_binding(receiver, selector, capture)
+                .ok_or_else(|| RuntimeError::NotAllowed("acquired Family operation is absent in the current dispatch world".into()))?
+        };
+        // Check both the route head and the actual selected implementation
+        // against the acquisition authority. Never fall through to dNU.
+        self.authorize_method_access_as(binding.head(), entry_authority.0, entry_authority.1)?;
+        let before = self.frames.len();
+        let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), entry_authority)? {
+            WorldBindingResolution::Selected(method) => method,
+            WorldBindingResolution::Consumed => {
+                return if self.frames.len() > before {
+                    Ok(CallOutcome::EnteredFrame)
+                } else {
+                    Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                };
+            }
+        };
+        self.authorize_method_access_as(method, entry_authority.0, entry_authority.1)?;
+        if let Some(recipe) = call_environment {
+            self.validate_specialized_call(recipe, method)?;
+            type_environment = self.materialize_call_environment(recipe)?;
+            conformance_environment = self.materialize_conformance_environment_in_world(recipe, capture)?;
+        }
+        let actual_selector = self.validate_captured_method_shape(method, view.layout())?;
+        if actual_selector != selector {
+            return Err(RuntimeError::NotAllowed("live method no longer admits acquired Family selector".into()).into());
+        }
+        self.stack[receiver_idx] = receiver;
+        let signature = self.heap.method(method).signature.clone();
+        let mut layout = Some(view.layout().clone());
+        if let Some(rest) = signature.rest.as_ref()
+            && !matches!(
+                self.heap.method(method).kind,
+                MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub
+            )
+            && self.heap.method(method).attribute_chain.is_none()
+        {
+            self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest)?;
+            layout = None;
+        }
+        let arity = self.stack.len() - receiver_idx - 1;
+        self.call_method_with_selector_as_and_environments_and_boundary(
+            &receiver,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            entry_authority,
+            type_environment,
+            conformance_environment,
+            if conditional.is_some() || call_environment.is_some() {
+                None
+            } else {
+                send_site
+            },
+            None,
+            Some(SelectedSend {
+                binding: &binding,
+                world: Some(capture),
+            }),
+            Some(caller),
+        )?;
+        if self.frames.len() > before {
+            if matches!(self.heap.method(method).kind, MethodKind::Closure(_))
+                && !self.method_receiver_nominally_compatible(method, receiver)
+                && let Some(layout_owner) = self.heap.method(method).holder
+                && let Some(frame) = self.frames.last_mut()
+            {
+                frame.foreign_receiver_guard = Some(crate::frame::ForeignReceiverGuard {
+                    layout_owner,
+                    selector: signature.selector,
+                });
+            }
+            Ok(CallOutcome::EnteredFrame)
+        } else {
+            Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+        }
     }
 
     fn activate_specialized_family_method(
@@ -2499,11 +2783,7 @@ impl VM {
             crate::modules::semantic_lowering::ExecutableFamilyTarget::DataComponent { logical_index, .. } => {
                 let args: Vec<Value> = self.stack.drain(receiver_idx + 1..).collect();
                 if args.len() != 1 {
-                    return Err(RuntimeError::Message(format!(
-                        "data component associated family expects 1 argument, got {}",
-                        args.len()
-                    ))
-                    .into());
+                    return Err(RuntimeError::Message(format!("data component associated family expects 1 argument, got {}", args.len())).into());
                 }
                 let value = self.get_data_component(args[0], logical_index)?;
                 self.stack.truncate(receiver_idx);
@@ -2618,6 +2898,7 @@ impl VM {
                         binding: &binding,
                         world: Some(capture),
                     }),
+                    None,
                 )
             }
             None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into()).into()),
@@ -3389,6 +3670,56 @@ mod tests {
     }
 
     #[test]
+    fn acquired_exact_family_does_not_lend_viewer_authority_to_native_gateways() {
+        let mut vm = VM::new_kernel();
+        let acquisition_owner = vm.heap.alloc_class(ClassObject::bare("AcquisitionOwner"));
+        let activation_owner = vm.heap.alloc_class(ClassObject::bare("ActivationOwner"));
+        let receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(acquisition_owner, 0))));
+        let origin = crate::method::RuntimeAccessOrigin::none();
+        let probe_shape = |vm: &mut VM, _: Value, args: ArgumentView| {
+            assert_eq!(args.caller_authority().0, vm.current_native_caller_authority().0);
+            assert_ne!(args.caller_authority().0, vm.current_access_class());
+            Ok(CallOutcome::Returned(Value::bool(args.caller_authority().0.is_some())))
+        };
+        let probe_legacy = |vm: &mut VM, _: &Value, _: &[Value]| {
+            let caller = vm.current_native_caller_authority().0;
+            assert_ne!(caller, vm.current_access_class());
+            Ok(Value::bool(caller.is_some()))
+        };
+        for shape in [false, true] {
+            let selector = vm.get_or_intern(if shape { "shape" } else { "legacy" });
+            let signature = Signature::new(selector, SignatureKind::Getter, 0);
+            let mut method = if shape {
+                MethodObject::new_shape_primitive(selector, signature, probe_shape, acquisition_owner)
+            } else {
+                MethodObject::new_primitive(signature, probe_legacy, acquisition_owner)
+            };
+            method.visibility = MemberVisibility::Private;
+            let method = vm.heap.alloc(Object::Method(Box::new(method)));
+            vm.install_method_binding(acquisition_owner, selector, method).unwrap();
+            let family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
+                receiver,
+                spec: FamilySpec::Exact(selector),
+                exact_authority: Some(crate::heap::ExactFamilyAuthority {
+                    selector,
+                    access: Some(acquisition_owner),
+                    origin,
+                }),
+                pattern_authority: None,
+                conditional: Arc::from([]),
+            })));
+            for caller in [None, Some(activation_owner)] {
+                vm.stack = vec![family];
+                let view = ArgumentView::ordinary_window(0, 0, Box::default(), caller, origin);
+                let outcome = vm
+                    .activate_family_with_kind(view, super::FamilyInvocationKind::Getter, Default::default())
+                    .unwrap();
+                assert_eq!(outcome, CallOutcome::Returned(Value::bool(caller.is_some())));
+            }
+        }
+    }
+
+    #[test]
     fn family_set_tuple_forwards_labeled_indices_and_rhs_as_distinct_lanes() {
         let mut vm = VM::new();
         let owner = vm.universe.classes.object_class;
@@ -3407,6 +3738,8 @@ mod tests {
         let family_id = vm.heap.alloc(Object::Family(FamilyObject {
             receiver,
             spec: FamilySpec::Exact(selector),
+            exact_authority: None,
+            pattern_authority: None,
             conditional: Arc::from([]),
         }));
         let family = Value::obj(family_id);
@@ -3424,6 +3757,8 @@ mod tests {
         let pattern_family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
             receiver,
             spec: FamilySpec::Pattern(pattern),
+            exact_authority: None,
+            pattern_authority: None,
             conditional: Arc::from([]),
         })));
         let tuple = crate::product::finish_tuple_value(&mut vm, vec![Value::int(5)], vec![(label, Value::bool(true))])

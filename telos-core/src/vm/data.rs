@@ -99,6 +99,11 @@ impl VM {
             .map_err(|error| RuntimeError::Internal(error.into()))?;
 
         for comp in spec.components.iter() {
+            // An explicitly underscored component names storage directly and
+            // does not declare a behavioral getter.
+            if comp.local_name.starts_with('_') {
+                continue;
+            }
             let logical_index = comp.logical_index;
             let getter_name = &comp.local_name;
             let sig_str = crate::method::make_signature(getter_name, crate::method::SignatureKind::Getter);

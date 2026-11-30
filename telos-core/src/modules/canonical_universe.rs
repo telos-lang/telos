@@ -61,6 +61,12 @@ impl CanonicalUniverseProgram {
         &self.formal_image
     }
 
+    /// The source-built canonical authority can seed the same user analysis
+    /// path as a deserialized Universe without duplicating its analysis.
+    pub(crate) fn shared_formal_image(&self) -> Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage> {
+        Arc::clone(&self.formal_image)
+    }
+
     /// Serialization boundary composing the canonical semantic image with its
     /// retained runtime metadata and compatibility identity.
     pub fn compiler_image_view(&self) -> Option<CanonicalCompilerImageView<'_>> {
@@ -331,12 +337,11 @@ pub(crate) fn build_canonical_universe_program_with_image(
             let t_sem = std::time::Instant::now();
             #[cfg(test)]
             CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
-            let (img, metrics) = telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics()
-                .map_err(|error| match error {
-                    telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
-                    telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
-                    error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
-                })?;
+            let (img, metrics) = telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics().map_err(|error| match error {
+                telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
+                telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
+                error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
+            })?;
             let elapsed = t_sem.elapsed().as_nanos() as u64;
             let freeze_ns = metrics.map_or(0, |metrics| metrics.freeze_ns);
             let semantic_ns = metrics.map_or(0, |_| elapsed.saturating_sub(freeze_ns));

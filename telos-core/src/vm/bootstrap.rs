@@ -119,6 +119,7 @@ impl VM {
                 world_version: 0,
                 dispatch_world: std::sync::Arc::new(crate::vm::dispatch_world::DispatchWorld::empty(0)),
                 retired_dispatch_worlds: Vec::new(),
+                family_publication_leases: Vec::new(),
                 open_upvalues: BTreeMap::new(),
                 ready_queue: std::collections::VecDeque::new(),
                 scheduler_drivers: Vec::new(),
