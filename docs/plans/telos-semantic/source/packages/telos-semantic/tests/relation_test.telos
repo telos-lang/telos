@@ -6,13 +6,19 @@ from telos_semantic import (
   SemanticModuleKind,
   SemanticModulePath,
   PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
   DeclarationId,
   Relation,
   RelationAuthority,
   TypeStore,
   buildHierarchy(_, _, _),
+  buildWorkspaceHierarchy(_, _, _),
   parseModuleInput(_, _, _, _),
   indexPackage(_),
+  indexWorkspace(_),
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
 )
@@ -262,6 +268,82 @@ fn runGenericHierarchyBlock() -> Unit {
   }
 }
 
-suite.case("blocks generic superclass templates until substitution exists") || { runGenericHierarchyBlock() }
+suite.case("keeps the package-local generic hierarchy builder explicitly blocked") || {
+  runGenericHierarchyBlock()
+}
+
+fn runWorkspaceGenericHierarchy() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(300),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class Base<T>\n" +
+      "class Child<T> is Base<T>\n" +
+      "class A\n" +
+      "class B",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(30),
+        "generic-hierarchy",
+        [moduleInput],
+      ),
+      "generic_hierarchy",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const workspaceAuthority = WorkspaceAuthority(
+    [],
+    CoreDeclarationAuthority([]),
+    [],
+  )
+  const hierarchy = buildWorkspaceHierarchy(
+    workspace,
+    workspaceAuthority,
+    store,
+  )
+  const declarations = workspace.allDeclarations
+  const authority = RelationAuthority(declarations, hierarchy)
+
+  const baseDeclaration = declarations.at(0)
+  const childDeclaration = declarations.at(1)
+  const a = store.nominal(declarations.at(2).id, [])
+  const b = store.nominal(declarations.at(3).id, [])
+
+  const childA = store.nominal(childDeclaration.id, [a])
+  const baseA = store.nominal(baseDeclaration.id, [a])
+  const baseB = store.nominal(baseDeclaration.id, [b])
+
+  requireProven(
+    isSubtypeWithAuthority(
+      store,
+      authority,
+      childA,
+      baseA,
+      128,
+    ),
+    "generic superclass template substitution",
+  )
+
+  match isSubtypeWithAuthority(
+    store,
+    authority,
+    childA,
+    baseB,
+    128,
+  ) {
+    Relation::Refuted => {}
+    _ => { throw Error("generic superclass must preserve invariant arguments") }
+  }
+}
+
+suite.case("instantiates generic superclass templates from subclass arguments") || {
+  runWorkspaceGenericHierarchy()
+}
 
 export suite
