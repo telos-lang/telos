@@ -7,6 +7,7 @@ export data AnalysisBlock {
   BudgetExhausted
   Cancelled
   DependencyCycle
+  MissingAuthority(_ requirement: String)
 }
 
 export data Analysis<T> {
