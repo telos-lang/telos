@@ -393,7 +393,7 @@ class ModuleIndexer {
     _ modifiers: List<TokenIndex>,
     _ declarationItem: ItemId,
     _ sourceItem: ItemId,
-  ) -> Unit {
+  ) -> DeclarationHead {
     const span = _input.parsed.arena.get(sourceItem).span
     const declarationId = _allocator.nextDeclaration()
     const typeParameters = self.formTypeParameters(declarationId, generics)
@@ -411,6 +411,7 @@ class ModuleIndexer {
     )
     _declarations.append(head)
     self.bind(head)
+    head
   }
 
   addNamed(
@@ -420,7 +421,7 @@ class ModuleIndexer {
     _ modifiers: List<TokenIndex>,
     _ declarationItem: ItemId,
     _ sourceItem: ItemId,
-  ) -> Unit {
+  ) -> DeclarationHead {
     self.add(
       declarationKind,
       DeclarationName::Named(self.tokenText(name)),
@@ -429,6 +430,163 @@ class ModuleIndexer {
       declarationItem,
       sourceItem,
     )
+  }
+
+  addMember(
+    _ declarationName: DeclarationName,
+    _ generics: List<GenericParameter>,
+    _ owner: DeclarationId,
+    _ scope: ScopeId,
+    _ declarationMember: MemberId,
+    _ sourceMember: MemberId,
+  ) -> DeclarationHead {
+    const span = _input.parsed.arena.get(sourceMember).span
+    const declarationId = _allocator.nextDeclaration()
+    const head = DeclarationHead(
+      declarationId,
+      DeclarationKind::Member,
+      declarationName,
+      DeclarationPublication::Local,
+      _input.id,
+      scope,
+      Some(owner),
+      self.formTypeParameters(declarationId, generics),
+      DeclarationSource::Member(
+        declarationMember,
+        sourceMember,
+      ),
+      span,
+    )
+    _declarations.append(head)
+    head
+  }
+
+  appendMemberBinding(
+    _ bindings: List<ScopeBinding>,
+    _ head: DeclarationHead,
+  ) -> Unit {
+    match head.declarationName {
+      DeclarationName::Named(name) => {
+        bindings.append(ScopeBinding(
+          name,
+          SymbolNamespace::Member,
+          SymbolTarget::Declaration(head.id),
+          BindingOrigin::Declared,
+        ))
+      }
+      DeclarationName::Anonymous => {}
+    }
+  }
+
+  indexMember(
+    _ member: MemberId,
+    _ owner: DeclarationId,
+    _ scope: ScopeId,
+    _ sourceMember: MemberId,
+    _ bindings: List<ScopeBinding>,
+  ) -> Unit {
+    const node = _input.parsed.arena.get(member)
+
+    match node.value {
+      Member::Storage(declaration) => {
+        self.appendMemberBinding(
+          bindings,
+          self.addMember(
+            DeclarationName::Named(
+              self.tokenText(declaration.name),
+            ),
+            declaration.header.generics,
+            owner,
+            scope,
+            member,
+            sourceMember,
+          ),
+        )
+      }
+
+      Member::Behavior(declaration) => {
+        const name = match declaration.name {
+          Some(token) =>
+            DeclarationName::Named(self.tokenText(token))
+          None =>
+            DeclarationName::Anonymous
+        }
+        self.appendMemberBinding(
+          bindings,
+          self.addMember(
+            name,
+            declaration.header.generics,
+            owner,
+            scope,
+            member,
+            sourceMember,
+          ),
+        )
+      }
+
+      Member::TypeMember(declaration) => {
+        self.appendMemberBinding(
+          bindings,
+          self.addMember(
+            DeclarationName::Named(
+              self.tokenText(declaration.name),
+            ),
+            declaration.header.generics,
+            owner,
+            scope,
+            member,
+            sourceMember,
+          ),
+        )
+      }
+
+      Member::OptionalRequirement(inner) => {
+        self.indexMember(
+          inner,
+          owner,
+          scope,
+          sourceMember,
+          bindings,
+        )
+      }
+
+      // Nested nominal/data declarations require their own declaration kind
+      // and ownership/scope recursion. Keep the source visible to the parser
+      // arena but do not flatten it into a generic Member head.
+      Member::NestedData(_) |
+      Member::Error => {}
+    }
+  }
+
+  indexMembers(
+    _ owner: DeclarationHead,
+    _ members: List<MemberId>,
+  ) -> Unit {
+    if members.size == 0 {
+      return
+    }
+
+    const scope = _allocator.nextScope()
+    const bindings = List<ScopeBinding>()
+
+    let mut index = 0
+    while index < members.size {
+      const member = members.at(index)
+      self.indexMember(
+        member,
+        owner.id,
+        scope,
+        member,
+        bindings,
+      )
+      index = index + 1
+    }
+
+    _nestedScopes.append(Scope(
+      scope,
+      Some(owner.scope),
+      bindings,
+    ))
   }
 
   indexDirective(_ sourceItem: ItemId, _ directive: ModuleDirective) -> Unit {
@@ -471,7 +629,7 @@ class ModuleIndexer {
     const node = _input.parsed.arena.get(item)
     match node.value {
       Item::Nominal(declaration) => {
-        self.addNamed(
+        const head = self.addNamed(
           nominalKind(declaration.kind),
           declaration.name,
           declaration.header.generics,
@@ -479,6 +637,7 @@ class ModuleIndexer {
           item,
           sourceItem,
         )
+        self.indexMembers(head, declaration.members)
       }
 
       Item::Data(declaration) => {
@@ -504,7 +663,7 @@ class ModuleIndexer {
       }
 
       Item::Implementation(declaration) => {
-        self.add(
+        const head = self.add(
           DeclarationKind::Implementation,
           DeclarationName::Anonymous,
           declaration.header.generics,
@@ -512,6 +671,7 @@ class ModuleIndexer {
           item,
           sourceItem,
         )
+        self.indexMembers(head, declaration.members)
       }
 
       Item::TypeDefinition(declaration) => {
@@ -550,13 +710,21 @@ class ModuleIndexer {
       None,
       _bindings,
     )
+    const scopes = List<Scope>()
+    scopes.append(root)
+
+    index = 0
+    while index < _nestedScopes.size {
+      scopes.append(_nestedScopes.at(index))
+      index = index + 1
+    }
 
     ModuleIndex(
       _input.id,
       _input.moduleKind,
       _input.path,
       _rootScope,
-      [root],
+      scopes,
       _declarations,
       _exports,
       _directives,
