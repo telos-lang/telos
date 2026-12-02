@@ -1,0 +1,109 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticType,
+  SemanticConstraint,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildSignatureAuthority(_, _, _),
+  buildSemanticConstraintAuthority(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.semantic-constraint")
+
+fn runBareGenericTraitRequirement() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(5200),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "trait GrammarContext<S> {}\n" +
+      "fn parse<C>(_ session: C) -> C " +
+      "where C |= GrammarContext = session",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(520),
+        "constraint-fixture",
+        [moduleInput],
+      ),
+      "constraint_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const workspaceAuthority = WorkspaceAuthority(
+    [],
+    CoreDeclarationAuthority([]),
+    [],
+  )
+  const store = TypeStore()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    workspaceAuthority,
+    store,
+  )
+  const constraints = buildSemanticConstraintAuthority(
+    workspace,
+    workspaceAuthority,
+    store,
+    signatures,
+  )
+
+  const metrics = constraints.metrics
+  if metrics.totalCount != 1 or
+    metrics.readyCount != 1 or
+    metrics.blockedCount != 0 or
+    metrics.invalidCount != 0 or
+    metrics.conformanceCount != 1 {
+    throw Error("semantic constraint metrics")
+  }
+
+  const declarations = workspace.allDeclarations
+  const traitDeclaration = declarations.at(0)
+  const functionDeclaration = declarations.at(1)
+  const parameter = functionDeclaration.typeParameters.at(0)
+
+  match constraints.entries.at(0).result {
+    Analysis::Ready(
+      SemanticConstraint::Conformance(subject, requirement),
+    ) => {
+      if constraints.entries.at(0).declaration.raw !=
+        functionDeclaration.id.raw or
+        requirement.declaration.raw != traitDeclaration.id.raw or
+        requirement.arguments.size != 0 {
+        throw Error("bare generic trait contract identity")
+      }
+
+      match store.get(subject) {
+        SemanticType::Parameter(subjectParameter) => {
+          if subjectParameter.raw != parameter.id.raw {
+            throw Error("conformance subject parameter identity")
+          }
+        }
+        _ => { throw Error("conformance subject must be the generic type") }
+      }
+    }
+
+    _ => { throw Error("semantic conformance target formation") }
+  }
+}
+
+suite.case("forms bare generic trait requirements without treating them as types") || {
+  runBareGenericTraitRequirement()
+}
+
+export suite
