@@ -2,114 +2,172 @@
 
 ## Phase
 
-**C1 package/workspace indexing is substantially implemented; C2 canonical type authority is in progress; the first C3 relation/hierarchy slice remains implemented in staged source.**
+**C1 package/workspace indexing is materially implemented through owned member identity; C2 canonical type/signature formation is materially implemented; the first C3 relation/hierarchy slice supports generic superclass templates.**
 
-All candidate source remains under docs/plans/telos-semantic/source/packages/telos-semantic. Production packages/telos-semantic has not been created.
+All candidate source remains staged under `docs/plans/telos-semantic/source/packages/telos-semantic`. Production `packages/telos-semantic` has not been created.
 
 ## Current staged inventory
 
-The GitHub branch now contains **34 Telos source/test files** in the staged package.
+The staged package currently contains **48 Telos source/test files**.
 
-The latest executed parser audit was the earlier local checkpoint:
+The last actually executed parser audit remains the earlier local checkpoint:
 
     30 files, 0 syntax diagnostics
 
-That audit predates the new workspace graph/authority files and binding-precedence refactor. The current 34-file GitHub state has received structural source review but has **not** been executed through the parser/compiler from this connector.
+That executable audit predates workspace authority, parameter-domain derivation, alias templates, substitution, generic hierarchy templates, signature products and owned member indexing.
 
-The previous local semantic-check blocker also remains relevant until reverified: the checkout Universe artifact reported semantic_model_version 1 while the compiler expected 2. No shared artifact was regenerated during that checkpoint.
+Current GitHub-side work has received structural review only. No workflow/CI result is attached to the latest commits. The previous local semantic-check blocker also remains relevant until reverified: the checkout Universe artifact reported semantic_model_version 1 while the compiler expected 2.
+
+Therefore no claim is made that the current 48-file staged state parses or typechecks until command execution is available again.
 
 ## C1 — package/workspace semantic indexing
 
 Implemented:
 
-- parsed ModuleInput/PackageInput boundary;
+- parsed `ModuleInput` / `PackageInput` boundary;
 - deterministic module ordering and workspace package ordering;
 - workspace-generation semantic ID allocation;
-- global ModuleId uniqueness validation;
-- declaration heads and generic binder identities;
+- global `ModuleId` uniqueness validation;
+- top-level declaration heads and generic binder identities;
 - declaration/attribute provenance;
-- package-local relative import semantics matching telos-modules;
+- package-local relative imports matching `telos-modules`;
 - declaration/module symbol targets;
 - direct exports, local selective imports and whole-module aliases;
-- export/reexport/expose package-local surface fixpoint;
-- external dependency alias -> PackageId authority;
+- package-local export/reexport/expose surface fixpoint;
+- external dependency alias -> `PackageId` authority;
 - distinguished Universe absolute import root;
 - external selective/whole import overlays;
 - binding provenance and declared > import > prelude precedence;
 - canonical import-target deduplication;
-- workspace-wide declaration and module-product lookup.
+- workspace-wide declaration/module lookup;
+- owned trait/class/implementation member declarations;
+- child member scopes without flattening members into module scope;
+- legal overloaded member names without false duplicate-module diagnostics;
+- package/workspace indexing metrics.
 
 Still open:
 
+- nested `data` member declaration formation;
 - external reexport/expose;
 - selector-qualified module selections;
 - production package-loader/compiler adapter;
 - stable cross-generation source keys;
 - final module-ID allocation policy.
 
-## C2 — canonical type model and authority
+## C2 — canonical type, alias and signature formation
 
 Implemented:
 
-- canonical TypeStore and record-row store;
+- canonical `TypeStore` and row store;
 - allocation-independent in-generation structural keys;
 - union/intersection structural normalization;
 - tuples, callables and closed/explicit-tail records;
-- package-wide nominal declaration lookup;
-- generic binder metadata and initial generic applications;
-- WorkspaceAuthorityInput;
-- canonical PreludeBindingInput -> actual Universe DeclarationId resolution;
-- CoreDeclarationRole -> actual Universe DeclarationId resolution;
-- explicit local/external/prelude type environment;
-- Any/Never/Dynamic special formation by resolved declaration identity;
-- elaborateWorkspaceType query-shaped orchestration;
-- MissingAuthority query blocking.
+- package/workspace nominal lookup;
+- canonical prelude/core declaration authority;
+- Any/Never/Dynamic formation by resolved declaration identity;
+- empty tuple / source Unit structural semantics;
+- default FieldKey from canonical Symbol/String/Int/Bool roles;
+- semantic generic parameter domains;
+- canonical semantic substitution with memoization;
+- transparent alias source authority;
+- bounded alias-template fixpoint;
+- generic alias application through shared substitution;
+- workspace type-elaboration query;
+- top-level function callable signatures;
+- owned behavior-member callable signatures;
+- owner + member generic visibility;
+- source-backed `where` constraint obligations retained independently of proof;
+- deterministic function/member signature metrics.
 
-Critical correctness gate:
+Intentionally incomplete:
 
-- generic T: Type classification is still recognized by token spelling in declaration indexing. This is provisional and must move to a post-resolution parameter-domain authority before C2 is considered correct.
-
-Intentionally blocked or incomplete:
-
-- canonical Unit/zero tuple;
-- default FieldKey open rows;
+- semantic elaboration of constraint obligation targets;
+- trait conformance proof/witnesses;
+- storage/type-member signature products;
+- nested-data signature products;
+- pack-domain applications;
 - computed/static record keys;
-- pack semantics;
-- type aliases;
-- trait/protocol existentials and conformance;
-- projections;
-- static/higher-kinded arguments.
+- projections and associated types;
+- full static-value argument semantics.
 
-## C3 — first relation kernel
+## C3 — relation/hierarchy slice
 
 Implemented:
 
-- bounded Proven / Refuted / Blocked relation results;
+- bounded Proven / Refuted / Blocked results;
 - Any/Never lattice laws;
 - partial union/intersection proof rules;
 - fixed tuple covariance;
 - fixed callable contra/co-variance;
-- same-origin declaration-site generic variance;
-- explicit local superclass hierarchy;
-- transitive local class subtyping;
-- blocked generic superclass templates;
-- missing hierarchy/conformance/bounds remain blocked rather than refuted.
+- declaration-site generic variance;
+- local superclass authority;
+- transitive nominal subtyping;
+- generic superclass templates;
+- workspace-authoritative superclass formation;
+- superclass instantiation using the same semantic substitution engine as aliases.
+
+Still open:
+
+- trait conformance;
+- protocol structural subtyping;
+- record-row subtype completion;
+- pack-aware callable/tuple relations;
+- parameter-bound relation discharge.
+
+## First corpus stress milestone — packages/telos-parser
+
+A GitHub source audit found **38 Telos source modules** under `packages/telos-parser/src`.
+
+The corpus is dominated by:
+
+- data declarations;
+- module functions;
+- callable/type annotations;
+- relative/facade imports;
+- a central `GrammarContext<S>` trait;
+- many generic functions with `where C |= GrammarContext`;
+- trait/implementation behavior members.
+
+It has little direct class-hierarchy/type-alias pressure, making it the correct first large semantic corpus.
+
+### Gate A — C1 package index
+
+Index all parser modules under real workspace/Universe authority and report:
+
+- module count;
+- declaration count, including owned members;
+- scope/binding/surface counts;
+- local/external dependency counts;
+- syntax and semantic diagnostic counts.
+
+No false import/export/member duplicate diagnostics are acceptable.
+
+### Gate B — declaration signatures
+
+Form all top-level function and owned behavior-member signatures and report:
+
+- total;
+- ready;
+- blocked;
+- invalid;
+- retained constraint obligation count.
+
+Blocked results are expected until trait/static/pack authority is complete. Invalid results must correspond to real source defects, not missing compiler capability.
 
 ## Current next boundary
 
-Highest priority is **semantic generic-parameter domain authority**:
+Highest leverage is now **semantic constraint target formation** for parser-style `where` clauses:
 
-1. preserve generic constraint syntax/provenance without classifying Type by spelling;
-2. resolve the constraint classifier in the owner module's visible workspace environment;
-3. compare it with CoreDeclarationRole::TypeClassifier;
-4. publish a reusable parameter-domain product;
-5. make generic application consume that product.
+1. elaborate the subject under declaration generic authority;
+2. keep conformance targets distinct from proper semantic types;
+3. resolve trait/protocol declaration identity canonically;
+4. retain blocked proof state separately from target formation;
+5. do not represent a trait requirement as a nominal proper type merely to reuse the subtype engine.
 
-Then continue with:
+After that:
 
-- Unit and FieldKey core-role consumption;
-- external reexport/selector completion required by corpus packages;
-- type-alias expansion and reusable substitution;
-- generic superclass templates;
-- first parser package indexing/stress metrics;
-- C4 solver-local inference.
+- build the production package/compiler adapter needed for the real parser stress run;
+- complete external publication features required by corpus imports;
+- add storage/type-member signature products;
+- start conformance proof authority;
+- then move toward C4 solver-local inference.
