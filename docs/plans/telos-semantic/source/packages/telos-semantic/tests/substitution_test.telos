@@ -1,0 +1,168 @@
+from testkit import Suite
+from telos_semantic import (
+  DeclarationId,
+  TypeParameterId,
+  Analysis,
+  SemanticType,
+  SemanticFieldKey,
+  RecordFieldPresence,
+  RecordRowTail,
+  RecordField,
+  RecordRowFormation,
+  TypeStore,
+  TypeSubstitutionEntry,
+  TypeSubstitution,
+  substituteType(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.substitution")
+
+fn runNestedSubstitution() -> Unit {
+  const store = TypeStore()
+  const parameterId = TypeParameterId(1)
+  const parameter = store.parameter(parameterId)
+  const replacement = store.nominal(DeclarationId(20), [])
+  const box = store.nominal(DeclarationId(10), [parameter])
+  const value = store.tuple([box, parameter])
+
+  match substituteType(
+    store,
+    value,
+    TypeSubstitution([
+      TypeSubstitutionEntry(parameterId, replacement),
+    ]),
+    64,
+  ) {
+    Analysis::Ready(result) => {
+      const expected = store.tuple([
+        store.nominal(DeclarationId(10), [replacement]),
+        replacement,
+      ])
+      if result.raw != expected.raw {
+        throw Error("nested canonical substitution")
+      }
+    }
+    _ => { throw Error("nested type substitution") }
+  }
+}
+
+suite.case("substitutes parameters through nested canonical types") || {
+  runNestedSubstitution()
+}
+
+fn runUnionNormalization() -> Unit {
+  const store = TypeStore()
+  const parameterId = TypeParameterId(2)
+  const parameter = store.parameter(parameterId)
+  const replacement = store.nominal(DeclarationId(30), [])
+  const value = store.union(parameter, replacement)
+
+  match substituteType(
+    store,
+    value,
+    TypeSubstitution([
+      TypeSubstitutionEntry(parameterId, replacement),
+    ]),
+    32,
+  ) {
+    Analysis::Ready(result) => {
+      if result.raw != replacement.raw {
+        throw Error("substitution must re-enter union canonicalization")
+      }
+    }
+    _ => { throw Error("union substitution") }
+  }
+}
+
+suite.case("recanonicalizes unions after substitution") || {
+  runUnionNormalization()
+}
+
+fn runRecordSubstitution() -> Unit {
+  const store = TypeStore()
+  const parameterId = TypeParameterId(3)
+  const parameter = store.parameter(parameterId)
+  const replacement = store.nominal(DeclarationId(40), [])
+
+  const rowId = match store.recordRow(
+    [RecordField(
+      SemanticFieldKey::Symbol("value"),
+      parameter,
+      RecordFieldPresence::Required,
+    )],
+    RecordRowTail::Closed,
+  ) {
+    RecordRowFormation::Formed(value) => value
+    _ => { throw Error("record fixture formation") }
+  }
+  const record = store.record(rowId)
+
+  match substituteType(
+    store,
+    record,
+    TypeSubstitution([
+      TypeSubstitutionEntry(parameterId, replacement),
+    ]),
+    64,
+  ) {
+    Analysis::Ready(result) => {
+      match store.get(result) {
+        SemanticType::Record(resultRowId) => {
+          const resultRow = store.getRow(resultRowId)
+          if resultRow.fields.at(0).fieldType.raw != replacement.raw {
+            throw Error("record field substitution")
+          }
+        }
+        _ => { throw Error("expected substituted record") }
+      }
+    }
+    _ => { throw Error("record substitution") }
+  }
+}
+
+suite.case("substitutes record field types") || { runRecordSubstitution() }
+
+fn runRowParameterBlock() -> Unit {
+  const store = TypeStore()
+  const parameterId = TypeParameterId(4)
+  const rowId = match store.recordRow(
+    [],
+    RecordRowTail::Parameter(parameterId),
+  ) {
+    RecordRowFormation::Formed(value) => value
+    _ => { throw Error("row parameter fixture") }
+  }
+
+  match substituteType(
+    store,
+    store.record(rowId),
+    TypeSubstitution([]),
+    16,
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("row parameter substitution must remain blocked") }
+  }
+}
+
+suite.case("blocks unsupported row-parameter substitution") || {
+  runRowParameterBlock()
+}
+
+fn runBudget() -> Unit {
+  const store = TypeStore()
+  const value = store.nominal(DeclarationId(50), [])
+
+  match substituteType(
+    store,
+    value,
+    TypeSubstitution([]),
+    0,
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("substitution budget exhaustion must block") }
+  }
+}
+
+suite.case("blocks on substitution budget exhaustion") || { runBudget() }
+
+export suite
