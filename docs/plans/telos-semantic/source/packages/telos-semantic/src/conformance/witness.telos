@@ -287,7 +287,14 @@ fn validateRequirementMembers(
       } else if sameNameCount == 0 {
         missing.append(requiredMember.id)
       } else {
-        incompatible.append(requiredMember.id)
+        // Canonical equality is sufficient to prove a witness. A different
+        // callable shape is not yet sufficient to refute one because Telos
+        // member compatibility may admit relation-aware substitution/
+        // variance. Keep this epistemically blocked until that rule is
+        // implemented explicitly.
+        return Analysis::Blocked(AnalysisBlock::Unsupported(
+          "trait member signature compatibility",
+        ))
       }
     }
 
