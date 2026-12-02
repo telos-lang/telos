@@ -11,6 +11,7 @@ expose .index
 expose .analysis
 expose .workspace
 expose .workspace_graph
+expose .workspace_authority
 
 from .identity import (
   PackageId,
@@ -107,6 +108,26 @@ from .workspace_graph import (
   ExternalModuleBindings,
   WorkspaceIndex,
   indexWorkspace(_),
+  CanonicalDeclarationLocator,
+  PreludeBindingInput,
+  CoreDeclarationRole,
+  CoreDeclarationInput,
+  WorkspaceAuthorityInput,
+  CoreDeclarationEntry,
+  CoreDeclarationAuthority,
+  WorkspaceAuthority,
+  buildWorkspaceAuthority(_, _),
+)
+from .workspace_authority import (
+  CanonicalDeclarationLocator,
+  PreludeBindingInput,
+  CoreDeclarationRole,
+  CoreDeclarationInput,
+  WorkspaceAuthorityInput,
+  CoreDeclarationEntry,
+  CoreDeclarationAuthority,
+  WorkspaceAuthority,
+  buildWorkspaceAuthority(_, _),
 )
 
 
