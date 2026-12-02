@@ -25,6 +25,9 @@ from telos_semantic import (
   CoreDeclarationRole,
   CoreDeclarationEntry,
   CoreDeclarationAuthority,
+  TypeParameterDomain,
+  TypeParameterDomainEntry,
+  TypeParameterDomainAuthority,
   TypeElaborationAuthority,
   CallableRest,
   SemanticFieldKey,
@@ -40,7 +43,9 @@ from telos_semantic import (
 
 let suite = Suite("telos-semantic.type-elaboration")
 
-fn fixtureAuthority() -> TypeElaborationAuthority {
+fn fixtureAuthorityWithDomains(
+  _ parameterDomains: TypeParameterDomainAuthority,
+) -> TypeElaborationAuthority {
   const any = DeclarationId(900001)
   const never = DeclarationId(900002)
   const dynamic = DeclarationId(900003)
@@ -72,7 +77,12 @@ fn fixtureAuthority() -> TypeElaborationAuthority {
       CoreDeclarationEntry(CoreDeclarationRole::Never, never),
       CoreDeclarationEntry(CoreDeclarationRole::Dynamic, dynamic),
     ]),
+    parameterDomains,
   )
+}
+
+fn fixtureAuthority() -> TypeElaborationAuthority {
+  fixtureAuthorityWithDomains(TypeParameterDomainAuthority([]))
 }
 
 fn elaborateFixture(
@@ -274,12 +284,23 @@ fn runGenericApplication() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateFixture(
+  const parameter = packageIndex.declarations.at(0).typeParameters.at(0)
+  const authority = fixtureAuthorityWithDomains(
+    TypeParameterDomainAuthority([
+      TypeParameterDomainEntry(
+        parameter.id,
+        Analysis::Ready(TypeParameterDomain::ProperType),
+      ),
+    ]),
+  )
+
+  match elaborateType(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
     store,
     [],
+    authority,
     typeDefinitionBody(input, 1),
   ) {
     Analysis::Ready(value) => {
@@ -312,12 +333,25 @@ fn runStaticGenericBlock() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateFixture(
+  const parameter = packageIndex.declarations.at(0).typeParameters.at(0)
+  const authority = fixtureAuthorityWithDomains(
+    TypeParameterDomainAuthority([
+      TypeParameterDomainEntry(
+        parameter.id,
+        Analysis::Ready(TypeParameterDomain::StaticValue(
+          DeclarationId(900010),
+        )),
+      ),
+    ]),
+  )
+
+  match elaborateType(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
     store,
     [],
+    authority,
     typeDefinitionBody(input, 1),
   ) {
     Analysis::Blocked(_) => {}
