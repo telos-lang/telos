@@ -36,6 +36,12 @@ from .substitution import (
   TypeSubstitution,
   substituteType(_, _, _, _),
 )
+from .alias import (
+  TypeAliasDefinition,
+  TypeAliasEntry,
+  TypeAliasAuthority,
+  buildTypeAliasAuthority(_),
+)
 from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), workspaceTypeElaborationAuthority(_, _, _, _), elaborateWorkspaceType(_, _, _, _, _, _, _), elaborateType(_, _, _, _, _, _, _)
 
 export (
@@ -74,6 +80,10 @@ export (
   TypeSubstitutionEntry,
   TypeSubstitution,
   substituteType(_, _, _, _),
+  TypeAliasDefinition,
+  TypeAliasEntry,
+  TypeAliasAuthority,
+  buildTypeAliasAuthority(_),
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
   workspaceTypeElaborationAuthority(_, _, _, _),
