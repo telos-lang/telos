@@ -1,56 +1,17 @@
-//! Shared type authority for declaration-signature formation.
+//! Signature-facing re-export of workspace-wide type authority.
 //!
-//! Function and member inventories consume the same parameter-domain and alias
-//! products. Building them once avoids duplicate whole-workspace derivation in
-//! corpus analysis.
+//! Signature formation does not own parameter-domain or alias-template
+//! derivation. It consumes the same workspace type products as hierarchy,
+//! conformance and body checking.
 
-from ..identity import PackageId, ModuleId
-from ..workspace_graph import WorkspaceIndex
-from ..workspace_authority import WorkspaceAuthority
-from ..types.store import TypeStore
-from ..types.parameter_domain import (
-  TypeParameterDomainAuthority,
-  buildTypeParameterDomainAuthority(_, _),
-)
-from ..types.alias import TypeAliasTemplateAuthority
-from ..types.alias_template import buildTypeAliasTemplateAuthority(_, _, _)
-from ..types.elaborate import TypeElaborationAuthority
-
-export data SignatureTypeAuthority(
-  _ parameterDomains: TypeParameterDomainAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
+from ..types.context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
 )
 
-export fn buildSignatureTypeAuthority(
-  _ workspace: WorkspaceIndex,
-  _ workspaceAuthority: WorkspaceAuthority,
-  _ store: TypeStore,
-) -> SignatureTypeAuthority {
-  SignatureTypeAuthority(
-    buildTypeParameterDomainAuthority(
-      workspace,
-      workspaceAuthority,
-    ),
-    buildTypeAliasTemplateAuthority(
-      workspace,
-      workspaceAuthority,
-      store,
-    ),
-  )
-}
-
-export fn signatureTypeElaborationAuthority(
-  _ workspace: WorkspaceIndex,
-  _ workspaceAuthority: WorkspaceAuthority,
-  _ signatureAuthority: SignatureTypeAuthority,
-  _ packageId: PackageId,
-  _ moduleId: ModuleId,
-) -> TypeElaborationAuthority {
-  TypeElaborationAuthority(
-    workspace.bindingsFor(packageId, moduleId),
-    workspaceAuthority.preludeBindings,
-    workspaceAuthority.core,
-    signatureAuthority.parameterDomains,
-    signatureAuthority.aliases,
-  )
-}
+export (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
