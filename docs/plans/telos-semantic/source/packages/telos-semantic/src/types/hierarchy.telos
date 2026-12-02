@@ -56,6 +56,13 @@ export data HierarchyBlock(
   _ reason: AnalysisBlock,
 )
 
+export data HierarchyMetrics(
+  _ edgeCount: Int,
+  _ completeCount: Int,
+  _ blockedCount: Int,
+  _ diagnosticCount: Int,
+)
+
 export data HierarchyIndex(
   _ edges: List<NominalSupertypeEdge>,
   _ complete: List<DeclarationId>,
@@ -64,6 +71,16 @@ export data HierarchyIndex(
 )
 
 impl HierarchyIndex {
+  metrics -> HierarchyMetrics {
+    HierarchyMetrics(
+      self.edges.size,
+      self.complete.size,
+      self.blocked.size,
+      self.diagnostics.size,
+    )
+  }
+
+
   directSupertypeTemplate(
     _ declaration: DeclarationId,
   ) -> Option<NominalSupertypeEdge> {
