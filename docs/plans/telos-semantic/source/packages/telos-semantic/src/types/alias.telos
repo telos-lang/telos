@@ -12,6 +12,7 @@ from ..identity import (
   PackageId,
   ModuleId,
   DeclarationId,
+  SemanticTypeId,
   TypeParameterId,
 )
 from ..query import (
@@ -41,6 +42,38 @@ export data TypeAliasEntry(
 export data TypeAliasAuthority(
   _ entries: List<TypeAliasEntry>,
 )
+
+export data TypeAliasTemplate(
+  _ declaration: DeclarationId,
+  _ parameters: List<TypeParameterId>,
+  _ body: SemanticTypeId,
+)
+
+export data TypeAliasTemplateEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<TypeAliasTemplate>,
+)
+
+export data TypeAliasTemplateAuthority(
+  _ entries: List<TypeAliasTemplateEntry>,
+)
+
+impl TypeAliasTemplateAuthority {
+  template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> {
+    let mut index = 0
+    while index < self.entries.size {
+      const entry = self.entries.at(index)
+      if entry.declaration.raw == declaration.raw {
+        return entry.result
+      }
+      index = index + 1
+    }
+
+    Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "type alias template",
+    ))
+  }
+}
 
 impl TypeAliasAuthority {
   definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> {
