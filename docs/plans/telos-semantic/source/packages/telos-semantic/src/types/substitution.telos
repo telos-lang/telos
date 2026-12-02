@@ -1,0 +1,386 @@
+//! Bounded canonical semantic type substitution.
+//!
+//! Generic aliases, superclass templates and later inference all substitute
+//! declaration-owned TypeParameterId values through this one traversal.
+
+from ..identity import (
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..query import (
+  AnalysisBlock,
+  Analysis,
+)
+from .type import (
+  TupleRemainder,
+  TupleElement,
+  TupleType,
+  CallableParameter,
+  CallableType,
+  SemanticType,
+)
+from .row import (
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  RecordField,
+  RecordRowFormation,
+)
+from .store import TypeStore
+
+export data TypeSubstitutionEntry(
+  _ parameter: TypeParameterId,
+  _ replacement: SemanticTypeId,
+)
+
+export data TypeSubstitution(
+  _ entries: List<TypeSubstitutionEntry>,
+)
+
+impl TypeSubstitution {
+  replacement(_ parameter: TypeParameterId) -> Option<SemanticTypeId> {
+    let mut index = 0
+    while index < self.entries.size {
+      const entry = self.entries.at(index)
+      if entry.parameter.raw == parameter.raw {
+        return Some(entry.replacement)
+      }
+      index = index + 1
+    }
+    None
+  }
+}
+
+class SubstitutionBudget {
+  mut _remaining: Int
+
+  init Self(_ steps: Int) {
+    _remaining = steps
+  }
+
+  consume -> Bool {
+    if _remaining <= 0 {
+      return false
+    }
+    _remaining = _remaining - 1
+    true
+  }
+}
+
+class TypeSubstituter {
+  _store: TypeStore
+  _substitution: TypeSubstitution
+  _budget: SubstitutionBudget
+
+  init Self(
+    _ store: TypeStore,
+    _ substitution: TypeSubstitution,
+    _ budget: SubstitutionBudget,
+  ) {
+    _store = store
+    _substitution = substitution
+    _budget = budget
+  }
+
+  blocked(_ feature: String) -> Analysis<SemanticTypeId> {
+    Analysis::Blocked(AnalysisBlock::Unsupported(feature))
+  }
+
+  substituteList(
+    _ values: List<SemanticTypeId>,
+  ) -> Analysis<List<SemanticTypeId>> {
+    const result = List<SemanticTypeId>()
+    let mut index = 0
+    while index < values.size {
+      match self.substitute(values.at(index)) {
+        Analysis::Ready(value) => result.append(value)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+    Analysis::Ready(result)
+  }
+
+  substituteTupleRemainder(
+    _ remainder: TupleRemainder,
+  ) -> Analysis<TupleRemainder> {
+    match remainder {
+      TupleRemainder::None =>
+        Analysis::Ready(TupleRemainder::None)
+
+      TupleRemainder::Unconstrained =>
+        Analysis::Ready(TupleRemainder::Unconstrained)
+
+      TupleRemainder::Typed(elementType) => {
+        match self.substitute(elementType) {
+          Analysis::Ready(value) =>
+            Analysis::Ready(TupleRemainder::Typed(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
+  }
+
+  substituteTuple(_ shape: TupleType) -> Analysis<SemanticTypeId> {
+    const elements = List<TupleElement>()
+    let mut index = 0
+    while index < shape.elements.size {
+      const element = shape.elements.at(index)
+      match self.substitute(element.elementType) {
+        Analysis::Ready(value) => {
+          elements.append(TupleElement(element.label, value))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+
+    const positional = match self.substituteTupleRemainder(
+      shape.positionalRemainder,
+    ) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    const labeled = match self.substituteTupleRemainder(
+      shape.labeledRemainder,
+    ) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    Analysis::Ready(_store.tupleShape(TupleType(
+      elements,
+      positional,
+      labeled,
+    )))
+  }
+
+  substituteCallable(_ shape: CallableType) -> Analysis<SemanticTypeId> {
+    const parameters = List<CallableParameter>()
+    let mut index = 0
+    while index < shape.parameters.size {
+      const parameter = shape.parameters.at(index)
+      match self.substitute(parameter.parameterType) {
+        Analysis::Ready(value) => {
+          parameters.append(CallableParameter(
+            parameter.label,
+            value,
+            parameter.rest,
+          ))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+
+    match self.substitute(shape.resultType) {
+      Analysis::Ready(resultType) =>
+        Analysis::Ready(_store.callableShape(CallableType(
+          parameters,
+          resultType,
+        )))
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  substituteRowTail(_ tail: RecordRowTail) -> Analysis<RecordRowTail> {
+    match tail {
+      RecordRowTail::Closed =>
+        Analysis::Ready(RecordRowTail::Closed)
+
+      RecordRowTail::Parameter(_) =>
+        Analysis::Blocked(AnalysisBlock::Unsupported(
+          "record-row parameter substitution",
+        ))
+
+      RecordRowTail::Projection(projection) => {
+        match self.substitute(projection) {
+          Analysis::Ready(value) =>
+            Analysis::Ready(RecordRowTail::Projection(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) => {
+            match self.substitute(keyType) {
+              Analysis::Ready(value) =>
+                Analysis::Ready(RecordRowTail::Anonymous(
+                  AnonymousRecordRemainder::Unconstrained(value),
+                ))
+              Analysis::Blocked(reason) => Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+            }
+          }
+
+          AnonymousRecordRemainder::Typed(keyType, valueType) => {
+            const key = match self.substitute(keyType) {
+              Analysis::Ready(value) => value
+              Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
+            }
+            const value = match self.substitute(valueType) {
+              Analysis::Ready(result) => result
+              Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
+            }
+            Analysis::Ready(RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Typed(key, value),
+            ))
+          }
+        }
+      }
+    }
+  }
+
+  substituteRecord(_ rowId: super::super::identity::RecordRowId) -> Analysis<SemanticTypeId> {
+    const row = _store.getRow(rowId)
+    const fields = List<RecordField>()
+
+    let mut index = 0
+    while index < row.fields.size {
+      const field = row.fields.at(index)
+      match self.substitute(field.fieldType) {
+        Analysis::Ready(value) => {
+          fields.append(RecordField(
+            field.key,
+            value,
+            field.presence,
+          ))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+
+    const tail = match self.substituteRowTail(row.tail) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    match _store.recordRow(fields, tail) {
+      RecordRowFormation::Formed(result) =>
+        Analysis::Ready(_store.record(result))
+      RecordRowFormation::Invalid(_) =>
+        self.blocked("record substitution reconstruction")
+    }
+  }
+
+  substituteUnion(
+    _ members: List<SemanticTypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    let result = _store.never
+    let mut index = 0
+    while index < members.size {
+      match self.substitute(members.at(index)) {
+        Analysis::Ready(value) => result = _store.union(result, value)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+    Analysis::Ready(result)
+  }
+
+  substituteIntersection(
+    _ members: List<SemanticTypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    let result = _store.any
+    let mut index = 0
+    while index < members.size {
+      match self.substitute(members.at(index)) {
+        Analysis::Ready(value) =>
+          result = _store.intersection(result, value)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      index = index + 1
+    }
+    Analysis::Ready(result)
+  }
+
+  substitute(_ value: SemanticTypeId) -> Analysis<SemanticTypeId> {
+    if not _budget.consume {
+      return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+    }
+
+    match _store.get(value) {
+      SemanticType::Any |
+      SemanticType::Never |
+      SemanticType::Dynamic |
+      SemanticType::Error =>
+        Analysis::Ready(value)
+
+      SemanticType::Parameter(parameter) => {
+        match _substitution.replacement(parameter) {
+          Some(replacement) => Analysis::Ready(replacement)
+          None => Analysis::Ready(value)
+        }
+      }
+
+      SemanticType::Nominal(declaration, arguments) => {
+        match self.substituteList(arguments) {
+          Analysis::Ready(values) =>
+            Analysis::Ready(_store.nominal(declaration, values))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+
+      SemanticType::Tuple(shape) =>
+        self.substituteTuple(shape)
+
+      SemanticType::Callable(shape) =>
+        self.substituteCallable(shape)
+
+      SemanticType::Record(row) =>
+        self.substituteRecord(row)
+
+      SemanticType::Union(members) =>
+        self.substituteUnion(members)
+
+      SemanticType::Intersection(members) =>
+        self.substituteIntersection(members)
+
+      SemanticType::Existential(requirement) => {
+        match self.substitute(requirement) {
+          Analysis::Ready(value) =>
+            Analysis::Ready(_store.existential(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
+  }
+}
+
+/// Applies one canonical declaration-parameter substitution under an explicit
+/// work budget.
+///
+/// The traversal is intentionally store-structural and never rewrites parser
+/// syntax. C6 may memoize by (type, substitution fingerprint).
+export fn substituteType(
+  _ store: TypeStore,
+  _ value: SemanticTypeId,
+  _ substitution: TypeSubstitution,
+  _ steps: Int,
+) -> Analysis<SemanticTypeId> {
+  TypeSubstituter(
+    store,
+    substitution,
+    SubstitutionBudget(steps),
+  ).substitute(value)
+}
