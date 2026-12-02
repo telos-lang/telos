@@ -7,6 +7,20 @@ from .constraint import (
   ConstraintRelationKind,
   ConstraintObligationSource,
   constraintSources(_),
+  TraitRequirementRef,
+  SemanticConstraint,
+  SemanticConstraintEntry,
+  SemanticConstraintMetrics,
+  SemanticConstraintAuthority,
+  buildSemanticConstraintAuthority(_, _, _, _),
+)
+from .constraint_semantic import (
+  TraitRequirementRef,
+  SemanticConstraint,
+  SemanticConstraintEntry,
+  SemanticConstraintMetrics,
+  SemanticConstraintAuthority,
+  buildSemanticConstraintAuthority(_, _, _, _),
 )
 from .function import (
   FunctionSignature,
