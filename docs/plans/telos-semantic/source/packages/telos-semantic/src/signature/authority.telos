@@ -1,0 +1,73 @@
+//! Aggregate declaration-signature authority for corpus analysis.
+
+from ..workspace_graph import WorkspaceIndex
+from ..workspace_authority import WorkspaceAuthority
+from ..types.store import TypeStore
+from .context import (
+  SignatureTypeAuthority,
+  buildSignatureTypeAuthority(_, _, _),
+)
+from .function import (
+  FunctionSignatureMetrics,
+  FunctionSignatureAuthority,
+  buildFunctionSignatureAuthorityWithTypes(_, _, _, _),
+)
+from .member import (
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthorityWithTypes(_, _, _, _),
+)
+
+export data SignatureMetrics(
+  _ functions: FunctionSignatureMetrics,
+  _ members: MemberSignatureMetrics,
+  _ totalConstraintCount: Int,
+)
+
+export data SignatureAuthority(
+  _ types: SignatureTypeAuthority,
+  _ functions: FunctionSignatureAuthority,
+  _ members: MemberSignatureAuthority,
+)
+
+impl SignatureAuthority {
+  metrics -> SignatureMetrics {
+    const functionMetrics = self.functions.metrics
+    const memberMetrics = self.members.metrics
+    SignatureMetrics(
+      functionMetrics,
+      memberMetrics,
+      functionMetrics.constraintCount + memberMetrics.constraintCount,
+    )
+  }
+}
+
+/// Builds all currently supported declaration signatures while sharing
+/// workspace-wide type authority exactly once.
+export fn buildSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> SignatureAuthority {
+  const types = buildSignatureTypeAuthority(
+    workspace,
+    workspaceAuthority,
+    store,
+  )
+
+  SignatureAuthority(
+    types,
+    buildFunctionSignatureAuthorityWithTypes(
+      workspace,
+      workspaceAuthority,
+      store,
+      types,
+    ),
+    buildMemberSignatureAuthorityWithTypes(
+      workspace,
+      workspaceAuthority,
+      store,
+      types,
+    ),
+  )
+}
