@@ -1,0 +1,293 @@
+//! Canonical trait contract references.
+//!
+//! Trait references are contract identities, not proper semantic types. This
+//! subsystem is shared by where-clause formation and implementation indexing.
+
+from telos_parser import (
+  Span,
+  TypeId,
+  TypeSyntax,
+  TokenIndex,
+)
+from ..identity import (
+  DeclarationId,
+  SemanticTypeId,
+)
+from ..source import ModuleInput
+from ..diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationHead,
+  TypeParameterHead,
+  SymbolNamespace,
+  SymbolTarget,
+  Resolution,
+  ModuleIndex,
+  resolveVisible(_, _, _, _, _),
+)
+from ..workspace_graph import WorkspaceIndex
+from ..types.store import TypeStore
+from ..types.elaborate import (
+  TypeElaborationAuthority,
+  elaborateType(_, _, _, _, _, _, _),
+)
+
+export data TraitRequirementRef(
+  _ declaration: DeclarationId,
+  _ arguments: List<SemanticTypeId>,
+)
+
+fn tokenText(
+  _ input: ModuleInput,
+  _ token: TokenIndex,
+) -> String {
+  const span = input.parsed.tokens.at(token).span
+  span.text(input.parsed.source.text).unwrapOr("")
+}
+
+fn diagnostic(
+  _ owner: DeclarationHead,
+  _ span: Span,
+  _ code: String,
+  _ message: String,
+) -> SemanticDiagnostic {
+  SemanticDiagnostic(
+    DiagnosticCode(code),
+    DiagnosticSeverity::Error,
+    message,
+    DiagnosticLocation::Source(owner.moduleId, span),
+  )
+}
+
+fn declarationFor(
+  _ workspace: WorkspaceIndex,
+  _ declarationId: DeclarationId,
+) -> Option<DeclarationHead> {
+  const declarations = workspace.allDeclarations
+  let mut index = 0
+  while index < declarations.size {
+    const declaration = declarations.at(index)
+    if declaration.id.raw == declarationId.raw {
+      return Some(declaration)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn resolveOrigin(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ owner: DeclarationHead,
+  _ span: Span,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<DeclarationId> {
+  const node = input.parsed.arena.get(syntax)
+
+  match node.value {
+    TypeSyntax::Group(inner) =>
+      resolveOrigin(
+        input,
+        moduleIndex,
+        owner,
+        span,
+        authority,
+        inner,
+      )
+
+    TypeSyntax::Name(token) => {
+      const name = tokenText(input, token)
+      match resolveVisible(
+        moduleIndex.scopes.at(0),
+        authority.externalBindings,
+        authority.preludeBindings,
+        name,
+        SymbolNamespace::Type,
+      ) {
+        Resolution::Found(SymbolTarget::Declaration(target)) =>
+          Analysis::Ready(target)
+
+        Resolution::Found(SymbolTarget::Module(_)) =>
+          Analysis::Invalid([
+            diagnostic(
+              owner,
+              span,
+              "semantic.conformance.module_trait",
+              "module '" + name + "' cannot be a trait requirement",
+            ),
+          ])
+
+        Resolution::Missing =>
+          Analysis::Invalid([
+            diagnostic(
+              owner,
+              span,
+              "semantic.conformance.unknown_trait",
+              "unknown trait '" + name + "'",
+            ),
+          ])
+
+        Resolution::Ambiguous(_) =>
+          Analysis::Invalid([
+            diagnostic(
+              owner,
+              span,
+              "semantic.conformance.ambiguous_trait",
+              "ambiguous trait '" + name + "'",
+            ),
+          ])
+      }
+    }
+
+    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
+      "non-name trait requirement origin",
+    ))
+  }
+}
+
+fn requireTrait(
+  _ workspace: WorkspaceIndex,
+  _ owner: DeclarationHead,
+  _ span: Span,
+  _ declarationId: DeclarationId,
+) -> Analysis<DeclarationId> {
+  match declarationFor(workspace, declarationId) {
+    Some(target) => {
+      if target.declarationKind === DeclarationKind::Trait {
+        Analysis::Ready(declarationId)
+      } else {
+        Analysis::Invalid([
+          diagnostic(
+            owner,
+            span,
+            "semantic.conformance.not_trait",
+            "conformance target does not denote a trait",
+          ),
+        ])
+      }
+    }
+
+    None => Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "trait requirement declaration",
+    ))
+  }
+}
+
+/// Forms a canonical trait contract reference.
+///
+/// A bare generic trait intentionally publishes an empty argument list, which
+/// matches the current compiler TraitRef formation path. Explicit arguments
+/// are canonical semantic types; arity/coherence proof remains a later phase.
+export fn formTraitRequirement(
+  _ workspace: WorkspaceIndex,
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ owner: DeclarationHead,
+  _ span: Span,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<TraitRequirementRef> {
+  const node = input.parsed.arena.get(syntax)
+
+  match node.value {
+    TypeSyntax::Group(inner) =>
+      formTraitRequirement(
+        workspace,
+        input,
+        moduleIndex,
+        owner,
+        span,
+        store,
+        parameters,
+        authority,
+        inner,
+      )
+
+    TypeSyntax::Name(_) => {
+      const target = match resolveOrigin(
+        input,
+        moduleIndex,
+        owner,
+        span,
+        authority,
+        syntax,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+
+      match requireTrait(workspace, owner, span, target) {
+        Analysis::Ready(traitId) =>
+          Analysis::Ready(TraitRequirementRef(traitId, []))
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    TypeSyntax::Application(origin, arguments) => {
+      const target = match resolveOrigin(
+        input,
+        moduleIndex,
+        owner,
+        span,
+        authority,
+        origin,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+      const traitId = match requireTrait(
+        workspace,
+        owner,
+        span,
+        target,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+
+      const semanticArguments = List<SemanticTypeId>()
+      let mut index = 0
+      while index < arguments.size {
+        match elaborateType(
+          input,
+          moduleIndex,
+          workspace.allDeclarations,
+          store,
+          parameters,
+          authority,
+          arguments.at(index),
+        ) {
+          Analysis::Ready(value) =>
+            semanticArguments.append(value)
+          Analysis::Blocked(reason) =>
+            return Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) =>
+            return Analysis::Invalid(diagnostics)
+        }
+        index = index + 1
+      }
+
+      Analysis::Ready(TraitRequirementRef(
+        traitId,
+        semanticArguments,
+      ))
+    }
+
+    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
+      "trait requirement syntax",
+    ))
+  }
+}
