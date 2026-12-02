@@ -168,23 +168,21 @@ fn tokenText(
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
-fn invalid(
+fn constraintDiagnostic(
   _ declaration: DeclarationHead,
   _ source: ConstraintObligationSource,
   _ code: String,
   _ message: String,
-) -> Analysis<SemanticConstraint> {
-  Analysis::Invalid([
-    SemanticDiagnostic(
-      DiagnosticCode(code),
-      DiagnosticSeverity::Error,
-      message,
-      DiagnosticLocation::Source(
-        declaration.moduleId,
-        source.span,
-      ),
+) -> SemanticDiagnostic {
+  SemanticDiagnostic(
+    DiagnosticCode(code),
+    DiagnosticSeverity::Error,
+    message,
+    DiagnosticLocation::Source(
+      declaration.moduleId,
+      source.span,
     ),
-  ])
+  )
 }
 
 fn visibleTypeParameters(
@@ -417,12 +415,14 @@ fn validateTraitDeclaration(
       if target.declarationKind === DeclarationKind::Trait {
         Analysis::Ready(traitId)
       } else {
-        invalid(
-          declaration,
-          source,
-          "semantic.constraint.not_trait",
-          "conformance target does not denote a trait",
-        )
+        Analysis::Invalid([
+          constraintDiagnostic(
+            declaration,
+            source,
+            "semantic.constraint.not_trait",
+            "conformance target does not denote a trait",
+          ),
+        ])
       }
     }
     None => Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -698,12 +698,14 @@ fn formOne(
           ) {
             Some(value) => value
             None => {
-              return invalid(
-                declaration,
-                source,
-                "semantic.constraint.classification_subject",
-                "classification subject must name a generic parameter",
-              )
+              return Analysis::Invalid([
+                constraintDiagnostic(
+                  declaration,
+                  source,
+                  "semantic.constraint.classification_subject",
+                  "classification subject must name a generic parameter",
+                ),
+              ])
             }
           }
         }
