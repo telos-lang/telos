@@ -1,4 +1,4 @@
-//! Lexical semantic scopes, bindings and local resolution.
+//! Lexical semantic scopes, binding provenance and visible-name resolution.
 
 from ..identity import DeclarationId, ModuleId, ScopeId
 
@@ -15,10 +15,18 @@ export data SymbolTarget {
   Module(_ moduleId: ModuleId)
 }
 
+/// Provenance determines shadowing precedence without changing target identity.
+export data BindingOrigin {
+  Declared
+  Imported
+  Prelude
+}
+
 export data ScopeBinding(
   _ name: String,
   _ namespace: SymbolNamespace,
   _ target: SymbolTarget,
+  _ origin: BindingOrigin,
 )
 
 /// Scope products are immutable values. Builders create replacement scopes
@@ -35,17 +43,44 @@ export data Resolution {
   Ambiguous(_ targets: List<SymbolTarget>)
 }
 
-export fn resolveLocal(
-  _ scope: Scope,
+fn targetEqual(_ left: SymbolTarget, _ right: SymbolTarget) -> Bool {
+  match (left, right) {
+    (SymbolTarget::Declaration(a), SymbolTarget::Declaration(b)) =>
+      a.raw == b.raw
+    (SymbolTarget::Module(a), SymbolTarget::Module(b)) =>
+      a.raw == b.raw
+    _ => false
+  }
+}
+
+fn appendUniqueTarget(
+  _ targets: List<SymbolTarget>,
+  _ candidate: SymbolTarget,
+) -> Unit {
+  let mut index = 0
+  while index < targets.size {
+    if targetEqual(targets.at(index), candidate) {
+      return
+    }
+    index = index + 1
+  }
+  targets.append(candidate)
+}
+
+fn resolveOrigin(
+  _ bindings: List<ScopeBinding>,
   _ name: String,
   _ namespace: SymbolNamespace,
+  _ origin: BindingOrigin,
 ) -> Resolution {
-  let matches = List<SymbolTarget>()
+  const matches = List<SymbolTarget>()
   let mut index = 0
-  while index < scope.bindings.size {
-    const binding = scope.bindings.at(index)
-    if binding.name == name and binding.namespace === namespace {
-      matches.append(binding.target)
+  while index < bindings.size {
+    const binding = bindings.at(index)
+    if binding.name == name and
+      binding.namespace === namespace and
+      binding.origin === origin {
+      appendUniqueTarget(matches, binding.target)
     }
     index = index + 1
   }
@@ -57,4 +92,134 @@ export fn resolveLocal(
     return Resolution::Found(matches.at(0))
   }
   Resolution::Ambiguous(matches)
+}
+
+fn mergeSameTier(
+  _ left: Resolution,
+  _ right: Resolution,
+) -> Resolution {
+  match (left, right) {
+    (Resolution::Missing, other) => other
+    (other, Resolution::Missing) => other
+
+    (Resolution::Found(a), Resolution::Found(b)) => {
+      if targetEqual(a, b) {
+        Resolution::Found(a)
+      } else {
+        Resolution::Ambiguous([a, b])
+      }
+    }
+
+    (Resolution::Found(target), Resolution::Ambiguous(targets)) |
+    (Resolution::Ambiguous(targets), Resolution::Found(target)) => {
+      const merged = List<SymbolTarget>()
+      let mut index = 0
+      while index < targets.size {
+        appendUniqueTarget(merged, targets.at(index))
+        index = index + 1
+      }
+      appendUniqueTarget(merged, target)
+      if merged.size == 1 {
+        Resolution::Found(merged.at(0))
+      } else {
+        Resolution::Ambiguous(merged)
+      }
+    }
+
+    (Resolution::Ambiguous(leftTargets), Resolution::Ambiguous(rightTargets)) => {
+      const merged = List<SymbolTarget>()
+      let mut index = 0
+      while index < leftTargets.size {
+        appendUniqueTarget(merged, leftTargets.at(index))
+        index = index + 1
+      }
+      index = 0
+      while index < rightTargets.size {
+        appendUniqueTarget(merged, rightTargets.at(index))
+        index = index + 1
+      }
+      if merged.size == 1 {
+        Resolution::Found(merged.at(0))
+      } else {
+        Resolution::Ambiguous(merged)
+      }
+    }
+  }
+}
+
+/// Resolves one module-local scope using language precedence:
+///
+/// declared binding > explicit import.
+export fn resolveLocal(
+  _ scope: Scope,
+  _ name: String,
+  _ namespace: SymbolNamespace,
+) -> Resolution {
+  const declared = resolveOrigin(
+    scope.bindings,
+    name,
+    namespace,
+    BindingOrigin::Declared,
+  )
+  match declared {
+    Resolution::Missing => {}
+    _ => return declared
+  }
+
+  resolveOrigin(
+    scope.bindings,
+    name,
+    namespace,
+    BindingOrigin::Imported,
+  )
+}
+
+/// Resolves all visible names using canonical precedence:
+///
+/// declared binding > explicit local/external import > prelude fallback.
+///
+/// External imports remain an overlay so package-local scope products can be
+/// cached independently of the workspace dependency graph.
+export fn resolveVisible(
+  _ scope: Scope,
+  _ externalBindings: List<ScopeBinding>,
+  _ preludeBindings: List<ScopeBinding>,
+  _ name: String,
+  _ namespace: SymbolNamespace,
+) -> Resolution {
+  const declared = resolveOrigin(
+    scope.bindings,
+    name,
+    namespace,
+    BindingOrigin::Declared,
+  )
+  match declared {
+    Resolution::Missing => {}
+    _ => return declared
+  }
+
+  const localImports = resolveOrigin(
+    scope.bindings,
+    name,
+    namespace,
+    BindingOrigin::Imported,
+  )
+  const externalImports = resolveOrigin(
+    externalBindings,
+    name,
+    namespace,
+    BindingOrigin::Imported,
+  )
+  const imported = mergeSameTier(localImports, externalImports)
+  match imported {
+    Resolution::Missing => {}
+    _ => return imported
+  }
+
+  resolveOrigin(
+    preludeBindings,
+    name,
+    namespace,
+    BindingOrigin::Prelude,
+  )
 }
