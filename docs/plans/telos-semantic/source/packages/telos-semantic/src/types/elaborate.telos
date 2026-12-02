@@ -18,6 +18,10 @@ from ..diagnostic import (
   SemanticDiagnostic,
 )
 from ..query import AnalysisBlock, Analysis
+from ..workspace_authority import (
+  CoreDeclarationRole,
+  CoreDeclarationAuthority,
+)
 from ..symbol import (
   DeclarationKind,
   DeclarationHead,
@@ -26,10 +30,11 @@ from ..symbol import (
   TypeParameterConstraintKind,
   SymbolNamespace,
   SymbolTarget,
+  ScopeBinding,
   Scope,
   Resolution,
   ModuleIndex,
-  resolveLocal(_, _, _),
+  resolveVisible(_, _, _, _, _),
 )
 from .type import (
   TupleRemainder,
@@ -51,12 +56,27 @@ from .row import (
 )
 from .store import TypeStore
 
+export data TypeElaborationAuthority(
+  _ externalBindings: List<ScopeBinding>,
+  _ preludeBindings: List<ScopeBinding>,
+  _ core: CoreDeclarationAuthority,
+)
+
+export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
+  TypeElaborationAuthority(
+    [],
+    [],
+    CoreDeclarationAuthority([]),
+  )
+}
+
 class TypeElaborator {
   _input: ModuleInput
   _moduleIndex: ModuleIndex
   _declarations: List<DeclarationHead>
   _store: TypeStore
   _parameters: List<TypeParameterHead>
+  _authority: TypeElaborationAuthority
 
   init Self(
     _ input: ModuleInput,
@@ -64,12 +84,14 @@ class TypeElaborator {
     _ declarations: List<DeclarationHead>,
     _ store: TypeStore,
     _ parameters: List<TypeParameterHead>,
+    _ authority: TypeElaborationAuthority,
   ) {
     _input = input
     _moduleIndex = moduleIndex
     _declarations = declarations
     _store = store
     _parameters = parameters
+    _authority = authority
   }
 
   tokenText(_ token: TokenIndex) -> String {
@@ -99,6 +121,29 @@ class TypeElaborator {
 
   rootScope -> Scope = _moduleIndex.scopes.at(0)
 
+  resolveTypeName(_ name: String) -> Resolution {
+    resolveVisible(
+      self.rootScope,
+      _authority.externalBindings,
+      _authority.preludeBindings,
+      name,
+      SymbolNamespace::Type,
+    )
+  }
+
+  specialCoreType(_ declaration: DeclarationId) -> Option<SemanticTypeId> {
+    if _authority.core.hasRole(declaration, CoreDeclarationRole::Any) {
+      return Some(_store.any)
+    }
+    if _authority.core.hasRole(declaration, CoreDeclarationRole::Never) {
+      return Some(_store.never)
+    }
+    if _authority.core.hasRole(declaration, CoreDeclarationRole::Dynamic) {
+      return Some(_store.dynamic)
+    }
+    None
+  }
+
   parameterNamed(_ name: String) -> Option<TypeParameterHead> {
     let mut index = _parameters.size - 1
     while index >= 0 {
@@ -126,16 +171,6 @@ class TypeElaborator {
   elaborateName(_ syntax: TypeId, _ token: TokenIndex) -> Analysis<SemanticTypeId> {
     const name = self.tokenText(token)
 
-    if name == "Any" {
-      return Analysis::Ready(_store.any)
-    }
-    if name == "Never" {
-      return Analysis::Ready(_store.never)
-    }
-    if name == "Dynamic" {
-      return Analysis::Ready(_store.dynamic)
-    }
-
     match self.parameterNamed(name) {
       Some(parameter) => {
         return Analysis::Ready(_store.parameter(parameter.id))
@@ -143,7 +178,7 @@ class TypeElaborator {
       None => {}
     }
 
-    match resolveLocal(self.rootScope, name, SymbolNamespace::Type) {
+    match self.resolveTypeName(name) {
       Resolution::Missing => {
         self.invalid(
           syntax,
@@ -161,6 +196,11 @@ class TypeElaborator {
       }
 
       Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
+        match self.specialCoreType(declarationId) {
+          Some(value) => return Analysis::Ready(value)
+          None => {}
+        }
+
         match self.declaration(declarationId) {
           None => {
             self.invalid(
@@ -239,7 +279,7 @@ class TypeElaborator {
           None => {}
         }
 
-        match resolveLocal(self.rootScope, name, SymbolNamespace::Type) {
+        match self.resolveTypeName(name) {
           Resolution::Missing => {
             return self.invalid(
               syntax,
@@ -795,6 +835,7 @@ export fn elaborateType(
   _ declarations: List<DeclarationHead>,
   _ store: TypeStore,
   _ parameters: List<TypeParameterHead>,
+  _ authority: TypeElaborationAuthority,
   _ syntax: TypeId,
 ) -> Analysis<SemanticTypeId> {
   TypeElaborator(
@@ -803,5 +844,6 @@ export fn elaborateType(
     declarations,
     store,
     parameters,
+    authority,
   ).elaborate(syntax)
 }
