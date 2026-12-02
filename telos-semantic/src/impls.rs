@@ -5835,6 +5835,23 @@ pub fn match_impl_domain_head(
     }
 }
 
+/// Matches a selected inherent owner against its receiver view. A sum-root
+/// head matches the enclosing application; an exact-case head still matches
+/// the case itself. The original receiver remains available for `Self`.
+pub fn match_inherent_impl_owner_head(
+    store: &mut TypeStore,
+    domain_head: TypeId,
+    receiver_view: TypeId,
+    impl_id: &ImplId,
+    bindings: &mut HashMap<TypeParameterId, TypeId>,
+) -> bool {
+    let owner_view = match (store.get(domain_head), store.get(receiver_view)) {
+        (TypeData::Nominal { .. } | TypeData::Applied { .. }, TypeData::ExactCase { enum_type, .. }) => *enum_type,
+        _ => receiver_view,
+    };
+    match_impl_domain_head(store, domain_head, owner_view, impl_id, bindings)
+}
+
 /// Outcome of checking all constraints belonging to one inherent impl domain.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ImplConstraintResult {
@@ -6070,7 +6087,7 @@ pub fn check_impl_domain_applicability(
     ambient_constraints: &[GenericConstraint],
 ) -> ImplApplicabilityResult {
     let mut bindings = HashMap::new();
-    if !match_impl_domain_head(store, domain.head_type, owner_view, &domain.impl_id, &mut bindings) {
+    if !match_inherent_impl_owner_head(store, domain.head_type, owner_view, &domain.impl_id, &mut bindings) {
         return ImplApplicabilityResult::NotApplicable;
     }
 
@@ -8004,6 +8021,55 @@ mod completeness_tests {
 
     fn impl_id() -> ImplId {
         ImplId::new(ModuleId::resolved(ResolvedProjectId::from_raw(9), ModulePath::root()), ImplLocalId(4))
+    }
+
+    #[test]
+    fn inherent_sum_root_matches_applied_case_without_erasing_variant_heads() {
+        use super::{ImplApplicabilityResult, InherentImplDomain, InherentImplTarget, check_impl_domain_applicability};
+        use crate::identity::VariantId;
+        use crate::types::fits::NoHierarchy;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::store::TypeStore;
+        use telos_common::selector::Selector;
+
+        let mut store = TypeStore::new();
+        let id = impl_id();
+        let owner = DeclarationId::new(id.module.clone(), "Sum".into());
+        let kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+        let origin = store.nominal_form(owner.clone(), kind);
+        let parameter = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "T", KindId::TYPE));
+        let param_form = store.parameter_form(parameter);
+        let head_type = store.apply_type_form(origin, &[param_form]).unwrap();
+        let concrete = store.unit();
+        let root = store.apply_type_form(origin, &[concrete]).unwrap();
+        let first = VariantId::new(owner.clone(), Selector::decode("First"));
+        let second = VariantId::new(owner.clone(), Selector::decode("Second"));
+        let receiver = store.exact_case_type(&first, root).unwrap();
+        let sibling_head = store.exact_case_type(&second, head_type).unwrap();
+
+        let domain = InherentImplDomain {
+            impl_id: id,
+            target: InherentImplTarget::Declaration(owner),
+            head_type,
+            generic_signature: None,
+            constraints: Box::new([]),
+        };
+        let ImplApplicabilityResult::Applicable(proof) = check_impl_domain_applicability(&mut store, &NoHierarchy, &domain, receiver, receiver, &[]) else {
+            panic!("applied sum case must match its root impl");
+        };
+        assert_eq!(proof.receiver, receiver);
+        assert_eq!(proof.bindings.get(&parameter), Some(&concrete));
+
+        let sibling = InherentImplDomain {
+            target: InherentImplTarget::ExactEnumCase(second),
+            head_type: sibling_head,
+            ..domain
+        };
+        assert!(matches!(
+            check_impl_domain_applicability(&mut store, &NoHierarchy, &sibling, receiver, receiver, &[]),
+            ImplApplicabilityResult::NotApplicable
+        ));
     }
 
     #[test]

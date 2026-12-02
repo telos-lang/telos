@@ -14,7 +14,7 @@ use telos_semantic::generic_evidence::{
     GenericObligationProof, NestedGenericEvidence, prove_constraint,
 };
 use telos_semantic::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide};
-use telos_semantic::impls::{CallableDefinitionOrigin, match_impl_domain_head};
+use telos_semantic::impls::{CallableDefinitionOrigin, match_inherent_impl_owner_head};
 use telos_semantic::traits::TraitRef;
 use telos_semantic::types::id::{TypeId, TypeParameterId};
 use telos_semantic::types::outcome::{BudgetReport, CancellationToken, QueryBudget};
@@ -462,7 +462,7 @@ pub(crate) fn specialize_callable_ref_environment(
                             }
                         } else if let CallableDefinitionOrigin::InherentImpl(source_impl) = &def.origin {
                             let mut matched = HashMap::new();
-                            if !match_impl_domain_head(&mut adapter.store, ctx.source_target_head, specialized_form_for_impl, source_impl, &mut matched) {
+                            if !match_inherent_impl_owner_head(&mut adapter.store, ctx.source_target_head, specialized_form_for_impl, source_impl, &mut matched) {
                                 return Err(RuntimeError::Message(format!(
                                     "{context_label}: receiver specialization does not satisfy conditional inherent impl head"
                                 ))
