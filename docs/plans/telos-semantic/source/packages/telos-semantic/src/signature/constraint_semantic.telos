@@ -24,7 +24,6 @@ from ..diagnostic import (
 )
 from ..query import AnalysisBlock, Analysis
 from ..symbol import (
-  DeclarationKind,
   DeclarationHead,
   TypeParameterHead,
   SymbolNamespace,
@@ -38,6 +37,10 @@ from ..workspace_graph import (
   WorkspaceIndex,
 )
 from ..workspace_authority import WorkspaceAuthority
+from ..conformance import (
+  TraitRequirementRef,
+  formTraitRequirement(_, _, _, _, _, _, _, _, _),
+)
 from ..types.store import TypeStore
 from ..types.elaborate import (
   TypeElaborationAuthority,
@@ -49,17 +52,6 @@ from .constraint import (
 )
 from .context import typeElaborationAuthorityFor(_, _, _, _, _)
 from .authority import SignatureAuthority
-
-/// Canonical reference to a trait contract.
-///
-/// This mirrors the compiler authority: trait contract identity is separate
-/// from proper type identity. Bare generic traits may carry zero published
-/// arguments; conformance proof/header validation handles the resulting
-/// contract requirements later.
-export data TraitRequirementRef(
-  _ declaration: DeclarationId,
-  _ arguments: List<SemanticTypeId>,
-)
 
 export data SemanticConstraint {
   Classification(
@@ -325,227 +317,6 @@ fn classifierTarget(
   }
 }
 
-fn traitDeclaration(
-  _ input: ModuleInput,
-  _ moduleIndex: ModuleIndex,
-  _ declaration: DeclarationHead,
-  _ source: ConstraintObligationSource,
-  _ authority: TypeElaborationAuthority,
-  _ syntax: TypeId,
-) -> Analysis<DeclarationId> {
-  const node = input.parsed.arena.get(syntax)
-
-  match node.value {
-    TypeSyntax::Group(inner) =>
-      traitDeclaration(
-        input,
-        moduleIndex,
-        declaration,
-        source,
-        authority,
-        inner,
-      )
-
-    TypeSyntax::Name(token) => {
-      const name = tokenText(input, token)
-      match resolveTypeName(
-        input,
-        moduleIndex,
-        authority,
-        name,
-      ) {
-        Resolution::Found(SymbolTarget::Declaration(target)) =>
-          Analysis::Ready(target)
-
-        Resolution::Found(SymbolTarget::Module(_)) =>
-          Analysis::Invalid([
-            SemanticDiagnostic(
-              DiagnosticCode("semantic.constraint.module_trait"),
-              DiagnosticSeverity::Error,
-              "module '" + name + "' cannot be a conformance target",
-              DiagnosticLocation::Source(
-                declaration.moduleId,
-                source.span,
-              ),
-            ),
-          ])
-
-        Resolution::Missing =>
-          Analysis::Invalid([
-            SemanticDiagnostic(
-              DiagnosticCode("semantic.constraint.unknown_trait"),
-              DiagnosticSeverity::Error,
-              "unknown trait '" + name + "'",
-              DiagnosticLocation::Source(
-                declaration.moduleId,
-                source.span,
-              ),
-            ),
-          ])
-
-        Resolution::Ambiguous(_) =>
-          Analysis::Invalid([
-            SemanticDiagnostic(
-              DiagnosticCode("semantic.constraint.ambiguous_trait"),
-              DiagnosticSeverity::Error,
-              "ambiguous trait '" + name + "'",
-              DiagnosticLocation::Source(
-                declaration.moduleId,
-                source.span,
-              ),
-            ),
-          ])
-      }
-    }
-
-    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
-      "non-name trait requirement origin",
-    ))
-  }
-}
-
-fn validateTraitDeclaration(
-  _ workspace: WorkspaceIndex,
-  _ declaration: DeclarationHead,
-  _ source: ConstraintObligationSource,
-  _ traitId: DeclarationId,
-) -> Analysis<DeclarationId> {
-  match declarationFor(workspace, traitId) {
-    Some(target) => {
-      if target.declarationKind === DeclarationKind::Trait {
-        Analysis::Ready(traitId)
-      } else {
-        Analysis::Invalid([
-          constraintDiagnostic(
-            declaration,
-            source,
-            "semantic.constraint.not_trait",
-            "conformance target does not denote a trait",
-          ),
-        ])
-      }
-    }
-    None => Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "conformance target declaration",
-    ))
-  }
-}
-
-fn traitRequirement(
-  _ workspace: WorkspaceIndex,
-  _ input: ModuleInput,
-  _ moduleIndex: ModuleIndex,
-  _ declaration: DeclarationHead,
-  _ source: ConstraintObligationSource,
-  _ store: TypeStore,
-  _ parameters: List<TypeParameterHead>,
-  _ authority: TypeElaborationAuthority,
-  _ syntax: TypeId,
-) -> Analysis<TraitRequirementRef> {
-  const node = input.parsed.arena.get(syntax)
-
-  match node.value {
-    TypeSyntax::Group(inner) =>
-      traitRequirement(
-        workspace,
-        input,
-        moduleIndex,
-        declaration,
-        source,
-        store,
-        parameters,
-        authority,
-        inner,
-      )
-
-    TypeSyntax::Name(_) => {
-      match traitDeclaration(
-        input,
-        moduleIndex,
-        declaration,
-        source,
-        authority,
-        syntax,
-      ) {
-        Analysis::Ready(target) => {
-          match validateTraitDeclaration(
-            workspace,
-            declaration,
-            source,
-            target,
-          ) {
-            Analysis::Ready(traitId) =>
-              Analysis::Ready(TraitRequirementRef(traitId, []))
-            Analysis::Blocked(reason) => Analysis::Blocked(reason)
-            Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
-          }
-        }
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
-      }
-    }
-
-    TypeSyntax::Application(origin, arguments) => {
-      match traitDeclaration(
-        input,
-        moduleIndex,
-        declaration,
-        source,
-        authority,
-        origin,
-      ) {
-        Analysis::Ready(target) => {
-          const traitId = match validateTraitDeclaration(
-            workspace,
-            declaration,
-            source,
-            target,
-          ) {
-            Analysis::Ready(value) => value
-            Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-            Analysis::Invalid(diagnostics) =>
-              return Analysis::Invalid(diagnostics)
-          }
-
-          const semanticArguments = List<SemanticTypeId>()
-          let mut index = 0
-          while index < arguments.size {
-            match elaborateType(
-              input,
-              moduleIndex,
-              workspace.allDeclarations,
-              store,
-              parameters,
-              authority,
-              arguments.at(index),
-            ) {
-              Analysis::Ready(value) =>
-                semanticArguments.append(value)
-              Analysis::Blocked(reason) =>
-                return Analysis::Blocked(reason)
-              Analysis::Invalid(diagnostics) =>
-                return Analysis::Invalid(diagnostics)
-            }
-            index = index + 1
-          }
-
-          Analysis::Ready(TraitRequirementRef(
-            traitId,
-            semanticArguments,
-          ))
-        }
-
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
-      }
-    }
-
-    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
-      "conformance target syntax",
-    ))
-  }
-}
-
 fn subjectType(
   _ workspace: WorkspaceIndex,
   _ input: ModuleInput,
@@ -605,12 +376,12 @@ fn formOne(
         Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
-      match traitRequirement(
+      match formTraitRequirement(
         workspace,
         input,
         moduleIndex,
         declaration,
-        source,
+        source.span,
         store,
         parameters,
         authority,
