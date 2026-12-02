@@ -132,6 +132,9 @@ from .conformance import (
   ImplementationConformanceAuthority,
   buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
+  ConformanceEvidence,
+  ConformanceProof,
+  proveConformance(_, _, _, _, _, _),
 )
 from .signature import (
   ConstraintRelationKind,
@@ -293,6 +296,9 @@ export (
   ImplementationConformanceAuthority,
   buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
+  ConformanceEvidence,
+  ConformanceProof,
+  proveConformance(_, _, _, _, _, _),
   ConstraintRelationKind,
   ConstraintObligationSource,
   TraitRequirementRef,
