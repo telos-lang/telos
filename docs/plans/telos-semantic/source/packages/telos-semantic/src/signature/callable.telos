@@ -4,6 +4,7 @@ from telos_parser import (
   ConstraintSyntax,
   Parameter,
   Span,
+  TokenIndex,
   TokenKind,
   TypeId,
 )
@@ -79,7 +80,7 @@ fn parameterRest(
 
 fn tokenText(
   _ input: ModuleInput,
-  _ token: telos_parser.TokenIndex,
+  _ token: TokenIndex,
 ) -> String {
   const span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
