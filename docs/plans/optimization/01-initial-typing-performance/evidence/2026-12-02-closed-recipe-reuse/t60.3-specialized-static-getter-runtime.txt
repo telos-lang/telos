@@ -1,0 +1,21 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 31.17s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 1 test
+
+thread 'modules_static_callable_artifact::specialized_static_data_getters_execute_from_source_denied_artifact' (20907263) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:3423:34:
+materialize specialized getter without source: Guest(Runtime(Internal("specialized call selected `value` for `tax`")))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_static_callable_artifact::specialized_static_data_getters_execute_from_source_denied_artifact ... FAILED
+
+failures:
+
+failures:
+    modules_static_callable_artifact::specialized_static_data_getters_execute_from_source_denied_artifact
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1381 filtered out; finished in 6.76s
+
+error: test failed, to rerun pass `-p telos-core --test core`

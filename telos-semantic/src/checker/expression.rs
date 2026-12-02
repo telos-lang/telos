@@ -4916,15 +4916,25 @@ fn synthesize_family_getter_activation(
     };
     let target = captured_family_target(denotation, &operation);
 
-    // Legacy structural Family values still carry the callable contract captured
-    // at acquisition. Activation consumes that retained contract directly; it
-    // must not redo source-level lookup against the hidden receiver.
-    let Some(SemanticDenotation::BehavioralFamily(behavioral)) = denotation else {
-        return None;
-    };
-    let captured = behavioral.members.iter().find(|member| member.operation == operation)?;
-    let InvocationTargetId::Behavioral(_) = &captured.target else {
-        return None;
+    // Structural Family activation uses the contract captured at acquisition,
+    // without looking up an operation on the hidden receiver again.
+    let singleton_associated_getter = match denotation {
+        Some(SemanticDenotation::BehavioralFamily(behavioral)) => {
+            let captured = behavioral.members.iter().find(|member| member.operation == operation)?;
+            if !matches!(&captured.target, InvocationTargetId::Behavioral(_)) {
+                return None;
+            }
+            false
+        }
+        Some(SemanticDenotation::AssociatedValue(associated)) => {
+            let AssociatedValueDenotation::Family { members, .. } = &**associated else { return None };
+            let captured = members.iter().find(|member| member.operation == operation)?;
+            if captured.target.is_some() || !matches!(&captured.member, AssociatedMemberId::Variant(_)) {
+                return None;
+            }
+            true
+        }
+        _ => return None,
     };
     // A Getter has no argument contract beyond its result. Reify that exact
     // structural callable from the Family member type rather than recovering
@@ -4934,7 +4944,11 @@ fn synthesize_family_getter_activation(
         return_type: member.ty,
     });
     let authority = premise.knowledge.status().unwrap_or(EvidenceStatus::Assumed);
-    let application_target = family_callable_application_target(ctx, callable_type, denotation, authority, &operation, range)?;
+    let application_target = if singleton_associated_getter {
+        callable_value_target(ctx.store, callable_type, authority)?
+    } else {
+        family_callable_application_target(ctx, callable_type, denotation, authority, &operation, range)?
+    };
     let fallback_result_type = member.ty;
     let result = apply_resolved_callable(ctx, &application_target, premise, &[], expected, range);
     let result_type = result.knowledge.ty().unwrap_or(fallback_result_type);

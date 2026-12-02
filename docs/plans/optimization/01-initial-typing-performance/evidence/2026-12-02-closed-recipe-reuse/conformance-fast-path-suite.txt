@@ -1,0 +1,74 @@
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 20.33s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 12 tests
+test language::generic_conformance::bounded_generic_function_dispatches_exact_witness_and_default ... FAILED
+test language::generic_conformance::bounded_generic_caller_forwards_evidence_to_bounded_callee_at_runtime ... ok
+test language::generic_conformance::exact_enum_case_conformance_executes ... ok
+test language::generic_conformance::cross_module_bounded_generic_call_executes_selected_evidence ... ok
+test language::generic_conformance::multiple_type_parameters_with_distinct_traits_execute ... FAILED
+test language::generic_conformance::exact_trait_header_prerequisite_projects_and_executes_selected_witness ... ok
+test language::generic_conformance::owner_and_method_local_evidence_execute_together ... FAILED
+test language::generic_conformance::owner_generic_evidence_executes_after_receiver_specialization ... ok
+test language::generic_conformance::p4_specialized_rest_dispatch_preserves_conformance_environment ... FAILED
+test language::generic_conformance::owner_generic_evidence_is_forwarded_from_an_enclosing_generic_call ... ok
+test language::generic_conformance::runtime_conformance_environment_reuses_identical_environments ... FAILED
+test language::generic_conformance::same_trait_on_distinct_type_parameters_selects_distinct_witnesses ... ok
+
+failures:
+
+---- language::generic_conformance::bounded_generic_function_dispatches_exact_witness_and_default stdout ----
+[telos] compiler producer fingerprints changed for /tmp/telos-ecom-continuation.ZOvp5e/universe.telosc (rebuild required); refreshing /tmp/telos-ecom-continuation.ZOvp5e/universe.telosc via incremental engine
+
+thread 'language::generic_conformance::bounded_generic_function_dispatches_exact_witness_and_default' (20730423) panicked at telos-core/tests/core/language/generic_conformance.rs:50:55:
+bounded generic execution: Guest(ProgramCompile(Semantic(ProgramSemanticDiagnostics(
+synthetic#2:<root>: Error const.body-not-static: `const u` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 397, end: 403 }
+
+))))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- language::generic_conformance::multiple_type_parameters_with_distinct_traits_execute stdout ----
+
+thread 'language::generic_conformance::multiple_type_parameters_with_distinct_traits_execute' (20731079) panicked at telos-core/tests/core/language/generic_conformance.rs:177:55:
+multiple bounds execution: Guest(ProgramCompile(Semantic(ProgramSemanticDiagnostics(
+synthetic#5:<root>: Error const.body-not-static: `const a` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 396, end: 403 }
+
+synthetic#5:<root>: Error const.body-not-static: `const b` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 414, end: 421 }
+
+))))
+
+---- language::generic_conformance::owner_and_method_local_evidence_execute_together stdout ----
+
+thread 'language::generic_conformance::owner_and_method_local_evidence_execute_together' (20731113) panicked at telos-core/tests/core/language/generic_conformance.rs:376:55:
+owner + method generic evidence execution: Guest(ProgramCompile(Semantic(ProgramSemanticDiagnostics(
+synthetic#7:<root>: Error const.body-not-static: `const a` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 462, end: 469 }
+
+synthetic#7:<root>: Error const.body-not-static: `const b` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 480, end: 487 }
+
+))))
+
+---- language::generic_conformance::p4_specialized_rest_dispatch_preserves_conformance_environment stdout ----
+
+thread 'language::generic_conformance::p4_specialized_rest_dispatch_preserves_conformance_environment' (20731355) panicked at telos-core/tests/core/language/generic_conformance.rs:508:55:
+specialized rest call must forward evidence: Guest(ProgramCompile(Parse(SyntaxError { kind: Message("method parameters require explicit type annotations"), range: 182..187 })))
+
+---- language::generic_conformance::runtime_conformance_environment_reuses_identical_environments stdout ----
+
+thread 'language::generic_conformance::runtime_conformance_environment_reuses_identical_environments' (20731473) panicked at telos-core/tests/core/language/generic_conformance.rs:441:59:
+environment reuse test: Guest(ProgramCompile(Semantic(ProgramSemanticDiagnostics(
+synthetic#9:<root>: Error const.body-not-static: `const u` does not reduce statically: static call reaches `call()`: the callable has no static body at CopyRange { start: 251, end: 257 }
+
+))))
+
+
+failures:
+    language::generic_conformance::bounded_generic_function_dispatches_exact_witness_and_default
+    language::generic_conformance::multiple_type_parameters_with_distinct_traits_execute
+    language::generic_conformance::owner_and_method_local_evidence_execute_together
+    language::generic_conformance::p4_specialized_rest_dispatch_preserves_conformance_environment
+    language::generic_conformance::runtime_conformance_environment_reuses_identical_environments
+
+test result: FAILED. 7 passed; 5 failed; 0 ignored; 0 measured; 1367 filtered out; finished in 33.06s
+
+error: test failed, to rerun pass `-p telos-core --test core`

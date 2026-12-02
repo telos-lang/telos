@@ -1,0 +1,20 @@
+error[artifact.canonical_image.invalid]: canonical publication is incomplete: limit exceeded: variant-constructor target has no exact variant constructor authority
+  context: while building `ecom`; phase: resolve
+      117.67 real        95.04 user        12.96 sys
+          1086586880  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              282851  page reclaims
+                4510  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 625  voluntary context switches
+              141445  involuntary context switches
+        863836931147  instructions retired
+        336015894532  cycles elapsed
+          1205798304  peak memory footprint

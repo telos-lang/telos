@@ -799,14 +799,17 @@ pub(crate) fn validate_op(
                 .ok()
                 .map(|index| &analysis.family_applications[index])
                 .ok_or_else(|| invalid("operational Family activation has no checked application resolution"))?;
-            let CallableFamilyApplicationSelectionV1::Static {
-                operation: checked_operation,
-                target: Some(InvocationTargetV1::Behavioral { callable }),
-                result_type,
-                ..
-            } = &row.selection
-            else {
-                return Err(invalid("operational Family activation has no exact behavioral application"));
+            // Explicitly selected operations carry the same exact invocation
+            // authority as the older unqualified static application row.
+            // The world validator independently checks selector/operation shape.
+            let (checked_operation, callable, result_type) = match &row.selection {
+                CallableFamilyApplicationSelectionV1::Static {
+                    operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, ..
+                }
+                | CallableFamilyApplicationSelectionV1::StaticSelected {
+                    operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, ..
+                } => (operation, callable, result_type),
+                _ => return Err(invalid("operational Family activation has no exact behavioral application")),
             };
             if row.kind != CallableFamilyApplicationKindV1::Behavioral
                 || row.family_type != *family_type

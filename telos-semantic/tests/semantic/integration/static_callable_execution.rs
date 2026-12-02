@@ -1504,3 +1504,20 @@ fn bare_trait_constant_rejection_observes_trait_header_not_nominal_shell() {
         .expect("repaired constant");
     assert_eq!(render(&repaired.snapshot.static_values, product.value().unwrap()), "42");
 }
+
+#[test]
+fn static_bound_family_getter_authority_specializes_value_indexed_nested_data() {
+    use telos_semantic::static_constant::getter::certified_static_getter_constants;
+    let fixture = Fixture::new(r#"
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ minorUnits: Int)
+const data Quote<C: Currency>(_ net: Amount<C>, _ tax: Amount<C>)
+const quote = Quote<Currency::USD>(Amount<Currency::USD>(100), Amount<Currency::USD>(20))
+const getter = &quote.tax
+const alias = getter
+"#);
+    fixture.assert_no_error_diagnostics();
+    let proofs = certified_static_getter_constants(&fixture.module, &fixture.analysis.snapshot).expect("closed specialized getter authority");
+    assert_eq!(proofs.len(), 2);
+    assert_eq!(proofs[&StaticConstantId::new(fixture.module.clone(), "getter")], proofs[&StaticConstantId::new(fixture.module.clone(), "alias")]);
+}

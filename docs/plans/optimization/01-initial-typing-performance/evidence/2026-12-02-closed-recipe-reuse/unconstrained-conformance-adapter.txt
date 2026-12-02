@@ -1,0 +1,12 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 18.74s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-f63584aeba9cdf3c)
+
+running 1 test
+specialization reuse: 101 requests, 100 hits, 1 miss, 1 intern, 1 entry, 0 adapters, 0 hierarchy builds
+unconstrained conformance: 100 requests, 0 adapters, 0 hierarchy builds; invalid environment rejected
+test typing::registry::tests::register_pool_indexes_declarations_callables_and_fields ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 579 filtered out; finished in 3.86s
+

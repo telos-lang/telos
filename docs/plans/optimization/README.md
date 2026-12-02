@@ -18,6 +18,9 @@ Baseline: 2026-12-02; worktree `const-data`, branch `feat/const-data`, HEAD `d7c
 
 ## Workspace conventions
 
+The [grouped optimization ticket register](tickets/README.md) tracks broader architectural defects, their concrete findings, dependencies and verification gates. Tickets are open work; achieved improvements remain in logs.
+
+
 Each subplan has its own numbered directory containing its mission, current findings, design decisions, ordered tasks, gates, and evidence. Avoid overlapping implementation ownership. The umbrella [status](STATUS.md) is the entry point for progress; detailed state belongs to the subplan.
 
 [logs/](logs/README.md) records **achieved improvements only**: one descriptive system-specific document for each independently verified optimization. Never mix planning, speculative findings or failed experiments into an achieved-improvement entry. Record them in the subplan evidence or journal. Log a structural improvement even when timing is unavailable if its structural claim is verified; distinguish that from measured throughput or memory improvements.

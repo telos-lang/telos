@@ -2538,9 +2538,10 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeNode::Nominal { declaration } => {
                 fp_b.write_u8(3);
-                for c in declaration.path.iter() {
-                    fp_b.write_str(c);
-                }
+                // Nominal identity includes its owning project and module. A
+                // declaration path alone aliases independently declared types
+                // (including identically named types in different packages).
+                write_stable_declaration_fingerprint(&mut fp_b, declaration);
             }
             TypeNode::Applied { origin, arguments } => {
                 fp_b.write_u8(4);
@@ -4244,6 +4245,40 @@ mod package_projection_tests {
         callables.insert(callable_signature(owned_module, "owned"));
         callables.insert(callable_signature(dependency_module, "dependency"));
         callables
+    }
+
+    #[test]
+    fn nominal_fingerprint_preserves_project_and_module_authority() {
+        let first_directory = tempfile::tempdir().unwrap();
+        let second_directory = tempfile::tempdir().unwrap();
+        let package = |fingerprint| StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "0.1.1".into(),
+            artifact_fingerprint: Fingerprint128([fingerprint; 16]),
+        };
+        let fingerprint = |root: &std::path::Path, published: &StableProjectRef, path: ModulePath| {
+            write_package(root);
+            let mut projects = ProjectUniverse::new();
+            let project = projects.load_standalone_package(root, None).unwrap();
+            let module = ModuleId::resolved(project, path);
+            let mut store = TypeStore::new();
+            let nominal = store.nominal(DeclarationId::new(module, "Rational".into()));
+            MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+                .with_identity_context(StableIdentityContext::publishing(&projects, project, published))
+                .type_fingerprint(nominal)
+                .unwrap()
+        };
+        let first = fingerprint(first_directory.path(), &package(9), ModulePath::root());
+        let relocated = fingerprint(second_directory.path(), &package(9), ModulePath::root());
+        assert_eq!(first, relocated, "published identity must survive relocation");
+        assert_ne!(first, fingerprint(second_directory.path(), &package(8), ModulePath::root()));
+        let other_module = ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("other").unwrap()]);
+        assert_ne!(first, fingerprint(first_directory.path(), &package(9), other_module));
+        let mut store = TypeStore::new();
+        let universe = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Rational".into()));
+        let universe = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+            .type_fingerprint(universe).unwrap();
+        assert_ne!(first, universe);
     }
 
     #[test]

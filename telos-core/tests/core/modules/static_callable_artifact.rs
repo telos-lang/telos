@@ -3327,3 +3327,100 @@ System.print(witness.admits(miss))
     loaded.install_into(&mut vm).unwrap();
     assert_eq!(captured.bytes(), b"true\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n");
 }
+
+#[test]
+fn associated_variant_family_executes_from_source_denied_provider() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "choices", &[], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+data Choice<T> {
+  Some(_ value: T)
+  None
+}
+export Choice
+"#),
+    ]);
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish exact variant constructor authority");
+    std::fs::remove_dir_all(provider.join("src")).expect("deny provider sources");
+    let consumer = package(&root, "consumer", &["choices"], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+from choices.main import Choice
+fn run() -> Int {
+  let some = &Choice<Int>::Some(_)
+  let none = &Choice<Int>::None
+  let result: Choice<Int> = some(42)
+  System.print(none.value === Choice<Int>::None)
+  System.print(Choice<Int>::None === Choice<Int>::None)
+  match result {
+    Choice::Some(value) => value
+    Choice::None => 0
+  }
+}
+System.print(run())
+"#),
+    ]);
+    let artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("publish imported variant family capture without provider source");
+    // Ensure a legacy executable schema cannot carry the new tagged targets,
+    // and references cannot be redirected to another variant construction.
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::semantic::PortableFamilyTargetV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28};
+    let caps = ExecutableImageLimitsV1::default();
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(), &limits, &caps,
+        &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024)).unwrap();
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V28);
+    assert!(image.requires_executable_schema_v28());
+    let mut legacy = image.clone();
+    legacy.compatibility.executable_schema = EXECUTABLE_SCHEMA_V27;
+    assert!(legacy.validate_structure(&caps).unwrap_err().to_string().contains("schema 28"));
+    let mut broken = image.clone();
+    let entry = broken.semantic_pools.iter_mut().flat_map(|pool| &mut pool.family_descriptors).flat_map(|desc| &mut desc.entries)
+        .find(|entry| matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. })).expect("specialized singleton target");
+    let PortableFamilyTargetV1::SpecializedSingleton { construction, .. } = &mut entry.target else { unreachable!() };
+    *construction = u32::MAX;
+    assert!(broken.validate_structure(&caps).unwrap_err().to_string().contains("family variant construction reference"));
+    std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer sources");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("authenticate source-denied variant constructor authority");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied associated family");
+    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "true\ntrue\n42\n");
+}
+
+#[test]
+fn specialized_static_data_getters_execute_from_source_denied_artifact() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "indexedgetter", &[], &[(".telos", "expose .main\n"), ("main.telos", r#"
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ minorUnits: Int)
+const data Quote<C: Currency>(_ net: Amount<C>, _ tax: Amount<C>)
+const quote = Quote<Currency::USD>(Amount<Currency::USD>(100), Amount<Currency::USD>(20))
+const getter = &quote.tax
+const alias = getter
+System.print(getter.value.minorUnits)
+System.print(alias.get().minorUnits)
+System.print(alias === getter)
+"#)]);
+    let built = build_full_package_telosc(&provider, &universe, &[], &limits).expect("certify specialized getter artifact");
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("load specialized getter without source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("materialize specialized getter without source");
+    assert_eq!(captured.bytes(), b"20\n20\ntrue\n");
+}

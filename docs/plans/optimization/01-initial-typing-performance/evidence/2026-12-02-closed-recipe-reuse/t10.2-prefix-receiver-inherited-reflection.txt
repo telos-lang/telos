@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 26s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 1 test
+test modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1380 filtered out; finished in 8.59s
+

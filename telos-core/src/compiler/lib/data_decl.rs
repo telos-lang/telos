@@ -74,7 +74,32 @@ impl<'vm> Compiler<'vm> {
             })
             .ok_or(CompilerError::MissingDataLoweringSemantics(data_def.range))?;
 
-        self.checked_attribute_plan(&spec.owner, data_def.range, false)?;
+        // Data products admit declared-body chains only on exact, ordinary
+        // source methods installed by their unconditional inherent impls.
+        // No provider, hidden layout or class-wide mediation is authorized here.
+        if let Some(plan) = self.checked_attribute_plan(&spec.owner, data_def.range, true)? {
+            use crate::compiler::attribute_plan::ChainBody;
+            let supported = |target: &telos_semantic::identity::CallableId| {
+                target.side == telos_semantic::identity::DispatchSide::Instance
+                    && self.inherent_impl_specs.get(&spec.owner).into_iter().flatten().any(|implementation| {
+                        !implementation.is_conditional && implementation.members.iter().any(|member| {
+                            &member.callable == target && self.inherent_impl_defs.get(&implementation.id)
+                                .and_then(|source| source.members.get(member.source_member_index))
+                                .and_then(|source| source.behavior())
+                                .is_some_and(|behavior| matches!(behavior, telos_ast::ast::BehaviorMember::Method(method) if method.body.is_executable()))
+                        })
+                    })
+            };
+            if !plan.class_wide_mediators().is_empty() || !plan.hidden_slots().is_empty()
+                || plan.chains().any(|(target, chain)| !matches!(&chain.body, ChainBody::Declared) || !supported(target))
+            {
+                return Err(CompilerError::AttributePlanConflict {
+                    code: "attribute.executable-target-unsupported",
+                    message: "data attribute chains require an unconditional inherent instance method with a declared body".into(),
+                    range: data_def.range,
+                });
+            }
+        }
 
         let spec_idx = self
             .functions

@@ -105,6 +105,117 @@ fn explicit_super_evidence_survives_source_free_package_loading() {
 }
 
 #[test]
+fn inherited_generic_method_runs_across_source_denied_packages() {
+    use super::modules_package_chain_support::{full_universe, package, remove_package_source};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    use telos_core::vm::BufferedOutput;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "inherited_provider", &[], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+trait Marker { mark() -> Int }
+impl Marker for String { mark() -> Int = 91 }
+base class Box<T> where T |= Marker {
+  _value: T
+  init Self(_ value: T) { _value = value }
+  read() -> Int = _value.mark()
+}
+class Derived<V> is Box<V> where V |= Marker {
+  init Self(_ value: V) { super(value) }
+}
+export Marker, Box, Derived
+"#),
+    ]);
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("compile generic parent and derived class");
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
+    let consumer = package(&root, "inherited_consumer", &["inherited_provider"], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", "from inherited_provider.main import Derived\nSystem.print(Derived<String>(\"value\").read())\n"),
+    ]);
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("compile inherited call against source-denied provider");
+    remove_package_source(&consumer);
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-denied package chain");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute inherited generic method");
+    assert_eq!(captured.bytes(), b"91\n");
+}
+
+#[test]
+fn inherited_generic_reflection_runs_across_source_denied_packages() {
+    use super::modules_package_chain_support::{full_universe, package, remove_package_source};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    use telos_core::vm::BufferedOutput;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "reflected_parent", &[], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+base class Parent<T> { wrap(_ value: T) -> T = value }
+class Child is Parent<String> {}
+export Parent, Child
+"#),
+    ]);
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("compile inherited generic method");
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
+    let consumer = package(&root, "reflected_child", &["reflected_parent"], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+from reflected_parent.main import Child
+from universe.selector import Selector
+from universe.message import Message
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+let child = Child()
+let selector = Selector.parse("wrap(_)").unwrap
+let stringType = TypeDescriptor.reflect<String>()
+let selection = Child.effectiveMethods.resolveDynamic(selector, for: Pack(stringType)).unwrap.selection
+let acquired = Child.acquire(selection.method).unwrap
+let message = Message<Selector, Pack<String>, String>(for: selector, with: Pack("value")).unwrap
+System.print(acquired.invoke(message, on: child))
+"#),
+    ]);
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("compile reflective consumer against source-denied provider");
+    remove_package_source(&consumer);
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-denied package chain");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "perf-observability")]
+    let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+        "source-denied-inherited-reflection", telos_observability::ObservabilityLevel::Summary,
+    ));
+    #[cfg(feature = "perf-observability")]
+    let installed = recorder.context().install_current_thread();
+    loaded.install_into(&mut vm).expect("reflect and invoke inherited generic method");
+    #[cfg(feature = "perf-observability")]
+    {
+        drop(installed);
+        let report = recorder.report();
+        let count = |key| report.counters.get(&key).copied().unwrap_or(0);
+        assert!(count(telos_observability::PerfCounter::RuntimeSpecializationRequests) > 0);
+        assert!(count(telos_observability::PerfCounter::RuntimeHierarchyBuilds) > 0);
+    }
+    assert_eq!(captured.bytes(), b"value\n");
+}
+
+#[test]
 fn constrained_forward_rekeys_requirements_and_preserves_both_result_boundaries() {
     let source = r#"
 from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext

@@ -1446,7 +1446,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v27() {
+        self.image.compatibility = if self.image.requires_executable_schema_v28() {
+            ExecutableCompatibilityV1::current_v28(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v27() {
             ExecutableCompatibilityV1::current_v27(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v26() {
             ExecutableCompatibilityV1::current_v26(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

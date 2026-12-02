@@ -1,0 +1,21 @@
+error[compiler.executable.invalid]: package executable authority violation: static getter in proj#3681796766:fiscal: static getter disagrees with its public data component contract
+  note: this is a compiler defect: the compiler generated an executable image that failed validation
+  context: while building `ecom`; phase: artifact validation
+      122.07 real       100.22 user        13.32 sys
+          1224163328  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              259657  page reclaims
+                4499  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 445  voluntary context switches
+              123077  involuntary context switches
+        897725540532  instructions retired
+        349760069292  cycles elapsed
+          1305790000  peak memory footprint

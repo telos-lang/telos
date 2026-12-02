@@ -1,0 +1,51 @@
+running test target `lib`
+  plan: 81 of 84 catalog entries selected
+  FAIL ecom::lib::catalog::<module-behavior>::bundleRecursivelyRequiresStock(): Runtime(Message("dynamic send: receiver specialization does not satisfy conditional inherent impl head"))
+  FAIL ecom::lib::commercial_units::<module-behavior>::commercialSuffixCallsRetainValueClassifiers(): Runtime(Internal("type form has no closed denotation"))
+  FAIL ecom::lib::commercial_units::<module-behavior>::exactChargesRoundOnceAfterAggregation(): Runtime(Message("dynamic send: generic arguments cannot be inferred for the route: UnresolvableBound { index: 0 }"))
+  FAIL ecom::lib::commercial_units::<module-behavior>::mixedUnitAndCurrencySuffixesComposeInBothDirections(): Runtime(Message("dynamic send: generic arguments cannot be inferred for the route: UnresolvableBound { index: 0 }"))
+  FAIL ecom::lib::fiscal::<module-behavior>::exportPolicyAndExemptionAreStaticallyIndexed(): Runtime(Internal("type form has no closed denotation"))
+  FAIL ecom::lib::fixtures::<module-behavior>::purchaseToPayRequiresApprovalAndThreeWayMatching(): Runtime(Internal("type form has no closed denotation"))
+  FAIL ecom::lib::historical_pricing::<module-behavior>::exactLiveUnboundAndFrozenPricingAgreeInOneWorld(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18826v1)>, rendered: "<class DiscountPolicy> does not understand 'frozenFamily(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::historical_pricing::<module-behavior>::historicalPriceDoesNotReadNewPolicyConfiguration(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18825v1)>, rendered: "<class DiscountPolicy> does not understand 'frozenFamily(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::logistics_measure::<module-behavior>::crossPackageStaticDimensionalArithmetic(): Runtime(Message("dynamic send: generic arguments cannot be inferred for the route: UnresolvableBound { index: 0 }"))
+  FAIL ecom::lib::pricing::<module-behavior>::stackedPricingProducesExplainableQuote(): Runtime(Message("dynamic send: receiver specialization does not satisfy conditional inherent impl head"))
+  FAIL ecom::lib::production_measure::<module-behavior>::precomputedProductionProfileMatchesRuntimeEvaluation(): Runtime(Message("dynamic send: generic arguments cannot be inferred for the route: UnresolvableBound { index: 0 }"))
+  FAIL ecom::lib::production_measure::<module-behavior>::productionProfileRespondsToRuntimeInputs(): Runtime(Message("dynamic send: generic arguments cannot be inferred for the route: UnresolvableBound { index: 0 }"))
+  FAIL ecom::lib::query::<module-behavior>::booleanPredicateCompositionIsStructural(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18826v1)>, rendered: "OrderField::Customer does not understand 'eq(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::constrainedFieldMethodDispatch(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18821v1)>, rendered: "OrderField::Customer does not understand 'eq(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::equalityPredicateCarriesCaseLocalEqEvidence(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18825v1)>, rendered: "OrderField::State does not understand 'eq(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::equalityPredicatePreservesFieldValueCorrelation(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18826v1)>, rendered: "OrderField::Customer does not understand 'eq(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::fullQueryFiltersSortsProjectsAndLimits(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18826v1)>, rendered: "OrderField::Customer does not understand 'eq(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::multiKeySortUsesLaterKeyWhenEarlierKeyIsEqual(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18829v1)>, rendered: "OrderField::CreatedAt does not understand 'descending'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::nullableFieldPredicatesPreserveOptionalElementType(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18829v1)>, rendered: "OrderField::ShippedAt does not understand 'isSome'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::orderedPredicateCarriesCaseLocalPartialOrdEvidence(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18826v1)>, rendered: "OrderField::Total does not understand 'gt(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::query::<module-behavior>::typedSortUsesFieldSpecificOrderingEvidence(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18828v1)>, rendered: "OrderField::CreatedAt does not understand 'ascending'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::report_packs::<module-behavior>::completePackExpansionPreservesLabels(): NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(18823v1)>, rendered: "Pack(<data OrderId>, <data Money>, curre does not understand '[_]'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) }
+  FAIL ecom::lib::report_packs::<module-behavior>::heterogeneousReportsRetainArityAndTypes(): Runtime(Message("dynamic send: generic binder has no exact runtime algebra: HigherKindedParameter { index: 0 }"))
+  FAIL ecom::lib::schema::<module-behavior>::exactVariantAndSumHaveDifferentStructuralClassification(): NativeOrigin { source: Runtime(Message("runtime variant sum type cannot be reified exactly: Blocked(Unsupported(Node(\"ExactCase\")))")), class: Symbol(654), selector: Symbol(4270) }
+  FAIL ecom::lib::schema::<module-behavior>::staticValueArgumentsSurviveRuntimeReification(): NativeOrigin { source: Runtime(Message("runtime value type cannot be reified exactly: Blocked(Unsupported(StaticValueArgument))")), class: Symbol(654), selector: Symbol(4270) }
+  FAIL ecom::lib::simulation::<module-behavior>::fullReturnRestoresStockAndRejectsDuplicateRefund(): Runtime(Internal("type form has no closed denotation"))
+  FAIL ecom::lib::simulation::<module-behavior>::repeatedCheckoutDoesNotReserveOrChargeAgain(): Runtime(Message("dynamic send: receiver specialization does not satisfy conditional inherent impl head"))
+  FAIL ecom::lib::workflows::<module-behavior>::checkoutProducesQueryableOrderAndBalancedJournal(): Runtime(Message("dynamic send: receiver specialization does not satisfy conditional inherent impl head"))
+  FAIL ecom::lib::workflows::<module-behavior>::declinedPaymentLeavesOriginalStockUnchanged(): Runtime(Message("dynamic send: receiver specialization does not satisfy conditional inherent impl head"))
+  lib: 52 passed, 29 failed, 0 skipped, 3 filtered out
+error[toolchain.tests.failed]: test run failed: 29 failed case(s), 0 binary crash(es)
+      218.61 real       203.33 user         6.22 sys
+          1327972352  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              170748  page reclaims
+                   2  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 389  voluntary context switches
+              102132  involuntary context switches
+       2218107090386  instructions retired
+        666148453770  cycles elapsed
+          1224590752  peak memory footprint

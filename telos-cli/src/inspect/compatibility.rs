@@ -45,8 +45,8 @@ pub fn inspect_compatibility(loader: &ArtifactLoader<'_>) -> CompatibilityReport
         CompatibilityItemReport {
             name: "Semantic model".to_string(),
             artifact_value: header.semantic_model_version.to_string(),
-            current_value: "1".to_string(), // SEMANTIC_MODEL_VERSION
-            compatible: header.semantic_model_version == 1,
+            current_value: telos_type_meta::SEMANTIC_MODEL_VERSION.to_string(),
+            compatible: header.semantic_model_version == telos_type_meta::SEMANTIC_MODEL_VERSION,
         },
         CompatibilityItemReport {
             name: "Stable identity".to_string(),

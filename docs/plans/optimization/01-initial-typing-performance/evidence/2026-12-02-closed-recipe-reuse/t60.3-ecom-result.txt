@@ -1,0 +1,20 @@
+error[artifact.canonical_image.invalid]: canonical publication is incomplete: io error: lowering projection error in proj#3681796766:commercial_units: data type metadata projection failed: specialized generic argument has the wrong domain
+  context: while building `ecom`; phase: resolve
+      107.13 real        93.39 user        11.14 sys
+          1257570304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              118946  page reclaims
+                4493  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 408  voluntary context switches
+               54136  involuntary context switches
+        865627007210  instructions retired
+        328981816409  cycles elapsed
+          1250903504  peak memory footprint

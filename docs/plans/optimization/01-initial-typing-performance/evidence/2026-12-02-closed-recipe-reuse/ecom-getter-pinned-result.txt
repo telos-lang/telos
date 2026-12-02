@@ -1,0 +1,23 @@
+running test target `lib`
+  plan: 81 of 84 catalog entries selected
+  CRASH test target `lib` stopped before reporting every selected V2 entry: Guest(NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(17724v1)>, rendered: "<class audited> does not understand 'call(_)'", traceback: None, help: None }), class: Symbol(211), selector: Symbol(879) })
+  lib: 0 passed, 0 failed, 0 skipped, 3 filtered out
+error[toolchain.tests.failed]: test run failed: 0 failed case(s), 1 binary crash(es)
+       49.72 real        44.03 user         4.29 sys
+          1411104768  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               93674  page reclaims
+                4554  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 341  voluntary context switches
+               20897  involuntary context switches
+        415538352119  instructions retired
+        152373016851  cycles elapsed
+          1054049672  peak memory footprint

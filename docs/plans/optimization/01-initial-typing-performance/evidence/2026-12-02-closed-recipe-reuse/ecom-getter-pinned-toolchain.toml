@@ -1,0 +1,7 @@
+id = "telos-isolated-ecom"
+compatibility = "telos-repository"
+universe = "/tmp/telos-ecom-getter.9LIXLe/universe.telosc"
+
+[testing-framework-artifacts]
+testkit = ["d5419acc6c3d643fb2200fd1f132766f833eb1b8303f937b141ce1d956266e8d"]
+hypothesis = ["c9e08c7c44ddfd801560b7d15648a6fff798df75bb1ae978b0f55f4dfec7e956"]

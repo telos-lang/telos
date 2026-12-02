@@ -1,0 +1,10 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 01s
+     Running tests/semantic.rs (target/debug/deps/semantic-701016cbf6ba26da)
+
+running 2 tests
+test semantic::integration::static_callable_execution::static_bound_family_getter_authority_checks_producer_and_alias_bindings ... ok
+test semantic::integration::static_callable_execution::static_bound_family_getter_authority_specializes_value_indexed_nested_data ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2809 filtered out; finished in 1.75s
+

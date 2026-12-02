@@ -1,0 +1,77 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 11.27s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 25 tests
+test modules_static_callable_artifact::component_references_preserve_identity_and_reduce_from_source_denied_provider ... FAILED
+test modules_static_callable_artifact::associated_variant_family_executes_from_source_denied_provider ... ok
+test modules_static_callable_artifact::const_entry_executes_reachable_private_helper_from_source_denied_provider ... ok
+test modules_static_callable_artifact::exact_case_slot_reads_execute_from_source_denied_provider ... ok
+test modules_static_callable_artifact::imported_aggregate_capture_aliases_preserve_order_and_record_identity_without_sources ... ok
+test modules_static_callable_artifact::imported_generic_runtime_call_preserves_owner_and_method_evidence_slots ... ok
+test modules_static_callable_artifact::nominal_product_patterns_execute_from_source_denied_provider ... ok
+test modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact ... FAILED
+test modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact has been running for over 60 seconds
+test modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact ... FAILED
+test modules_static_callable_artifact::parse_kernel_static_consumer_reduces_from_source_denied_provider_artifact ... ok
+test modules_static_callable_artifact::portable_runtime_type_form_identity_executes_without_source ... ok
+test modules_static_callable_artifact::portable_runtime_type_intersection_executes_without_source ... ok
+test modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source ... FAILED
+test modules_static_callable_artifact::portable_runtime_type_relations_execute_without_source ... ok
+test modules_static_callable_artifact::portable_static_definition_matching_executes_without_source ... ok
+test modules_static_callable_artifact::portable_static_general_applications_and_value_annotations_execute_without_source ... ok
+test modules_static_callable_artifact::portable_static_generic_callable_descriptor_specialization_without_source ... ok
+test modules_static_callable_artifact::portable_static_membership_executes_from_source_denied_provider ... ok
+test modules_static_callable_artifact::portable_static_type_relations_execute_without_source ... ok
+test modules_static_callable_artifact::portable_static_type_values_execute_from_source_denied_provider ... ok
+test modules_static_callable_artifact::runtime_carrier_negative_refinement_and_non_testable_targets_are_rejected ... ok
+test modules_static_callable_artifact::reflected_const_callable_runs_from_source_denied_provider ... ok
+test modules_static_callable_artifact::runtime_test_carriers_and_runtime_is_execute_from_source_denied_provider ... ok
+test modules_static_callable_artifact::runtime_selected_type_patterns_and_const_test_carriers_execute_across_source_denied_artifacts ... ok
+1.8.3
+>=1.5.0 <2.0.0 [stable]
+true
+1.8.4-alpha.2+f39ca1
+test modules_static_callable_artifact::semver_static_consumer_reduces_from_source_denied_provider_artifact ... ok
+
+failures:
+
+---- modules_static_callable_artifact::component_references_preserve_identity_and_reduce_from_source_denied_provider stdout ----
+
+thread 'modules_static_callable_artifact::component_references_preserve_identity_and_reduce_from_source_denied_provider' (20763250) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:888:91:
+build provider package with component references: CanonicalImage(IncompletePublication("limit exceeded: operational Family activation has no exact behavioral application"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact stdout ----
+
+thread 'modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact' (20765028) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:555:10:
+consumer specializes the provider's open proof goal and associated projection from artifact data: PackageCompilerImage(Compile(Semantic(ProgramSemanticDiagnostics(
+proj#2472741686:main: Error type.annotation.unsupported: static type application `Product` failed to evaluate: StaticRaise { callable: None } at CopyRange { start: 54, end: 74 }
+
+proj#2472741686:main: Error type.annotation.unsupported: static type application `Product` failed to evaluate: StaticRaise { callable: None } at CopyRange { start: 54, end: 74 }
+
+))))
+
+---- modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact stdout ----
+
+thread 'modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact' (20764099) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:604:10:
+consumer statically reduces measure algebra using only the measure artifact: DriveExecution(Guest(Runtime(Message("dynamic send: receiver type does not apply to declaration owner `Rational`"))))
+
+---- modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source stdout ----
+
+thread 'modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source' (20770253) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:2183:9:
+assertion `left == right` failed: Generic
+  left: false
+ right: true
+
+
+failures:
+    modules_static_callable_artifact::component_references_preserve_identity_and_reduce_from_source_denied_provider
+    modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact
+    modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact
+    modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source
+
+test result: FAILED. 21 passed; 4 failed; 0 ignored; 0 measured; 1355 filtered out; finished in 176.01s
+
+error: test failed, to rerun pass `-p telos-core --test core`

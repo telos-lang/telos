@@ -8006,11 +8006,38 @@ fn validate_and_import_semantic_world_inner_scoped(
             )))
         }
     };
-    world.validate_with_scoped_callable_authority(
+    use telos_compiler_artifact::semantic::world::InvocationTargetV1;
+    let validate_upstream_structural = |target: &InvocationTargetV1, budget: &mut AllocationBudget| {
+        let catalog = owner_catalog.as_ref().ok_or_else(|| referential("external structural invocation requires a module owner catalog"))?;
+        let owner = match target {
+            InvocationTargetV1::VariantConstructor { variant } => &variant.owner,
+            InvocationTargetV1::DataConstructor { owner } | InvocationTargetV1::DataComponent { owner, .. } => owner,
+            InvocationTargetV1::Behavioral { .. } => return Err(referential("behavioral invocation passed to structural authority")),
+        };
+        if !module_world.is_some_and(|world| world.external_projects.contains(&owner.module.project)) {
+            return Err(referential("external structural invocation owner is not an allowlisted dependency project"));
+        }
+        let declaration = catalog.declaration_with_allocation_budget(owner, budget)?;
+        let admitted = match target {
+            InvocationTargetV1::VariantConstructor { variant } => {
+                let selector = import_stable_selector_with_allocation_budget(&variant.selector, budget)?;
+                let id = crate::identity::VariantId::new(declaration, selector);
+                upstream_static_contracts.variant_info(&id).is_some_and(|info| info.id == id && info.constructor.is_some())
+            }
+            InvocationTargetV1::DataConstructor { .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| info.owner == declaration),
+            InvocationTargetV1::DataComponent { index, .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| {
+                info.owner == declaration && (*index as usize) < info.components.len()
+            }),
+            InvocationTargetV1::Behavioral { .. } => unreachable!(),
+        };
+        if admitted { Ok(()) } else { Err(referential(format!("external structural invocation has no exact admitted authority: {target:?}"))) }
+    };
+    world.validate_with_scoped_invocation_authority(
         limits,
         allocations,
         module_world.map(|world| world.external_projects.as_slice()),
         Some(&validate_upstream),
+        Some(&validate_upstream_structural),
     )?;
     ensure_complete_callable_analysis_payload(&world.callable_analyses)?;
     record_import_allocation_diagnostic_stage(1, allocations);

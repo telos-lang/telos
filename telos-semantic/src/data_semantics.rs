@@ -450,14 +450,39 @@ fn data_specialization_instantiation(
             return Err(DataProductShapeMaterializationError::GenericArity);
         }
         for (&parameter, argument) in signature.parameters.iter().zip(arguments) {
+            // Applications carry heterogeneous arguments. Value-classified
+            // binders have a proper-type classifier, not merely a KindId.
+            // Preserve the same residual-domain semantics as canonical
+            // application formation, including dependent classifiers.
+            let parameter_data = store.type_parameter(parameter);
+            let kind = parameter_data.kind;
+            if let Some(classifier) = parameter_data.value_classifier {
+                let classifier = crate::types::instantiation::materialize_type(
+                    store, classifier, &instantiation,
+                    crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+                )?;
+                if matches!(argument, StaticArgument::RecordRow(_) | StaticArgument::DynamicType)
+                    || matches!(argument, StaticArgument::Value(value) if store.value_data(value).is_none())
+                    || matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier), crate::types::fits::Fit::No(_))
+                {
+                    return Err(DataProductShapeMaterializationError::GenericArgumentDomain);
+                }
+                match argument {
+                    StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
+                    StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
+                    _ => unreachable!("classified arguments checked above"),
+                }
+                continue;
+            }
             match argument {
-                StaticArgument::RecordRow(row) if store.type_parameter(parameter).kind == KindId::RECORD_ROW => {
+                StaticArgument::RecordRow(row) if kind == KindId::RECORD_ROW => {
                     let data = store.record_row(row);
                     if data.tail != RecordRowTail::Parameter(parameter) || !data.fields.is_empty() {
                         instantiation.bind_row(parameter, row);
                     }
                 }
-                StaticArgument::Term(ty) if store.type_parameter(parameter).kind == store.kind_of(ty) => {
+                StaticArgument::Term(ty) if kind == store.kind_of(ty)
+                    && !matches!(store.get(ty), TypeData::Parameter(id) if store.type_parameter(*id).value_classifier.is_some()) => {
                     instantiation.bind_type(parameter, ty);
                 }
                 _ => return Err(DataProductShapeMaterializationError::GenericArgumentDomain),

@@ -77,6 +77,8 @@ pub const EXECUTABLE_SCHEMA_V25: u32 = 25;
 pub const EXECUTABLE_SCHEMA_V26: u32 = 26;
 /// Compiler-certified proper-type intersection construction.
 pub const EXECUTABLE_SCHEMA_V27: u32 = 27;
+/// Associated family targets retaining exact variant construction recipes.
+pub const EXECUTABLE_SCHEMA_V28: u32 = 28;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

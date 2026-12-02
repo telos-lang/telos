@@ -1,0 +1,11 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 36.56s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-f63584aeba9cdf3c)
+
+running 2 tests
+test typing::conformance_environment::tests::conformance_interner_and_arena_share_payload_and_preserve_roots ... ok
+test typing::conformance_environment::tests::existential_interner_and_arena_share_payload_and_preserve_roots ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 578 filtered out; finished in 0.01s
+

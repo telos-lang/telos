@@ -1,0 +1,6 @@
+checkout: feat/const-data d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+compiler: target/debug/telos and target/debug/archon, debug, RUSTFLAGS=''
+Universe: target/debug/telos universe build --state /tmp/telos-ecom-continuation.ZOvp5e/universe-state --output /tmp/telos-ecom-continuation.ZOvp5e/universe.telosc --fresh --explain
+Ecom: target/debug/archon test --toolchain /tmp/telos-ecom-continuation.ZOvp5e/toolchain --manifest-path /tmp/telos-ecom-continuation.ZOvp5e/source-fresh/examples/ecom/Archon.toml --target-dir /tmp/telos-ecom-continuation.ZOvp5e/ecom-fresh-target --lib --lane runtime --offline
+RUST_MIN_STACK=33554432; source and dependency copies verified by rsync dry run before execution
+rustc 1.99.0-nightly (af3d95584 2026-07-09)

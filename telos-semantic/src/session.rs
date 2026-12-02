@@ -12308,11 +12308,11 @@ impl SemanticWorkspaceSession {
         });
         // Privileged attribute configuration reduces through these same
         // programs, so any runtime attribute construction requires them.
-        let declares_attribute_construction = retained_sources.iter().any(|(module, parsed)| {
-            crate::attribute_analysis::collect_supported_attribute_argument_sites(module, &parsed.program)
-                .iter()
-                .any(|site| site.id.is_construction())
-        });
+        let attribute_sites_by_module: BTreeMap<_, _> = retained_sources.iter().map(|(module, parsed)| {
+            let contributions = inherent_contributions_by_module.get(module).map(Vec::as_slice).unwrap_or(&[]);
+            (module.clone(), crate::attribute_analysis::collect_supported_attribute_argument_sites_with_inherent(module, &parsed.program, contributions))
+        }).collect();
+        let declares_attribute_construction = attribute_sites_by_module.values().flatten().any(|site| site.id.is_construction());
         // Attribute libraries commonly define privileged hooks without using
         // an attribute in their own sources.  Those hooks are still static
         // entry points when a downstream package constructs the attribute.
@@ -13189,8 +13189,8 @@ impl SemanticWorkspaceSession {
         let testing_authority = crate::testing_attribute::TestingPackageAuthority::from_projects(self.module_session.universe());
         let mut attribute_analyses = BTreeMap::new();
         if input.semantic_linked.is_some() {
-            for (module_id, parsed) in &retained_sources {
-                for site in crate::attribute_analysis::collect_supported_attribute_argument_sites(module_id, &parsed.program) {
+            for (module_id, sites) in &attribute_sites_by_module {
+                for site in sites.iter().cloned() {
                     let callable = site.callable_context.clone().unwrap_or_else(|| {
                         CallableId::new(
                             DeclarationId::new(module_id.clone(), "<main>".into()),
@@ -13368,11 +13368,7 @@ impl SemanticWorkspaceSession {
             }
             let range = product.analysis.body_range;
             let module_id = id.module().clone();
-            let Some(site) = retained_sources.get(&module_id).and_then(|parsed| {
-                crate::attribute_analysis::collect_supported_attribute_argument_sites(&module_id, &parsed.program)
-                    .into_iter()
-                    .find(|site| &site.id == id)
-            }) else {
+            let Some(site) = attribute_sites_by_module.get(&module_id).and_then(|sites| sites.iter().find(|site| &site.id == id)) else {
                 continue;
             };
             let mut diagnostics = Vec::new();

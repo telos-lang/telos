@@ -1,0 +1,1 @@
+target/debug/archon test --toolchain /tmp/telos-ecom-getter.9LIXLe/toolchain --manifest-path /tmp/telos-ecom-getter.9LIXLe/source/examples/ecom-pinned/Archon.toml --target-dir /tmp/telos-ecom-getter.9LIXLe/ecom-pinned-target --lib --lane runtime --offline

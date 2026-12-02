@@ -1,0 +1,30 @@
+
+running 4 tests
+test modules_static_callable_artifact::component_references_preserve_identity_and_reduce_from_source_denied_provider ... ok
+
+thread 'modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact' (20887802) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:555:10:
+consumer specializes the provider's open proof goal and associated projection from artifact data: PackageCompilerImage(Compile(Semantic(ProgramSemanticDiagnostics(
+proj#2472741686:main: Error type.annotation.unsupported: static type application `Product` failed to evaluate: StaticRaise { callable: None } at CopyRange { start: 54, end: 74 }
+
+proj#2472741686:main: Error type.annotation.unsupported: static type application `Product` failed to evaluate: StaticRaise { callable: None } at CopyRange { start: 54, end: 74 }
+
+))))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact ... FAILED
+
+thread 'modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source' (20888279) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:2183:9:
+assertion `left == right` failed: Generic
+  left: false
+ right: true
+test modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source ... FAILED
+15000
+test modules_static_callable_artifact::measure_static_algebra_reduces_from_source_denied_provider_artifact ... ok
+
+failures:
+
+failures:
+    modules_static_callable_artifact::open_proof_resolver_specializes_from_source_denied_provider_artifact
+    modules_static_callable_artifact::portable_static_definition_descriptor_values_execute_without_source
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1377 filtered out; finished in 35.09s
+

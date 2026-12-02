@@ -335,6 +335,7 @@ pub(crate) fn specialize_callable_ref_environment(
             .cloned()
             .or_else(|| vm.typing_registry.snapshot_for_pool(pool).cloned());
 
+        let artifact_authority = vm.typing_registry.artifact_receiver_authority();
         let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
         let owner_result: PhResult<(Vec<(StableTypeParameterRef, RuntimeTypeRef)>, Option<RuntimeTypeRef>)> = {
             let metadata = snapshot_opt.is_none().then(|| RuntimeMetadataHierarchy::get(&vm.runtime_typing_context, &vm.typing_registry));
@@ -356,7 +357,9 @@ pub(crate) fn specialize_callable_ref_environment(
                 heap: &vm.heap,
                 queried_edges: std::cell::RefCell::new(Vec::new()),
             });
-            let hierarchy: &dyn telos_semantic::types::relation::TypeHierarchy = if let Some(snapshot) = snapshot_opt.as_ref() {
+            let hierarchy: &dyn telos_semantic::types::relation::TypeHierarchy = if let Some(authority) = artifact_authority {
+                authority
+            } else if let Some(snapshot) = snapshot_opt.as_ref() {
                 snapshot.hierarchy.as_ref()
             } else {
                 metadata_view.as_ref().expect("metadata hierarchy exists without snapshot")
@@ -381,13 +384,23 @@ pub(crate) fn specialize_callable_ref_environment(
                     }
                 }
 
-                let is_trait_owner =
-                    snapshot_opt.as_ref().is_some_and(|s| s.trait_surfaces.contains(&target_decl_id)) && record.callable.side == StableDispatchSide::Instance;
+                let owner_snapshot = match artifact_authority {
+                    Some(authority) => authority.snapshot_for_module(&target_decl_id.module),
+                    None => snapshot_opt.as_deref(),
+                };
+                let is_trait_owner = owner_snapshot.is_some_and(|s| s.trait_surfaces.contains(&target_decl_id))
+                    && record.callable.side == StableDispatchSide::Instance;
 
                 let mut specialized_form_for_impl = recv_id;
 
                 if is_trait_owner {
                     if let Some(snapshot) = snapshot_opt.as_ref() {
+                        // Nominal prefix routing does not yet compose trait
+                        // proof authority. Do not mistake a foreign trait for
+                        // a nominal owner or accept missing conformance facts.
+                        if !snapshot.trait_surfaces.contains(&target_decl_id) {
+                            return Err(RuntimeError::Message(format!("{context_label}: composed trait authority is unavailable for `{}`", target_decl_id.name)).into());
+                        }
                         specialize_trait_owner_bindings(snapshot, &mut adapter.store, recv_id, &target_decl_id, &mut type_id_bindings, context_label)?;
                     }
                 } else {
@@ -418,10 +431,10 @@ pub(crate) fn specialize_callable_ref_environment(
                                 type_id_bindings.insert(param_id, ty_id);
                             }
                         }
-                        Err(ReceiverSpecializationFailure::TargetNotReachable | ReceiverSpecializationFailure::UnsupportedReceiver) => {
+                        Err(reason @ (ReceiverSpecializationFailure::TargetNotReachable | ReceiverSpecializationFailure::UnsupportedReceiver)) => {
                             return Err(RuntimeError::Message(format!(
-                                "{context_label}: receiver type does not apply to declaration owner `{}`",
-                                owner_decl_ref.path.join(".")
+                                "{context_label}: receiver type does not apply to declaration owner `{}` (receiver: {}; form: {:?}; target: {:?}; reason: {reason:?})",
+                                owner_decl_ref.path.join("."), adapter.store.format_type(effective_recv_id), adapter.store.get(effective_recv_id), target_decl_id,
                             ))
                             .into());
                         }
@@ -433,7 +446,11 @@ pub(crate) fn specialize_callable_ref_environment(
                     // Propagate inherited/specialized bindings into inherent impl bodies
                     // (covering impls map declaration <-> impl parameters; conditional/specialized
                     // inherent impls match against `source_target_head` and bind impl parameters).
-                    if let (Some(snapshot), Some(callable_id)) = (snapshot_opt.as_ref(), callable_id.as_ref())
+                    if let Some(callable_id) = callable_id.as_ref()
+                        && let Some(snapshot) = match artifact_authority {
+                            Some(authority) => authority.snapshot_for_module(callable_id.module()),
+                            None => snapshot_opt.as_deref(),
+                        }
                         && let Some(def) = snapshot.callable_definitions.get(callable_id)
                         && let Some(ctx) = &def.inherent_body_context
                     {
@@ -674,8 +691,25 @@ pub(crate) fn resolve_runtime_conformance_environment(
     let type_env = vm
         .runtime_type_environments
         .get(type_environment_id)
-        .cloned()
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing runtime type environment")))?;
+
+    // Inspect the canonical callable layout before cloning the snapshot's type
+    // and static-value stores. Ordinary calls without generic obligations or
+    // trait-default receiver evidence need no query-local adapter at all.
+    let callable_id = RuntimeTypes::callable_identity(&vm.typing_registry, &stable_callable)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
+    let callee_evidence = crate::modules::compile::callable_generic_evidence(&snapshot, &callable_id)
+        .map_err(|e| RuntimeError::Internal(format!("{context_label}: conformance layout failed: {e}")))?;
+    let trait_default_surface = if callable_id.side == DispatchSide::Instance
+        && let CallableOwnerId::Declaration(trait_decl) = &callable_id.owner
+    {
+        snapshot.trait_surfaces.get(trait_decl).map(|s| (trait_decl.clone(), s))
+    } else {
+        None
+    };
+    if callee_evidence.constraints().is_empty() && trait_default_surface.is_none() {
+        return Ok(RuntimeConformanceEnvironmentId::EMPTY);
+    }
 
     let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
 
@@ -798,44 +832,20 @@ pub(crate) fn resolve_runtime_conformance_environment(
         })
     }
 
-    let caller_slots = if caller_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY {
-        vm.runtime_conformance_environments
-            .get(caller_conformance_env_id)
-            .map(|env| env.slots.to_vec())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let receiver_slots = if receiver_evidence_id != RuntimeConformanceEnvironmentId::EMPTY {
-        vm.runtime_conformance_environments
-            .get(receiver_evidence_id)
-            .map(|env| env.slots.to_vec())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    // Evidence environments are immutable while we prepare slot nodes. Borrow
+    // their slices; clone only individual slots retained by the resulting plan.
+    // The borrows end before executable witness materialization mutates the VM.
+    let caller_slots = vm.runtime_conformance_environments
+        .get(caller_conformance_env_id)
+        .map(|env| env.slots.as_ref())
+        .unwrap_or(&[]);
+    let receiver_slots = vm.runtime_conformance_environments
+        .get(receiver_evidence_id)
+        .map(|env| env.slots.as_ref())
+        .unwrap_or(&[]);
 
     let slot_nodes: Vec<Option<SlotNode>> = {
         let mut adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(snapshot.as_ref()));
-        let callable_id = adapter
-            .callable(&stable_callable)
-            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
-
-        let callee_evidence = crate::modules::compile::callable_generic_evidence(&snapshot, &callable_id)
-            .map_err(|e| RuntimeError::Internal(format!("{context_label}: conformance layout failed: {e}")))?;
-
-        let trait_default_surface = if callable_id.side == DispatchSide::Instance
-            && let CallableOwnerId::Declaration(trait_decl) = &callable_id.owner
-        {
-            snapshot.trait_surfaces.get(trait_decl).map(|s| (trait_decl.clone(), s))
-        } else {
-            None
-        };
-
-        if callee_evidence.constraints().is_empty() && trait_default_surface.is_none() {
-            return Ok(RuntimeConformanceEnvironmentId::EMPTY);
-        }
-
         let mut subst_entries: Vec<(TypeParameterId, TypeId)> = Vec::new();
         for (param_ref, ty_ref) in type_env.bindings.iter() {
             if let (Some(param_id), Some(ty_id)) = (adapter.intern_parameter(param_ref), adapter.ty(*ty_ref)) {
@@ -947,8 +957,8 @@ pub(crate) fn resolve_runtime_conformance_environment(
                     &mut overlay,
                     evidence,
                     slot_key,
-                    &caller_slots,
-                    &receiver_slots,
+                    caller_slots,
+                    receiver_slots,
                     context_label,
                 )?);
             } else if fallback_slots.contains_key(&slot_key.conformance) {
@@ -1020,8 +1030,8 @@ pub(crate) fn resolve_runtime_conformance_environment(
                     &mut overlay,
                     &trait_proof,
                     &slot_key,
-                    &caller_slots,
-                    &receiver_slots,
+                    caller_slots,
+                    receiver_slots,
                     context_label,
                 )?);
             }
@@ -1088,26 +1098,7 @@ fn stable_callable_id_without_type_adapter(vm: &VM, callable: &telos_type_meta::
     if decl.is_synthetic_module_owner() {
         return None;
     }
-    let [name] = decl.path.as_ref() else {
-        return None;
-    };
-    let module = vm
-        .typing_registry
-        .runtime_module_identity(&decl.module)
-        .cloned()
-        .or_else(|| telos_semantic::metadata::stable_identity::from_stable_module(&decl.module).ok())?;
-    let (selector_text, local) = telos_semantic::identity::split_source_callable_selector(&callable.selector)?;
-    let selector = telos_common::selector::Selector::try_decode_exact(selector_text).ok()?;
-    let side = match callable.side {
-        StableDispatchSide::Instance => DispatchSide::Instance,
-        StableDispatchSide::Class => DispatchSide::Class,
-    };
-    Some(CallableId {
-        owner: CallableOwnerId::Declaration(DeclarationId::new(module, name.clone())),
-        selector,
-        side,
-        local,
-    })
+    RuntimeTypes::callable_identity(&vm.typing_registry, callable)
 }
 
 fn monomorphic_declaration_owner_needs_runtime_specialization(

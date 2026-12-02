@@ -1,0 +1,109 @@
+CALLABLE INCIDENT: CallableId {
+    owner: Declaration(
+        DeclarationId {
+            module: ModuleId {
+                project: Resolved(
+                    ResolvedProjectId(
+                        3681796766,
+                    ),
+                ),
+                path: historical_pricing,
+            },
+            name: "<module-behavior>",
+        },
+    ),
+    selector: Selector {
+        base: Named(
+            "associatedVariantConstructionPreservesType",
+        ),
+        kind: Method,
+        slots: [],
+    },
+    side: Instance,
+    local: CallableLocalId(
+        0,
+    ),
+}
+STATUS: InternalFailure(
+    InternalSemanticIncidentId(
+        0,
+    ),
+)
+INCIDENTS: [
+    InternalSemanticIncident {
+        id: InternalSemanticIncidentId(
+            0,
+        ),
+        kind: RelationInvariantViolation,
+        module: ModuleId {
+            project: Resolved(
+                ResolvedProjectId(
+                    3681796766,
+                ),
+            ),
+            path: historical_pricing,
+        },
+        callable: Some(
+            CallableId {
+                owner: Declaration(
+                    DeclarationId {
+                        module: ModuleId {
+                            project: Resolved(
+                                ResolvedProjectId(
+                                    3681796766,
+                                ),
+                            ),
+                            path: historical_pricing,
+                        },
+                        name: "<module-behavior>",
+                    },
+                ),
+                selector: Selector {
+                    base: Named(
+                        "associatedVariantConstructionPreservesType",
+                    ),
+                    kind: Method,
+                    slots: [],
+                },
+                side: Instance,
+                local: CallableLocalId(
+                    0,
+                ),
+            },
+        ),
+        expression: Some(
+            ExpressionId {
+                owner: BodyId(
+                    0,
+                ),
+                local: LocalExpressionId(
+                    16,
+                ),
+            },
+        ),
+        range: None,
+        details: Message {
+            message: "receiver specialization is missing a required owner binding",
+        },
+    },
+]
+error[artifact.canonical_image.invalid]: canonical publication is incomplete: validation error: referential integrity error: canonical callable analysis cannot contain internal incidents
+  context: while building `ecom`; phase: resolve
+      124.09 real        99.25 user        13.25 sys
+          1072857088  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              351753  page reclaims
+                4478  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 450  voluntary context switches
+              150866  involuntary context switches
+        882686754173  instructions retired
+        348004731592  cycles elapsed
+          1159087544  peak memory footprint

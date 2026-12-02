@@ -207,6 +207,12 @@ impl ExecutableImageV1 {
 
     /// Reports whether proper-type intersection construction requires
     /// executable schema 27 and portable bytecode ABI 17.
+    pub fn requires_executable_schema_v28(&self) -> bool {
+        self.semantic_pools.iter().flat_map(|pool| &pool.family_descriptors).flat_map(|descriptor| &descriptor.entries).any(|entry| {
+            matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. } | PortableFamilyTargetV1::SpecializedVariantConstructor { .. })
+        })
+    }
+
     pub fn requires_executable_schema_v27(&self) -> bool {
         self.prototypes
             .iter()
@@ -492,7 +498,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V24 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V14,
             super::EXECUTABLE_SCHEMA_V25 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V15,
             super::EXECUTABLE_SCHEMA_V26 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V16,
-            super::EXECUTABLE_SCHEMA_V27 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
+            super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -546,6 +552,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V28 && self.requires_executable_schema_v28() {
+            return Err(invalid("specialized associated family targets require executable schema 28"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V27 && self.requires_executable_schema_v27() {
             return Err(invalid("RuntimeTypeIntersection requires executable schema 27 and portable bytecode ABI 17"));
@@ -1257,6 +1266,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V25
             | super::EXECUTABLE_SCHEMA_V26
             | super::EXECUTABLE_SCHEMA_V27
+            | super::EXECUTABLE_SCHEMA_V28
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1934,7 +1944,7 @@ impl PortableSemanticPoolV1 {
         }
         for descriptor in &self.family_descriptors {
             for entry in &descriptor.entries {
-                check_family_target(&entry.target, construction_len)?;
+                check_family_target(&entry.target, construction_len, &self.variant_constructions)?;
             }
         }
         for candidates in &self.family_candidate_sets {
@@ -2174,9 +2184,17 @@ fn check_invocation_target(target: &PortableInvocationTargetV1, construction_len
     Ok(())
 }
 
-fn check_family_target(target: &PortableFamilyTargetV1, construction_len: usize) -> Result<(), ArtifactError> {
+fn check_family_target(target: &PortableFamilyTargetV1, construction_len: usize, variants: &[PortableVariantConstructionV1]) -> Result<(), ArtifactError> {
     match target {
         PortableFamilyTargetV1::Behavioral { target } => check_invocation_target(target, construction_len),
+        PortableFamilyTargetV1::SpecializedSingleton { variant, construction }
+        | PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => {
+            let row = variants.get(*construction as usize).ok_or_else(|| invalid("family variant construction reference is out of bounds"))?;
+            if &row.variant != variant || (matches!(target, PortableFamilyTargetV1::SpecializedSingleton { .. }) && row.arity != 0) {
+                return Err(invalid("family variant construction identity or singleton arity mismatch"));
+            }
+            Ok(())
+        }
         PortableFamilyTargetV1::DataConstructor { construction, .. } if (*construction as usize) >= construction_len => {
             Err(invalid(format!("data construction reference {construction} is out of bounds")))
         }
@@ -2226,6 +2244,8 @@ fn check_family_target_owner(target: &PortableFamilyTargetV1, admitted: &BTreeSe
         PortableFamilyTargetV1::Behavioral { target } => check_invocation_target_owner(target, admitted),
         PortableFamilyTargetV1::Singleton { .. }
         | PortableFamilyTargetV1::VariantConstructor { .. }
+        | PortableFamilyTargetV1::SpecializedSingleton { .. }
+        | PortableFamilyTargetV1::SpecializedVariantConstructor { .. }
         | PortableFamilyTargetV1::DataConstructor { .. }
         | PortableFamilyTargetV1::DataComponent { .. } => Ok(()),
     }

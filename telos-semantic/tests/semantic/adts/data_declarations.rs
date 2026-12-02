@@ -1569,3 +1569,31 @@ class Probe {
     );
     fixture.assert_diagnostic(DiagnosticCode::GenericInferenceConflict, 1);
 }
+
+#[test]
+fn data_product_materialization_preserves_value_classified_bindings() {
+    use telos_semantic::data_semantics::{DataProductShapeMaterializationError, DataProductShapeState, materialize_data_product_shape};
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+    let fixture = Fixture::new("data Packet<N: Int>(_ bytes: Int)\ndata Envelope<N: Int>(_ packet: Packet<N>)\ndata Plain<T>(_ value: T)\n");
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let mut store = (*snapshot.store).clone();
+    let envelope = snapshot.data_semantics.data_info(&fixture.decl("Envelope")).unwrap();
+    let packet = snapshot.data_semantics.data_info(&fixture.decl("Packet")).unwrap();
+    let plain = snapshot.data_semantics.data_info(&fixture.decl("Plain")).unwrap();
+    let argument = store.int_argument(3_i64);
+    let envelope3 = store.apply_static_form(envelope.root_form, &[argument]).unwrap();
+    let packet3 = store.apply_static_form(packet.root_form, &[argument]).unwrap();
+    let shape = materialize_data_product_shape(&mut store, envelope, envelope3).unwrap();
+    assert_eq!(shape.state, DataProductShapeState::Concrete);
+    assert_eq!(shape.components[0].ty, Some(packet3));
+    assert_eq!(store.applied_nominal_static_parts(packet3).unwrap().1, vec![argument]);
+    // Bypass checked application formation to exercise the materializer's
+    // own defensive category check, not merely the upstream kind checker.
+    let malformed = store.intern_with_kind(TypeData::Applied { origin: plain.root_form, arguments: vec![argument].into_boxed_slice() }, KindId::TYPE);
+    assert_eq!(materialize_data_product_shape(&mut store, plain, malformed), Err(DataProductShapeMaterializationError::GenericArgumentDomain));
+    let wrong = StaticArgument::Term(store.nominal(fixture.decl("Plain")));
+    let malformed = store.intern_with_kind(TypeData::Applied { origin: envelope.root_form, arguments: vec![wrong].into_boxed_slice() }, KindId::TYPE);
+    assert_eq!(materialize_data_product_shape(&mut store, envelope, malformed), Err(DataProductShapeMaterializationError::GenericArgumentDomain));
+}

@@ -1,0 +1,39 @@
+# OPT-016 — Complete real package-level incremental builds and bounded parallel scheduling
+
+Priority: P0 for developer build latency | State: OPEN | Evidence: source-confirmed sequential scheduler and explicit warm-start rejection | Dependencies: OPT-005, OPT-017, OPT-010. Ownership: ARTF002, BUILDWORK-P0, Archon workspace.
+
+Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
+
+## Exact findings
+
+- archon/src/scheduler.rs::WorkspaceBuildExecutor::compile_libraries (~108) documents bounded parallel execution and holds jobs, but loops sequentially, uses Arc<Mutex<BTreeMap>> without workers, constructs Builder each node and injects all prior built packages. archon/src/build.rs::build_libraries (~430) likewise serial topo traversal. Independent package siblings cannot overlap in these paths. Do not assume all commands use this scheduler; inspect entry routes.
+- telos-core/src/toolchain/execute.rs::build_package_artifact_incremental (~76) calls realize_graph before freshness decision; compile closure (~171–210) handles Reassembled prior artifact by copying sections/rebuilding, otherwise rejects valid prior with literal "package-owned mutable query reconstruction is not yet available" then calls full package compiler. Thus package incremental state exists but actual changed-source semantic reconstruction is incomplete. Unchanged and reassembly cases are not retained semantic incremental compilation.
+- incremental/engine.rs::build_inner (~325) reads/hashes/validates prior artifact before computing source build key. Unchanged branch (~393) reads/hashes projected output and rereads already-held object bytes on repair. scan_and_hash_sources (~640) already has stat index; do not replace it with unsafe mtime-only cache. OPT-017 owns duplicated admission/bytes.
+- build.rs::freeze (~400) discards BuildReport and rereads output to get digest. Verify digest domain (object content digest vs container header digest) before extending receipt; do not substitute non-equivalent digest.
+
+## Solution
+
+Build a dependency-aware scheduler over existing ResolvedPackageGraph. Compute ready nodes by required normal/dev edge closure and predecessor completion count; fixed worker pool bounded by --jobs AND measured memory budget. Share immutable toolchain/graph/receipts, use one build task per exact node/profile/config/authority key, inject only required dependency closure, not every previously built package. Keep state locks owned by compiler (avoid self-deadlock). Do not concurrently compile same state/projection key; distinct target/state directories for incompatible configs. On failure, block dependent nodes, preserve existing keep-going/error semantics and deterministic reporting, cancel/finish safe in-flight tasks, no partial publication. Avoid multi-process oversubscription with Rust or semantic internal workers. On single dependency chain, parallelism cannot help; measure critical path.
+
+For changed-source package reuse, integrate existing ARTF002 GenerationManifest/query graph and producer fingerprints with a retained semantic session over immutable admitted external prefix. Reconstruct/rebind package-owned query products only after validated dependency/source/producer authority and exact store lineage; compare changed module fingerprints, invalidate true dependants via OPT-005, regenerate affected executable modules and reassemble deterministic artifact. Reuse unchanged linked/semantic/executable modules only with complete dependencies and exact canonical relocation; producer/schema/feature/dependency/interface changes must invalidate appropriate stages. Maintain private mutable workspace over immutable artifact, not mutate external generations. If any prerequisite missing, explicit safe cold fallback with reason. Do not claim warm path by header-only reassembly after semantic edits.
+
+Move cheap build-key/source input comparison before avoidable expensive prior admission for paths that cannot reuse it; preserve strict cached artifact authentication and framework compiler receipts. If valid unchanged cache is selected, validate once and pass scoped receipt to later consumers (OPT-017). Repair projection from already validated bytes, not reread; return authoritative header digest via build report/receipt to Archon. Keep atomic generation commit/current pointer and content-addressed artifact integrity, offline and force-cold behavior.
+
+## Acceptance
+
+- Synthetic diamond DAG: jobs=1 vs jobs=2/4, independent nodes overlap under bounded cap; shared dependency compiled exactly once, deterministic receipts, failure blocks dependants and no corrupt state. Concurrent target/profile builds and lock/cancel tests. Measure aggregate peak RSS and critical path, not only wall time.
+- Retained package private-body edit reuses unchanged module/query products, public/interface/constraint/import changes rebuild exact closure. Compare full cold vs incremental semantics/artifact and tests. Explicit rejection reasons and no fake Unchanged from stale stat metadata (test same-size edits, replaced path, failed builds, restored timestamp policy). Verify source deletion and dependency changes.
+- Actual Archon check/build/test warm path counters: graph realizations, bytes read, validation count, compile disposition, modules rebuilt/reused; no redundant prior admission on nonreusable key, no extra projection read on repair. Parser/HTTP/Ecom release latency measured using OPT-010.
+
+
+## 2026-12-03 architecture verification
+
+**Verdict: CONFIRMED.**
+
+The current `WorkspaceBuildExecutor::compile_libraries` still iterates `library_nodes` serially. It allocates shared `Arc<Mutex<BTreeMap<...>>>` state and honors a `jobs` field at construction, but this function creates no worker tasks or threads; each `Builder::build_single_library` completes before the next node begins. The older `Builder::build_libraries` path also walks the resolved topological order serially. Independent siblings therefore cannot overlap in either inspected path.
+
+Changed-source package reuse is also still incomplete. `build_package_artifact_incremental` admits a prior package, handles the narrow reassembled case, and otherwise rejects an executable prior artifact with the literal reason `package-owned mutable query reconstruction is not yet available` before performing a full package build. This confirms that current warm/reassembly support is not semantic incremental compilation of edited package-owned source.
+
+Keep scheduling and semantic reuse as separate implementation slices. Parallel scheduling can use existing cold/warm build operations without waiting for query-local invalidation, while changed-source reuse must remain subordinate to ARTF002/OPT-005 authority and invalidation rules. Measure peak RSS as well as critical-path latency before selecting a default worker cap.
+
+See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.md`.

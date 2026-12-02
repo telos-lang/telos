@@ -1,0 +1,33 @@
+{
+  "schema": "telos.artifact-inspection/v1",
+  "topic": "header",
+  "artifact": {
+    "package": {
+      "name": "hypothesis",
+      "version": "0.1.0"
+    },
+    "artifact_digest": "c9e08c7c44ddfd801560b7d15648a6fff798df75bb1ae978b0f55f4dfec7e956"
+  },
+  "data": {
+    "package_identity": "hypothesis@0.1.0",
+    "container_schema": "telosc/2",
+    "minimum_reader_schema": "telosc/2",
+    "section_count": 6,
+    "semantic_model_version": 2,
+    "stable_identity_schema": 1,
+    "module_semantic_abi": 3,
+    "semantic_artifact_abi": 4,
+    "query_fingerprint_abi": 6,
+    "native_surface_schema_version": 2,
+    "native_catalog_fingerprint": "2383d94b5c5182a4606e3c60c79f453a",
+    "type_metadata_schema_version": 22,
+    "digests": {
+      "source": "e4f863ae75b6f16258bb2b33a312c1a114050ae8570f695ed18ea167a048e309",
+      "interface": "4dd12725b25d0eae895b287b6a79629e56747c972e7ce23bd8943647b3aa1e0d",
+      "semantic": "ce23fce7c2fcfdf3913f458de00b6509e57f249413b7326c8237f0cf1c1c19e1",
+      "query": "698731b177ac9e9debc368a588ddf9006c0db4dae65b3b59a4a4f7cf34a16890",
+      "metadata": "f355ebfe30999b938e3f2fe43cd8087f648d8a37df3557bde385752f80387ab0",
+      "artifact": "c9e08c7c44ddfd801560b7d15648a6fff798df75bb1ae978b0f55f4dfec7e956"
+    }
+  }
+}

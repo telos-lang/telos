@@ -33,6 +33,46 @@ pub(crate) struct RuntimeCallableSpecializationKey {
     pub(crate) bind_callable_generics: bool,
 }
 
+/// Owner-routed nominal query authority for an admitted artifact prefix.
+/// All snapshots are checked against the anchor's canonical store lineage at
+/// publication; the view never combines independent runtime pool TypeIds.
+#[derive(Clone, Debug)]
+pub(crate) struct ArtifactReceiverAuthority {
+    pub(crate) anchor: Arc<telos_semantic::SemanticSnapshot>,
+    pub(crate) owners: HashMap<telos_modules::ProjectIdentity, Arc<telos_semantic::SemanticSnapshot>>,
+}
+
+impl ArtifactReceiverAuthority {
+    pub(crate) fn snapshot_for_module(&self, module: &telos_modules::ModuleId) -> Option<&telos_semantic::SemanticSnapshot> {
+        self.owners.get(&module.project).map(Arc::as_ref)
+    }
+}
+
+impl telos_semantic::types::relation::TypeHierarchy for ArtifactReceiverAuthority {
+    fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+        self.snapshot_for_module(&declaration.module)?.hierarchy.superclass(declaration)
+    }
+
+    fn supertype_template(&self, declaration: &DeclarationId) -> Option<&telos_semantic::declarations::GenericSupertypeTemplate> {
+        self.snapshot_for_module(&declaration.module)?.hierarchy.supertype_template(declaration)
+    }
+
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<telos_semantic::types::relation::ClassInheritancePolicy> {
+        self.snapshot_for_module(&declaration.module)?.hierarchy.inheritance_policy(declaration)
+    }
+
+    fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+        let mut current = sub;
+        let mut visited = std::collections::HashSet::new();
+        loop {
+            if current == sup { return true; }
+            if !visited.insert(current) { return false; }
+            let Some(parent) = self.superclass(current) else { return false; };
+            current = parent;
+        }
+    }
+}
+
 /// Central runtime typing registry owned by the VM.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeTypingRegistry {
@@ -61,6 +101,7 @@ pub struct RuntimeTypingRegistry {
     canonical_kind_digests: HashMap<[u8; 32], RuntimeKindRef>,
     callable_specializations: HashMap<RuntimeCallableSpecializationKey, (RuntimeTypeEnvironmentId, Box<[(ClassId, Option<ClassId>)]>)>,
     binding_recipe_epoch: u64,
+    artifact_receiver_authority: Option<ArtifactReceiverAuthority>,
     pub(crate) metadata_hierarchy: OnceLock<crate::typing::relation::RuntimeMetadataHierarchy>,
     semantic_classes: HashMap<DeclarationId, ClassId>,
     class_semantic_declarations: HashMap<ClassId, DeclarationId>,
@@ -235,6 +276,26 @@ impl RuntimeTypingRegistry {
 
     fn advance_binding_recipe_epoch(&mut self) {
         self.binding_recipe_epoch = self.binding_recipe_epoch.checked_add(1).expect("runtime typing authority epoch exhausted");
+    }
+
+    /// Publish only after all prefix snapshots are installed. A new source
+    /// snapshot supersedes this view; unrelated metadata-only pools do not.
+    pub(crate) fn publish_artifact_receiver_authority(&mut self, authority: ArtifactReceiverAuthority) -> Result<(), &'static str> {
+        if !self.semantic_snapshots().next().is_some_and(|snapshot| Arc::ptr_eq(snapshot, &authority.anchor))
+            || authority.owners.values().any(|owner| !self.semantic_snapshots().any(|installed| Arc::ptr_eq(installed, owner)))
+        {
+            return Err("artifact receiver authority is not an installed snapshot prefix");
+        }
+        self.callable_specializations.clear();
+        self.advance_binding_recipe_epoch();
+        self.artifact_receiver_authority = Some(authority);
+        Ok(())
+    }
+
+    pub(crate) fn artifact_receiver_authority(&self) -> Option<&ArtifactReceiverAuthority> {
+        let authority = self.artifact_receiver_authority.as_ref()?;
+        self.semantic_snapshots().next().filter(|snapshot| Arc::ptr_eq(snapshot, &authority.anchor))?;
+        Some(authority)
     }
 
     /// Returns loaded semantic snapshots from newest pool to Universe fallback.
@@ -638,6 +699,46 @@ mod tests {
             assert_eq!(counter(PerfCounter::RuntimeSpecializationCacheMisses), 3);
             assert_eq!(counter(PerfCounter::RuntimeHierarchyBuilds), 1);
 
+            // A snapshot-backed, unconstrained callable must not fork a type
+            // arena merely to discover its empty lexical evidence layout.
+            let source: Arc<str> = Arc::from("class UnconstrainedProbe { ping() -> Int = 7 }");
+            let module = telos_modules::ModuleId::universe_root();
+            let parsed = telos_ast::parse(&source, 0);
+            assert!(parsed.errors.is_empty());
+            let analysis = telos_semantic::workspace::analyze_single_module(module, source, Arc::new(parsed.program)).unwrap();
+            let snapshot = analysis.snapshot;
+            let (callable, _) = snapshot.callable_signatures.iter().find(|(id, _)| {
+                matches!(&id.owner, telos_semantic::identity::CallableOwnerId::Declaration(decl) if decl.name.as_ref() == "UnconstrainedProbe")
+                    && id.selector.encode() == "ping()"
+            }).expect("unconstrained callable signature");
+            let stable = telos_semantic::metadata::stable_identity::to_stable_callable(callable);
+            let mut fixture_bundle = (*bundle).clone();
+            fixture_bundle.callables[0].callable = stable;
+            let mut vm = crate::vm::VM::new_kernel();
+            let pool = vm.typing_registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), Arc::new(fixture_bundle)).with_semantic_snapshot(Some(snapshot)));
+            let selector = vm.get_or_intern("ping()");
+            let method = vm.heap.alloc(crate::heap::Object::Method(Box::new(crate::method::MethodObject::new_single_positional(
+                selector, crate::method::SignatureKind::Method(0), crate::method::MethodKind::RouteHead,
+            ))));
+            vm.typing_registry.method_semantics.insert(method, crate::typing::side_table::RuntimeCallableRef { pool, record: callable_meta.record });
+            let recorder = PerfRecorder::new(PerfRunMetadata::new("unconstrained-conformance-no-adapter", ObservabilityLevel::Summary));
+            let installed = recorder.context().install_current_thread();
+            for _ in 0..100 {
+                let evidence = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
+                    &mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY,
+                    crate::typing::conformance_environment::RuntimeConformanceEnvironmentId::EMPTY, "unconstrained conformance regression",
+                ).unwrap();
+                assert_eq!(evidence, crate::typing::conformance_environment::RuntimeConformanceEnvironmentId::EMPTY);
+            }
+            assert!(crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
+                &mut vm, method, None, RuntimeTypeEnvironmentId(u32::MAX),
+                crate::typing::conformance_environment::RuntimeConformanceEnvironmentId::EMPTY, "invalid environment regression",
+            ).is_err());
+            drop(installed);
+            let report = recorder.report();
+            assert_eq!(report.counters.get(&PerfCounter::RuntimeTypeAdapterConstructions).copied().unwrap_or(0), 0);
+            assert_eq!(report.counters.get(&PerfCounter::RuntimeHierarchyBuilds).copied().unwrap_or(0), 0);
+            println!("unconstrained conformance: 100 requests, 0 adapters, 0 hierarchy builds; invalid environment rejected");
         }
     }
 }

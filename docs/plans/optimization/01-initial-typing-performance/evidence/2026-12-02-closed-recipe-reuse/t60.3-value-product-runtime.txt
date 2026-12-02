@@ -1,0 +1,13 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 25.36s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 1 test
+[telos] compiler producer fingerprints changed for /tmp/telos-ecom-t60.3.7359i9/universe.telosc (rebuild required); refreshing /tmp/telos-ecom-t60.3.7359i9/universe.telosc via incremental engine
+test language::data_e2e::value_classified_data_construction_preserves_currency_identity has been running for over 60 seconds
+test language::data_e2e::value_classified_data_construction_preserves_currency_identity ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1380 filtered out; finished in 131.37s
+

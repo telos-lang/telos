@@ -1065,3 +1065,21 @@ let foreignCount = foreignMeta.components.positionalCount
     assert_eq!(get("localCount"), Value::int(2));
     assert_eq!(get("foreignCount"), Value::int(1));
 }
+
+#[test]
+fn value_classified_data_construction_preserves_currency_identity() {
+    let (vm, module) = run_inline(r#"
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ value: Int)
+const data Envelope<C: Currency>(_ amount: Amount<C>)
+const fn usd(_ value: Int) -> Amount<Currency::USD> { Amount<Currency::USD>(value) }
+const fn wrap<C: Currency>(_ value: Amount<C>) -> Envelope<C> { Envelope<C>(value) }
+let direct = Amount<Currency::USD>(7)
+let same = direct === usd(7)
+let distinct = direct === Amount<Currency::EUR>(7)
+let nested = wrap(direct).amount === direct
+"#).expect("value-classified data constructors should lower and execute");
+    for (name, expected) in [("same", true), ("distinct", false), ("nested", true)] {
+        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
+    }
+}

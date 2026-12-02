@@ -1,0 +1,228 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2433:4
+     |
+2433 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:994:15
+    |
+994 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1011:15
+     |
+1011 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1063:15
+     |
+1063 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1717:15
+     |
+1717 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2243:15
+     |
+2243 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:48:19
+   |
+34 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+48 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self,...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:786:4
+    |
+786 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:824:4
+    |
+824 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:869:15
+    |
+869 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+warning: unused import: `RuntimeTypingOverlay`
+  --> telos-core/src/typing/relation.rs:19:5
+   |
+19 |     RuntimeTypingOverlay,
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `telos-semantic` (lib) generated 11 warnings
+warning: unreachable pattern
+    --> telos-core/src/compiler/lib/class_decl.rs:1431:17
+     |
+1390 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
+     |       --------------------------- matches all the relevant values
+...
+1431 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `native_route_arms` is never read
+   --> telos-core/src/compiler/lib/class_decl.rs:431:58
+    |
+431 |         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
+    |                                                          ^^^^^^^^^^ this value is reassigned later and never used
+...
+475 |             native_route_arms = self
+    |             ----------------- `native_route_arms` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `captures_source_self` is never read
+  --> telos-core/src/compiler/lib/state.rs:81:16
+   |
+45 | pub(crate) struct FunctionState {
+   |                   ------------- field in this struct
+...
+81 |     pub(super) captures_source_self: bool,
+   |                ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `arity` is never read
+   --> telos-core/src/heap/interception.rs:139:16
+    |
+131 | pub struct ContinuationLease {
+    |            ----------------- field in this struct
+...
+139 |     pub(crate) arity: usize,
+    |                ^^^^^
+    |
+    = note: `ContinuationLease` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: function `alloc_view` is never used
+   --> telos-core/src/primitive/route_reflection.rs:155:15
+    |
+155 | pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
+    |               ^^^^^^^^^^
+
+warning: method `reflected_callable_signature` is never used
+    --> telos-core/src/typing/descriptor_materialize.rs:1515:8
+     |
+1145 | impl Materializer<'_> {
+     | --------------------- method in this implementation
+...
+1515 |     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `callable_specialization` is never used
+   --> telos-core/src/typing/registry.rs:209:19
+    |
+ 78 | impl RuntimeTypingRegistry {
+    | -------------------------- method in this implementation
+...
+209 |     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `option_case` is never used
+  --> telos-core/src/value/option.rs:86:19
+   |
+21 | impl Value {
+   | ---------- method in this implementation
+...
+86 |     pub(crate) fn option_case(self) -> OptionCase {
+   |                   ^^^^^^^^^^^
+
+warning: methods `activate_rest_method`, `activate_rest_method_with_environment`, `activate_rest_method_as`, `activate_rest_method_as_with_environment`, and `activate_rest_world_binding_as` are never used
+   --> telos-core/src/vm/dispatch.rs:581:19
+    |
+ 48 | impl VM {
+    | ------- methods in this implementation
+...
+581 |     pub(crate) fn activate_rest_method(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+605 |     pub(crate) fn activate_rest_method_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+633 |     pub(crate) fn activate_rest_method_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+659 |     pub(crate) fn activate_rest_method_as_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+747 |     pub(crate) fn activate_rest_world_binding_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `selector_declaration_registered` is never used
+  --> telos-core/src/vm/selector.rs:37:19
+   |
+35 | impl VM {
+   | ------- method in this implementation
+36 |     /// Whether the active Universe has registered the `Selector` data declaration.
+37 |     pub(crate) fn selector_declaration_registered(&self) -> bool {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `activate_family_with_kind_and_recipe` and `invoke_captured_method_with_selector` are never used
+    --> telos-core/src/vm/send.rs:2721:19
+     |
+  57 | impl VM {
+     | ------- methods in this implementation
+...
+2721 |     pub(crate) fn activate_family_with_kind_and_recipe(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+3707 |     pub(crate) fn invoke_captured_method_with_selector(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-core` (lib) generated 12 warnings (run `cargo fix --lib -p telos-core` to apply 1 suggestion)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (test "core") generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 23.04s
+     Running tests/core/mod.rs (target/debug/deps/core-7ff8258d55e7d38b)
+
+running 1 test
+OWNER PATH: target=DeclarationId { module: ModuleId { project: Universe, path: any }, name: "Any" } receiver=Nominal { declaration: DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2720923595)), path: main }, name: "Child" } }
+OWNER PATH: no next superclass
+
+thread 'modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages' (20627374) panicked at telos-core/tests/core/modules/attribute_forwarding.rs:206:34:
+reflect and invoke inherited generic method: Guest(NativeOrigin { source: Runtime(Message("method signature for `doesNotUnderstand(_)` cannot be reified exactly: Runtime(Message(\"callable signature specialization: receiver type does not apply to declaration owner `Any`\"))")), class: Symbol(255), selector: Symbol(901) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages ... FAILED
+
+failures:
+
+failures:
+    modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1377 filtered out; finished in 8.60s
+
+error: test failed, to rerun pass `-p telos-core --test core`

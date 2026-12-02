@@ -1618,7 +1618,7 @@ impl<'vm> Compiler<'vm> {
 
     /// Attaches the already-projected frozen attribute chain to the exact
     /// source method object. No runtime value is materialized here.
-    fn attach_attribute_chain_plan(&mut self, method: crate::heap::ObjRef, callable: Option<&telos_semantic::identity::CallableId>) {
+    pub(super) fn attach_attribute_chain_plan(&mut self, method: crate::heap::ObjRef, callable: Option<&telos_semantic::identity::CallableId>) {
         let Some(callable) = callable else { return };
         let plan = self
             .lowering()

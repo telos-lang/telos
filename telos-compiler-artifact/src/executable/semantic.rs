@@ -230,6 +230,8 @@ tagged!(PortableFamilyTargetV1 {
     2 => VariantConstructor { variant: StableVariantRef },
     3 => DataConstructor { constructor: StableDeclarationRef, construction: u32 },
     4 => DataComponent { component: PortableDataComponentRefV1 },
+    5 => SpecializedSingleton { variant: StableVariantRef, construction: u32 },
+    6 => SpecializedVariantConstructor { variant: StableVariantRef, construction: u32 },
 });
 tagged!(PortableFamilyMemberKindV1 {
     0 => Value,

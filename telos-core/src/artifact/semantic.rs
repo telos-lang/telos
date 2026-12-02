@@ -1313,17 +1313,29 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
+    fn family_variant_construction(&mut self, spec: &crate::modules::semantic_lowering::VariantConstructionLoweringSpec) -> ProjectionResult<u32> {
+        let type_recipe = self.runtime_type_recipe(spec.type_recipe)?;
+        let row = PortableVariantConstructionV1 { variant: to_stable_variant(&spec.variant), arity: spec.arity, type_recipe };
+        let index = self.output.variant_constructions.iter().position(|existing| existing == &row).unwrap_or_else(|| {
+            self.output.variant_constructions.push(row);
+            self.output.variant_constructions.len() - 1
+        });
+        u32::try_from(index).map_err(|_| SemanticProjectionError { family: "variant_constructions", reason: "variant construction index exceeds u32".into() })
+    }
+
     fn family_target(&mut self, target: &ExecutableFamilyTarget) -> ProjectionResult<PortableFamilyTargetV1> {
         Ok(match target {
-            ExecutableFamilyTarget::Singleton { variant, .. } => PortableFamilyTargetV1::Singleton {
-                variant: to_stable_variant(variant),
+            ExecutableFamilyTarget::Singleton { variant, construction: Some(spec) } => PortableFamilyTargetV1::SpecializedSingleton {
+                variant: to_stable_variant(variant), construction: self.family_variant_construction(spec)?,
             },
+            ExecutableFamilyTarget::Singleton { variant, construction: None } => PortableFamilyTargetV1::Singleton { variant: to_stable_variant(variant) },
             ExecutableFamilyTarget::Behavioral { target } => PortableFamilyTargetV1::Behavioral {
                 target: self.invocation_target(target)?,
             },
-            ExecutableFamilyTarget::VariantConstructor { variant, .. } => PortableFamilyTargetV1::VariantConstructor {
-                variant: to_stable_variant(variant),
+            ExecutableFamilyTarget::VariantConstructor { variant, construction: Some(spec) } => PortableFamilyTargetV1::SpecializedVariantConstructor {
+                variant: to_stable_variant(variant), construction: self.family_variant_construction(spec)?,
             },
+            ExecutableFamilyTarget::VariantConstructor { variant, construction: None } => PortableFamilyTargetV1::VariantConstructor { variant: to_stable_variant(variant) },
             ExecutableFamilyTarget::DataConstructor { constructor, construction } => PortableFamilyTargetV1::DataConstructor {
                 constructor: to_stable_declaration(&constructor.owner),
                 construction: self.ensure_data_construction(construction)?,

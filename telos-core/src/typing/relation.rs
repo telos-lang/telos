@@ -1196,17 +1196,22 @@ impl<'a> RuntimeTypes<'a> {
         }
     }
 
+    fn module_identity(registry: &RuntimeTypingRegistry, module: &StableModuleRef) -> Option<ModuleId> {
+        registry.runtime_module_identity(module).cloned().or_else(|| from_stable_module(module).ok())
+    }
+
+    fn declaration_identity(registry: &RuntimeTypingRegistry, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
+        let [name] = declaration.path.as_ref() else { return None };
+        let module = Self::module_identity(registry, &declaration.module)?;
+        Some(DeclarationId::new(module, name.clone()))
+    }
+
     pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
-        self.registry
-            .runtime_module_identity(module)
-            .cloned()
-            .or_else(|| from_stable_module(module).ok())
+        Self::module_identity(self.registry, module)
     }
 
     pub(crate) fn declaration(&self, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
-        let [name] = declaration.path.as_ref() else { return None };
-        let module = self.module(&declaration.module)?;
-        Some(DeclarationId::new(module, name.clone()))
+        Self::declaration_identity(self.registry, declaration)
     }
 
     pub(crate) fn stable_declaration(&self, declaration: &DeclarationId) -> Option<StableDeclarationRef> {
@@ -1236,10 +1241,21 @@ impl<'a> RuntimeTypes<'a> {
     }
 
     pub(crate) fn callable(&self, callable: &StableCallableRef) -> Option<CallableId> {
+        Self::callable_identity(self.registry, callable)
+    }
+
+    /// Stable identity projection does not require a local type or value arena.
+    pub(crate) fn callable_identity(registry: &RuntimeTypingRegistry, callable: &StableCallableRef) -> Option<CallableId> {
         let owner = match &callable.owner {
-            StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(self.declaration(declaration)?),
-            StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(self.variant(variant)?),
-            StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(self.impl_id(implementation)?),
+            StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(Self::declaration_identity(registry, declaration)?),
+            StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(VariantId::new(
+                Self::declaration_identity(registry, &variant.owner)?,
+                Selector::try_decode_exact(&variant.selector).ok()?,
+            )),
+            StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(ImplId::new(
+                Self::module_identity(registry, &implementation.module)?,
+                ImplLocalId(implementation.local_id),
+            )),
         };
         let (selector_text, local) = telos_semantic::identity::split_source_callable_selector(&callable.selector)?;
         let selector = Selector::try_decode_exact(selector_text).ok()?;

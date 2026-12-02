@@ -1,0 +1,42 @@
+OWNER BINDING: callable=CallableId {
+    owner: Declaration(
+        DeclarationId {
+            module: ModuleId {
+                project: Universe,
+                path: callable.family,
+            },
+            name: "Family",
+        },
+    ),
+    selector: Selector {
+        base: Named(
+            "value",
+        ),
+        kind: Getter,
+        slots: [],
+    },
+    side: Instance,
+    local: CallableLocalId(
+        0,
+    ),
+} parameter=TypeParameterId(71) range=CopyRange { start: 2343, end: 2353 } specialization_present=false
+error[artifact.canonical_image.invalid]: canonical publication is incomplete: validation error: referential integrity error: canonical callable analysis cannot contain internal incidents
+  context: while building `ecom`; phase: resolve
+      108.39 real        94.33 user        11.10 sys
+          1107984384  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              203647  page reclaims
+                  11  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 657  voluntary context switches
+               81962  involuntary context switches
+        880528294943  instructions retired
+        334916956214  cycles elapsed
+          1229112760  peak memory footprint

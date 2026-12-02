@@ -1,0 +1,22 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 9.86s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 1 test
+
+thread 'modules_static_callable_artifact::associated_variant_family_executes_from_source_denied_provider' (20749407) panicked at telos-core/tests/core/modules/static_callable_artifact.rs:3377:5:
+assertion `left == right` failed
+  left: "false\ntrue\n42\n"
+ right: "true\ntrue\n42\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_static_callable_artifact::associated_variant_family_executes_from_source_denied_provider ... FAILED
+
+failures:
+
+failures:
+    modules_static_callable_artifact::associated_variant_family_executes_from_source_denied_provider
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1379 filtered out; finished in 8.26s
+
+error: test failed, to rerun pass `-p telos-core --test core`

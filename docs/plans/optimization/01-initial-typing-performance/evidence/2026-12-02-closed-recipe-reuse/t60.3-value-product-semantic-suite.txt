@@ -1,0 +1,50 @@
+
+running 45 tests
+test semantic::adts::data_declarations::class_cannot_inherit_from_data ... ok
+test semantic::adts::data_declarations::class_cannot_inherit_from_data_incremental ... ok
+test semantic::adts::data_declarations::complete_pack_data_constructor_infers_exact_empty_pack_without_expected_result ... ok
+test semantic::adts::data_declarations::complete_pack_data_constructor_infers_nonzero_pack_without_expected_result ... ok
+test semantic::adts::data_declarations::complete_pack_data_constructor_preserves_fixed_prefix_order_without_expected_result ... ok
+test semantic::adts::data_declarations::data_component_assignment_is_rejected ... ok
+test semantic::adts::data_declarations::complete_pack_data_constructor_empty_result_matches_cold_analysis ... ok
+test semantic::adts::data_declarations::data_constructor_source_and_expected_result_conflict_is_not_overridden ... ok
+test semantic::adts::data_declarations::data_constructor_and_component_projection_in_body ... ok
+test semantic::adts::data_declarations::data_constructor_visibility_is_published_in_the_canonical_product ... ok
+test semantic::adts::data_declarations::data_cross_module_record_construction_order ... ok
+test semantic::adts::data_declarations::data_declaration_publishes_nominal_components ... ok
+test semantic::adts::data_declarations::data_declaration_cold_incremental_equivalence ... ok
+test semantic::adts::data_declarations::data_duplicate_component_is_rejected ... ok
+test semantic::adts::data_declarations::data_generic_box_specialization ... ok
+test semantic::adts::data_declarations::data_phantom_applications_remain_distinct ... ok
+test semantic::adts::data_declarations::data_product_materialization_preserves_value_classified_bindings ... ok
+test semantic::adts::data_declarations::data_incremental_imported_component_type_mutation ... ok
+test semantic::adts::data_declarations::data_record_construction_and_projection ... ok
+test semantic::adts::data_declarations::data_record_constructor_rejects_expected_row_repeating_fixed_label ... ok
+test semantic::adts::data_declarations::data_record_declaration_publishes_named_components ... ok
+test semantic::adts::data_declarations::data_record_materialization_preserves_symbolic_open_row_shape ... ok
+test semantic::adts::data_declarations::expansion_field_projection_preserves_assumed_receiver_evidence ... ok
+test semantic::adts::data_declarations::data_record_materialization_rejects_duplicate_fixed_and_expanded_labels ... ok
+test semantic::adts::data_declarations::explicit_applied_tuple_call_resolves_to_primary_data_constructor ... ok
+test semantic::adts::data_declarations::generic_private_data_constructor_stays_restricted_after_specialization ... ok
+test semantic::adts::data_declarations::inaccessible_private_data_constructor_is_rejected_at_direct_construction ... ok
+test semantic::adts::data_declarations::inaccessible_private_record_constructor_is_rejected_at_direct_construction ... ok
+test semantic::adts::data_declarations::nullary_private_data_constructor_is_rejected_before_singleton_lowering ... ok
+test semantic::adts::data_declarations::phantom_data_constructor_does_not_default_row_without_context ... ok
+test semantic::adts::data_declarations::phantom_data_constructor_expected_row_is_context_selected ... ok
+test semantic::adts::data_declarations::phantom_data_constructor_uses_compatible_expected_result_as_assumed_evidence ... ok
+test semantic::adts::data_declarations::phantom_data_constructor_without_context_remains_underconstrained ... ok
+test semantic::adts::data_declarations::private_data_constructor_is_available_to_its_owner ... ok
+test semantic::adts::data_declarations::phantom_tagged_identifier_rejects_cross_domain_argument ... ok
+test semantic::adts::data_declarations::record_row_constructor_infers_fixed_and_residual_fields_without_expected_result ... ok
+test semantic::adts::data_declarations::record_row_constructor_meets_mixed_established_and_assumed_fields ... ok
+test semantic::adts::data_declarations::record_row_constructor_preserves_assumed_generic_field_evidence ... ok
+test semantic::adts::data_declarations::projection_free_complete_pack_data_constructor_infers_pack ... ok
+test semantic::adts::data_declarations::record_row_constructor_preserves_dynamic_residual_field_evidence ... ok
+test semantic::adts::data_declarations::record_row_constructor_preserves_unknown_residual_field_evidence ... ok
+test semantic::adts::data_declarations::record_row_constructor_publishes_exact_empty_row_as_established ... ok
+test semantic::adts::data_declarations::user_complete_pack_data_type_keeps_nominal_identity_distinct_from_tuple ... ok
+test semantic::adts::data_declarations::user_record_row_data_type_keeps_nominal_identity_distinct_from_record ... ok
+test semantic::adts::data_declarations::record_row_constructor_result_matches_cold_analysis ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 2765 filtered out; finished in 46.93s
+

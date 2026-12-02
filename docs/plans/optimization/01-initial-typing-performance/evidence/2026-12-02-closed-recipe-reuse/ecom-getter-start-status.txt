@@ -1,0 +1,177 @@
+ M apps/telos-homepage/src/app/diagrams.css
+ M apps/telos-homepage/src/components/diagrams/views/semantic-views.tsx
+ M apps/telos-homepage/src/lib/source-diagrams.mjs
+ M apps/telos-homepage/tests/source-diagrams.test.mjs
+ M docs/plans/optimization/01-initial-typing-performance/STATUS.md
+ M docs/plans/optimization/01-initial-typing-performance/TASKS.md
+ M docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/continuation.md
+ M docs/plans/optimization/README.md
+ M docs/plans/optimization/STATUS.md
+ M docs/plans/optimization/logs/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md
+ M docs/plans/optimization/logs/README.md
+ M telos-cli/src/inspect/compatibility.rs
+ M telos-compiler-artifact/src/container.rs
+ M telos-compiler-artifact/src/executable/compatibility.rs
+ M telos-compiler-artifact/src/executable/image.rs
+ M telos-compiler-artifact/src/executable/mod.rs
+ M telos-compiler-artifact/src/executable/semantic.rs
+ M telos-compiler-artifact/src/header.rs
+ M telos-compiler-artifact/src/semantic/operational.rs
+ M telos-compiler-artifact/src/semantic/world.rs
+ M telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
+ M telos-core/src/artifact/capture.rs
+ M telos-core/src/artifact/semantic.rs
+ M telos-core/src/artifact/semantic_materialize.rs
+ M telos-core/src/artifact/validate.rs
+ M telos-core/src/modules/package_executable.rs
+ M telos-core/src/modules/semantic_lowering.rs
+ M telos-core/src/typing/conformance_environment.rs
+ M telos-core/src/typing/registry.rs
+ M telos-core/src/typing/relation.rs
+ M telos-core/src/typing/runtime_conformance.rs
+ M telos-core/src/vm/dispatch.rs
+ M telos-core/tests/core/language/algebraic_data/associated_runtime.rs
+ M telos-core/tests/core/language/data_e2e.rs
+ M telos-core/tests/core/modules/attribute_forwarding.rs
+ M telos-core/tests/core/modules/static_callable_artifact.rs
+ M telos-semantic/src/artifact/import.rs
+ M telos-semantic/src/checker/expression.rs
+ M telos-semantic/src/data_semantics.rs
+ M telos-semantic/src/metadata/export.rs
+ M telos-semantic/src/static_constant/getter.rs
+ M telos-semantic/tests/semantic/adts/data_declarations.rs
+ M telos-semantic/tests/semantic/integration/generic_adts.rs
+ M telos-semantic/tests/semantic/integration/static_callable_execution.rs
+ M telos-type-meta/src/header.rs
+ M telos-type-meta/tests/schema_compat.rs
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/canonical-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/canonical-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/checker-call-after-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/checker-call-before-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/conformance-borrow.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/conformance-fast-path-suite.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-current-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-current-failure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-current-incident.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-current-toolchain-hashes.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-diagnostic-binary.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-package-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-source-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-getter-start-status.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-owner-binding-binary.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-owner-binding.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-package-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-result.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-source-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-toolchain-build.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-package-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-result.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-result.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-source-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-toolchain.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-universe.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-qualified-universe.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-setup-failure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/evidence-payload-sharing-provenance.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/evidence-payload-sharing.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/export-after-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/export-before-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/expression-after-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/expression-before-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/family-denotation.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/family-owner-candidate-test.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/family-owner-reproducer.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/family-owner-runtime-candidate.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/generic-adts-candidate-suite.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/hierarchy-publication-values.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-coverage-candidate.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-edge.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-failure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-owner-path.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-setup-failure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-snapshots.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-source-denied-setup-failure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-source-denied.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/runtime-conformance-after-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/runtime-conformance-after-edge.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/runtime-conformance-after-snapshots.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/runtime-conformance-before-diagnostic.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-prefix-receiver-and-t60.3-qualified-ecom.md
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-prefix-receiver-artifact-followup.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-prefix-receiver-artifact-followup.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-prefix-receiver-inherited-reflection.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-prefix-receiver-inherited-reflection.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-inherited-reflection.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-inherited-reflection.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-export-suite.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-fingerprint.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-measure.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-measure.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-metadata-compat-initial.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-metadata-compat.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-qualified-nominal-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t10.2-rational-receiver-diagnostic.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-authority-and-specialization.md
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-component-selected-family.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-package-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-result.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-source-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom-toolchain-build.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-ecom.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-source-denied-variant-split.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-source-denied-variant.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-source-provenance.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-family-v28.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-dispatch.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-dispatch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-runtime.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-runtime.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-semantic.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-specialized-static-getter-semantic.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-static-artifact-suite.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-structural-wire-tests.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-universe-build.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-universe.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-and-selected-family.md
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-commands.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-ecom.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-ecom.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-package-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-runtime.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-scratch.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-semantic-suite.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-semantic.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-source-copy.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-toolchain.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-universe.exit
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-universe.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/unconstrained-conformance-adapter.txt
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/unconstrained-conformance-provenance.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/universe-current-after.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/universe-current-before.sha256
+?? docs/plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/universe-current-build.txt
+?? docs/plans/optimization/audits/
+?? docs/plans/optimization/logs/2026-12-02-runtime-conformance-borrow-evidence-slots.md
+?? docs/plans/optimization/logs/2026-12-02-runtime-conformance-skip-empty-layout-adapters.md
+?? docs/plans/optimization/logs/2026-12-02-runtime-evidence-share-interned-payloads.md
+?? docs/plans/optimization/tickets/
+?? docs/plans/telos-semantic/

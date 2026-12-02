@@ -329,6 +329,25 @@ pub struct AttributeArgumentSite {
 /// Other declaration forms remain on the conservative phase-evidence path
 /// until their execution context is explicitly modeled here.
 pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &Program) -> Vec<AttributeArgumentSite> {
+    collect_supported_attribute_argument_sites_with_inherent(module, program, &[])
+}
+
+/// Includes source-backed ordinary data methods using admitted inherent
+/// contribution identities. Syntax-only callers must not invent impl owners.
+pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
+    module: &ModuleId,
+    program: &Program,
+    inherent: &[crate::impls::InherentImplContribution],
+) -> Vec<AttributeArgumentSite> {
+    let data_owners: std::collections::BTreeSet<_> = program.statements.iter().filter_map(|statement| {
+        let Statement::Data(data) = statement else { return None };
+        data.components().is_some().then(|| DeclarationId::new(module.clone(), data.name.clone().into()))
+    }).collect();
+    let inherent_by_index: BTreeMap<_, _> = inherent.iter().filter(|contribution| {
+        !contribution.is_conditionally_applicable
+            && contribution.id.module == *module
+            && matches!(&contribution.target, crate::impls::InherentImplTarget::Declaration(owner) if data_owners.contains(owner))
+    }).map(|contribution| (contribution.id.local.0 as usize, contribution)).collect();
     let mut sites = Vec::new();
     let mut invariant_sites = Vec::new();
     let mut occurrences = BTreeMap::<(AttributeOwnerId, Box<str>, AttributeAnalysisContext), u32>::new();
@@ -372,7 +391,25 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
         *occurrence = occurrence.saturating_add(1);
     };
 
-    for statement in &program.statements {
+    for (statement_index, statement) in program.statements.iter().enumerate() {
+        if let Statement::Impl(implementation) = statement {
+            if let Some(contribution) = inherent_by_index.get(&statement_index) {
+                for member in contribution.members.iter() {
+                    if !member.has_executable_body_authority || member.is_requirement { continue; }
+                    let Some(behavior @ telos_ast::ast::BehaviorMember::Method(method)) = implementation.members.get(member.source_member).and_then(|member| member.behavior()) else { continue; };
+                    if !method.body.is_executable() || member.callable.side != crate::identity::DispatchSide::Instance { continue; }
+                    for attribute in behavior.attributes() {
+                        // This checkpoint covers retained ordinary user attributes,
+                        // not receiver-shaped contracts, providers or parameter sites.
+                        if !matches!(&attribute.kind, AttrKind::User(_)) || matches!(attribute.name.as_str(), "requires" | "ensures" | "invariant") { continue; }
+                        append(AttributeOwnerId::Callable(member.callable.clone()), attribute,
+                            AttributeAnalysisContext::ModuleInitialization, None,
+                            Some(AttributedMember::of_behavior_member(behavior)));
+                    }
+                }
+            }
+            continue;
+        }
         if let Statement::Trait(trait_def) = statement {
             let declaration = DeclarationId::new(module.clone(), trait_def.name.clone().into());
             for attribute in &trait_def.attributes {

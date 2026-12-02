@@ -726,7 +726,14 @@ fn schema_v7_keeps_pre_catalog_static_domain_compatibility_floor() {
 fn test_v1_fixture_decodes_and_validates_under_v2_decoder() {
     let fixture_str = include_str!("fixtures/schema-v1/basic.json");
     let limits = ValidationLimits::default();
-    let bundle = decode_metadata_json(fixture_str, &limits).expect("failed to decode v1 fixture");
+    // The old wire format is still readable, but old nominal fingerprint
+    // authority must never be admitted as the current semantic model.
+    assert!(decode_metadata_json(fixture_str, &limits).unwrap_err().to_string().contains("unsupported semantic model version"));
+    let mut fixture: serde_json::Value = serde_json::from_str(fixture_str).unwrap();
+    fixture["header"]["semantic_model_version"] = serde_json::json!(SEMANTIC_MODEL_VERSION);
+    // This fixture contains only Unit and Record, whose wire representation
+    // and fingerprint algorithm are unaffected by nominal qualification.
+    let bundle = decode_metadata_json(&fixture.to_string(), &limits).expect("failed to decode v1 wire fixture with current semantic model");
     assert_eq!(bundle.header.schema_version, 1);
     assert_eq!(bundle.types.len(), 2);
     assert!(matches!(bundle.types[1].form, TypeNode::Record(_)));
@@ -1726,12 +1733,21 @@ fn schema_v13_field_keys_and_static_values_roundtrip_and_validate() {
 }
 
 #[test]
+fn legacy_nominal_fingerprint_semantic_model_is_rejected() {
+    let mut bundle = sample_bundle(TYPE_METADATA_SCHEMA_VERSION, false);
+    bundle.header.semantic_model_version = 1;
+    let error = validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap_err();
+    assert!(error.to_string().contains("unsupported semantic model version"));
+}
+
+#[test]
 fn schema_v12_legacy_record_field_names_decode_as_symbol_keys() {
     let limits = ValidationLimits::default();
     let legacy_json = serde_json::json!({
         "header": {
             "schema_version": 12,
-            "semantic_model_version": 1,
+            // Wire-format compatibility is independent of fingerprint semantics.
+            "semantic_model_version": SEMANTIC_MODEL_VERSION,
             "producer": "test",
             "producer_version": "0.1.0",
             "native_surface_schema_version": 2,

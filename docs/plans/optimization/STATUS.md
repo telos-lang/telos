@@ -22,3 +22,20 @@ Historical changes from stabilization are not automatically attributed to this o
 Initial typing subplan is IN_PROGRESS, not complete. Focused structure tests passed and Archon builds; [four separate verified records](logs/README.md) distinguish current changes and adopted stabilization evidence. See [subplan status](01-initial-typing-performance/STATUS.md). Release qualification and full package verification remain open.
 
 Fresh package evidence: parser 102/102, HTTP 6/6, Ecom blocked at fiscal::staticQuote artifact validation. Runtime typing matrix 84/84; specialization counter regression passed. See subplan status and evidence. Complete initial qualification is not achieved.
+
+
+## 2026-12-03 architecture verification
+
+Architecture verification is IN_PROGRESS under `audits/2026-12-03-architecture-verification/`. Current live-tree verdicts: OPT-001 PARTIALLY CONFIRMED with the nominal cross-package reproducer superseded, OPT-002 PARTIALLY CONFIRMED, OPT-003 CONFIRMED, OPT-004 CONFIRMED, OPT-011 CONFIRMED, OPT-012 CONFIRMED and OPT-013 CONFIRMED. A fresh source-denied inherited-reflection regression passes 1/1; direct recency-selected proof/projection consumers and trait-proof authority remain open under OPT-001. These verdicts distinguish source-confirmed repeated work and resource defects from unmeasured release impact. No production optimization was implemented by this audit batch.
+
+
+Build/artifact verification: OPT-016 and OPT-017 are source-confirmed. The inspected package build loops remain sequential, changed-source package semantics still cold-fallback, and package admission still duplicates raw bytes and target decoding. Release-mode impact remains unmeasured.
+
+
+Compiler verification: OPT-005 NEEDS MEASUREMENT, OPT-006 PARTIALLY CONFIRMED, OPT-007 NEEDS MEASUREMENT. New focused OPT-020 records the proven `C(n,k)` constructor-position enumeration defect and a linear uniqueness-detection replacement. No compiler production code was changed by this audit.
+
+
+Remaining umbrella verification: OPT-008 PARTIALLY CONFIRMED, OPT-010 CONFIRMED measurement gap, OPT-014 CONFIRMED, OPT-015 PARTIALLY CONFIRMED, OPT-018 CONFIRMED and OPT-019 PARTIALLY CONFIRMED. OPT-009 correctness qualification remains the only original ticket awaiting final reconciliation in this audit pass.
+
+
+Correctness reconciliation complete for this audit pass: OPT-009 is PARTIALLY CONFIRMED. Fresh current regressions: open proof resolver 0/1 failed and portable static definition descriptor 0/1 failed. Fresh inherited generic reflection and specialized static getter each pass 1/1. Full Ecom remains unqualified after the latest getter correction. All original OPT-001–019 now have a current verdict; OPT-020 is the focused new algorithmic ticket.

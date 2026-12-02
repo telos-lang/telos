@@ -1,0 +1,21 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 26s
+     Running tests/core/mod.rs (target/debug/deps/core-bcb0a2b9129929c0)
+
+running 1 test
+
+thread 'modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages' (20681611) panicked at telos-core/tests/core/modules/attribute_forwarding.rs:206:34:
+reflect and invoke inherited generic method: Guest(NativeOrigin { source: Runtime(Message("method signature for `doesNotUnderstand(_)` cannot be reified exactly: Runtime(Message(\"callable signature specialization: no retained semantic snapshot covers the receiver and callable together\"))")), class: Symbol(255), selector: Symbol(901) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages ... FAILED
+
+failures:
+
+failures:
+    modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1378 filtered out; finished in 8.71s
+
+error: test failed, to rerun pass `-p telos-core --test core`

@@ -2935,6 +2935,7 @@ pub(super) struct SemanticWorldValidationView<'a> {
     pub(super) static_callable_bodies: Option<&'a [StaticCallableBodyRecordV1]>,
     upstream_callable_authority: Option<&'a dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
     external_callable_projects: Option<&'a [StableProjectRef]>,
+    upstream_structural_invocation_authority: Option<&'a dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>>,
 }
 
 impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
@@ -2964,6 +2965,7 @@ impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
             static_callable_bodies: None,
             upstream_callable_authority: None,
             external_callable_projects: None,
+            upstream_structural_invocation_authority: None,
         }
     }
 }
@@ -3518,6 +3520,7 @@ impl SemanticWorldValidationView<'_> {
                         argument_mapping,
                     } => {
                         self.validate_associated_member_owner(&resolution.lookup_owner, member)?;
+                        self.validate_invocation_target(target, allocations)?;
                         if !self.invocation_target_matches_associated_member(target, member)
                             || argument_mapping
                                 .as_ref()
@@ -4155,8 +4158,28 @@ impl SemanticWorldValidationView<'_> {
     }
 
     fn validate_invocation_target(&self, target: &InvocationTargetV1, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+        let owner = match target {
+            InvocationTargetV1::Behavioral { callable } => return self.validate_behavioral_callable(callable, allocations),
+            InvocationTargetV1::VariantConstructor { variant } => &variant.owner,
+            InvocationTargetV1::DataConstructor { owner } | InvocationTargetV1::DataComponent { owner, .. } => owner,
+        };
+        // Explicit admission scope takes precedence over candidate-supplied rows.
+        // Wire validation can defer a foreign owner, but cannot authenticate it.
+        let external = self.external_callable_projects.map_or_else(
+            || self.structural.is_upstream(owner) && !self.structural.has_declaration(owner),
+            |projects| projects.contains(&owner.module.project),
+        );
+        if external {
+            if let Some(validate) = self.upstream_structural_invocation_authority {
+                return validate(target, allocations);
+            }
+            if self.external_callable_projects.is_some() || self.upstream_callable_authority.is_some() {
+                return Err(invalid("external structural invocation has no authenticated prefix authority"));
+            }
+            return Ok(());
+        }
         match target {
-            InvocationTargetV1::Behavioral { callable } => self.validate_behavioral_callable(callable, allocations),
+            InvocationTargetV1::Behavioral { .. } => unreachable!(),
             InvocationTargetV1::VariantConstructor { variant } => {
                 if self
                     .structural
@@ -4826,6 +4849,7 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
             static_callable_bodies: Some(&world.static_callable_bodies),
             upstream_callable_authority: None,
             external_callable_projects: None,
+            upstream_structural_invocation_authority: None,
         }
     }
 }
@@ -5017,6 +5041,19 @@ impl SemanticWorldV4 {
         external_projects: Option<&[StableProjectRef]>,
         upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
     ) -> Result<(), ArtifactError> {
+        self.validate_with_scoped_invocation_authority(limits, transaction, external_projects, upstream, None)
+    }
+
+    /// Authenticate all invocation kinds against the admitted dependency prefix.
+    /// With no prefix callbacks or explicit scope this is wire-only validation.
+    pub fn validate_with_scoped_invocation_authority(
+        &self,
+        limits: &ValidationLimits,
+        transaction: &mut AllocationBudget,
+        external_projects: Option<&[StableProjectRef]>,
+        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+        upstream_structural: Option<&dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    ) -> Result<(), ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut allocations = transaction.child(section_limit);
         validate_module_execution_authority(&self.module_execution_authority, limits, &mut allocations)?;
@@ -5033,6 +5070,7 @@ impl SemanticWorldV4 {
         let mut view = SemanticWorldValidationView::from(self);
         view.upstream_callable_authority = upstream;
         view.external_callable_projects = external_projects;
+        view.upstream_structural_invocation_authority = upstream_structural;
         view.validate_inner(limits, &mut allocations)?;
         self.validate_class_instantiations(limits)?;
         transaction.commit_child(allocations).map_err(allocation_error)

@@ -524,7 +524,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
-        EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27,
+        EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -551,6 +551,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V25
             | EXECUTABLE_SCHEMA_V26
             | EXECUTABLE_SCHEMA_V27
+            | EXECUTABLE_SCHEMA_V28
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -6589,6 +6590,17 @@ fn validate_family_target(
     match target {
         PortableFamilyTargetV1::Singleton { variant } | PortableFamilyTargetV1::VariantConstructor { variant } => {
             require_p7_variant(context, pool_index, family, row, variant)
+        }
+        PortableFamilyTargetV1::SpecializedSingleton { variant, construction }
+        | PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => {
+            require_p7_variant(context, pool_index, family, row, variant)?;
+            let spec = pool.variant_constructions.get(*construction as usize).ok_or_else(|| ExecutableValidationError::InvalidSemanticProduct {
+                pool: pool_index, family, row, detail: "missing family variant construction".into(),
+            })?;
+            if &spec.variant != variant || (matches!(target, PortableFamilyTargetV1::SpecializedSingleton { .. }) && spec.arity != 0) {
+                return Err(ExecutableValidationError::InvalidSemanticProduct { pool: pool_index, family, row, detail: "family variant construction identity or singleton arity mismatch".into() });
+            }
+            validate_runtime_type_recipe(pool_index, family, row, pool, &spec.type_recipe)
         }
         PortableFamilyTargetV1::Behavioral { target } => validate_invocation_target(pool_index, family, row, pool, context, target),
         PortableFamilyTargetV1::DataConstructor { constructor, construction } => {

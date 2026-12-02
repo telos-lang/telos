@@ -1,0 +1,33 @@
+{
+  "schema": "telos.artifact-inspection/v1",
+  "topic": "header",
+  "artifact": {
+    "package": {
+      "name": "testkit",
+      "version": "0.1.0"
+    },
+    "artifact_digest": "d5419acc6c3d643fb2200fd1f132766f833eb1b8303f937b141ce1d956266e8d"
+  },
+  "data": {
+    "package_identity": "testkit@0.1.0",
+    "container_schema": "telosc/2",
+    "minimum_reader_schema": "telosc/2",
+    "section_count": 6,
+    "semantic_model_version": 2,
+    "stable_identity_schema": 1,
+    "module_semantic_abi": 3,
+    "semantic_artifact_abi": 4,
+    "query_fingerprint_abi": 6,
+    "native_surface_schema_version": 2,
+    "native_catalog_fingerprint": "2383d94b5c5182a4606e3c60c79f453a",
+    "type_metadata_schema_version": 22,
+    "digests": {
+      "source": "2ca3b6ff8464e61a7ed9e03c8f4bea92ba91dcced5a25de444ba3f2caeb143b1",
+      "interface": "ca2939825c35946d05b3107f2e979bb2d95ccc80baa84660e0a78a404c5cbe50",
+      "semantic": "ec0daeaa2d75758f172e7cd6b73d27636fe8c98c09918085976dbdedf937f655",
+      "query": "9abf2ebe438ef2a364a1a334388bad522c9b73a1e6c8c161a1999eeecd8641dd",
+      "metadata": "2714daff8bd4331ada725fed68ad71c5a46616e41c2caef1f5febad00c888f56",
+      "artifact": "d5419acc6c3d643fb2200fd1f132766f833eb1b8303f937b141ce1d956266e8d"
+    }
+  }
+}

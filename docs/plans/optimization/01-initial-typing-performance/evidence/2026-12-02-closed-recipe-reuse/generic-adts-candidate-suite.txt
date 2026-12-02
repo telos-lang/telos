@@ -1,0 +1,7 @@
+
+running 2 tests
+test semantic::integration::generic_adts::singleton_associated_family_value_preserves_generic_owner_evidence ... ok
+test semantic::integration::generic_adts::explicit_generic_enum_owner_specializes_direct_and_family_resolution ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2807 filtered out; finished in 4.35s
+

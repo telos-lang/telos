@@ -1,0 +1,6 @@
+HEAD: b57dc17db6347a6f4e38e36ee6316f52ebc7a471
+Scratch: /tmp/telos-ecom-getter.9LIXLe
+RUST_MIN_STACK=33554432
+cargo build -p telos-cli -p archon --bins
+target/debug/telos universe build --state /tmp/telos-ecom-getter.9LIXLe/universe-state --output /tmp/telos-ecom-getter.9LIXLe/universe.telosc --fresh --explain
+target/debug/archon test --toolchain /tmp/telos-ecom-getter.9LIXLe/toolchain --manifest-path /tmp/telos-ecom-getter.9LIXLe/source/examples/ecom/Archon.toml --target-dir /tmp/telos-ecom-getter.9LIXLe/ecom-target --lib --lane runtime --offline

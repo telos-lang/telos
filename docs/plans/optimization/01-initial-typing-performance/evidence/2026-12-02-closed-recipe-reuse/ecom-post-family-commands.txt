@@ -1,0 +1,4 @@
+HEAD: b57dc17db6347a6f4e38e36ee6316f52ebc7a471
+Scratch: /tmp/telos-ecom-post-family.aPCp0S
+RUST_MIN_STACK=33554432 target/debug/telos universe build --state /tmp/telos-ecom-post-family.aPCp0S/universe-state --output /tmp/telos-ecom-post-family.aPCp0S/universe.telosc --fresh --explain
+RUST_MIN_STACK=33554432 target/debug/archon test --toolchain /tmp/telos-ecom-post-family.aPCp0S/toolchain --manifest-path /tmp/telos-ecom-post-family.aPCp0S/source/examples/ecom/Archon.toml --target-dir /tmp/telos-ecom-post-family.aPCp0S/ecom-target --lib --lane runtime --offline

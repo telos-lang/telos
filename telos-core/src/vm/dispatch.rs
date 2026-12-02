@@ -2607,7 +2607,7 @@ impl VM {
         // captures the then-current world here.
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
 
-        // A specialized call through Function.call on a behavioral Family is
+        // A specialized application through a behavioral Family gateway is
         // still a live Family dispatch. Defer recipe validation and
         // materialization until the Family has derived its selector and
         // selected the captured receiver's actual method.
@@ -2623,16 +2623,22 @@ impl VM {
             self.activate_unbound_family_callable_in_world(id, view, source_range, call_environment, send_site, &dispatch_world)?;
             return Ok(());
         }
+        let family_invocation = match (selector_base.as_str(), kind) {
+            ("call", SignatureKind::Method(_)) => Some(super::send::FamilyInvocationKind::Method),
+            ("value", SignatureKind::Getter) | ("get", SignatureKind::Method(_)) if arity == 0 => {
+                Some(super::send::FamilyInvocationKind::Getter)
+            }
+            _ => None,
+        };
         if let Some(recipe) = call_environment
-            && selector_base == "call"
-            && matches!(kind, SignatureKind::Method(_))
+            && let Some(invocation) = family_invocation
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
         {
             let authority = self.current_caller_authority();
             let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
             self.activate_family_with_kind_and_recipe_in_world(
                 view,
-                super::send::FamilyInvocationKind::Method,
+                invocation,
                 source_range,
                 Some(recipe),
                 send_site,

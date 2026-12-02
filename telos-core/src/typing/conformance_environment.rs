@@ -6,6 +6,7 @@
 
 use crate::heap::ObjRef;
 use std::collections::HashMap;
+use std::sync::Arc;
 use telos_semantic::traits::TraitRequirementId;
 
 #[repr(transparent)]
@@ -108,15 +109,16 @@ impl RuntimeConformanceEnvironment {
 
 #[derive(Clone, Debug)]
 pub struct RuntimeConformanceEnvironmentRegistry {
-    environments: Vec<RuntimeConformanceEnvironment>,
-    interner: HashMap<RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId>,
+    // The arena and lookup key share one immutable evidence payload.
+    environments: Vec<Arc<RuntimeConformanceEnvironment>>,
+    interner: HashMap<Arc<RuntimeConformanceEnvironment>, RuntimeConformanceEnvironmentId>,
 }
 
 impl Default for RuntimeConformanceEnvironmentRegistry {
     fn default() -> Self {
-        let empty = RuntimeConformanceEnvironment::new(Vec::new());
+        let empty = Arc::new(RuntimeConformanceEnvironment::new(Vec::new()));
         let mut interner = HashMap::new();
-        interner.insert(empty.clone(), RuntimeConformanceEnvironmentId::EMPTY);
+        interner.insert(Arc::clone(&empty), RuntimeConformanceEnvironmentId::EMPTY);
         Self {
             environments: vec![empty],
             interner,
@@ -133,14 +135,15 @@ impl RuntimeConformanceEnvironmentRegistry {
         if let Some(&id) = self.interner.get(&environment) {
             return id;
         }
-        let id = RuntimeConformanceEnvironmentId(self.environments.len() as u32);
-        self.environments.push(environment.clone());
+        let id = RuntimeConformanceEnvironmentId(u32::try_from(self.environments.len()).expect("runtime conformance environment ID exhausted"));
+        let environment = Arc::new(environment);
+        self.environments.push(Arc::clone(&environment));
         self.interner.insert(environment, id);
         id
     }
 
     pub fn get(&self, id: RuntimeConformanceEnvironmentId) -> Option<&RuntimeConformanceEnvironment> {
-        self.environments.get(id.0 as usize)
+        self.environments.get(id.0 as usize).map(Arc::as_ref)
     }
 
     pub fn slot(&self, id: RuntimeConformanceEnvironmentId, slot: u16) -> Option<RuntimeConformanceSlot> {
@@ -220,15 +223,16 @@ impl RuntimeExistentialEvidence {
 
 #[derive(Clone, Debug)]
 pub struct RuntimeExistentialEvidenceRegistry {
-    evidence: Vec<RuntimeExistentialEvidence>,
-    interner: HashMap<RuntimeExistentialEvidence, RuntimeExistentialEvidenceId>,
+    // Share immutable views and slot arrays between the arena and interner.
+    evidence: Vec<Arc<RuntimeExistentialEvidence>>,
+    interner: HashMap<Arc<RuntimeExistentialEvidence>, RuntimeExistentialEvidenceId>,
 }
 
 impl Default for RuntimeExistentialEvidenceRegistry {
     fn default() -> Self {
-        let empty = RuntimeExistentialEvidence::new(Vec::new());
+        let empty = Arc::new(RuntimeExistentialEvidence::new(Vec::new()));
         let mut interner = HashMap::new();
-        interner.insert(empty.clone(), RuntimeExistentialEvidenceId::EMPTY);
+        interner.insert(Arc::clone(&empty), RuntimeExistentialEvidenceId::EMPTY);
         Self {
             evidence: vec![empty],
             interner,
@@ -245,14 +249,15 @@ impl RuntimeExistentialEvidenceRegistry {
         if let Some(&id) = self.interner.get(&evidence) {
             return id;
         }
-        let id = RuntimeExistentialEvidenceId(self.evidence.len() as u32);
-        self.evidence.push(evidence.clone());
+        let id = RuntimeExistentialEvidenceId(u32::try_from(self.evidence.len()).expect("runtime existential evidence ID exhausted"));
+        let evidence = Arc::new(evidence);
+        self.evidence.push(Arc::clone(&evidence));
         self.interner.insert(evidence, id);
         id
     }
 
     pub fn get(&self, id: RuntimeExistentialEvidenceId) -> Option<&RuntimeExistentialEvidence> {
-        self.evidence.get(id.0 as usize)
+        self.evidence.get(id.0 as usize).map(Arc::as_ref)
     }
 
     pub fn handles(&self) -> impl Iterator<Item = ObjRef> + '_ {
@@ -272,3 +277,54 @@ impl RuntimeExistentialEvidenceRegistry {
 
 #[allow(dead_code)]
 fn _requirement_identity_is_semantic(_: TraitRequirementId) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::typing::environment::RuntimeTypeEnvironmentId;
+
+    #[test]
+    fn conformance_interner_and_arena_share_payload_and_preserve_roots() {
+        let mut objects = slotmap::SlotMap::<ObjRef, ()>::with_key();
+        let head = objects.insert(());
+        let arm = objects.insert(());
+        let mut slot = RuntimeConformanceSlot::direct(head, RuntimeTypeEnvironmentId::EMPTY, RuntimeConformanceEnvironmentId::EMPTY);
+        slot.route_arms = Some(Arc::from([Some(arm), None]));
+        let environment = RuntimeConformanceEnvironment::new(vec![None, Some(slot)]);
+        let mut registry = RuntimeConformanceEnvironmentRegistry::new();
+        let id = registry.intern(environment.clone());
+        assert_eq!(registry.intern(environment.clone()), id);
+        assert_eq!(registry.len(), 2);
+        let key = registry.interner.get_key_value(&environment).unwrap().0;
+        assert!(Arc::ptr_eq(&registry.environments[id.0 as usize], key));
+        assert_eq!(registry.target(id, 1), Some(head));
+        assert_eq!(registry.target(id, 0), None);
+        assert_eq!(registry.handles().collect::<Vec<_>>(), vec![head, arm]);
+        let cloned = registry.clone();
+        assert!(Arc::ptr_eq(&registry.environments[id.0 as usize], &cloned.environments[id.0 as usize]));
+        assert_eq!(cloned.handles().collect::<Vec<_>>(), vec![head, arm]);
+    }
+
+    #[test]
+    fn existential_interner_and_arena_share_payload_and_preserve_roots() {
+        let mut objects = slotmap::SlotMap::<ObjRef, ()>::with_key();
+        let head = objects.insert(());
+        let slot = RuntimeConformanceSlot::direct(head, RuntimeTypeEnvironmentId::EMPTY, RuntimeConformanceEnvironmentId::EMPTY);
+        let trait_ref = telos_semantic::traits::TraitRef::new(
+            telos_semantic::identity::DeclarationId::new(telos_modules::ModuleId::universe_root(), "Marker".into()),
+            Vec::new(),
+        );
+        let evidence = RuntimeExistentialEvidence::new(vec![RuntimeExistentialView::new(trait_ref.clone(), vec![Some(slot)])]);
+        let mut registry = RuntimeExistentialEvidenceRegistry::new();
+        let id = registry.intern(evidence.clone());
+        assert_eq!(registry.intern(evidence.clone()), id);
+        assert_eq!(registry.len(), 2);
+        let key = registry.interner.get_key_value(&evidence).unwrap().0;
+        assert!(Arc::ptr_eq(&registry.evidence[id.0 as usize], key));
+        assert_eq!(registry.get(id).unwrap().view_for(&trait_ref).unwrap().slot(0).unwrap().method, head);
+        assert_eq!(registry.handles().collect::<Vec<_>>(), vec![head]);
+        let cloned = registry.clone();
+        assert!(Arc::ptr_eq(&registry.evidence[id.0 as usize], &cloned.evidence[id.0 as usize]));
+        assert_eq!(cloned.handles().collect::<Vec<_>>(), vec![head]);
+    }
+}

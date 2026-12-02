@@ -22,8 +22,8 @@ Gate: baseline provenance, exact reproduction instructions, per-phase counters a
 | Task | Scope and completion evidence |
 |---|---|
 | T10.1 | Audit registry indexes already present; verify first/duplicate pool policy, stable identity, order, cross-project relocation and lifetime. |
-| T10.2 | Verify lazy specialization adapter and snapshot hierarchy path against direct/inherited generic, trait, exact case and unsaturated class receiver fixtures. Compare scan counts. |
-| T10.3 | PARTIAL: [metadata-only specialization reuses a hierarchy baseline](../logs/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md) in focused fixtures. Source-denied inherited specialization, publication invalidation and static-value templates remain unverified. |
+| T10.2 | IN_PROGRESS: nominal digest identity correction verified in source-denied measure; owner-routed nominal hierarchy and inherited reflection now verified; composed trait proof authority still open. Verify lazy specialization adapter and snapshot hierarchy path against direct/inherited generic, trait, exact case and unsaturated class receiver fixtures. Compare scan counts. |
+| T10.3 | PARTIAL: [metadata-only specialization reuses a hierarchy baseline](../logs/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md) in focused fixtures. Pool/module invalidation and static-value templates passed focused tests; inherited direct source-denied execution passed, but inherited reflective specialization and the full authority matrix remain open. |
 | T10.4 | Split world-owned immutable graph/indexes from per-operation scratch and Self replacement. Reuse semantic store prefixes or compact runtime graph; measure adapter imports/forks and avoid full-world work even for cold local specialization. |
 | T10.5 | Index owner parameter/supertype and conformance candidate lookup; only visit relevant reachable nodes. Recheck general relation/membership/reflective adapter call sites. |
 
@@ -36,7 +36,7 @@ Sources: typing/registry.rs, loader.rs, relation.rs, context.rs, runtime_conform
 | T20.1 | Inventory call entry across ordinary sends, typed sends, constructors, route refs, traits, defaults, interception/proxy and closures. Document authority and existing recipes for each. |
 | T20.2 | Memoize exact owner projection / specialization before building adapter or overlay. Keys include binding mode, owner/callable, receiver, explicit args and correct authority. Verify dynamic Self and exact variants. |
 | T20.3 | PARTIAL: [closed recipes and empty bindings](../logs/2026-12-02-runtime-dispatch-reuse-closed-call-entry-recipes.md) have focused structural coverage. Caller-relative templates still need a completeness signal, bounded memoization and authority tests. |
-| T20.4 | Reuse conformance proofs, witness slots and conditional implementation evidence; index candidates. Never infer from selector spelling or suppress guard checks. |
+| T20.4 | PARTIAL: [borrow existing witness slot slices](../logs/2026-12-02-runtime-conformance-borrow-evidence-slots.md), [skip adapters for empty evidence layouts](../logs/2026-12-02-runtime-conformance-skip-empty-layout-adapters.md); reuse conformance proofs, witness slots and conditional implementation evidence; index candidates. Never infer from selector spelling or suppress guard checks. |
 | T20.5 | Integrate prepared call products with existing inline cache and captured dispatch generation; verify mutations, stale worlds, eviction and route equivalence. |
 | T20.6 | Audit compact environment/parameter slots and compiler runtime-use summaries. Introduce only where profiling justifies or needed for gates; preserve externally observable reification. |
 
@@ -49,7 +49,7 @@ Sources: typing/environment.rs, runtime_conformance.rs, reify.rs; vm/dispatch.rs
 | T30.1 | Inventory all overlay clone sites and allocation ownership. Implement delta/transaction API with atomic canonical commit and rollback. |
 | T30.2 | Account for overlay nodes/bytes and type/conformance environments; checked IDs and bounded resource exhaustion. Stress novel dynamic forms and repeated failures. |
 | T30.3 | Bound caches, prune stale weak descriptor/type-constructor entries, ensure evictions preserve live handles and re-resolution correctness. |
-| T30.4 | Measure interner duplicate ownership; eliminate large duplicate payload where material; avoid retention regression. |
+| T30.4 | PARTIAL: [shared conformance and existential evidence payloads](../logs/2026-12-02-runtime-evidence-share-interned-payloads.md); measure interner duplicate ownership; eliminate large duplicate payload where material; avoid retention regression. |
 | T30.5 | Specify root and lifetime model for dynamic metadata. Implement reclamation if needed for initial gates; otherwise explicitly bounded arenas with tested typed failure and follow-up reclamation task. |
 | T30.6 | Validate memory plateau for identical warm operations and after discarding guest objects. Compare native and guest retention; separate host allocator high-water mark from live bytes. |
 
@@ -87,7 +87,7 @@ Gate: common relation kernel stays coherent across artifacts and runtime; artifa
 |---|---|
 | T60.1 | Fresh isolated compatible Universe and release toolchain; rerun source/portable/hostile-artifact regressions. |
 | T60.2 | Parser complete registered runtime suite and standalone precedence consumer; measure compilation, install and execution independently. |
-| T60.3 | Ecom complete dependency compile and real registered tests or checked consumer using public application behavior; preserve structural reflection assertions. |
+| T60.3 | IN_PROGRESS: [upstream invocation authority and family specialization](evidence/2026-12-02-closed-recipe-reuse/t60.3-authority-and-specialization.md); [value-classified data, selected Family, qualified nominal identity corrections](evidence/2026-12-02-closed-recipe-reuse/t60.3-value-product-and-selected-family.md) verified in focused regressions; specialized static getter and Family gateway verified in focused source-denied regression; Ecom complete dependency compile and real registered tests or checked consumer using public application behavior; preserve structural reflection assertions. |
 | T60.4 | HTTP full smoke suite; control SlotMap portable acceptance and parse-kernel runtime. Coordinate semantic blockers rather than hide them. |
 | T60.5 | Execute scaling/retention gates and package latency targets; publish measured evidence and explicit residual bottlenecks. |
 | T60.6 | Update logs/status, hand off next optimization subplan with remaining profiling data. |

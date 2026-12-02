@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages' (20854218) panicked at telos-core/tests/core/modules/attribute_forwarding.rs:206:34:
+reflect and invoke inherited generic method: Guest(NativeOrigin { source: Runtime(Message("method signature for `doesNotUnderstand(_)` cannot be reified exactly: Runtime(Message(\"callable signature specialization: receiver type does not apply to declaration owner `Any` (receiver: Child; form: Nominal { declaration: DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2720923595)), path: main }, name: \\\"Child\\\" } }; target: DeclarationId { module: ModuleId { project: Universe, path: any }, name: \\\"Any\\\" }; reason: TargetNotReachable)\"))")), class: Symbol(255), selector: Symbol(901) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages ... FAILED
+
+failures:
+
+failures:
+    modules_attribute_forwarding::inherited_generic_reflection_runs_across_source_denied_packages
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1380 filtered out; finished in 22.52s
+

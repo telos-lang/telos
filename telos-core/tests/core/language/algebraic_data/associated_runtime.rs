@@ -90,6 +90,25 @@ let same_value = direct === via_value
 }
 
 #[test]
+fn generic_singleton_reference_value_keeps_its_instantiated_type() {
+    let source = r#"
+data Option<T> { Some(_ value: T) None }
+class Probe {
+  Self.run() -> Bool {
+    let none = &Option<Int>::None
+    none.value === Option<Int>::None
+  }
+}
+let result = Probe.run()
+"#;
+    let (vm, module) = run_inline(source).expect("generic singleton getter should compile and execute");
+    assert_eq!(
+        vm.heap.module(module).get(vm.interner.find("result").expect("result symbol")),
+        Some(telos_core::value::Value::bool(true))
+    );
+}
+
+#[test]
 fn associated_dynamic_pack_preserves_arguments_and_native_option() {
     let (vm, module) = run_inline(
         r#"

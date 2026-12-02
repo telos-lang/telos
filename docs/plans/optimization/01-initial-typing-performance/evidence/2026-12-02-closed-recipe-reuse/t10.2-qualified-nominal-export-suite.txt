@@ -1,0 +1,17 @@
+
+running 12 tests
+test metadata::export::union_fingerprint_tests::global_union_fingerprint_ignores_store_local_type_id_order ... ok
+test metadata::export::callable_owner_fingerprint_tests::callable_parameter_owner_fingerprints_do_not_collapse_owner_kinds ... ok
+test metadata::export::callable_owner_fingerprint_tests::canonical_runtime_metadata_parameter_sources_follow_profile ... ok
+test metadata::export::callable_owner_fingerprint_tests::canonical_runtime_metadata_constraints_ignore_native_order ... ok
+test metadata::export::package_projection_tests::nominal_fingerprint_preserves_project_and_module_authority ... ok
+test metadata::export::union_fingerprint_tests::scoped_union_fingerprint_keeps_order_and_repeated_contributions ... ok
+test metadata::export::union_fingerprint_tests::nested_family_query_fingerprints_are_recursive_and_not_metadata ... ok
+test metadata::export::union_fingerprint_tests::reordered_global_union_metadata_imports_to_the_same_type_store_union ... ok
+test metadata::export::package_projection_tests::construction_metadata_provenance_uses_effective_published_identity ... ok
+test metadata::export::package_projection_tests::package_projection_filters_primary_rows_and_ignores_source_paths ... ok
+test metadata::export::union_fingerprint_tests::selector_pattern_projection_metadata_round_trip_and_schema_gate ... ok
+test metadata::export::package_projection_tests::metadata_owner_traversal_is_independent_of_hash_and_insertion_order ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 720 filtered out; finished in 0.06s
+

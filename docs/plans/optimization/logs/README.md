@@ -24,3 +24,6 @@ No new achieved improvements are claimed by workspace setup. Add each verified r
 - [2026-12-02-runtime-dispatch-reuse-closed-call-entry-recipes.md](2026-12-02-runtime-dispatch-reuse-closed-call-entry-recipes.md)
 - [2026-12-02-runtime-dispatch-borrow-parent-environment.md](2026-12-02-runtime-dispatch-borrow-parent-environment.md)
 - [2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md](2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md)
+- [2026-12-02-runtime-conformance-borrow-evidence-slots.md](2026-12-02-runtime-conformance-borrow-evidence-slots.md)
+- [2026-12-02-runtime-evidence-share-interned-payloads.md](2026-12-02-runtime-evidence-share-interned-payloads.md)
+- [2026-12-02-runtime-conformance-skip-empty-layout-adapters.md](2026-12-02-runtime-conformance-skip-empty-layout-adapters.md)

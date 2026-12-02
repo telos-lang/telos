@@ -34,6 +34,25 @@ class Probe {
     assert!(matches!(&family.kind, AssociatedResolutionKind::Family { members, .. } if members.len() == 1));
 }
 
+#[test]
+fn singleton_associated_family_value_preserves_generic_owner_evidence() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from(r#"
+data Option<T> { Some(_ value: T) None }
+class Probe {
+  Self.run() -> Bool {
+    let none = &Option<Int>::None
+    none.value === Option<Int>::None
+  }
+}
+"#);
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+    let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic analysis should succeed");
+    assert!(analysis.snapshot.internal_incidents.is_empty(), "semantic incidents: {:#?}", analysis.snapshot.internal_incidents);
+    assert!(analysis.snapshot.diagnostics.values().all(|diagnostics| diagnostics.is_empty()), "semantic diagnostics: {:#?}", analysis.snapshot.diagnostics);
+}
+
 fn callable_resolution<'a>(
     analysis: &'a telos_semantic::workspace::SemanticAnalysis,
     source: &str,

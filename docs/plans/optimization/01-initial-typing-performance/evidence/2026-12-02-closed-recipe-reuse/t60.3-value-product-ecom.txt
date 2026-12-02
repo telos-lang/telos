@@ -1,0 +1,20 @@
+error[compiler.program_execution.failed]: dynamic send: receiver type does not apply to declaration owner `Rational`
+  context: while building `ecom`; phase: resolve
+      116.39 real        97.85 user        11.90 sys
+          1272758272  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              204012  page reclaims
+                4484  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 418  voluntary context switches
+               96199  involuntary context switches
+        890856615128  instructions retired
+        341555044611  cycles elapsed
+          1285686832  peak memory footprint

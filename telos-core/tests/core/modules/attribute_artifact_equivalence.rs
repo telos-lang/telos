@@ -487,3 +487,43 @@ System.print(Tagged().read())
         "undecorated package must emit zero attributed declarations"
     );
 }
+
+#[test]
+fn inherent_data_method_attribute_transform_survives_source_denied_artifact() {
+    let limits = ValidationLimits::default();
+    let universe = shared_universe(&limits);
+    let scratch = tempfile::tempdir().unwrap();
+    let provider = package(scratch.path(), "dataattr", &[], &[(".telos", "expose .main\n"), ("main.telos", r#"
+from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+const data audited(_ delta: Int)
+impl Attribute for audited {}
+const data Add(_ delta: Int)
+impl ImplementationTransform<Subject, Pack<Int>, Int> for Add {
+  invoke(_ invocation: ImplementationInvocation<Subject, Pack<Int>, Int>) -> Int { invocation.proceed() + delta }
+}
+impl ImplementationDerive<Subject, CallableTarget<Subject, Pack<Int>, Int>> for audited {
+  deriveImplementation(_ target: CallableTarget<Subject, Pack<Int>, Int>, _ context: ImplementationContext<Subject, CallableTarget<Subject, Pack<Int>, Int>>) -> Unit {
+    context.transform(target, using: Add(delta))
+  }
+}
+data Subject()
+impl Subject {
+  @audited(7)
+  calculate(_ value: Int) -> Int = value
+}
+let subject = Subject()
+System.print(subject.calculate(5))
+let captured = &subject.calculate(_)
+System.print(captured(5))
+"#)]);
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish attributed data method");
+    assert_semantic_attribute_publication_present(&artifact.bytes, &limits, "Subject");
+    remove_package_source(&provider);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load attributed data method without source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute attributed data method without source");
+    assert_eq!(captured.bytes(), b"12\n12\n");
+}

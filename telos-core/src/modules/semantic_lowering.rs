@@ -2930,7 +2930,7 @@ pub(super) fn build_data_construction_spec_with_info(
     }
     let mut shape_store = (*snapshot.store).clone();
     let materialized_shape = telos_semantic::data_semantics::materialize_data_product_shape(&mut shape_store, info, result_type)
-        .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+        .map_err(|error| ProjectionError::DataTypeMetadata(format!("{}: {}: {error}", constructor.owner.name, snapshot.store.format_type(result_type))))?;
     if materialized_shape.state != telos_semantic::data_semantics::DataProductShapeState::Concrete {
         return Err(ProjectionError::SymbolicDataProductShape {
             constructor: constructor.clone(),

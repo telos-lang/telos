@@ -1,0 +1,140 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2433:4
+     |
+2433 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:994:15
+    |
+994 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1011:15
+     |
+1011 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1063:15
+     |
+1063 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1717:15
+     |
+1717 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2243:15
+     |
+2243 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:48:19
+   |
+34 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+48 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self,...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:786:4
+    |
+786 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:824:4
+    |
+824 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:869:15
+    |
+869 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib) generated 11 warnings
+    Finished `test` profile [unoptimized] target(s) in 19.88s
+     Running tests/semantic.rs (target/debug/deps/semantic-8bc47bb6ee68eb49)
+
+running 1 test
+
+thread 'semantic::integration::generic_adts::singleton_associated_family_value_preserves_generic_owner_evidence' (20643688) panicked at telos-semantic/tests/semantic/integration/generic_adts.rs:52:5:
+semantic incidents: [
+    InternalSemanticIncident {
+        id: InternalSemanticIncidentId(
+            0,
+        ),
+        kind: RelationInvariantViolation,
+        module: ModuleId {
+            project: Universe,
+            path: <root>,
+        },
+        callable: Some(
+            CallableId {
+                owner: Declaration(
+                    DeclarationId {
+                        module: ModuleId {
+                            project: Universe,
+                            path: <root>,
+                        },
+                        name: "Probe",
+                    },
+                ),
+                selector: Selector {
+                    base: Named(
+                        "run",
+                    ),
+                    kind: Method,
+                    slots: [],
+                },
+                side: Class,
+                local: CallableLocalId(
+                    0,
+                ),
+            },
+        ),
+        expression: Some(
+            ExpressionId {
+                owner: BodyId(
+                    0,
+                ),
+                local: LocalExpressionId(
+                    3,
+                ),
+            },
+        ),
+        range: None,
+        details: Message {
+            message: "receiver specialization is missing a required owner binding",
+        },
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::integration::generic_adts::singleton_associated_family_value_preserves_generic_owner_evidence ... FAILED
+
+failures:
+
+failures:
+    semantic::integration::generic_adts::singleton_associated_family_value_preserves_generic_owner_evidence
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2808 filtered out; finished in 3.88s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

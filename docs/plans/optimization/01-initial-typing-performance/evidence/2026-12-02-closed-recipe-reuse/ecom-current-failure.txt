@@ -1,0 +1,20 @@
+error[artifact.canonical_image.invalid]: canonical publication is incomplete: validation error: referential integrity error: canonical callable analysis cannot contain internal incidents
+  context: while building `ecom`; phase: resolve
+      111.67 real        95.40 user        11.36 sys
+          1075937280  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              272882  page reclaims
+                4481  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 583  voluntary context switches
+              102779  involuntary context switches
+        881239150220  instructions retired
+        337665562613  cycles elapsed
+          1120224696  peak memory footprint

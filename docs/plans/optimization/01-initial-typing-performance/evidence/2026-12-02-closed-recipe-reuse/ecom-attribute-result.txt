@@ -1,0 +1,21 @@
+running test target `lib`
+  lib: 0 passed, 0 failed, 0 skipped, 0 filtered out
+test result: ok. 0 passed
+      118.53 real       101.00 user        11.50 sys
+          1431814144  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              126891  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 503  voluntary context switches
+               73430  involuntary context switches
+        946955270633  instructions retired
+        353232699685  cycles elapsed
+          1366804016  peak memory footprint

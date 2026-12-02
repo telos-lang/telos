@@ -573,8 +573,19 @@ impl<'a> SemanticPoolRelocator<'a> {
         })
     }
 
+    fn family_variant_construction(&mut self, index: u32) -> PhResult<Arc<VariantConstructionLoweringSpec>> {
+        let row = self.source.variant_constructions.get(index as usize).cloned().ok_or_else(|| internal("family variant construction is absent"))?;
+        Ok(Arc::new(VariantConstructionLoweringSpec { variant: from_stable_variant(&row.variant).map_err(internal)?, arity: row.arity, exact_type: None, type_recipe: self.runtime_type_recipe(&row.type_recipe)? }))
+    }
+
     fn family_target(&mut self, row: &portable::PortableFamilyTargetV1) -> PhResult<ExecutableFamilyTarget> {
         Ok(match row {
+            portable::PortableFamilyTargetV1::SpecializedSingleton { variant, construction } => ExecutableFamilyTarget::Singleton {
+                variant: from_stable_variant(variant).map_err(internal)?, construction: Some(self.family_variant_construction(*construction)?),
+            },
+            portable::PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => ExecutableFamilyTarget::VariantConstructor {
+                variant: from_stable_variant(variant).map_err(internal)?, construction: Some(self.family_variant_construction(*construction)?),
+            },
             portable::PortableFamilyTargetV1::Singleton { variant } => ExecutableFamilyTarget::Singleton {
                 variant: from_stable_variant(variant).map_err(internal)?,
                 construction: None,

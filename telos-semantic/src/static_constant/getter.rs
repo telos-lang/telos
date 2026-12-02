@@ -1,5 +1,5 @@
 //! Reconstructs source-free acquisition evidence for direct module constants
-//! that capture a public generated component getter on a scalar-field data value.
+//! that capture a public generated component getter on a closed const data value.
 
 use super::StaticConstantId;
 use crate::checker::associated::{BehavioralFamilySpec, CallableReferenceResolutionKind};
@@ -12,7 +12,7 @@ use crate::static_eval::StaticEvaluationRoot;
 use crate::static_value::{StaticBoundFamily, StaticValueData, StaticValueRef};
 use crate::surface::MemberVisibility;
 use crate::types::store::TypeData;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use telos_common::selector::Selector;
 
 /// Returns the module bindings eligible for source-free getter materialization.
@@ -167,10 +167,8 @@ fn validate_component_getter(
         .surfaces
         .get(&data.owner)
         .and_then(|surface| surface.surface(DispatchSide::Instance).callable_visibility.get(&selector));
-    if !matches!(snapshot.store.get(family.receiver_type), TypeData::Nominal { declaration } if declaration == &data.owner)
+    if snapshot.store.nominal_origin_declaration(family.receiver_type) != Some(&data.owner)
         || data.result_type != family.receiver_type
-        || info.root_form != data.result_type
-        || info.generic_signature.is_some()
         || !info.is_static_capable()
         || info.constructor.constructor != data.constructor
         || definition.origin != CallableDefinitionOrigin::PrimaryDeclaration
@@ -180,8 +178,8 @@ fn validate_component_getter(
         || visibility != Some(&MemberVisibility::Public)
         || callable != &CallableId::new(data.owner.clone(), selector.clone(), DispatchSide::Instance)
         || family.spec != BehavioralFamilySpec::Exact(selector)
-        || signature.declared_return.canonical_type() != Some(checked_result)
-        || field.declared_type.canonical_type() != Some(checked_result)
+        || field.declared_type.canonical_type().is_none()
+        || signature.declared_return.canonical_type() != field.declared_type.canonical_type()
     {
         return Err("static getter disagrees with its public data component contract");
     }
@@ -221,11 +219,63 @@ fn validate_component_getter(
     if result != checked_result {
         return Err("incorrect static getter result type");
     }
-    if data.components.len() != info.components.len() || data.components.iter().zip(info.components.iter()).any(|((id, value), field)| {
-        id != &field.id
-            || !matches!(values.domain_of(*value, &snapshot.store), Ok(StaticValueDomain::ValueType(ty)) if Some(ty) == field.declared_type.canonical_type())
-    }) {
-        return Err("static getter receiver requires exact scalar component values");
+    let mut store = snapshot.store.as_ref().clone();
+    let shape = crate::data_semantics::materialize_data_product_shape(&mut store, info, data.result_type)
+        .map_err(|_| "static getter receiver has an invalid specialized product shape")?;
+    if shape.state != crate::data_semantics::DataProductShapeState::Concrete
+        || shape.components.iter().find(|entry| entry.component.as_ref() == Some(component)).and_then(|entry| entry.ty) != Some(checked_result)
+    {
+        return Err("static getter result disagrees with its specialized component contract");
+    }
+    validate_exact_data_tree(snapshot, &mut store, family.receiver, data.result_type)
+}
+
+/// Recheck every reachable data payload against its exact specialized product
+/// contract. A nominal result type alone does not authenticate its components.
+/// Deliberately admit only scalar leaves and closed const-data products here;
+/// other structural values need their own acquisition/materialization proof.
+fn validate_exact_data_tree(
+    snapshot: &SemanticSnapshot,
+    store: &mut crate::types::store::TypeStore,
+    receiver: StaticValueRef,
+    receiver_type: crate::types::id::TypeId,
+) -> Result<(), &'static str> {
+    use crate::data_semantics::{DataProductShapeState, materialize_data_product_shape};
+    use crate::types::outcome::QueryBudget;
+    let values = snapshot.static_values();
+    let mut pending = vec![(receiver, receiver_type)];
+    let mut visited = BTreeSet::new();
+    let mut budget = QueryBudget::default();
+    while let Some((value, expected)) = pending.pop() {
+        budget.charge_step().map_err(|_| "static getter payload verification budget exceeded")?;
+        if !visited.insert((value, expected)) { continue; }
+        match values.get(value).map_err(|_| "missing static getter component value")? {
+            StaticValueData::Data(id) => {
+                let data = values.get_data(*id).map_err(|_| "missing nested static data value")?;
+                let info = snapshot.data_semantics.data_info(&data.owner).ok_or("missing nested static data contract")?;
+                let (_, args) = store.applied_nominal_static_parts(expected).filter(|(owner, _)| owner == &data.owner)
+                    .ok_or("static getter payload has an unrelated nominal owner")?;
+                if data.result_type != expected || !info.is_static_capable() || data.constructor != info.constructor.constructor
+                    || args.len() != info.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len())
+                    || store.contains_any_type_parameter(expected)
+                {
+                    return Err("static getter payload disagrees with its exact data constructor");
+                }
+                let shape = materialize_data_product_shape(store, info, expected).map_err(|_| "invalid nested static data product shape")?;
+                if shape.state != DataProductShapeState::Concrete || shape.components.len() != data.components.len()
+                    || info.components.len() != data.components.len()
+                {
+                    return Err("static getter payload requires a concrete declared product shape");
+                }
+                for ((id, child), field) in data.components.iter().zip(shape.components.iter()) {
+                    budget.charge_step().map_err(|_| "static getter payload verification budget exceeded")?;
+                    if field.component.as_ref() != Some(id) { return Err("static getter payload has an invalid component identity"); }
+                    pending.push((*child, field.ty.ok_or("static getter payload has no exact component type")?));
+                }
+            }
+            _ if matches!(values.domain_of(value, store), Ok(StaticValueDomain::ValueType(ty)) if ty == expected) => {}
+            _ => return Err("static getter payload requires exact scalar or const-data component values"),
+        }
     }
     Ok(())
 }
