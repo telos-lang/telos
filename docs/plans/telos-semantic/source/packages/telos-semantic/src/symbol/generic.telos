@@ -1,6 +1,6 @@
 //! Declaration-owned generic parameter identities.
 
-from telos_parser import Span
+from telos_parser import Span, TypeId
 from ..identity import DeclarationId, TypeParameterId
 
 export data TypeParameterVariance {
@@ -17,14 +17,13 @@ export data TypeParameterMode {
   Unsupported
 }
 
-/// Semantic classification/restriction shape of a generic binder.
+/// Syntactic relation retained from a generic binder.
 ///
-/// C2 can form ordinary proper-type applications only for ProperType.
-/// Other forms retain their distinction and are handled by later static-domain
-/// and relation/constraint checkpoints.
+/// This is source provenance, not semantic domain classification. In
+/// particular, Classification does not imply the proper-type domain until its
+/// classifier resolves to the canonical TypeClassifier declaration.
 export data TypeParameterConstraintKind {
   None
-  ProperType
   Classification
   Subtype
   Equivalent
@@ -40,5 +39,6 @@ export data TypeParameterHead(
   _ variance: TypeParameterVariance,
   _ mode: TypeParameterMode,
   _ constraintKind: TypeParameterConstraintKind,
+  _ constraintTerms: List<TypeId>,
   _ span: Span,
 )
