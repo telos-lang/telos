@@ -5,6 +5,7 @@
 
 from ..identity import (
   SemanticTypeId,
+  RecordRowId,
   TypeParameterId,
 )
 from ..query import (
@@ -244,7 +245,7 @@ class TypeSubstituter {
     }
   }
 
-  substituteRecord(_ rowId: super::super::identity::RecordRowId) -> Analysis<SemanticTypeId> {
+  substituteRecord(_ rowId: RecordRowId) -> Analysis<SemanticTypeId> {
     const row = _store.getRow(rowId)
     const fields = List<RecordField>()
 
@@ -282,7 +283,7 @@ class TypeSubstituter {
   substituteUnion(
     _ members: List<SemanticTypeId>,
   ) -> Analysis<SemanticTypeId> {
-    let result = _store.never
+    let mut result = _store.never
     let mut index = 0
     while index < members.size {
       match self.substitute(members.at(index)) {
@@ -298,7 +299,7 @@ class TypeSubstituter {
   substituteIntersection(
     _ members: List<SemanticTypeId>,
   ) -> Analysis<SemanticTypeId> {
-    let result = _store.any
+    let mut result = _store.any
     let mut index = 0
     while index < members.size {
       match self.substitute(members.at(index)) {
