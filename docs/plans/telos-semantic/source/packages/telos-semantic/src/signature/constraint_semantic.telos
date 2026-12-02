@@ -1,0 +1,863 @@
+//! Semantic formation of declaration where-clause obligations.
+//!
+//! Formation resolves canonical subjects and targets but does not prove the
+//! obligation. Trait requirements are first-class contract references and are
+//! deliberately not encoded as proper SemanticType nodes.
+
+from telos_parser import (
+  TypeId,
+  TypeSyntax,
+  TokenIndex,
+)
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..source import ModuleInput
+from ..diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationHead,
+  TypeParameterHead,
+  SymbolNamespace,
+  SymbolTarget,
+  Resolution,
+  ModuleIndex,
+  resolveVisible(_, _, _, _, _),
+)
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
+from ..types.store import TypeStore
+from ..types.elaborate import (
+  TypeElaborationAuthority,
+  elaborateType(_, _, _, _, _, _, _),
+)
+from .constraint import (
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+)
+from .context import signatureTypeElaborationAuthority(_, _, _, _, _)
+from .authority import SignatureAuthority
+
+/// Canonical reference to a trait contract.
+///
+/// This mirrors the compiler authority: trait contract identity is separate
+/// from proper type identity. Bare generic traits may carry zero published
+/// arguments; conformance proof/header validation handles the resulting
+/// contract requirements later.
+export data TraitRequirementRef(
+  _ declaration: DeclarationId,
+  _ arguments: List<SemanticTypeId>,
+)
+
+export data SemanticConstraint {
+  Classification(
+    _ parameter: TypeParameterId,
+    _ classifier: DeclarationId,
+  )
+  Subtype(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  )
+  Equivalent(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  )
+  Conformance(
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  )
+}
+
+export data SemanticConstraintEntry(
+  _ declaration: DeclarationId,
+  _ ordinal: Int,
+  _ result: Analysis<SemanticConstraint>,
+)
+
+export data SemanticConstraintMetrics(
+  _ totalCount: Int,
+  _ readyCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ conformanceCount: Int,
+)
+
+export data SemanticConstraintAuthority(
+  _ entries: List<SemanticConstraintEntry>,
+)
+
+impl SemanticConstraintAuthority {
+  metrics -> SemanticConstraintMetrics {
+    let mut ready = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut conformances = 0
+    let mut index = 0
+
+    while index < self.entries.size {
+      match self.entries.at(index).result {
+        Analysis::Ready(SemanticConstraint::Conformance(_, _)) => {
+          ready = ready + 1
+          conformances = conformances + 1
+        }
+        Analysis::Ready(_) => ready = ready + 1
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+      index = index + 1
+    }
+
+    SemanticConstraintMetrics(
+      self.entries.size,
+      ready,
+      blocked,
+      invalid,
+      conformances,
+    )
+  }
+}
+
+fn declarationFor(
+  _ workspace: WorkspaceIndex,
+  _ declarationId: DeclarationId,
+) -> Option<DeclarationHead> {
+  const declarations = workspace.allDeclarations
+  let mut index = 0
+  while index < declarations.size {
+    const declaration = declarations.at(index)
+    if declaration.id.raw == declarationId.raw {
+      return Some(declaration)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn moduleInput(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  let mut index = 0
+  while index < workspacePackage.input.source.modules.size {
+    const candidate = workspacePackage.input.source.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn tokenText(
+  _ input: ModuleInput,
+  _ token: TokenIndex,
+) -> String {
+  const span = input.parsed.tokens.at(token).span
+  span.text(input.parsed.source.text).unwrapOr("")
+}
+
+fn invalid(
+  _ declaration: DeclarationHead,
+  _ source: ConstraintObligationSource,
+  _ code: String,
+  _ message: String,
+) -> Analysis<SemanticConstraint> {
+  Analysis::Invalid([
+    SemanticDiagnostic(
+      DiagnosticCode(code),
+      DiagnosticSeverity::Error,
+      message,
+      DiagnosticLocation::Source(
+        declaration.moduleId,
+        source.span,
+      ),
+    ),
+  ])
+}
+
+fn visibleTypeParameters(
+  _ workspace: WorkspaceIndex,
+  _ declaration: DeclarationHead,
+) -> List<TypeParameterHead> {
+  const result = List<TypeParameterHead>()
+
+  match declaration.owner {
+    Some(ownerId) => {
+      match declarationFor(workspace, ownerId) {
+        Some(owner) => {
+          let mut index = 0
+          while index < owner.typeParameters.size {
+            result.append(owner.typeParameters.at(index))
+            index = index + 1
+          }
+        }
+        None => {}
+      }
+    }
+    None => {}
+  }
+
+  let mut index = 0
+  while index < declaration.typeParameters.size {
+    result.append(declaration.typeParameters.at(index))
+    index = index + 1
+  }
+
+  result
+}
+
+fn parameterNamed(
+  _ parameters: List<TypeParameterHead>,
+  _ name: String,
+) -> Option<TypeParameterId> {
+  let mut index = parameters.size - 1
+  while index >= 0 {
+    const parameter = parameters.at(index)
+    if parameter.name == name {
+      return Some(parameter.id)
+    }
+    index = index - 1
+  }
+  None
+}
+
+fn resolveTypeName(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ authority: TypeElaborationAuthority,
+  _ name: String,
+) -> Resolution {
+  resolveVisible(
+    moduleIndex.scopes.at(0),
+    authority.externalBindings,
+    authority.preludeBindings,
+    name,
+    SymbolNamespace::Type,
+  )
+}
+
+fn classifierTarget(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ source: ConstraintObligationSource,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<DeclarationId> {
+  const node = input.parsed.arena.get(syntax)
+
+  match node.value {
+    TypeSyntax::Group(inner) =>
+      classifierTarget(
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        authority,
+        inner,
+      )
+
+    TypeSyntax::Name(token) => {
+      const name = tokenText(input, token)
+      match resolveTypeName(
+        input,
+        moduleIndex,
+        authority,
+        name,
+      ) {
+        Resolution::Found(SymbolTarget::Declaration(target)) =>
+          Analysis::Ready(target)
+
+        Resolution::Found(SymbolTarget::Module(_)) =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.module_classifier"),
+              DiagnosticSeverity::Error,
+              "module '" + name + "' cannot classify a generic parameter",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+
+        Resolution::Missing =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.unknown_classifier"),
+              DiagnosticSeverity::Error,
+              "unknown classifier '" + name + "'",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+
+        Resolution::Ambiguous(_) =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.ambiguous_classifier"),
+              DiagnosticSeverity::Error,
+              "ambiguous classifier '" + name + "'",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+      }
+    }
+
+    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
+      "non-name where-clause classifier",
+    ))
+  }
+}
+
+fn traitDeclaration(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ source: ConstraintObligationSource,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<DeclarationId> {
+  const node = input.parsed.arena.get(syntax)
+
+  match node.value {
+    TypeSyntax::Group(inner) =>
+      traitDeclaration(
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        authority,
+        inner,
+      )
+
+    TypeSyntax::Name(token) => {
+      const name = tokenText(input, token)
+      match resolveTypeName(
+        input,
+        moduleIndex,
+        authority,
+        name,
+      ) {
+        Resolution::Found(SymbolTarget::Declaration(target)) =>
+          Analysis::Ready(target)
+
+        Resolution::Found(SymbolTarget::Module(_)) =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.module_trait"),
+              DiagnosticSeverity::Error,
+              "module '" + name + "' cannot be a conformance target",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+
+        Resolution::Missing =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.unknown_trait"),
+              DiagnosticSeverity::Error,
+              "unknown trait '" + name + "'",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+
+        Resolution::Ambiguous(_) =>
+          Analysis::Invalid([
+            SemanticDiagnostic(
+              DiagnosticCode("semantic.constraint.ambiguous_trait"),
+              DiagnosticSeverity::Error,
+              "ambiguous trait '" + name + "'",
+              DiagnosticLocation::Source(
+                declaration.moduleId,
+                source.span,
+              ),
+            ),
+          ])
+      }
+    }
+
+    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
+      "non-name trait requirement origin",
+    ))
+  }
+}
+
+fn validateTraitDeclaration(
+  _ workspace: WorkspaceIndex,
+  _ declaration: DeclarationHead,
+  _ source: ConstraintObligationSource,
+  _ traitId: DeclarationId,
+) -> Analysis<DeclarationId> {
+  match declarationFor(workspace, traitId) {
+    Some(target) => {
+      if target.declarationKind === DeclarationKind::Trait {
+        Analysis::Ready(traitId)
+      } else {
+        invalid(
+          declaration,
+          source,
+          "semantic.constraint.not_trait",
+          "conformance target does not denote a trait",
+        )
+      }
+    }
+    None => Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "conformance target declaration",
+    ))
+  }
+}
+
+fn traitRequirement(
+  _ workspace: WorkspaceIndex,
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ source: ConstraintObligationSource,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<TraitRequirementRef> {
+  const node = input.parsed.arena.get(syntax)
+
+  match node.value {
+    TypeSyntax::Group(inner) =>
+      traitRequirement(
+        workspace,
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        store,
+        parameters,
+        authority,
+        inner,
+      )
+
+    TypeSyntax::Name(_) => {
+      match traitDeclaration(
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        authority,
+        syntax,
+      ) {
+        Analysis::Ready(target) => {
+          match validateTraitDeclaration(
+            workspace,
+            declaration,
+            source,
+            target,
+          ) {
+            Analysis::Ready(traitId) =>
+              Analysis::Ready(TraitRequirementRef(traitId, []))
+            Analysis::Blocked(reason) => Analysis::Blocked(reason)
+            Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          }
+        }
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    TypeSyntax::Application(origin, arguments) => {
+      match traitDeclaration(
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        authority,
+        origin,
+      ) {
+        Analysis::Ready(target) => {
+          const traitId = match validateTraitDeclaration(
+            workspace,
+            declaration,
+            source,
+            target,
+          ) {
+            Analysis::Ready(value) => value
+            Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+            Analysis::Invalid(diagnostics) =>
+              return Analysis::Invalid(diagnostics)
+          }
+
+          const semanticArguments = List<SemanticTypeId>()
+          let mut index = 0
+          while index < arguments.size {
+            match elaborateType(
+              input,
+              moduleIndex,
+              workspace.allDeclarations,
+              store,
+              parameters,
+              authority,
+              arguments.at(index),
+            ) {
+              Analysis::Ready(value) =>
+                semanticArguments.append(value)
+              Analysis::Blocked(reason) =>
+                return Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
+            }
+            index = index + 1
+          }
+
+          Analysis::Ready(TraitRequirementRef(
+            traitId,
+            semanticArguments,
+          ))
+        }
+
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    _ => Analysis::Blocked(AnalysisBlock::Unsupported(
+      "conformance target syntax",
+    ))
+  }
+}
+
+fn subjectType(
+  _ workspace: WorkspaceIndex,
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ authority: TypeElaborationAuthority,
+  _ source: ConstraintObligationSource,
+) -> Analysis<SemanticTypeId> {
+  elaborateType(
+    input,
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    parameters,
+    authority,
+    source.subject,
+  )
+}
+
+fn formOne(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ authority: TypeElaborationAuthority,
+  _ source: ConstraintObligationSource,
+  _ term: TypeId,
+) -> Analysis<SemanticConstraint> {
+  const input = match moduleInput(
+    workspacePackage,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "constraint module input",
+      ))
+    }
+  }
+  const parameters = visibleTypeParameters(workspace, declaration)
+
+  match source.relation {
+    ConstraintRelationKind::Conformance => {
+      const subject = match subjectType(
+        workspace,
+        input,
+        moduleIndex,
+        store,
+        parameters,
+        authority,
+        source,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+
+      match traitRequirement(
+        workspace,
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        store,
+        parameters,
+        authority,
+        term,
+      ) {
+        Analysis::Ready(requirement) =>
+          Analysis::Ready(SemanticConstraint::Conformance(
+            subject,
+            requirement,
+          ))
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    ConstraintRelationKind::Subtype => {
+      const lower = match subjectType(
+        workspace,
+        input,
+        moduleIndex,
+        store,
+        parameters,
+        authority,
+        source,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+
+      match elaborateType(
+        input,
+        moduleIndex,
+        workspace.allDeclarations,
+        store,
+        parameters,
+        authority,
+        term,
+      ) {
+        Analysis::Ready(upper) =>
+          Analysis::Ready(SemanticConstraint::Subtype(lower, upper))
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    ConstraintRelationKind::Equivalent => {
+      const left = match subjectType(
+        workspace,
+        input,
+        moduleIndex,
+        store,
+        parameters,
+        authority,
+        source,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+
+      match elaborateType(
+        input,
+        moduleIndex,
+        workspace.allDeclarations,
+        store,
+        parameters,
+        authority,
+        term,
+      ) {
+        Analysis::Ready(right) =>
+          Analysis::Ready(SemanticConstraint::Equivalent(left, right))
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    ConstraintRelationKind::Classification => {
+      const node = input.parsed.arena.get(source.subject)
+      const parameter = match node.value {
+        TypeSyntax::Name(token) => {
+          match parameterNamed(
+            parameters,
+            tokenText(input, token),
+          ) {
+            Some(value) => value
+            None => {
+              return invalid(
+                declaration,
+                source,
+                "semantic.constraint.classification_subject",
+                "classification subject must name a generic parameter",
+              )
+            }
+          }
+        }
+
+        _ => {
+          return Analysis::Blocked(AnalysisBlock::Unsupported(
+            "non-parameter classification subject",
+          ))
+        }
+      }
+
+      match classifierTarget(
+        input,
+        moduleIndex,
+        declaration,
+        source,
+        authority,
+        term,
+      ) {
+        Analysis::Ready(classifier) =>
+          Analysis::Ready(SemanticConstraint::Classification(
+            parameter,
+            classifier,
+          ))
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+  }
+}
+
+fn appendSources(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ signatures: SignatureAuthority,
+  _ declarationId: DeclarationId,
+  _ sources: List<ConstraintObligationSource>,
+  _ store: TypeStore,
+  _ destination: List<SemanticConstraintEntry>,
+) -> Unit {
+  const declaration = match declarationFor(workspace, declarationId) {
+    Some(value) => value
+    None => return
+  }
+  const workspacePackage = match workspace.packageForModule(
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => return
+  }
+  const moduleIndex = match workspace.moduleIndex(
+    workspacePackage.index.packageId,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => return
+  }
+  const authority = signatureTypeElaborationAuthority(
+    workspace,
+    workspaceAuthority,
+    signatures.types,
+    workspacePackage.index.packageId,
+    declaration.moduleId,
+  )
+
+  let mut sourceIndex = 0
+  let mut ordinal = 0
+  while sourceIndex < sources.size {
+    const source = sources.at(sourceIndex)
+
+    if source.terms.size == 0 {
+      destination.append(SemanticConstraintEntry(
+        declaration.id,
+        ordinal,
+        Analysis::Blocked(AnalysisBlock::MissingAuthority(
+          "constraint target term",
+        )),
+      ))
+      ordinal = ordinal + 1
+    } else {
+      let mut termIndex = 0
+      while termIndex < source.terms.size {
+        destination.append(SemanticConstraintEntry(
+          declaration.id,
+          ordinal,
+          formOne(
+            workspace,
+            workspacePackage,
+            moduleIndex,
+            declaration,
+            store,
+            authority,
+            source,
+            source.terms.at(termIndex),
+          ),
+        ))
+        ordinal = ordinal + 1
+        termIndex = termIndex + 1
+      }
+    }
+
+    sourceIndex = sourceIndex + 1
+  }
+}
+
+/// Forms semantic constraint targets from already formed declaration
+/// signatures. No relation/conformance proof occurs here.
+export fn buildSemanticConstraintAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ signatures: SignatureAuthority,
+) -> SemanticConstraintAuthority {
+  const entries = List<SemanticConstraintEntry>()
+
+  let mut index = 0
+  while index < signatures.functions.entries.size {
+    const entry = signatures.functions.entries.at(index)
+    match entry.result {
+      Analysis::Ready(signature) => {
+        appendSources(
+          workspace,
+          workspaceAuthority,
+          signatures,
+          signature.declaration,
+          signature.constraints,
+          store,
+          entries,
+        )
+      }
+      _ => {}
+    }
+    index = index + 1
+  }
+
+  index = 0
+  while index < signatures.members.entries.size {
+    const entry = signatures.members.entries.at(index)
+    match entry.result {
+      Analysis::Ready(signature) => {
+        appendSources(
+          workspace,
+          workspaceAuthority,
+          signatures,
+          signature.declaration,
+          signature.constraints,
+          store,
+          entries,
+        )
+      }
+      _ => {}
+    }
+    index = index + 1
+  }
+
+  SemanticConstraintAuthority(entries)
+}
