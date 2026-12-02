@@ -8,11 +8,24 @@ from telos_parser import (
 from telos_semantic import (
   PackageId,
   ModuleId,
+  DeclarationId,
+  SemanticTypeId,
   SemanticModuleKind,
   SemanticModulePath,
   DeclarationKind,
+  DeclarationHead,
+  TypeParameterHead,
+  ModuleIndex,
   PackageInput,
   Analysis,
+  SymbolNamespace,
+  SymbolTarget,
+  BindingOrigin,
+  ScopeBinding,
+  CoreDeclarationRole,
+  CoreDeclarationEntry,
+  CoreDeclarationAuthority,
+  TypeElaborationAuthority,
   CallableRest,
   SemanticFieldKey,
   RecordFieldPresence,
@@ -22,10 +35,64 @@ from telos_semantic import (
   TypeStore,
   parseModuleInput(_, _, _, _),
   indexPackage(_),
-  elaborateType(_, _, _, _, _, _),
+  elaborateType(_, _, _, _, _, _, _),
 )
 
 let suite = Suite("telos-semantic.type-elaboration")
+
+fn fixtureAuthority() -> TypeElaborationAuthority {
+  const any = DeclarationId(900001)
+  const never = DeclarationId(900002)
+  const dynamic = DeclarationId(900003)
+
+  TypeElaborationAuthority(
+    [],
+    [
+      ScopeBinding(
+        "Any",
+        SymbolNamespace::Type,
+        SymbolTarget::Declaration(any),
+        BindingOrigin::Prelude,
+      ),
+      ScopeBinding(
+        "Never",
+        SymbolNamespace::Type,
+        SymbolTarget::Declaration(never),
+        BindingOrigin::Prelude,
+      ),
+      ScopeBinding(
+        "Dynamic",
+        SymbolNamespace::Type,
+        SymbolTarget::Declaration(dynamic),
+        BindingOrigin::Prelude,
+      ),
+    ],
+    CoreDeclarationAuthority([
+      CoreDeclarationEntry(CoreDeclarationRole::Any, any),
+      CoreDeclarationEntry(CoreDeclarationRole::Never, never),
+      CoreDeclarationEntry(CoreDeclarationRole::Dynamic, dynamic),
+    ]),
+  )
+}
+
+fn elaborateFixture(
+  _ input: telos_semantic.ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declarations: List<DeclarationHead>,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ syntax: TypeId,
+) -> Analysis<SemanticTypeId> {
+  elaborateType(
+    input,
+    moduleIndex,
+    declarations,
+    store,
+    parameters,
+    fixtureAuthority(),
+    syntax,
+  )
+}
 
 fn fieldName(_ key: SemanticFieldKey) -> String {
   match key {
@@ -73,7 +140,7 @@ fn runLocalUnion() -> Unit {
   const syntax = typeDefinitionBody(input, 2)
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     moduleIndex,
     packageIndex.declarations,
@@ -111,7 +178,7 @@ fn runNeverIdentity() -> Unit {
   const syntax = typeDefinitionBody(input, 1)
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     moduleIndex,
     packageIndex.declarations,
@@ -143,7 +210,7 @@ fn runGenericParameter() -> Unit {
   const syntax = typeDefinitionBody(input, 0)
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -176,7 +243,7 @@ fn runUnknownName() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -207,7 +274,7 @@ fn runGenericApplication() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -245,7 +312,7 @@ fn runStaticGenericBlock() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -273,7 +340,7 @@ fn runTupleLabels() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -312,7 +379,7 @@ fn runCallableShape() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -350,7 +417,7 @@ fn runClosedRecord() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -390,7 +457,7 @@ fn runDuplicateRecord() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -420,7 +487,7 @@ fn runTypedRecordTail() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -461,7 +528,7 @@ fn runDefaultOpenRecordBlock() -> Unit {
   ))
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     input,
     packageIndex.modules.at(0),
     packageIndex.declarations,
@@ -501,7 +568,7 @@ fn runImportedType() -> Unit {
   const providerDeclaration = packageIndex.modules.at(1).declarations.at(0)
   const store = TypeStore()
 
-  match elaborateType(
+  match elaborateFixture(
     client,
     clientIndex,
     packageIndex.declarations,
