@@ -1,5 +1,10 @@
 from testkit import Suite
-from telos_parser import SourceDocument
+from telos_parser import (
+  SourceDocument,
+  Item,
+  StaticDefinitionBody,
+  TypeId,
+)
 from telos_semantic import (
   PackageId,
   ModuleId,
@@ -21,13 +26,32 @@ from telos_semantic import (
   ScopeBinding,
   Scope,
   Resolution,
+  Analysis,
+  TypeStore,
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   buildWorkspaceAuthority(_, _),
+  elaborateWorkspaceType(_, _, _, _, _, _, _),
   resolveVisible(_, _, _, _, _),
 )
 
 let suite = Suite("telos-semantic.authority")
+
+fn typeDefinitionBody(
+  _ input: telos_semantic.ModuleInput,
+  _ rootIndex: Int,
+) -> TypeId {
+  const item = input.parsed.root.at(rootIndex)
+  match input.parsed.arena.get(item).value {
+    Item::TypeDefinition(declaration) => {
+      match declaration.body {
+        StaticDefinitionBody::TypeForm(value) => value
+        _ => { throw Error("expected type-form alias body") }
+      }
+    }
+    _ => { throw Error("expected type definition") }
+  }
+}
 
 fn universeSource(_ source: String) -> PackageInput {
   PackageInput(
@@ -187,6 +211,73 @@ fn runCanonicalImportDeduplication() -> Unit {
 
 suite.case("deduplicates identical canonical import targets") || {
   runCanonicalImportDeduplication()
+}
+
+fn runCanonicalPreludeElaboration() -> Unit {
+  const universe = WorkspacePackageInput(
+    universeSource("export class Any"),
+    "universe",
+    WorkspacePackageKind::Universe,
+    [],
+  )
+  const clientModule = parseModuleInput(
+    ModuleId(2000),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument("type Alias = Any"),
+  )
+  const client = WorkspacePackageInput(
+    PackageInput(
+      PackageId(200),
+      "client",
+      [clientModule],
+    ),
+    "client",
+    WorkspacePackageKind::Package,
+    [],
+  )
+
+  const workspace = indexWorkspace([client, universe])
+  const locator = CanonicalDeclarationLocator(
+    SemanticModulePath([]),
+    "Any",
+  )
+  const authority = buildWorkspaceAuthority(
+    workspace,
+    WorkspaceAuthorityInput(
+      [PreludeBindingInput(
+        "Any",
+        SymbolNamespace::Type,
+        locator,
+      )],
+      [CoreDeclarationInput(
+        CoreDeclarationRole::Any,
+        locator,
+      )],
+    ),
+  )
+  const store = TypeStore()
+
+  match elaborateWorkspaceType(
+    workspace,
+    authority,
+    PackageId(200),
+    ModuleId(2000),
+    store,
+    [],
+    typeDefinitionBody(clientModule, 0),
+  ) {
+    Analysis::Ready(value) => {
+      if value.raw != store.any.raw {
+        throw Error("canonical prelude Any must form TypeStore.any")
+      }
+    }
+    _ => { throw Error("canonical prelude type elaboration") }
+  }
+}
+
+suite.case("elaborates prelude special types through canonical identity") || {
+  runCanonicalPreludeElaboration()
 }
 
 export suite
