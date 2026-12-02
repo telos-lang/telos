@@ -132,6 +132,73 @@ export let r_fn_no: Bool = Probe.toAny((Bank >> #close(_)).bind(Bank())) is ((In
 }
 
 #[test]
+fn type_pattern_membership_agrees_with_expression_for_reified_and_surface_targets() {
+    let (vm, module) = run_protocol_project(
+        r#"
+class Box<T> {
+    _value: T
+    init Self(_ value: T) { _value = value }
+}
+class Account {
+    init Self() {}
+    balance -> Int { 42 }
+}
+class Empty {
+    init Self() {}
+}
+protocol HasBalance { balance -> Int; ... }
+
+class Probe {
+    Self.expression<T>(_ value: Any) -> Bool { value is T }
+    Self.pattern<T>(_ value: Any) -> Bool {
+        match value { x is T => true _ => false }
+    }
+    Self.surfaceExpression(_ value: Any) -> Bool { value is HasBalance }
+    Self.surfacePattern(_ value: Any) -> Bool {
+        match value { x is HasBalance => true _ => false }
+    }
+    Self.appliedPattern(_ value: Any) -> Bool {
+        match value { x is Box<Int> => true _ => false }
+    }
+    Self.unionPattern(_ value: Any) -> Bool {
+        match value { x is (Int | String) => true _ => false }
+    }
+}
+let intBox = Box<Int>(1)
+let stringBox = Box<String>("one")
+export let generic_yes = Probe.pattern<Box<Int>>(intBox) and Probe.expression<Box<Int>>(intBox)
+export let generic_no = not Probe.pattern<Box<Int>>(stringBox) and not Probe.expression<Box<Int>>(stringBox)
+export let native_yes = Probe.pattern<List<Int>>(List<Int>()) and Probe.expression<List<Int>>(List<Int>())
+export let native_no = not Probe.pattern<List<Int>>(List<String>()) and not Probe.expression<List<Int>>(List<String>())
+export let applied_yes = Probe.appliedPattern(intBox)
+export let applied_no = not Probe.appliedPattern(stringBox)
+export let tuple_yes = Probe.pattern<(Int, String)>((1, "ok")) and Probe.expression<(Int, String)>((1, "ok"))
+export let tuple_no = not Probe.pattern<(Int, String)>((1, 2)) and not Probe.expression<(Int, String)>((1, 2))
+export let union_yes = Probe.unionPattern("ok") and Probe.expression<(Int | String)>("ok")
+export let union_no = not Probe.unionPattern(true) and not Probe.expression<(Int | String)>(true)
+export let surface_yes = Probe.surfacePattern(Account()) and Probe.surfaceExpression(Account())
+export let surface_no = not Probe.surfacePattern(Empty()) and not Probe.surfaceExpression(Empty())
+"#,
+    );
+    for name in [
+        "generic_yes",
+        "generic_no",
+        "native_yes",
+        "native_no",
+        "applied_yes",
+        "applied_no",
+        "tuple_yes",
+        "tuple_no",
+        "union_yes",
+        "union_no",
+        "surface_yes",
+        "surface_no",
+    ] {
+        assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(true), "{name}");
+    }
+}
+
+#[test]
 fn reified_membership_distinguishes_native_and_class_specializations() {
     let (mut vm, module) = run_protocol_project(
         r#"

@@ -73,17 +73,14 @@ let result = bound.get()
 "#;
     let (mut vm, program, closure) = compile_inline(source).expect("unbound exact Family compiles");
     assert!(
-        vm.heap
-            .closure(closure)
-            .callable
-            .chunk
-            .code
-            .iter()
-            .any(|opcode| matches!(opcode, Bytecode::MakeUnboundFamily {
+        vm.heap.closure(closure).callable.chunk.code.iter().any(|opcode| matches!(
+            opcode,
+            Bytecode::MakeUnboundFamily {
                 kind: FamilySpecKind::Exact,
                 callable: false,
                 ..
-            })),
+            }
+        )),
         "unbound exact acquisition must not imply contextual callable conversion"
     );
     vm.run_compiled(&program).expect("unbound exact Family executes");
@@ -109,7 +106,13 @@ let getterResult = getter(Meter())
 let addResult = add(Meter(), 1)
 "#;
     let (mut vm, program, closure) = compile_inline(source).expect("contextual UnboundFamily compiles");
-    let conversions = vm.heap.closure(closure).callable.chunk.code.iter()
+    let conversions = vm
+        .heap
+        .closure(closure)
+        .callable
+        .chunk
+        .code
+        .iter()
         .filter(|opcode| matches!(opcode, Bytecode::MakeUnboundFamily { callable: true, .. }))
         .count();
     assert_eq!(conversions, 2, "only checked acquisitions may activate as callables");
@@ -247,7 +250,7 @@ fn make_family_compiles_pattern_object_without_punctuation_heuristic() {
 
 #[test]
 fn family_pattern_mismatch_returns_typed_error_before_dispatch() {
-    let source = "class Router {\n  init Self() {}\n  route() -> Int = 0\n  route(_ value: Dynamic) -> Dynamic = value\n}\nlet router = Router()\nlet family = &router.route(_, ...)\nfamily()\n";
+    let source = "class Router {\n  init Self() {}\n  route() -> Int = 0\n  route(_ value: Dynamic) -> Dynamic = value\n}\nclass Erased {\n  Self.invoke(_ family: Dynamic) -> Dynamic { family() }\n}\nlet router = Router()\nErased.invoke(&router.route(_, ...))\n";
     let (mut vm, program, _closure) = compile_inline(source).expect("family mismatch fixture compiles");
 
     let error = vm.run_compiled(&program).expect_err("mismatched family call must fail");
@@ -1728,4 +1731,306 @@ let cloned: Dynamic = cloneRef.get()
         vm.send_dynamic(pattern, call_two, &[Value::int(1), Value::int(2)]).is_err(),
         "existential pattern Family must not expose unacquired concrete class overloads"
     );
+}
+
+#[test]
+fn restricted_family_erasure_does_not_recover_omitted_selector() {
+    let source = r#"
+from universe.callable.family import Family
+protocol IntegerTransfer {
+    transfer(_ value: Int) -> Int
+}
+class Channel {
+    init Self() {}
+    transfer(_ value: Int) -> Int { value + 1 }
+    transfer(_ value: String, limit: Int) -> String { value }
+}
+class Erased {
+    Self.invoke(_ family: Dynamic) -> Dynamic {
+        family("forbidden", limit: 1)
+    }
+}
+let channel = Channel()
+let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
+Erased.invoke(restricted)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "familyrestricterasure",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("erased restricted Family project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    let error = vm.run_compiled(&program).expect_err("omitted selector must remain unavailable after erasure");
+    let VmDriveError::Guest(PhError::ModuleInitialization(initialization)) = error else {
+        panic!("expected module initialization envelope, got {error:?}");
+    };
+    let ModuleFailure::Initializer { cause } = initialization.failure.as_ref() else {
+        panic!("expected initializer failure, got {:?}", initialization.failure);
+    };
+    let PhError::Runtime(RuntimeError::SelectorPatternMismatch(ctx)) = cause.as_ref() else {
+        panic!("expected selector-pattern confinement failure, got {cause:?}");
+    };
+    assert_eq!(ctx.selector.encode(), "transfer(_,limit)");
+}
+
+#[test]
+fn family_restriction_native_rejects_calls_without_certified_site_evidence() {
+    let source = "class Channel {\n  init Self() {}\n  transfer(_ value: Int) -> Int = value\n}\nlet channel = Channel()\nlet broad = &channel.transfer(...)\n";
+    let (mut vm, program, _closure) = compile_inline(source).expect("broad Family fixture compiles");
+    vm.run_compiled(&program).expect("broad Family fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let broad = module_binding(&mut vm, module, "broad");
+    let restrict = vm.get_or_intern("restrict()");
+    let error = vm
+        .send_dynamic(broad, restrict, &[])
+        .expect_err("runtime restriction without a certified source site must fail closed");
+    let VmDriveError::Guest(PhError::NativeOrigin { source, .. }) = error else {
+        panic!("expected native-origin restriction failure, got {error:?}");
+    };
+    let PhError::Runtime(RuntimeError::NotAllowed(message)) = source.as_ref() else {
+        panic!("expected NotAllowed restriction failure, got {source:?}");
+    };
+    assert!(message.contains("compiler-certified restriction evidence"), "{message}");
+}
+
+#[test]
+fn generic_family_restriction_wrapper_executes_from_certified_symbolic_scope() {
+    let source = r#"
+from universe.callable.dispatch import Protocol
+from universe.callable.family import Family
+protocol BothTransfer {
+    transfer(_ value: Int) -> Int
+    transfer(_ value: String, limit: Int) -> String
+}
+protocol IntegerTransfer {
+    transfer(_ value: Int) -> Int
+}
+class Narrowing {
+    Self.restrict<P, Q>(_ family: Family<P>) -> Family<Q::Closed>
+        where P |= Protocol,
+              Q |= Protocol,
+              P <: Q::Requirements::Open
+    {
+        family.restrict<Q>()
+    }
+}
+class Channel {
+    init Self() {}
+    transfer(_ value: Int) -> Int { value + 1 }
+    transfer(_ value: String, limit: Int) -> String { value }
+}
+let channel = Channel()
+let broad: Family<BothTransfer> = &channel.transfer(...)
+let restricted = Narrowing.restrict<BothTransfer, IntegerTransfer>(broad)
+let result: Int = restricted(42)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "genericfamilyrestrict",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("generic Family restriction project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("generic Family restriction executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(43));
+}
+
+#[test]
+fn ground_family_restriction_executes_through_certified_scope() {
+    let source = r#"
+from universe.callable.family import Family
+protocol IntegerTransfer {
+    transfer(_ value: Int) -> Int
+}
+class Channel {
+    init Self() {}
+    transfer(_ value: Int) -> Int { value + 1 }
+    transfer(_ value: String, limit: Int) -> String { value }
+}
+let channel = Channel()
+let broad = &channel.transfer(...)
+let restricted = broad.restrict<IntegerTransfer>()
+let result: Int = restricted(42)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(scratch.path(), "familyrestrict", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("ground Family restriction project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("ground Family restriction executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(43));
+
+    let restricted = module_binding(&mut vm, module, "restricted");
+    let restricted_id = restricted.as_obj().expect("restricted Family object");
+    assert!(matches!(vm.heap.get(restricted_id), Object::Family(_)));
+    let selector_member = vm.get_or_intern("selector");
+    let reflected_selector = vm.send_dynamic(restricted, selector_member, &[]).expect("restricted selector reflects");
+    let selector = reflected_selector.as_symbol().expect("single exact restriction reflects an exact selector");
+    assert_eq!(vm.resolve_symbol(selector), "transfer(_)");
+}
+
+/// A Family's nominal contract must remain sufficient after denotation is
+/// lost at a typed parameter boundary. Runtime dispatch still uses the
+/// original acquired receiver and inventory.
+#[test]
+fn nominal_bound_family_activates_across_typed_parameter_boundaries() {
+    let source = r#"
+from universe.callable.family import Family
+protocol Read { read(_ value: Int) -> Int }
+protocol Balance { balance -> Int }
+class Meter {
+    init Self() {}
+    read(_ value: Int) -> Int { value + 1 }
+    balance -> Int { 42 }
+}
+class Probe {
+    Self.invoke(_ family: Family<Read>) -> Int { family(7) }
+    Self.get(_ family: Family<Balance>) -> Int { family.get() }
+}
+let meter = Meter()
+let read: Family<Read> = &meter.read(_)
+let balance: Family<Balance> = &meter.balance
+let result = Probe.invoke(read) + Probe.get(balance)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(scratch.path(), "nominalfamily", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("nominal Family project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("nominal Family executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(50));
+}
+
+#[test]
+fn repeated_and_empty_family_restriction_preserve_monotonicity_and_runtime_membership() {
+    let source = r#"
+from universe.callable.family import Family
+protocol BothTransfer {
+    transfer(_ value: Int) -> Int
+    transfer(_ value: String, limit: Int) -> String
+}
+protocol IntegerTransfer {
+    transfer(_ value: Int) -> Int
+}
+protocol EmptyTransfer {}
+class Channel {
+    init Self() {}
+    transfer(_ value: Int) -> Int { value + 1 }
+    transfer(_ value: String, limit: Int) -> String { value }
+}
+class Erased {
+    Self.matchesNarrow(_ family: Dynamic) -> Bool {
+        family is Family<IntegerTransfer::Closed>
+    }
+    Self.matchesBroad(_ family: Dynamic) -> Bool {
+        family is Family<BothTransfer::Closed>
+    }
+    Self.invoke(_ family: Dynamic) -> Dynamic {
+        family(1)
+    }
+}
+let channel = Channel()
+let broad = &channel.transfer(...)
+let r1 = broad.restrict<BothTransfer>()
+let r2 = r1.restrict<IntegerTransfer>()
+let r3 = r2.restrict<EmptyTransfer>()
+let value: Int = r2(41)
+let matchesNarrow: Bool = Erased.matchesNarrow(r2)
+let matchesBroad: Bool = Erased.matchesBroad(r2)
+let emptyIsExact: Bool = r3.isExact
+let emptyHasNoSelector: Bool = r3.selector is None
+let emptyHasNoPattern: Bool = r3.pattern is None
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "familyrestrictchain",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("chained Family restriction project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("chained Family restriction executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&mut vm, module, "value"), Value::int(42));
+    assert_eq!(module_binding(&mut vm, module, "matchesNarrow"), Value::bool(true));
+    assert_eq!(module_binding(&mut vm, module, "matchesBroad"), Value::bool(false));
+    assert_eq!(module_binding(&mut vm, module, "emptyIsExact"), Value::bool(false));
+    assert_eq!(module_binding(&mut vm, module, "emptyHasNoSelector"), Value::bool(true));
+    assert_eq!(module_binding(&mut vm, module, "emptyHasNoPattern"), Value::bool(true));
+
+    let r3 = module_binding(&mut vm, module, "r3");
+    let erased = module_binding(&mut vm, module, "Erased");
+    let invoke = vm.get_or_intern("invoke(_)");
+    let error = vm
+        .send_dynamic(erased, invoke, &[r3])
+        .expect_err("empty restricted Family must reject every activation after erasure");
+    let VmDriveError::Guest(PhError::NativeOrigin { source, .. }) = error else {
+        panic!("expected native-origin empty restriction failure, got {error:?}");
+    };
+    let PhError::Runtime(RuntimeError::NotAllowed(message)) = source.as_ref() else {
+        panic!("expected NotAllowed empty restriction failure, got {source:?}");
+    };
+    assert!(message.contains("restricted operation scope"), "{message}");
+}
+
+#[test]
+fn generic_family_restriction_wrapper_enforces_instantiated_scope() {
+    let source = r#"
+from universe.callable.family import Family
+protocol IntegerTransfer {
+    transfer(_ value: Int) -> Int
+}
+class Channel {
+    init Self() {}
+    transfer(_ value: Int) -> Int { value + 1 }
+    transfer(_ value: String, limit: Int) -> String { value }
+}
+class Narrower {
+    Self.narrow<P, Q>(_ family: Family<P>) -> Family<Q::Closed>
+      where Q |= Protocol,
+            P <: Q::Requirements::Open
+    {
+        family.restrict<Q>()
+    }
+}
+class Erased {
+    Self.invokeOmitted(_ family: Dynamic) -> Dynamic {
+        family("forbidden", limit: 1)
+    }
+}
+let channel = Channel()
+let broad = &channel.transfer(...)
+let restricted = Narrower.narrow<Channel::Surface, IntegerTransfer>(broad)
+let result: Int = restricted(41)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "familyrestrictgeneric",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("generic Family restriction wrapper project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("generic Family restriction wrapper executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&mut vm, module, "result"), Value::int(42));
+
+    let restricted = module_binding(&mut vm, module, "restricted");
+    let erased = module_binding(&mut vm, module, "Erased");
+    let invoke = vm.get_or_intern("invokeOmitted(_)");
+    let error = vm
+        .send_dynamic(erased, invoke, &[restricted])
+        .expect_err("generic restricted Family must reject omitted selector after erasure");
+    let VmDriveError::Guest(PhError::Runtime(RuntimeError::SelectorPatternMismatch(ctx))) = error else {
+        panic!("expected SelectorPatternMismatch after generic restriction, got {error:?}");
+    };
+    assert_eq!(ctx.selector.encode(), "transfer(_,limit)");
 }

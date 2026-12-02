@@ -45,15 +45,19 @@ use std::sync::Arc;
 
 use crate::adt::RuntimeVariantId;
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::{ClassId, DynamicRouteSnapshot, ObjRef, Object, RouteReflectionObject, RouteReflectionPayload, RouteView};
+use crate::heap::{ClassId, DynamicRouteSnapshot, ObjRef, Object, RouteReflectionObject, RouteReflectionPayload, RouteView, TypingObject, TypingPayload};
 use crate::method::RuntimeAccessOrigin;
 use crate::typing::arm_contract::{argument_contract, argument_templates, descriptor_contract_admits, project_argument_slots, value_contract_admits};
+use crate::typing::context::TypingContextData;
+use crate::typing::relation::RuntimeTypes;
 use crate::value::Value;
 use crate::vm::VM;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 use telos_modules::identity::ModuleId;
-use telos_semantic::identity::DeclarationId;
+use telos_semantic::identity::{DeclarationId, VariantId};
 use telos_semantic::route_kernel::{Admission, LeastArm, select_least_arm};
+use telos_semantic::surface::MemberVisibility;
+use telos_semantic::types::id::TypeId;
 
 /// Canonical Universe module of the route descriptor and view declarations.
 const ROUTES_MODULE: &[&str] = &["reflect", "routes"];
@@ -1797,6 +1801,422 @@ pub fn type_descriptor_surface(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     type_descriptor_surface_for_origin(vm, *receiver, viewer)
 }
 
+fn structural_viewer_module(vm: &VM, viewer: RuntimeAccessOrigin) -> Option<ModuleId> {
+    let module = viewer.module?;
+    let Object::Module(object) = vm.heap.try_get(module)? else {
+        return None;
+    };
+    Some(object.id.clone())
+}
+
+fn structural_visibility_visible(vm: &VM, visibility: MemberVisibility, owner: &ModuleId, viewer: RuntimeAccessOrigin) -> bool {
+    match visibility {
+        MemberVisibility::Public => true,
+        MemberVisibility::Module => structural_viewer_module(vm, viewer).as_ref() == Some(owner),
+        MemberVisibility::Package | MemberVisibility::Internal => viewer.project.as_ref() == Some(&owner.project),
+        MemberVisibility::Private | MemberVisibility::Protected => false,
+    }
+}
+
+fn structural_snapshot_for_owner(vm: &VM, owner: &DeclarationId) -> Option<Arc<telos_semantic::SemanticSnapshot>> {
+    vm.typing_registry
+        .semantic_snapshots()
+        .find(|snapshot| snapshot.enum_semantics.enum_info(owner).is_some() || snapshot.data_semantics.data_info(owner).is_some())
+        .cloned()
+}
+
+fn structural_owner_for_descriptor(vm: &mut VM, descriptor: Value) -> PhResult<Option<(DeclarationId, Option<Selector>)>> {
+    let exact_selector = if variant_name(vm, descriptor).as_deref() == Some("Variant") {
+        let selector = vm
+            .decode_selector_value(vm.case_payload_at(descriptor, 1)?)
+            .ok_or_else(|| RuntimeError::Message("TypeDescriptor.Variant has an invalid selector".into()))?;
+        Some(selector)
+    } else {
+        None
+    };
+    let root = if exact_selector.is_some() {
+        vm.case_payload_at(descriptor, 0)?
+    } else {
+        descriptor
+    };
+    let Some(class) = type_descriptor_surface_class(vm, root)? else {
+        return Ok(None);
+    };
+    let Some(stable) = vm.typing_registry.declaration_for_nominal(class).cloned() else {
+        return Ok(None);
+    };
+    let Some(module) = vm.typing_registry.runtime_module_identity(&stable.module).cloned() else {
+        return Ok(None);
+    };
+    let [name] = stable.path.as_ref() else {
+        return Err(RuntimeError::Internal("structural reflection declaration path is not singular".into()).into());
+    };
+    Ok(Some((DeclarationId::new(module, name.clone()), exact_selector)))
+}
+
+fn structural_type_values(
+    vm: &mut VM,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    ids: impl IntoIterator<Item = TypeId>,
+) -> PhResult<std::collections::HashMap<TypeId, Value>> {
+    let mut unique = ids.into_iter().collect::<Vec<_>>();
+    unique.sort_unstable();
+    unique.dedup();
+    if unique.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+
+    let mut overlay = vm.runtime_typing_context.overlay.clone();
+    let handles = {
+        let adapter = RuntimeTypes::from_snapshot(&vm.runtime_typing_context, &vm.typing_registry, Some(snapshot));
+        unique
+            .iter()
+            .map(|id| {
+                adapter
+                    .to_runtime_type_ref(&mut overlay, *id)
+                    .ok_or_else(|| RuntimeError::Message(format!("structural reflection cannot reify symbolic type {id:?}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    vm.runtime_typing_context.overlay = overlay.clone();
+
+    let context_class = vm
+        .universe
+        .typing_classes
+        .get("TypingContext")
+        .ok_or_else(|| RuntimeError::Internal("TypingContext class is not bootstrapped".into()))?;
+    let descriptor_class = vm
+        .universe
+        .typing_classes
+        .get("TypeDescriptor")
+        .ok_or_else(|| RuntimeError::Internal("TypeDescriptor typing class is not bootstrapped".into()))?;
+    let mut context_data: TypingContextData = vm.runtime_typing_context.clone();
+    context_data.overlay = overlay;
+    let context = vm.heap.alloc(Object::Typing(Box::new(TypingObject {
+        class: context_class,
+        payload: TypingPayload::Context(context_data),
+    })));
+    let rooted = vm.stack.len();
+    vm.stack.push(Value::obj(context));
+    let result = (|| -> PhResult<std::collections::HashMap<TypeId, Value>> {
+        let mut values = std::collections::HashMap::with_capacity(unique.len());
+        for (id, handle) in unique.into_iter().zip(handles) {
+            let value = crate::typing::reify::reify_type_form(context, handle, &vm.typing_registry, &mut vm.heap, descriptor_class)?;
+            vm.stack.push(value);
+            values.insert(id, value);
+        }
+        Ok(values)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn structural_closed_tail(vm: &mut VM) -> PhResult<Value> {
+    construct_variant(vm, &universe_declaration(&["reflect", "structural"], "OrderedTail"), "Closed", Vec::new()).map_err(Into::into)
+}
+
+fn structural_ordered_shape(
+    vm: &mut VM,
+    fields: impl IntoIterator<Item = (Option<Box<str>>, TypeId)>,
+    types: &std::collections::HashMap<TypeId, Value>,
+) -> PhResult<Value> {
+    let fields = fields.into_iter().collect::<Vec<_>>();
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let mut positionals = Vec::new();
+        let mut labeled = Vec::new();
+        for (label, ty) in fields {
+            let value = *types
+                .get(&ty)
+                .ok_or_else(|| RuntimeError::Internal("structural reflected type was not pre-reified".into()))?;
+            vm.stack.push(value);
+            match label {
+                Some(label) => labeled.push((vm.get_or_intern(&label), value)),
+                None => positionals.push(value),
+            }
+        }
+        let entries = crate::product::finish_pack_value(vm, positionals, labeled)?;
+        vm.stack.push(entries);
+        let positional_tail = structural_closed_tail(vm)?;
+        vm.stack.push(positional_tail);
+        let labeled_tail = structural_closed_tail(vm)?;
+        vm.stack.push(labeled_tail);
+        let ordered = vm.construct_registered_data_named(
+            &universe_declaration(&["reflect", "structural"], "OrderedShape"),
+            [("entries", entries), ("positionalTail", positional_tail), ("labeledTail", labeled_tail)],
+        )?;
+        vm.stack.push(ordered);
+        Ok(construct_variant(
+            vm,
+            &universe_declaration(&["reflect", "structural"], "ProductShape"),
+            "Ordered",
+            vec![ordered],
+        )?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn structural_unordered_shape(
+    vm: &mut VM,
+    fields: impl IntoIterator<Item = (Box<str>, TypeId)>,
+    types: &std::collections::HashMap<TypeId, Value>,
+) -> PhResult<Value> {
+    let fields = fields.into_iter().collect::<Vec<_>>();
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let presence_owner = universe_declaration(&["reflect", "structural"], "Presence");
+        let field_info_owner = universe_declaration(&["reflect", "structural"], "FieldInfo");
+        let mut fixed = Vec::with_capacity(fields.len());
+        for (name, ty) in fields {
+            let value_type = *types
+                .get(&ty)
+                .ok_or_else(|| RuntimeError::Internal("structural reflected type was not pre-reified".into()))?;
+            vm.stack.push(value_type);
+            let required = construct_variant(vm, &presence_owner, "Required", Vec::new())?;
+            vm.stack.push(required);
+            let info = vm.construct_registered_data_named(&field_info_owner, [("valueType", value_type), ("presence", required)])?;
+            vm.stack.push(info);
+            fixed.push((telos_semantic::FieldKey::symbol(name.as_ref()), info));
+        }
+        let fixed_fields = crate::product::finish_record(vm, fixed).map_err(|error| crate::product::runtime_error(vm, "Structural field", error))?;
+        vm.stack.push(fixed_fields);
+        let tail = construct_variant(vm, &universe_declaration(&["reflect", "structural"], "UnorderedTail"), "Closed", Vec::new())?;
+        vm.stack.push(tail);
+        let unordered = vm.construct_registered_data_named(
+            &universe_declaration(&["reflect", "structural"], "UnorderedShape"),
+            [("fields", fixed_fields), ("tail", tail)],
+        )?;
+        vm.stack.push(unordered);
+        Ok(construct_variant(
+            vm,
+            &universe_declaration(&["reflect", "structural"], "ProductShape"),
+            "Unordered",
+            vec![unordered],
+        )?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn structural_product_observation(vm: &mut VM, shape: Value, ordered: bool) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    vm.stack.push(shape);
+    let result = (|| -> PhResult<Value> {
+        let kind = construct_variant(
+            vm,
+            &universe_declaration(&["reflect", "structural"], "ProductKind"),
+            if ordered { "Ordered" } else { "Unordered" },
+            Vec::new(),
+        )?;
+        vm.stack.push(kind);
+        Ok(construct_variant(
+            vm,
+            &universe_declaration(&["reflect", "structural"], "StructuralObservation"),
+            "Product",
+            vec![kind, shape],
+        )?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn structural_non_structural(vm: &mut VM) -> PhResult<Value> {
+    construct_variant(
+        vm,
+        &universe_declaration(&["reflect", "structural"], "StructuralObservation"),
+        "NonStructural",
+        Vec::new(),
+    )
+    .map_err(Into::into)
+}
+
+/// Viewer-scoped one-level structural product/sum observation.
+#[telos_native_macros::primitive(TypeDescriptor, "structural(viewedFrom)")]
+pub fn type_descriptor_structural(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let viewer_arg = *args.first().ok_or(RuntimeError::Arity {
+        signature: "TypeDescriptor#structural(viewedFrom:)",
+        expected: 1,
+        found: args.len(),
+    })?;
+    let viewer = viewer_origin_from_arg(vm, viewer_arg)?;
+    let Some((owner, exact_selector)) = structural_owner_for_descriptor(vm, *receiver)? else {
+        return structural_non_structural(vm);
+    };
+    let Some(snapshot) = structural_snapshot_for_owner(vm, &owner) else {
+        return structural_non_structural(vm);
+    };
+
+    if let Some(info) = snapshot.enum_semantics.enum_info(&owner) {
+        if let Some(selector) = exact_selector {
+            let variant_id = VariantId::new(owner.clone(), selector);
+            let Some(case) = snapshot.enum_semantics.variant_info(&variant_id) else {
+                return structural_non_structural(vm);
+            };
+            if !structural_visibility_visible(vm, case.visibility.name, &owner.module, viewer)
+                || !structural_visibility_visible(vm, case.visibility.payload, &owner.module, viewer)
+            {
+                return structural_non_structural(vm);
+            }
+            let fields = case
+                .projected_fields()
+                .map(|(_, field)| {
+                    field
+                        .declared_type
+                        .canonical_type()
+                        .map(|ty| (field.external_label.clone(), ty))
+                        .ok_or_else(|| RuntimeError::Message("structural variant field type is not reifiable".into()))
+                })
+                .collect::<Result<Vec<_>, RuntimeError>>()?;
+            let type_values = structural_type_values(vm, &snapshot, fields.iter().map(|(_, ty)| *ty))?;
+            let rooted = vm.stack.len();
+            vm.stack.extend(type_values.values().copied());
+            let shape = structural_ordered_shape(vm, fields, &type_values)?;
+            let result = structural_product_observation(vm, shape, true);
+            vm.stack.truncate(rooted);
+            return result;
+        }
+
+        let visible_variants = info
+            .variants
+            .iter()
+            .filter_map(|variant| snapshot.enum_semantics.variant_info(variant))
+            .filter(|variant| structural_visibility_visible(vm, variant.visibility.name, &owner.module, viewer))
+            .cloned()
+            .collect::<Vec<_>>();
+        let requirements = snapshot
+            .enum_requirements
+            .requirements
+            .get(&owner)
+            .map(|rows| rows.as_ref())
+            .unwrap_or(&[])
+            .iter()
+            .filter(|requirement| requirement.id.selector.kind == SelectorKind::Getter)
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let mut type_ids = Vec::new();
+        for requirement in &requirements {
+            type_ids.push(
+                requirement
+                    .signature
+                    .declared_return
+                    .canonical_type()
+                    .ok_or_else(|| RuntimeError::Message("structural requirement type is not reifiable".into()))?,
+            );
+        }
+        for variant in &visible_variants {
+            if structural_visibility_visible(vm, variant.visibility.payload, &owner.module, viewer) {
+                for (_, field) in variant.projected_fields() {
+                    type_ids.push(
+                        field
+                            .declared_type
+                            .canonical_type()
+                            .ok_or_else(|| RuntimeError::Message("structural variant field type is not reifiable".into()))?,
+                    );
+                }
+            }
+        }
+        let type_values = structural_type_values(vm, &snapshot, type_ids)?;
+        let rooted = vm.stack.len();
+        vm.stack.extend(type_values.values().copied());
+        let result = (|| -> PhResult<Value> {
+            let requirement_owner = universe_declaration(&["reflect", "structural"], "StructuralRequirement");
+            let mut requirement_values = Vec::with_capacity(requirements.len());
+            for requirement in &requirements {
+                let ty = requirement.signature.declared_return.canonical_type().expect("prevalidated requirement type");
+                let name = requirement
+                    .id
+                    .selector
+                    .name()
+                    .ok_or_else(|| RuntimeError::Internal("getter requirement has no name".into()))?;
+                let name = Value::symbol(vm.get_or_intern(name));
+                let value = vm.construct_registered_data_named(
+                    &requirement_owner,
+                    [("name", name), ("valueType", *type_values.get(&ty).expect("pre-reified requirement type"))],
+                )?;
+                vm.stack.push(value);
+                requirement_values.push(value);
+            }
+            let requirement_pack = positional_pack(vm, requirement_values)?;
+            vm.stack.push(requirement_pack);
+
+            let variant_owner = universe_declaration(&["reflect", "structural"], "Variant");
+            let mut variant_values = Vec::with_capacity(visible_variants.len());
+            for variant in &visible_variants {
+                let shape = if structural_visibility_visible(vm, variant.visibility.payload, &owner.module, viewer) {
+                    let fields = variant
+                        .projected_fields()
+                        .map(|(_, field)| {
+                            (
+                                field.external_label.clone(),
+                                field.declared_type.canonical_type().expect("prevalidated variant field type"),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    structural_ordered_shape(vm, fields, &type_values)?
+                } else {
+                    structural_ordered_shape(vm, std::iter::empty(), &type_values)?
+                };
+                vm.stack.push(shape);
+                let name = variant
+                    .id
+                    .selector
+                    .name()
+                    .ok_or_else(|| RuntimeError::Internal("variant selector has no name".into()))?;
+                let name = Value::symbol(vm.get_or_intern(name));
+                let value = vm.construct_registered_data_named(&variant_owner, [("name", name), ("shape", shape)])?;
+                vm.stack.push(value);
+                variant_values.push(value);
+            }
+            let variants_pack = positional_pack(vm, variant_values)?;
+            vm.stack.push(variants_pack);
+            Ok(construct_variant(
+                vm,
+                &universe_declaration(&["reflect", "structural"], "StructuralObservation"),
+                "Sum",
+                vec![requirement_pack, variants_pack],
+            )?)
+        })();
+        vm.stack.truncate(rooted);
+        return result;
+    }
+
+    if let Some(info) = snapshot.data_semantics.data_info(&owner) {
+        let components = info
+            .components
+            .iter()
+            .filter(|field| field.is_projectable())
+            .map(|field| {
+                field
+                    .declared_type
+                    .canonical_type()
+                    .map(|ty| (field.local_name.clone(), field.external_label.clone(), ty))
+                    .ok_or_else(|| RuntimeError::Message("structural data component type is not reifiable".into()))
+            })
+            .collect::<Result<Vec<_>, RuntimeError>>()?;
+        let type_values = structural_type_values(vm, &snapshot, components.iter().map(|(_, _, ty)| *ty))?;
+        let rooted = vm.stack.len();
+        vm.stack.extend(type_values.values().copied());
+        let result = match info.shape {
+            telos_semantic::data_semantics::DataShape::Tuple => {
+                let fields = components.into_iter().map(|(_, label, ty)| (label, ty));
+                let shape = structural_ordered_shape(vm, fields, &type_values)?;
+                structural_product_observation(vm, shape, true)
+            }
+            telos_semantic::data_semantics::DataShape::Record => {
+                let fields = components.into_iter().map(|(name, _, ty)| (name, ty));
+                let shape = structural_unordered_shape(vm, fields, &type_values)?;
+                structural_product_observation(vm, shape, false)
+            }
+        };
+        vm.stack.truncate(rooted);
+        return result;
+    }
+
+    structural_non_structural(vm)
+}
+
 /// Exact reified semantic type retained by a live value.
 ///
 /// Values with stable nominal identity or an exact retained specialization use
@@ -2583,9 +3003,9 @@ pub(crate) fn route_arm_environment_with_receiver(
     let spec = crate::typing::runtime_conformance::specialize_callable_environment(vm, arm, receiver_type, &[], false, context)?;
     let mut combined = spec.type_env;
     for (param, &ty) in parameters.into_iter().zip(generics.iter()) {
-        combined = combined.with_binding_checked(param, ty).ok_or_else(|| {
-            RuntimeError::Message(format!("{context}: fixed generic type argument conflicts with receiver owner specialization"))
-        })?;
+        combined = combined
+            .with_binding_checked(param, ty)
+            .ok_or_else(|| RuntimeError::Message(format!("{context}: fixed generic type argument conflicts with receiver owner specialization")))?;
     }
     Ok(vm.runtime_type_environments.intern(combined))
 }
@@ -3232,6 +3652,29 @@ fn storage_member_visible_to(
     origin_allowed(None, viewer_origin) && origin_allowed(caller_authority.0, caller_authority.1)
 }
 
+/// Slot-only components have no behavioral projection. Their declaration
+/// metadata is descriptive private state, subject to the same two-authority
+/// intersection as private storage metadata. The original component index
+/// is retained for authorized attribute identity, not renumbered.
+fn data_component_metadata_visible_to(
+    vm: &VM,
+    component: &crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec,
+    owner_class: Option<ClassId>,
+    owner_origin: RuntimeAccessOrigin,
+    viewer_origin: RuntimeAccessOrigin,
+    caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+) -> bool {
+    !component.name.as_deref().is_some_and(|name| name.starts_with('_'))
+        || storage_member_visible_to(
+            vm,
+            telos_common::modifier::Visibility::Private,
+            owner_class,
+            owner_origin,
+            viewer_origin,
+            caller_authority,
+        )
+}
+
 fn reify_declared_logical_type(vm: &mut VM, recipe: Option<crate::typing::RuntimeTypeRecipe>) -> PhResult<Value> {
     let Some(recipe) = recipe else {
         return Ok(construct_variant(
@@ -3368,6 +3811,9 @@ pub(crate) fn build_declaration_metadata_for_constructor(
             let target_owner = attribute_declaration("AttributeTargetDescriptor");
             let none_val = vm.none_value();
             for comp in spec.components.iter() {
+                if !data_component_metadata_visible_to(vm, comp, owner_class, owner_origin, viewer_origin, caller_authority) {
+                    continue;
+                }
                 let comp_key = vm.get_or_intern(&format!("c:{}", comp.source_index));
                 let raw_comp_attrs = owner_class
                     .and_then(|cls| vm.heap.class(cls).data_component_attributes.get(&comp_key).cloned())
@@ -3431,6 +3877,9 @@ pub(crate) fn build_declaration_metadata_for_constructor(
 
                 let mut var_comp_vals = Vec::with_capacity(variant.components.len());
                 for comp in variant.components.iter() {
+                    if !data_component_metadata_visible_to(vm, comp, owner_class, owner_origin, viewer_origin, caller_authority) {
+                        continue;
+                    }
                     let comp_attrs_pack = positional_pack(vm, Vec::new())?;
                     vm.stack.push(comp_attrs_pack);
                     let comp_apps_pack = positional_pack(vm, Vec::new())?;
@@ -3567,6 +4016,39 @@ mod tests {
     use crate::heap::{Object, lookup_method_in_hierarchy};
     use crate::value::Value;
     use crate::vm::VM;
+
+    #[test]
+    fn slot_only_component_metadata_requires_both_viewer_and_caller_authority() {
+        use crate::method::RuntimeAccessOrigin;
+        use crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec;
+
+        let mut vm = VM::new_native();
+        let owner = vm.create_module("owner", "owner");
+        let foreign = vm.create_module("foreign", "foreign");
+        let local = RuntimeAccessOrigin {
+            module: Some(owner),
+            ..RuntimeAccessOrigin::none()
+        };
+        let other = RuntimeAccessOrigin {
+            module: Some(foreign),
+            ..RuntimeAccessOrigin::none()
+        };
+        let mut component = DataComponentReflectionLoweringSpec {
+            source_index: 1,
+            name: Some("_secret".into()),
+            logical_type: None,
+            applications: Box::new([]),
+        };
+        let visible = |component: &DataComponentReflectionLoweringSpec, viewer, caller| {
+            super::data_component_metadata_visible_to(&vm, component, None, local, viewer, (None, caller))
+        };
+        assert!(visible(&component, local, local));
+        assert!(!visible(&component, other, local));
+        assert!(!visible(&component, local, other));
+        assert!(!visible(&component, other, other));
+        component.name = Some("visible".into());
+        assert!(visible(&component, other, other));
+    }
 
     #[test]
     fn dynamic_method_reflects_its_captured_route_and_kind() {

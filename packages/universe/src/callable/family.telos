@@ -14,6 +14,16 @@ export primitive class Family<+P> is Function
   /// Canonical selector-domain specification acquired by this family.
   native spec -> FamilySpec
 
+  /// Forms a new live capability restricted to Q's required closed surface.
+  ///
+  /// Restriction never reacquires behavior from the hidden receiver. The
+  /// compiler certifies coverage from P and attaches the effective selector
+  /// scope to this exact call site; the VM authenticates non-expansion against
+  /// the Family's retained acquisition inventory.
+  native restrict<Q>() -> Family<Q::Closed>
+    where Q |= Protocol,
+          P <: Q::Requirements::Open
+
   /// Canonical selector identifying this method family.
   native selector -> Selector
 

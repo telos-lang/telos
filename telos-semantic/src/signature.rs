@@ -348,11 +348,7 @@ impl CallableDeclarationContract {
 
     /// Projects this declaration contract into an effective caller-facing
     /// signature by supplying body-derived validation and inferred return.
-    pub fn to_effective_signature(
-        &self,
-        return_validation: ReturnContractValidation,
-        inferred_return: Option<TypeKnowledge>,
-    ) -> CallableSemanticSignature {
+    pub fn to_effective_signature(&self, return_validation: ReturnContractValidation, inferred_return: Option<TypeKnowledge>) -> CallableSemanticSignature {
         CallableSemanticSignature {
             callable: self.callable.clone(),
             owner: self.owner.clone(),
@@ -722,8 +718,7 @@ impl CallableSemanticSignature {
     }
 
     pub fn is_complete(&self) -> bool {
-        self.parameters.iter().all(|parameter| parameter.declared_type.is_known())
-            && self.declared_return.is_known()
+        self.parameters.iter().all(|parameter| parameter.declared_type.is_known()) && self.declared_return.is_known()
     }
 
     /// Compares the declaration-owned callable contract while ignoring
@@ -820,19 +815,31 @@ impl CallableSemanticSignature {
 }
 
 /// Whether a source `native` declaration differs from its native row only by
-/// member-level constraints over owner parameters.
+/// additional generic constraints over an otherwise identical generic domain.
 ///
-/// A native row without generics accepts every receiver of its owner. A source
-/// declaration such as `native hash -> Int where V |= Hash` introduces no
-/// callable type parameters; its constraints only restrict which applied
-/// receivers may call the member. Narrowing the callers of a broader native
-/// implementation is sound, so the source contract is accepted.
+/// Native implementations may deliberately accept a broader domain than the
+/// source API exposes. This covers both owner-parameter constraints such as
+/// `where V |= Hash` and callable-owned parameters such as `restrict<Q>()`
+/// whose source contract additionally requires `Q |= Protocol`. The source is
+/// allowed to narrow that domain, but it may not add/remove/reorder parameters
+/// or alter their kinds, variance, or modes.
 fn source_only_narrows_unconstrained_native(
     source: Option<&crate::types::parameter::GenericSignature>,
     native: Option<&crate::types::parameter::GenericSignature>,
 ) -> bool {
-    let native_is_unconstrained = native.is_none_or(|native| native.parameters.is_empty() && native.constraints.is_empty());
-    native_is_unconstrained && source.is_some_and(|source| source.parameters.is_empty())
+    let Some(source) = source else {
+        return false;
+    };
+    let Some(native) = native else {
+        return source.parameters.is_empty();
+    };
+    if !native.constraints.is_empty() {
+        return false;
+    }
+    let mut narrowed = source.clone();
+    narrowed.constraints = Box::new([]);
+    narrowed.constraint_shapes = Box::new([]);
+    narrowed == *native
 }
 
 fn native_parameter_contract_matches(source: &ParameterContract, native: &ParameterContract, store: Option<&crate::types::store::TypeStore>) -> bool {
@@ -1151,7 +1158,10 @@ impl<T: CallableTableEntry> CallableIndexedTable<T> {
             if callable.side != DispatchSide::Instance {
                 return None;
             }
-            let declared = CallableId { side: DispatchSide::Class, ..callable.clone() };
+            let declared = CallableId {
+                side: DispatchSide::Class,
+                ..callable.clone()
+            };
             self.get(&declared).filter(|entry| entry.is_constructor_entry())
         })
     }
@@ -1239,9 +1249,11 @@ impl<T: CallableTableEntry> CallableIndexedTable<T> {
     }
 
     pub fn iter_local(&self) -> impl Iterator<Item = (&CallableId, &T)> {
-        self.by_id
-            .iter()
-            .chain(self.frozen.iter().flat_map(|frozen| frozen.entries.iter().map(|entry| (entry.callable_id(), entry))))
+        self.by_id.iter().chain(
+            self.frozen
+                .iter()
+                .flat_map(|frozen| frozen.entries.iter().map(|entry| (entry.callable_id(), entry))),
+        )
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&CallableId, &T)> {

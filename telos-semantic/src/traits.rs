@@ -127,10 +127,9 @@ impl TraitRef {
             let mut preceding = crate::types::substitution::TypeSubstitution::new();
             for (index, (&parameter, &identity_argument)) in signature.parameters.iter().zip(arguments.iter()).enumerate() {
                 let parameter_data = store.type_parameter(parameter).clone();
-                let classifier = parameter_data
-                    .value_classifier
-                    .unwrap_or_else(|| store.classifier_of_kind(parameter_data.kind));
-                let classifier = preceding.try_apply(store, classifier)
+                let classifier = parameter_data.value_classifier.unwrap_or_else(|| store.classifier_of_kind(parameter_data.kind));
+                let classifier = preceding
+                    .try_apply(store, classifier)
                     .map_err(|_| TraitRefFormationError::ConstraintNotCanonical { index })?;
                 let argument = trait_argument_for_parameter(store, parameter, identity_argument);
                 match argument_fits(store, hierarchy, argument, classifier) {
@@ -779,7 +778,7 @@ fn type_mentions_self(store: &TypeStore, ty: TypeId) -> bool {
                     _ => None,
                 }));
             }
-            TypeData::Union(members) => pending.extend(members.iter().copied()),
+            TypeData::Union(members) | TypeData::Intersection(members) => pending.extend(members.iter().copied()),
             TypeData::Tuple(tuple) => pending.extend(tuple.elements.iter().map(|element| element.ty)),
             TypeData::Callable(callable) => {
                 pending.extend(callable.parameters.iter().map(|parameter| parameter.ty));
@@ -823,7 +822,7 @@ pub(crate) fn existential_trait_declarations(store: &TypeStore, ty: TypeId) -> V
                     _ => None,
                 }));
             }
-            TypeData::Union(members) => pending.extend(members.iter().copied()),
+            TypeData::Union(members) | TypeData::Intersection(members) => pending.extend(members.iter().copied()),
             TypeData::Tuple(tuple) => pending.extend(tuple.elements.iter().map(|element| element.ty)),
             TypeData::Callable(callable) => {
                 pending.extend(callable.parameters.iter().map(|parameter| parameter.ty));
@@ -1493,6 +1492,34 @@ mod supertrait_overlay_tests {
             &[TraitRef::new(parent_id, Vec::new())]
         );
     }
+
+    #[test]
+    fn type_mentions_self_traverses_intersection_members() {
+        use crate::types::parameter::{SelfRole, SelfTypeTerm};
+
+        let mut store = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Owner".into());
+        let self_ty = store.self_type(SelfTypeTerm {
+            owner,
+            side: DispatchSide::Instance,
+            role: SelfRole::InstanceType,
+        });
+        let other = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Other".into()));
+        let intersection = store.intersection(&[self_ty, other]);
+
+        assert!(type_mentions_self(&store, intersection));
+    }
+
+    #[test]
+    fn existential_trait_declarations_traverse_intersection_members() {
+        let mut store = TypeStore::new();
+        let trait_id = DeclarationId::new(ModuleId::universe_root(), "Capability".into());
+        let existential = store.existential(TraitRef::new(trait_id.clone(), Vec::<TypeId>::new().into_boxed_slice()), std::iter::empty());
+        let other = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Other".into()));
+        let intersection = store.intersection(&[existential, other]);
+
+        assert_eq!(existential_trait_declarations(&store, intersection), vec![trait_id]);
+    }
 }
 
 fn trait_property_signature(
@@ -1575,12 +1602,7 @@ fn trait_argument_for_parameter(store: &TypeStore, parameter: TypeParameterId, a
     }
 }
 
-fn bind_trait_argument(
-    substitution: &mut crate::types::substitution::TypeSubstitution,
-    store: &TypeStore,
-    parameter: TypeParameterId,
-    argument: TypeId,
-) {
+fn bind_trait_argument(substitution: &mut crate::types::substitution::TypeSubstitution, store: &TypeStore, parameter: TypeParameterId, argument: TypeId) {
     substitution.bind_classified_term(store, parameter, argument);
 }
 
@@ -1656,7 +1678,7 @@ fn type_contains_self(store: &TypeStore, ty: TypeId) -> bool {
             type_contains_self(store, *origin) || arguments.iter().any(|arg| arg.as_type_id().is_some_and(|arg| type_contains_self(store, arg)))
         }
         crate::types::store::TypeData::ExactCase { enum_type, .. } => type_contains_self(store, *enum_type),
-        crate::types::store::TypeData::Union(types) => types.iter().any(|&t| type_contains_self(store, t)),
+        crate::types::store::TypeData::Union(types) | crate::types::store::TypeData::Intersection(types) => types.iter().any(|&t| type_contains_self(store, t)),
         crate::types::store::TypeData::Tuple(elems) => elems.elements.iter().any(|e| type_contains_self(store, e.ty)),
         crate::types::store::TypeData::Callable(c) => type_contains_self(store, c.return_type) || c.parameters.iter().any(|p| type_contains_self(store, p.ty)),
         _ => false,

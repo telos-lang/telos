@@ -26,6 +26,12 @@ export trait Behavioral {
 }
 
 /// Compiler-derived for protocol forms and surface rows.
+///
+/// The compiler owns Closed, Open and Requirements as intrinsic projections:
+/// Closed closes the extension tail, Open replaces it with an anonymous open
+/// tail, and Requirements removes optional exact/rest entries without changing
+/// the tail. These are not ordinary associated-type witness requirements.
+/// The intrinsic trait source spelling is not yet supported.
 export trait Protocol {}
 
 /// Compiler-derived monomorphic callable shape with one argument pack and result type.
@@ -107,6 +113,18 @@ export type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> = S::MapAr
 
 /// Viewer-relative instance behavioral surface of `T`.
 export type SurfaceOf<T> = T::Surface
+
+/// Replaces the extension tail of an already formed protocol.
+export type OpenSurface<S> = S::Open
+
+/// Removes optional entries from an already formed protocol.
+export type RequirementsSurface<S> = S::Requirements
+
+/// Opens the viewer-relative surface of a behavior-bearing type.
+export type OpenOf<T> = T::Surface::Open
+
+/// Retains required entries of a viewer-relative surface.
+export type RequirementsOf<T> = T::Surface::Requirements
 
 /// Viewer-relative associated (`::`) callable surface of `T`.
 export type AssociatedSurfaceOf<T> = T::Associated

@@ -1082,9 +1082,7 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
-            if (is_checked_site || is_source_closure)
-                && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
-            {
+            if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
                 let receiver_ty = crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver);
                 let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
@@ -1698,6 +1696,7 @@ impl VM {
                 pattern: authority.pattern,
                 members: authority.members,
                 trait_dispatch: authority.trait_dispatch,
+                restricted_scope: None,
             });
             self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
             self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
@@ -1708,6 +1707,7 @@ impl VM {
             }
         });
         let family = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+            restricted_scope: None,
             receiver: bound_receiver,
             spec: unbound.spec,
             exact_authority: unbound.exact_authority,
@@ -2570,10 +2570,138 @@ impl VM {
             pattern,
             members,
             trait_dispatch,
+            restricted_scope: None,
         });
         self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
         self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
         Ok(crate::heap::PatternFamilyAuthority { lease, access, origin })
+    }
+
+    /// Compiler-certified restriction evidence attached to the exact send
+    /// currently executing a primitive Family restriction gateway.
+    pub(crate) fn family_restriction_site(&self) -> Option<std::sync::Arc<crate::chunk::ExecutableFamilyRestrictionSpec>> {
+        let frame = self.frames.last()?;
+        let closure = self.heap.closure(frame.closure);
+        closure.callable.chunk.family_restriction_site_at(frame.ip.checked_sub(1)?).cloned()
+    }
+
+    fn active_native_type_environment(&self) -> crate::typing::RuntimeTypeEnvironment {
+        let environment = self
+            .native_method_contexts
+            .last()
+            .map(|context| context.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        self.runtime_type_environments
+            .get(environment)
+            .cloned()
+            .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()))
+    }
+
+    /// Resolves the effective scope authorized by one compiler-certified
+    /// restriction site. Ground sites carry an explicit domain; generic sites
+    /// carry a protocol type recipe whose required exact selectors are derived
+    /// only after the caller's runtime type environment has been instantiated.
+    pub(crate) fn family_restriction_scope(&mut self, spec: &crate::chunk::ExecutableFamilyRestrictionSpec) -> PhResult<telos_common::selector::SelectorScope> {
+        let Some(scope_type) = spec.scope_type else {
+            return Ok(spec.scope.clone());
+        };
+        let environment = self.active_native_type_environment();
+        let protocol = crate::typing::instantiate_ground_type_recipe(scope_type, &environment, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| RuntimeError::NotAllowed("Family restriction protocol specialization is unavailable".into()))?;
+        crate::typing::environment::confined_runtime_protocol_scope(
+            protocol,
+            &self.runtime_typing_context,
+            &self.typing_registry,
+        )
+        .ok_or_else(|| {
+            RuntimeError::NotAllowed(
+                "Family restriction protocol requires symbolic-rest, recursive, or optional/rest coverage not yet representable by certified runtime scope evidence"
+                    .into(),
+            )
+            .into()
+        })
+    }
+
+    /// Retains the certified restricted Family result identity without
+    /// reconstructing capability authority from the runtime protocol argument.
+    /// Ground sites carry a closed recipe; generic wrappers carry a template
+    /// over their resolved native call environment.
+    pub(crate) fn retain_family_restriction_result_type(&mut self, value: Value, spec: &crate::chunk::ExecutableFamilyRestrictionSpec) -> PhResult<()> {
+        let environment = self.active_native_type_environment();
+        let exact = crate::typing::instantiate_ground_type_recipe(spec.result_type, &environment, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| RuntimeError::Internal("Family restriction result specialization is unavailable".into()))?;
+        self.retain_value_runtime_type(value, exact);
+        Ok(())
+    }
+
+    /// Constructs a restricted live Family from already-certified selector
+    /// domains. The caller must prove route compatibility separately; this
+    /// boundary authenticates only non-expansion of the acquired authority.
+    /// It does not look up the receiver or acquire fresh operation grants.
+    ///
+    /// This is internal until the nominal Family<P> and complete scope
+    /// reflection/materialization contracts are available.
+    #[allow(dead_code)]
+    pub(crate) fn restrict_acquired_family(&mut self, id: ObjRef, requested: telos_common::selector::SelectorScope) -> PhResult<Value> {
+        use telos_common::selector::{Selector, SelectorDomain, SelectorScope};
+        let Object::Family(family) = self.heap.get(id) else {
+            return Err(RuntimeError::NotAllowed("restriction requires a bound live Family".into()).into());
+        };
+        let mut family = family.clone();
+        let denied = || RuntimeError::NotAllowed("Family restriction exceeds its acquired operation scope".into());
+        if family.restricted_scope.as_ref().is_some_and(|scope| !scope.covers(&requested)) {
+            return Err(denied().into());
+        }
+        match family.spec {
+            crate::heap::FamilySpec::Exact(symbol) => {
+                if family.exact_authority.is_none_or(|authority| authority.selector != symbol) {
+                    return Err(denied().into());
+                }
+                let selector = Selector::try_decode_exact(self.resolve_symbol(symbol)).map_err(|error| RuntimeError::Internal(error.to_string()))?;
+                if !SelectorScope::new(vec![SelectorDomain::exact(selector)]).covers(&requested) {
+                    return Err(denied().into());
+                }
+            }
+            crate::heap::FamilySpec::Pattern(pattern_id) => {
+                let Some(authority) = family.pattern_authority.as_ref() else {
+                    return Err(denied().into());
+                };
+                let pattern = &self.heap.selector_pattern(pattern_id).pattern;
+                if &authority.lease.pattern != pattern
+                    || requested
+                        .domains()
+                        .iter()
+                        .any(|domain| !domain.is_within_pattern(pattern) || !authority.lease.members.iter().any(|member| member.domain.covers(domain)))
+                {
+                    return Err(denied().into());
+                }
+            }
+        }
+        let requested = std::sync::Arc::new(requested);
+        family.restricted_scope = Some(requested.clone());
+        if let Some(authority) = &mut family.pattern_authority {
+            let original = &authority.lease;
+            // Retain the acquisition witness indices and original routing
+            // inventory, but register a lease only for the effective scope.
+            // The original Family continues to own its unchanged lease.
+            let lease = std::sync::Arc::new(crate::heap::PatternFamilyPublicationLease {
+                target_class: original.target_class,
+                pattern: original.pattern.clone(),
+                members: original.members.clone(),
+                trait_dispatch: original.trait_dispatch.clone(),
+                restricted_scope: Some(requested),
+            });
+            self.family_publication_leases.retain(|lease| lease.strong_count() != 0);
+            self.family_publication_leases.push(std::sync::Arc::downgrade(&lease));
+            authority.lease = lease;
+        }
+        // A restricted exact shape may still activate a rest witness with a
+        // different minimum selector. Never change that witness's key.
+        let depth = self.temp_root_depth();
+        self.push_temp_root(Value::obj(id));
+        let result = Value::obj(self.heap.alloc(Object::Family(family)));
+        self.truncate_temp_roots(depth);
+        Ok(result)
     }
 
     #[allow(unused)]
@@ -2638,6 +2766,9 @@ impl VM {
                 .into());
             }
         };
+        if family.restricted_scope.as_ref().is_some_and(|scope| scope.domains().is_empty()) {
+            return Err(RuntimeError::NotAllowed("Family activation exceeds its restricted operation scope".into()).into());
+        }
         let labels = view.labels();
         let selector = match family.spec {
             crate::heap::FamilySpec::Exact(selector) => {
@@ -2742,6 +2873,18 @@ impl VM {
                         }
                     };
                     let structural = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+                    if let Some(scope) = &family.restricted_scope {
+                        if let Some(exact) = scope.single_exact() {
+                            return Err(RuntimeError::selector_pattern_mismatch(
+                                telos_common::selector::SelectorPattern::exact(exact),
+                                structural,
+                                Value::obj(family_id),
+                                family.receiver,
+                            )
+                            .into());
+                        }
+                        return Err(RuntimeError::NotAllowed("Family activation exceeds its restricted operation scope".into()).into());
+                    }
                     return Err(RuntimeError::selector_pattern_mismatch(pattern, structural, Value::obj(family_id), family.receiver).into());
                 }
 
@@ -2780,6 +2923,22 @@ impl VM {
                 }
             }
         };
+        if let Some(scope) = &family.restricted_scope {
+            let structural =
+                telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)).map_err(|error| RuntimeError::Internal(error.to_string()))?;
+            if !scope.contains(&structural) {
+                if let Some(exact) = scope.single_exact() {
+                    return Err(RuntimeError::selector_pattern_mismatch(
+                        telos_common::selector::SelectorPattern::exact(exact),
+                        structural,
+                        Value::obj(family_id),
+                        family.receiver,
+                    )
+                    .into());
+                }
+                return Err(RuntimeError::NotAllowed("Family activation exceeds its restricted operation scope".into()).into());
+            }
+        }
         // Shape validation precedes use of the retained grant. Root the
         // capability itself until the selected activation has taken ownership.
         let (authority, acquired_selector, acquired_member) = if let Some(pattern) = &family.pattern_authority {
@@ -4256,6 +4415,7 @@ mod tests {
             let method = vm.heap.alloc(Object::Method(Box::new(method)));
             vm.install_method_binding(acquisition_owner, selector, method).unwrap();
             let family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
+                restricted_scope: None,
                 receiver,
                 spec: FamilySpec::Exact(selector),
                 exact_authority: Some(crate::heap::ExactFamilyAuthority {
@@ -4279,6 +4439,122 @@ mod tests {
     }
 
     #[test]
+    fn restricted_family_scope_preserves_acquisition_and_rejects_widening() {
+        use telos_common::selector::{Selector, SelectorDomain, SelectorPattern, SelectorScope};
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
+        let mut vm = VM::new_kernel();
+        let class = vm.heap.alloc_class(ClassObject::bare("RestrictedScope"));
+        let receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, 0))));
+        let decl = DeclarationId::new(ModuleId::universe_root(), "RestrictedScope".into());
+        let getter = Selector::try_decode_exact("route").unwrap();
+        let method = Selector::try_decode_exact("route()").unwrap();
+        let getter_sym = vm.get_or_intern(&getter.encode());
+        let method_sym = vm.get_or_intern(&method.encode());
+        for (symbol, kind) in [(getter_sym, SignatureKind::Getter), (method_sym, SignatureKind::Method(0))] {
+            let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_primitive(
+                Signature::new(symbol, kind, 0),
+                |_, _, _| Ok(Value::int(42)),
+                class,
+            ))));
+            vm.install_method_binding(class, symbol, method).unwrap();
+        }
+        let pattern = SelectorPattern::named("route", telos_common::selector::SelectorKindPattern::AnyNamed, vec![], vec![], true).unwrap();
+        let pattern_id = vm.alloc_selector_pattern(pattern.clone());
+        let members = [&getter, &method]
+            .into_iter()
+            .map(|selector| crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember {
+                callable: CallableId::new(decl.clone(), selector.clone(), DispatchSide::Instance),
+                domain: SelectorDomain::exact(selector.clone()),
+            })
+            .collect::<Vec<_>>();
+        let capture = vm.capture_dispatch_world();
+        let spec = FamilySpec::Pattern(pattern_id);
+        let grant = vm
+            .acquire_pattern_family_authority(receiver, spec, members.into(), &[], Box::new([]), &capture)
+            .unwrap();
+        let lease = grant.lease.clone();
+        let origin = crate::method::RuntimeAccessOrigin::none();
+        let source = vm.heap.alloc(Object::Family(FamilyObject {
+            restricted_scope: None,
+            receiver,
+            spec,
+            exact_authority: None,
+            pattern_authority: Some(grant),
+            conditional: Arc::from([]),
+            trait_dispatch: None,
+        }));
+        let scope = |selector: &Selector| SelectorScope::new(vec![SelectorDomain::exact(selector.clone())]);
+        let restricted = vm.restrict_acquired_family(source, scope(&getter)).unwrap();
+        let restricted_id = restricted.as_obj().unwrap();
+        assert_eq!(vm.heap.family(restricted_id).receiver, receiver);
+        let restricted_lease = &vm.heap.family(restricted_id).pattern_authority.as_ref().unwrap().lease;
+        assert!(!Arc::ptr_eq(restricted_lease, &lease));
+        assert!(Arc::ptr_eq(&restricted_lease.members, &lease.members));
+        assert!(restricted_lease.restricted_scope.as_ref().unwrap().contains(&getter));
+        assert!(!restricted_lease.restricted_scope.as_ref().unwrap().contains(&method));
+        assert!(lease.restricted_scope.is_none());
+        assert_eq!(
+            crate::primitive::family::family_selector(&mut vm, &restricted, &[]).unwrap(),
+            Value::symbol(getter_sym)
+        );
+        assert_eq!(crate::primitive::family::family_is_exact(&mut vm, &restricted, &[]).unwrap(), Value::bool(true));
+        assert!(vm.restrict_acquired_family(restricted_id, scope(&method)).is_err());
+        assert!(
+            vm.restrict_acquired_family(source, scope(&Selector::try_decode_exact("delete()").unwrap()))
+                .is_err()
+        );
+
+        vm.stack = vec![restricted];
+        let view = ArgumentView::ordinary_window(0, 0, Box::default(), None, origin);
+        assert_eq!(
+            vm.activate_family_with_kind(view, super::FamilyInvocationKind::Getter, Default::default())
+                .unwrap(),
+            CallOutcome::Returned(Value::int(42))
+        );
+        vm.stack = vec![restricted];
+        let view = ArgumentView::ordinary_window(0, 0, Box::default(), None, origin);
+        assert!(
+            vm.activate_family_with_kind(view, super::FamilyInvocationKind::Method, Default::default())
+                .is_err()
+        );
+
+        let empty = vm.restrict_acquired_family(restricted_id, SelectorScope::default()).unwrap();
+        vm.stack = vec![empty];
+        let view = ArgumentView::ordinary_window(0, 0, Box::default(), None, origin);
+        assert!(
+            vm.activate_family_with_kind(view, super::FamilyInvocationKind::Getter, Default::default())
+                .is_err()
+        );
+        assert!(vm.restrict_acquired_family(empty.as_obj().unwrap(), scope(&getter)).is_err());
+        assert!(crate::primitive::family::family_spec(&mut vm, &empty, &[]).is_err());
+        assert_eq!(crate::primitive::family::family_is_exact(&mut vm, &empty, &[]).unwrap(), Value::bool(false));
+
+        // Replacement of a retained route remains live, not a frozen Method.
+        let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_primitive(
+            Signature::new(getter_sym, SignatureKind::Getter, 0),
+            |_, _, _| Ok(Value::int(84)),
+            class,
+        ))));
+        vm.install_method_binding(class, getter_sym, replacement).unwrap();
+        vm.stack = vec![restricted];
+        let view = ArgumentView::ordinary_window(0, 0, Box::default(), None, origin);
+        assert_eq!(
+            vm.activate_family_with_kind(view, super::FamilyInvocationKind::Getter, Default::default())
+                .unwrap(),
+            CallOutcome::Returned(Value::int(84))
+        );
+
+        // Original value and its acquisition are immutable.
+        vm.stack = vec![Value::obj(source)];
+        let view = ArgumentView::ordinary_window(0, 0, Box::default(), None, origin);
+        assert_eq!(
+            vm.activate_family_with_kind(view, super::FamilyInvocationKind::Method, Default::default())
+                .unwrap(),
+            CallOutcome::Returned(Value::int(42))
+        );
+    }
+
+    #[test]
     fn family_set_tuple_forwards_labeled_indices_and_rhs_as_distinct_lanes() {
         let mut vm = VM::new();
         let owner = vm.universe.classes.object_class;
@@ -4295,6 +4571,7 @@ mod tests {
         vm.heap.class_mut(owner).add_method(selector, method);
         vm.publish_dispatch_class(owner);
         let family_id = vm.heap.alloc(Object::Family(FamilyObject {
+            restricted_scope: None,
             receiver,
             spec: FamilySpec::Exact(selector),
             exact_authority: None,
@@ -4315,6 +4592,7 @@ mod tests {
 
         let pattern = vm.alloc_selector_pattern(telos_common::selector::SelectorPattern::try_decode_pattern("[...]=(_)").expect("valid Family setter pattern"));
         let pattern_family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
+            restricted_scope: None,
             receiver,
             spec: FamilySpec::Pattern(pattern),
             exact_authority: None,

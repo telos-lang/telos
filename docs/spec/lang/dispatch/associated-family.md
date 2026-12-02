@@ -1,6 +1,6 @@
 # AssociatedFamily
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-29; amended 2026-11-30.
 
 This specification owns the typed semantics of first-class callable capabilities
 acquired from an associated `::` surface.
@@ -36,8 +36,10 @@ native primitive class AssociatedFamily<+P> is Function
 }
 ```
 
-`P` is covariant for the same attenuation reason as `Family<P>`: a richer
-associated fragment may be viewed as a capability promising a smaller fragment.
+`P` is covariant under the same ordinary protocol subtype relation as
+`Family<P>`, including closed-tail exactness. Explicit bound Family
+restriction does not change AssociatedFamily variance or introduce an
+AssociatedFamily restriction API.
 
 - **AFAM-DISTINCT.** AssociatedFamily is distinct from receiver-bound Family.
 - **AFAM-NO-RECEIVER.** AssociatedFamily contains no synthetic instance

@@ -866,16 +866,102 @@ let rootLocal = cap.toString != "secret-file"
     }
 }
 
+/// Attenuation permits surplus selectors, but never a missing or incompatible
+/// required route. A failed coverage proof must be a compile-time error.
+#[test]
+fn capability_attenuate_rejects_unsatisfied_protocol() {
+    for (name, members) in [
+        ("missing", "write(_ n: Int) -> Unit {}"),
+        ("incompatible", "read() -> String { \"not an integer\" }"),
+    ] {
+        let source = format!(
+            r#"
+from universe.proxy import Capability
+
+protocol Reader {{
+  read() -> Int
+}}
+class File {{
+  init Self() {{}}
+  {members}
+}}
+let cap = Capability.attenuate<Reader, File>(File())
+"#
+        );
+        let error = compile_capability_project("capabilityunsatisfied", &source)
+            .1
+            .expect_err("target must cover every required protocol entry");
+        assert!(error.contains("type.generic.constraint_unsatisfied"), "{name}: {error}");
+    }
+}
+
+/// Coverage ignores optional entries, even if the target has an incompatible
+/// operation at that selector. No optional stub is synthesized.
+#[test]
+fn capability_attenuate_omits_optional_entries() {
+    let source = r#"
+from universe.proxy import Capability
+protocol Reader {
+  read() -> Int
+  optional flush() -> Unit
+}
+class File {
+  init Self() {}
+  read() -> Int { 7 }
+  flush() -> Int { 99 }
+}
+let cap = Capability.attenuate<Reader, File>(File())
+let result = cap.read()
+let erased: Dynamic = cap
+let omitted = (|| { erased.flush() }).attempt().isErr
+"#;
+    let (_scratch, program) = compile_capability_project("capabilityoptional", source);
+    let program = program.expect("optional entry does not constrain coverage");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("attenuation executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let result = vm.get_or_intern("result");
+    let omitted = vm.get_or_intern("omitted");
+    assert_eq!(vm.heap.module(module).get(result).and_then(|v| v.as_int()), Some(7));
+    assert_eq!(vm.heap.module(module).get(omitted).and_then(|v| v.as_bool()), Some(true));
+}
+
+/// Explicit open coverage must not change ordinary closed-surface exactness.
+#[test]
+fn capability_attenuate_does_not_relax_ordinary_subtyping() {
+    let source = r#"
+protocol Reader {
+  read() -> Int
+}
+class File {
+  init Self() {}
+  read() -> Int { 7 }
+  write(_ n: Int) -> Unit {}
+}
+class Check {
+  Self.exact<P, T>(_ value: T) -> Unit
+    where T::Surface <: P::Surface
+  {}
+}
+Check.exact<Reader, File>(File())
+"#;
+    let error = compile_capability_project("capabilityexactsubtyping", source)
+        .1
+        .expect_err("ordinary closed-surface subtyping must reject surplus selectors");
+    assert!(error.contains("type.generic.constraint_unsatisfied"), "{error}");
+}
+
 /// CAP-CLOSED: a generic wrapper cannot forward the attenuation surface `P`,
 /// because its selector set is not fixed at the creating call.
 #[test]
 fn capability_attenuate_rejects_generic_wrapper_surface() {
     let source = r#"
 from universe.proxy import Capability
+from universe.callable.dispatch import Protocol
 
 class Facets {
-  Self.facet<P, T>(_ target: T) -> P::Surface::Closed
-    where T::Surface <: P::Surface
+  Self.facet<P, T>(_ target: T) -> P::Closed
+    where P |= Protocol, T::Surface <: P::Requirements::Open
   {
     Capability.attenuate<P, T>(target)
   }
@@ -885,7 +971,7 @@ class Facets {
         .1
         .expect_err("generic attenuation wrapper must not compile");
     assert!(error.contains("type.proxy.attenuation_surface_not_ground"), "{error}");
-    assert!(error.contains("a generic wrapper cannot forward `P`"), "{error}");
+    assert!(error.contains("a generic wrapper cannot forward `S`"), "{error}");
 }
 
 /// Runs `source` as a one-package project and returns the named module

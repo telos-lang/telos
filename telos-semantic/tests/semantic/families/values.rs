@@ -140,7 +140,11 @@ class Probe {
         DispatchSide::Instance,
     );
     assert_eq!(members[0].target, InvocationTargetId::Behavioral(getter.clone()));
-    let signature = analysis.snapshot.callable_signatures.get(&getter).expect("generated getter is a canonical callable");
+    let signature = analysis
+        .snapshot
+        .callable_signatures
+        .get(&getter)
+        .expect("generated getter is a canonical callable");
     assert!(signature.is_final, "generated component getters are final");
     let definition = analysis.snapshot.callable_definitions.get(&getter).expect("generated getter definition");
     assert!(matches!(

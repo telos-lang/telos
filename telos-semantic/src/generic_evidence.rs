@@ -1041,7 +1041,11 @@ fn try_substitute_generic_constraint(
             subject: term(store, subject)?,
             trait_ref: TraitRef::new(
                 trait_ref.declaration.clone(),
-                trait_ref.arguments.iter().map(|&arg| substitution.try_apply(store, arg)).collect::<Result<Vec<_>, _>>()?,
+                trait_ref
+                    .arguments
+                    .iter()
+                    .map(|&arg| substitution.try_apply(store, arg))
+                    .collect::<Result<Vec<_>, _>>()?,
             ),
         },
         GenericConstraint::Equivalent { left, right } => GenericConstraint::Equivalent {
@@ -1062,8 +1066,12 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
             Err(error) => {
                 let message = format!("generic obligation specialization failed: {error}");
                 return match constraint {
-                    GenericConstraint::Conforms { .. } => GenericObligationProof::Conformance(GenericConformanceProof::InternalFailure(message.into_boxed_str())),
-                    GenericConstraint::Equivalent { .. } => GenericObligationProof::Equivalent(GenericEquivalenceProof::InternalFailure(message.into_boxed_str())),
+                    GenericConstraint::Conforms { .. } => {
+                        GenericObligationProof::Conformance(GenericConformanceProof::InternalFailure(message.into_boxed_str()))
+                    }
+                    GenericConstraint::Equivalent { .. } => {
+                        GenericObligationProof::Equivalent(GenericEquivalenceProof::InternalFailure(message.into_boxed_str()))
+                    }
                     GenericConstraint::Subtype { .. } => GenericObligationProof::Subtype(RelationOutcome::InternalFailure(message)),
                 };
             }
@@ -1890,12 +1898,7 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
             context.observations.root = Some(key.clone());
         } else if let Some(parent) = context.stack.last().cloned() {
             context.observations.propositions.insert(key.clone());
-            context
-                .observations
-                .edges
-                .entry(parent)
-                .or_default()
-                .insert(key.clone());
+            context.observations.edges.entry(parent).or_default().insert(key.clone());
         }
     }
 

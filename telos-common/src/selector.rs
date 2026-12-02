@@ -95,6 +95,33 @@ impl SelectorDomain {
             })
     }
 
+    /// Whether this declaration domain contains every shape in `requested`.
+    /// Rest lanes are independent: matching the minimum selector alone is
+    /// insufficient to prove containment of either variable lane.
+    pub fn covers(&self, requested: &Self) -> bool {
+        self.contains(requested.fixed()) && (!requested.positional_rest || self.positional_rest) && (!requested.labeled_rest || self.labeled_rest)
+    }
+
+    /// Prove that every selector in this declaration domain matches an
+    /// acquisition pattern. Fixed prefixes/suffixes are the only slots that
+    /// remain stable across all lengths of the opened lanes.
+    pub fn is_within_pattern(&self, pattern: &SelectorPattern) -> bool {
+        if !pattern.matches(&self.fixed) {
+            return false;
+        }
+        if !self.positional_rest && !self.labeled_rest {
+            return true;
+        }
+        if !pattern.has_gap {
+            return false;
+        }
+        let slots = &self.fixed.slots;
+        let positions = slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+        let prefix = if self.positional_rest { &slots[..positions] } else { slots };
+        let suffix = if self.labeled_rest { &slots[slots.len()..] } else { &slots[positions..] };
+        prefix.starts_with(&pattern.prefix) && suffix.ends_with(&pattern.suffix)
+    }
+
     /// Determine whether any exact selector in this symbolic domain satisfies
     /// the pattern, without enumerating selectors or manufacturing labels.
     pub fn intersects(&self, pattern: &SelectorPattern) -> bool {
@@ -144,6 +171,46 @@ impl SelectorDomain {
     }
 }
 
+/// Closed union of certified selector domains. No open tail or implicit
+/// fallback. An empty scope admits no target operation.
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SelectorScope {
+    domains: Box<[SelectorDomain]>,
+}
+
+impl SelectorScope {
+    pub fn new(mut domains: Vec<SelectorDomain>) -> Self {
+        domains.sort();
+        domains.dedup();
+        Self {
+            domains: domains.into_boxed_slice(),
+        }
+    }
+
+    pub fn domains(&self) -> &[SelectorDomain] {
+        &self.domains
+    }
+
+    pub fn contains(&self, selector: &Selector) -> bool {
+        self.domains.iter().any(|domain| domain.contains(selector))
+    }
+
+    /// A conservative union-containment proof. Each requested domain must
+    /// be covered by a single retained domain; no route is inferred from an
+    /// unproven combination of overlapping rest declarations.
+    pub fn covers(&self, requested: &Self) -> bool {
+        requested
+            .domains
+            .iter()
+            .all(|domain| self.domains.iter().any(|retained| retained.covers(domain)))
+    }
+
+    pub fn single_exact(&self) -> Option<&Selector> {
+        let [domain] = self.domains.as_ref() else { return None };
+        (!domain.positional_rest() && !domain.labeled_rest()).then_some(domain.fixed())
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SelectorKindPattern {
     AnyNamed,
@@ -159,6 +226,17 @@ pub struct SelectorPattern {
     pub prefix: Box<[SelectorSlot]>,
     pub suffix: Box<[SelectorSlot]>,
     pub has_gap: bool,
+}
+
+/// Exact structural result of intersecting two selector-pattern domains when
+/// the current single-gap representation can express it. Unrepresentable is
+/// deliberately distinct from Empty: callers must not treat an unknown partial
+/// overlap as absence and thereby drop authority or route contracts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SelectorPatternIntersection {
+    Empty,
+    Pattern(SelectorPattern),
+    Unrepresentable,
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
@@ -434,6 +512,42 @@ pub fn is_selector_pattern_syntax(text: &str) -> bool {
     SelectorPattern::try_decode_pattern(text).is_ok()
 }
 
+fn selector_kind_pattern_mask(kind: &SelectorKindPattern) -> u8 {
+    let exact = |kind| match kind {
+        SelectorKind::Getter => 1,
+        SelectorKind::Setter => 2,
+        SelectorKind::Method => 4,
+        SelectorKind::SubscriptGet => 8,
+        SelectorKind::SubscriptSet => 16,
+    };
+    match kind {
+        SelectorKindPattern::Exact(kind) => exact(*kind),
+        SelectorKindPattern::AnyNamed => exact(SelectorKind::Getter) | exact(SelectorKind::Setter) | exact(SelectorKind::Method),
+        SelectorKindPattern::NamedAccessors => exact(SelectorKind::Getter) | exact(SelectorKind::Setter),
+        SelectorKindPattern::AnySubscript => exact(SelectorKind::SubscriptGet) | exact(SelectorKind::SubscriptSet),
+    }
+}
+
+/// Sufficient and exact containment for the canonical one-gap cases that can
+/// be represented without splitting a domain. Crossing prefix/suffix
+/// constraints deliberately return false and are handled as an explicit
+/// unrepresentable intersection.
+fn selector_pattern_contains(container: &SelectorPattern, candidate: &SelectorPattern) -> bool {
+    if container.base != candidate.base || selector_kind_pattern_mask(&candidate.kind) & !selector_kind_pattern_mask(&container.kind) != 0 {
+        return false;
+    }
+    if !candidate.has_gap {
+        let SelectorKindPattern::Exact(kind) = candidate.kind else {
+            return false;
+        };
+        return Selector::new(candidate.base.clone(), kind, candidate.prefix.clone()).is_ok_and(|selector| container.matches(&selector));
+    }
+    if !container.has_gap {
+        return false;
+    }
+    candidate.prefix.starts_with(&container.prefix) && candidate.suffix.ends_with(&container.suffix)
+}
+
 impl SelectorPattern {
     /// Returns canonical source-like selector-pattern text for diagnostics.
     pub fn encode(&self) -> String {
@@ -598,6 +712,53 @@ impl SelectorPattern {
             return false;
         }
         selector.slots.ends_with(&self.suffix)
+    }
+
+    /// Intersects two selector-pattern domains without widening either input.
+    ///
+    /// The current canonical pattern form has at most one unconstrained gap.
+    /// If one domain contains the other, the narrower pattern is the exact
+    /// intersection. Some crossing prefix/suffix overlaps require a union of
+    /// patterns (or additional exact cases); those remain explicitly
+    /// unrepresentable until the selector-domain algebra grows that form.
+    pub fn intersection(&self, other: &Self) -> SelectorPatternIntersection {
+        if self.base != other.base || selector_kind_pattern_mask(&self.kind) & selector_kind_pattern_mask(&other.kind) == 0 {
+            return SelectorPatternIntersection::Empty;
+        }
+
+        if !self.has_gap {
+            let selector = Selector::new(
+                self.base.clone(),
+                match self.kind {
+                    SelectorKindPattern::Exact(kind) => kind,
+                    _ => return SelectorPatternIntersection::Unrepresentable,
+                },
+                self.prefix.clone(),
+            );
+            return match selector {
+                Ok(selector) if other.matches(&selector) => SelectorPatternIntersection::Pattern(self.clone()),
+                Ok(_) => SelectorPatternIntersection::Empty,
+                Err(_) => SelectorPatternIntersection::Unrepresentable,
+            };
+        }
+        if !other.has_gap {
+            return other.intersection(self);
+        }
+
+        let prefix_conflicts = self.prefix.iter().zip(other.prefix.iter()).any(|(left, right)| left != right);
+        let suffix_conflicts = self.suffix.iter().rev().zip(other.suffix.iter().rev()).any(|(left, right)| left != right);
+        if prefix_conflicts || suffix_conflicts {
+            return SelectorPatternIntersection::Empty;
+        }
+
+        if selector_pattern_contains(self, other) {
+            return SelectorPatternIntersection::Pattern(other.clone());
+        }
+        if selector_pattern_contains(other, self) {
+            return SelectorPatternIntersection::Pattern(self.clone());
+        }
+
+        SelectorPatternIntersection::Unrepresentable
     }
 
     /// Strictly decodes canonical selector-pattern text.
@@ -1129,6 +1290,33 @@ mod tests {
             Err(SelectorError::SubscriptAliasUnsupported)
         );
     }
+
+    #[test]
+    fn pattern_intersection_narrows_contained_domains_and_preserves_unknown_crossings() {
+        let broad = SelectorPattern::try_decode_pattern("route(...)").unwrap();
+        let positional = SelectorPattern::try_decode_pattern("route(_,...)").unwrap();
+        assert_eq!(broad.intersection(&positional), SelectorPatternIntersection::Pattern(positional.clone()));
+        assert_eq!(positional.intersection(&broad), SelectorPatternIntersection::Pattern(positional));
+
+        let left = SelectorPattern::named_method(
+            "route",
+            vec![SelectorSlot::Positional, SelectorSlot::Label("mode".into())],
+            vec![SelectorSlot::Label("end".into())],
+            true,
+        )
+        .unwrap();
+        let right = SelectorPattern::named_method(
+            "route",
+            vec![SelectorSlot::Positional],
+            vec![SelectorSlot::Label("mode".into()), SelectorSlot::Label("end".into())],
+            true,
+        )
+        .unwrap();
+        assert_eq!(left.intersection(&right), SelectorPatternIntersection::Unrepresentable);
+
+        let other = SelectorPattern::try_decode_pattern("other(...)").unwrap();
+        assert_eq!(broad.intersection(&other), SelectorPatternIntersection::Empty);
+    }
 }
 
 #[cfg(test)]
@@ -1162,5 +1350,42 @@ mod selector_domain_tests {
         assert!(!positional.contains(&selector("route(_,mode,extra)")));
         assert!(labeled.contains(&selector("route(_,mode,extra)")));
         assert!(!labeled.contains(&selector("route(_,_,mode)")));
+    }
+}
+
+#[cfg(test)]
+mod selector_scope_tests {
+    use super::*;
+
+    fn exact(text: &str) -> Selector {
+        Selector::try_decode_exact(text).unwrap()
+    }
+
+    #[test]
+    fn selector_scope_containment_is_lane_sensitive_and_monotonic() {
+        let all = SelectorScope::new(vec![SelectorDomain::with_rest(exact("route(_,mode)"), true, true)]);
+        let positional = SelectorScope::new(vec![SelectorDomain::with_rest(exact("route(_,_,mode)"), true, false)]);
+        let one = SelectorScope::new(vec![SelectorDomain::exact(exact("route(_,_,mode)"))]);
+        let other = SelectorScope::new(vec![SelectorDomain::exact(exact("route(_,mode,extra)"))]);
+        assert!(all.covers(&positional));
+        assert!(positional.covers(&one));
+        assert!(!one.covers(&positional));
+        assert!(!positional.covers(&other));
+        assert!(one.covers(&SelectorScope::default()));
+        assert!(!SelectorScope::default().covers(&one));
+        assert!(!all.contains(&exact("route(_,other)")));
+        assert_eq!(one.single_exact(), Some(&exact("route(_,_,mode)")));
+    }
+
+    #[test]
+    fn selector_scope_rest_containment_respects_acquisition_pattern() {
+        let domain = SelectorDomain::with_rest(exact("route(_,mode)"), true, false);
+        let pattern = |text| SelectorPattern::try_decode_pattern(text).unwrap();
+        assert!(domain.is_within_pattern(&pattern("route(_,...,mode)")));
+        assert!(!domain.is_within_pattern(&SelectorPattern::exact(&exact("route(_,mode)"))));
+        assert!(!domain.is_within_pattern(&pattern("route(_,_,...)")));
+        let labeled = SelectorDomain::with_rest(exact("route(_,mode)"), false, true);
+        assert!(!labeled.is_within_pattern(&pattern("route(_,...,mode)")));
+        assert!(labeled.is_within_pattern(&pattern("route(_,mode,...)")));
     }
 }

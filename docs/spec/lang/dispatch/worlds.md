@@ -1,6 +1,6 @@
 # Dispatch worlds and persistent proof stability
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16; compatibility retention reaffirmed 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; compatibility retention reaffirmed 2026-11-29; amended 2026-11-30.
 
 A DispatchWorld is one immutable published snapshot of behavior-sensitive
 dispatch state. Live sends may observe newer worlds over time; typed
@@ -82,7 +82,11 @@ required by later live behavior.
 
 Examples include:
 
-- `T <: S` captured by a Proxy or attenuation constructor;
+- `T <: S` captured by a Proxy constructor;
+- viewer-relative `T::Surface <: S::Requirements::Open` and certified
+  closed result shape captured by attenuation;
+- retained `P <: Q::Requirements::Open` and acquired-scope evidence
+  captured by bound Family restriction;
 - `I |= Intercept<S>` and transformer conformance captured by mediation;
 - admitted transformed-surface and mapped-arm correspondence proofs;
 - live Family receiver/surface compatibility;

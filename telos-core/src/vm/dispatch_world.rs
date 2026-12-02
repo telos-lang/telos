@@ -162,12 +162,7 @@ impl DispatchWorld {
     /// immutable world row supplied it. Conditional Family activation uses
     /// this to distinguish a genuine subclass override from its selected
     /// conditional fallback without re-running impl applicability.
-    pub(crate) fn lookup_rest_method_with_definer(
-        &self,
-        heap: &Heap,
-        mut class: ClassId,
-        base: Symbol,
-    ) -> Option<(WorldMethodBinding, ClassId)> {
+    pub(crate) fn lookup_rest_method_with_definer(&self, heap: &Heap, mut class: ClassId, base: Symbol) -> Option<(WorldMethodBinding, ClassId)> {
         loop {
             if let Some(binding) = self.local_rest_method(class, base) {
                 return Some((binding, class));
@@ -204,7 +199,7 @@ impl VM {
             return Ok(());
         };
         for lease in self.family_publication_leases.iter().filter_map(std::sync::Weak::upgrade) {
-            if !lease.pattern.matches(&selector) {
+            if !lease.pattern.matches(&selector) || lease.restricted_scope.as_ref().is_some_and(|scope| !scope.contains(&selector)) {
                 continue;
             }
             let mut cursor = Some(lease.target_class);

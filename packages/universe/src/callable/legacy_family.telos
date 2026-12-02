@@ -5,7 +5,6 @@
 //! available for existing callers during migration.
 
 from universe.selector import Selector
-from .method import Method
 
 /// Method family dictionary holding methods sharing a base name across selectors.
 export primitive class MethodFamily is Object {
@@ -20,11 +19,16 @@ export primitive class MethodFamily is Object {
   /// Returns the number of distinct selectors in this family.
   native size -> Int
 
-  /// Looks up the specific method registered for `selector`.
+  /// Looks up the specific legacy method registered for `selector`.
+  ///
+  /// This compatibility surface is intentionally erased: the native bridge
+  /// returns either its historical executable Method handle or None on a miss.
+  /// New code acquires typed exact capabilities through the frozen-family /
+  /// DynamicMethod APIs instead of recovering a generic `Method<H, Sel, F>`
+  /// from selector identity alone.
   ///
   /// @param selector — The exact selector to look up.
-  /// @returns The [`Method`] object corresponding to `selector`.
-  native methodFor(_ selector: Selector) -> Method
+  native methodFor(_ selector: Selector) -> Dynamic
 }
 
 /// Method family bound to a concrete receiver instance.

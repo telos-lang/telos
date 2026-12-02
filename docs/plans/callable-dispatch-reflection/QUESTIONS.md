@@ -2,7 +2,7 @@
 
 | ID | Question | Gate |
 |---|---|---|
-| Q1 | Current authoritative callable files do not spell out a Family.restrict<P>() API or a named MethodSource type. Project discussion refers to both; reconcile with current specs before introducing signatures. | C0/C3 |
+| Q1 | Family.restrict is ratified 2026-11-30 in typed-callables.md §3; implement using ordinary Requirements::Open coverage. Named MethodSource remains unresolved; do not invent its signature. | C0/C3 |
 | Q2 | Frozen builder include/exclude/instrument is conceptual; exact names, signature, error behavior and ownership need ratification. Minimum frozen acquisition and immutable authorized composition are mandatory, do not invent public builder spelling. | C4 |
 | Q3 | Universe currently exports legacy MethodFamily/BoundMethodFamily and Behavior >>; which external packages need temporary migration adapters, and what is the removal window? No executable legacy reflection leak during transition. | C0/C5 |
 | Q4 | How much caller A/R proof must be materialized for each proven site to preserve Site independently from Arm without artifact bloat? Measure sparse versus full encoding; semantic contract fixed. | C2/C7 |

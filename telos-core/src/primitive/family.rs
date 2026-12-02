@@ -108,17 +108,48 @@ fn family_dispatch_side(vm: &VM, family: &FamilyObject) -> DispatchSide {
     }
 }
 
+/// The legacy FamilySpec can describe a single exact selector or a pattern,
+/// but not an arbitrary restricted union. Never reflect the original broader
+/// pattern for a restricted capability.
+fn reflected_bound_family_spec(vm: &mut VM, id: crate::heap::ObjRef) -> Option<FamilySpec> {
+    let family = vm.heap.family(id);
+    let Some(scope) = &family.restricted_scope else {
+        return Some(family.spec);
+    };
+    let selector = scope.single_exact()?.encode();
+    Some(FamilySpec::Exact(vm.get_or_intern(&selector)))
+}
+
 #[telos_native_macros::primitive(Family, "spec", effects = pure)]
 pub fn family_spec(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if associated_family(vm, receiver).is_some() {
         return associated_family_spec(vm, receiver, _args);
     }
     let id = family_id(vm, receiver)?;
-    let (spec, side) = {
-        let family = vm.heap.family(id);
-        (family.spec, family_dispatch_side(vm, family))
-    };
+    let side = family_dispatch_side(vm, vm.heap.family(id));
+    let spec = reflected_bound_family_spec(vm, id)
+        .ok_or_else(|| RuntimeError::NotAllowed("restricted Family scope cannot be represented by the legacy FamilySpec".into()))?;
     build_family_spec_value(vm, spec, side)
+}
+
+#[telos_native_macros::primitive(Family, "restrict()", types = "<Q>() -> Unknown")]
+pub fn family_restrict(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if !args.is_empty() {
+        return Err(RuntimeError::Arity {
+            signature: "Family.restrict()",
+            found: args.len(),
+            expected: 0,
+        }
+        .into());
+    }
+    let id = family_id(vm, receiver)?;
+    let Some(spec) = vm.family_restriction_site() else {
+        return Err(RuntimeError::NotAllowed("Family.restrict() requires compiler-certified restriction evidence at this call site".into()).into());
+    };
+    let scope = vm.family_restriction_scope(&spec)?;
+    let restricted = vm.restrict_acquired_family(id, scope)?;
+    vm.retain_family_restriction_result_type(restricted, &spec)?;
+    Ok(restricted)
 }
 
 #[telos_native_macros::primitive(UnboundFamily, "spec", effects = pure)]
@@ -253,7 +284,10 @@ pub fn family_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
     if associated_family(vm, receiver).is_some() {
         return Ok(vm.none_value());
     }
-    let spec = vm.heap.family(family_id(vm, receiver)?).spec;
+    let id = family_id(vm, receiver)?;
+    let Some(spec) = reflected_bound_family_spec(vm, id) else {
+        return Ok(vm.none_value());
+    };
     match spec {
         FamilySpec::Exact(selector) => Ok(Value::symbol(selector)),
         FamilySpec::Pattern(_) => Ok(vm.none_value()),
@@ -265,7 +299,10 @@ pub fn family_pattern(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
     if associated_family(vm, receiver).is_some() {
         return Ok(vm.none_value());
     }
-    let spec = vm.heap.family(family_id(vm, receiver)?).spec;
+    let id = family_id(vm, receiver)?;
+    let Some(spec) = reflected_bound_family_spec(vm, id) else {
+        return Ok(vm.none_value());
+    };
     match spec {
         FamilySpec::Exact(_) => Ok(vm.none_value()),
         FamilySpec::Pattern(pattern) => Ok(Value::obj(pattern)),
@@ -277,8 +314,8 @@ pub fn family_is_exact(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
     if associated_family(vm, receiver).is_some() {
         return Ok(Value::bool(false));
     }
-    let family = vm.heap.family(family_id(vm, receiver)?);
-    Ok(Value::bool(matches!(family.spec, FamilySpec::Exact(_))))
+    let id = family_id(vm, receiver)?;
+    Ok(Value::bool(matches!(reflected_bound_family_spec(vm, id), Some(FamilySpec::Exact(_)))))
 }
 
 #[telos_native_macros::primitive(Family, "get()", abi = shape)]

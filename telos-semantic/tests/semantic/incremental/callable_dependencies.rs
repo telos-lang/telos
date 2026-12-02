@@ -127,7 +127,10 @@ fn body_return_validation_changes_without_replacing_declared_contract() {
         let fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("contract fingerprint");
         assert_eq!(*contract_fingerprint.get_or_insert(fingerprint), fingerprint);
         assert_eq!(
-            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            update
+                .snapshot
+                .all_diagnostics()
+                .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
             expected == ReturnContractValidation::Refuted
         );
     }
@@ -277,16 +280,24 @@ fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
     let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
     assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
     let fingerprint = session.db().ready_product_fingerprint(&key).expect("initial body fingerprint");
-    let revision = session.db().query_state(&key).and_then(|state| state.revision()).expect("initial computation revision");
+    let revision = session
+        .db()
+        .query_state(&key)
+        .and_then(|state| state.revision())
+        .expect("initial computation revision");
     let first_body = first.snapshot.callable_analyses.get(&consumer).expect("initial consumer");
-    let first_expression = first_body.expressions.values()
+    let first_expression = first_body
+        .expressions
+        .values()
         .find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
         .expect("initial expression provenance");
 
     let second = session.update(single_module_input(module.clone(), &after, 2)).expect("incremental publication");
     assert!(!second.snapshot.has_errors(), "{:?}", second.snapshot.diagnostics);
     let body = second.snapshot.callable_analyses.get(&consumer).expect("current consumer");
-    let expression = body.expressions.values()
+    let expression = body
+        .expressions
+        .values()
         .find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
         .expect("moved expression provenance");
     assert_eq!(expression.range.start, first_expression.range.start + 3);
@@ -304,7 +315,9 @@ fn moved_callable_body_refreshes_ranges_without_changing_semantic_product() {
     assert_eq!(cold.db().ready_product_fingerprint(&key), Some(fingerprint));
     let cold_body = cold_update.snapshot.callable_analyses.get(&consumer).expect("cold body");
     assert_eq!(cold_body.body_range, body.body_range);
-    let cold_expression = cold_body.expressions.values()
+    let cold_expression = cold_body
+        .expressions
+        .values()
         .find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
         .expect("cold source expression");
     assert_eq!(cold_expression.range, expression.range);
@@ -346,7 +359,15 @@ fn moved_type_test_reuses_proof_and_refreshes_lowering_site() {
     let mut cold = SemanticWorkspaceSession::new();
     let cold_update = cold.update(single_module_input(module, &after, 1)).expect("cold publication");
     assert_eq!(cold.db().ready_product_fingerprint(&key), Some(fingerprint));
-    let cold_test = cold_update.snapshot.callable_analyses.get(&callable).unwrap().type_tests.values().next().unwrap();
+    let cold_test = cold_update
+        .snapshot
+        .callable_analyses
+        .get(&callable)
+        .unwrap()
+        .type_tests
+        .values()
+        .next()
+        .unwrap();
     assert_eq!(cold_test.source_range, moved.source_range);
 }
 
@@ -368,16 +389,27 @@ fn moved_callable_with_changed_dependency_must_reexecute_semantics() {
     let first = session.update(single_module_input(module.clone(), before, 1)).expect("initial publication");
     assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
     let old = first.snapshot.callable_analyses.get(&callable).unwrap();
-    let old_call = old.expressions.values().find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()")).unwrap();
+    let old_call = old
+        .expressions
+        .values()
+        .find(|expression| before.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
+        .unwrap();
     let old_fingerprint = session.db().ready_product_fingerprint(&key).unwrap();
 
     let second = session.update(single_module_input(module, &after, 2)).expect("dependency change");
     assert!(!second.snapshot.has_errors(), "{:?}", second.snapshot.diagnostics);
     let current = second.snapshot.callable_analyses.get(&callable).unwrap();
-    let current_call = current.expressions.values().find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()")).unwrap();
+    let current_call = current
+        .expressions
+        .values()
+        .find(|expression| after.get(expression.range.start..expression.range.end) == Some("Provider.value()"))
+        .unwrap();
     assert_ne!(current_call.knowledge.ty(), old_call.knowledge.ty());
     assert_ne!(session.db().ready_product_fingerprint(&key), Some(old_fingerprint));
-    assert!(second.recomputed_queries.contains(&key), "relocation cannot bypass a changed semantic dependency");
+    assert!(
+        second.recomputed_queries.contains(&key),
+        "relocation cannot bypass a changed semantic dependency"
+    );
     assert!(session.db().is_current(&key));
 }
 
@@ -471,9 +503,7 @@ class Child is B {
 
     let child_test_v2 = update2.snapshot.callable_analyses.get(&child_test_id).cloned().expect("Child.test v2");
     assert!(
-        session
-            .db()
-            .is_current(&QueryKey::CallableDeclarationContract(child_test_id.clone())),
+        session.db().is_current(&QueryKey::CallableDeclarationContract(child_test_id.clone())),
         "surface/body publication must leave Child.test declaration contract current after hierarchy change"
     );
     assert!(
@@ -914,8 +944,14 @@ class Client {
     let stable_v1 = update_v1.snapshot.callable_analyses.get(&stable_keep).cloned().expect("Stable.keep v1");
     assert!(update_v1.snapshot.callable_analyses.contains_key(&api_value));
     let client_key = QueryKey::CallableBody(client_read.clone());
-    let client_revision = session.db().query_state(&client_key).and_then(|state| state.revision()).expect("initial caller computation");
-    let client_call_v1 = client_v1.expressions.values()
+    let client_revision = session
+        .db()
+        .query_state(&client_key)
+        .and_then(|state| state.revision())
+        .expect("initial caller computation");
+    let client_call_v1 = client_v1
+        .expressions
+        .values()
         .find(|expression| source_v1.get(expression.range.start..expression.range.end) == Some("Api.value()"))
         .expect("initial caller expression");
     let client_range_v1 = client_call_v1.range;
@@ -1053,7 +1089,9 @@ class Worker {
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
-    let update = session.update(single_module_input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    let update = session
+        .update(single_module_input(module.clone(), source, 1))
+        .expect("semantic test update should succeed");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
 
     let worker_decl = DeclarationId::new(module, "Worker".into());
@@ -1087,7 +1125,9 @@ class Worker {
         "ordinary body must depend on its CallableDeclarationContract"
     );
     assert!(
-        !ordinary_edges.iter().any(|edge| edge.dependency == QueryKey::CallableSignature(ordinary_id.clone())),
+        !ordinary_edges
+            .iter()
+            .any(|edge| edge.dependency == QueryKey::CallableSignature(ordinary_id.clone())),
         "nonrecursive ordinary body must not depend on its own CallableSignature"
     );
 
@@ -1144,13 +1184,26 @@ fn inherent_admission_reconciles_primary_precedence_and_last_contribution_remova
     assert!(matches!(definition.origin, CallableDefinitionOrigin::InherentImpl(_)));
     assert!(session.db().is_current(&definition_key));
 
-    let second = session.update(single_module_input(module.clone(), conflicting, 2)).expect("primary replacement");
-    assert!(second.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ImplMemberConflict));
-    assert!(second.snapshot.callable_definitions.get(&callable).is_none_or(|definition| {
-        matches!(definition.origin, CallableDefinitionOrigin::PrimaryDeclaration)
-    }));
+    let second = session
+        .update(single_module_input(module.clone(), conflicting, 2))
+        .expect("primary replacement");
+    assert!(
+        second
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::ImplMemberConflict)
+    );
+    assert!(
+        second
+            .snapshot
+            .callable_definitions
+            .get(&callable)
+            .is_none_or(|definition| { matches!(definition.origin, CallableDefinitionOrigin::PrimaryDeclaration) })
+    );
     assert!(session.db().product(&definition_key).is_none());
-    let string_ty = second.snapshot.declarations
+    let string_ty = second
+        .snapshot
+        .declarations
         .form(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String))
         .expect("String type");
     let signature = second.snapshot.callable_signatures.get(&callable).expect("primary signature");
@@ -1165,16 +1218,29 @@ fn inherent_admission_reconciles_primary_precedence_and_last_contribution_remova
     assert!(session.db().is_current(&body_key));
     for key in [&contract_key, &body_key] {
         let dependencies = session.db().index().dependencies_of(key).expect("admitted callable observations");
-        assert!(dependencies.iter().any(|edge| edge.dependency == definition_key
-            && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key)),
-            "re-admitted callable must observe its exact definition: {key:?}");
+        assert!(
+            dependencies
+                .iter()
+                .any(|edge| edge.dependency == definition_key && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key)),
+            "re-admitted callable must observe its exact definition: {key:?}"
+        );
     }
 
-    let fourth = session.update(single_module_input(module, "class Admission {}", 4)).expect("last contribution removed");
+    let fourth = session
+        .update(single_module_input(module, "class Admission {}", 4))
+        .expect("last contribution removed");
     assert!(fourth.snapshot.callable_definitions.get(&callable).is_none());
     assert!(fourth.snapshot.callable_signatures.get(&callable).is_none());
     assert!(fourth.snapshot.callable_analyses.get(&callable).is_none());
-    assert!(fourth.snapshot.dispatch.get_surface(&owner).expect("primary surface").get_callable_id(DispatchSide::Class, &selector).is_none());
+    assert!(
+        fourth
+            .snapshot
+            .dispatch
+            .get_surface(&owner)
+            .expect("primary surface")
+            .get_callable_id(DispatchSide::Class, &selector)
+            .is_none()
+    );
     for key in [definition_key, contract_key, body_key] {
         assert!(session.db().product(&key).is_none(), "obsolete product survived: {key:?}");
     }

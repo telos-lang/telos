@@ -501,8 +501,30 @@ fn private_subscript_enforces_visibility() {
 
 #[test]
 fn reflection_cannot_bypass_private_visibility() {
-    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault().send(#secret)\n").unwrap_err();
-    assert!(err.contains("member.private_access"), "unexpected error: {err}");
+    let source = r#"
+from universe.message import Message
+from universe.selector import Selector
+from universe.pack import Pack
+
+class Vault {
+  init Self() {}
+  private secret(_ value: Int) -> Int { value }
+}
+let vault = Vault()
+let msg = Message<Selector, Pack<Int>, Int>(for: Selector.parse("secret(_)").unwrap, with: Pack(42)).unwrap
+msg.send(to: vault)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "reflectionprivate",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("checked Message fixture compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    let err = vm.run_compiled(&program).expect_err("Message must not acquire private authority");
+    assert!(err.to_string().contains("member.private_access"), "unexpected error: {err}");
 }
 
 #[test]

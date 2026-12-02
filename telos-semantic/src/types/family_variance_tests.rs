@@ -125,3 +125,57 @@ fn exact_method_parameters_remain_invariant() {
         }
     }
 }
+
+#[test]
+fn family_restriction_coverage_ignores_optional_requested_entries() {
+    use crate::types::store::TypeData;
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let source = fragment(&mut store, &["render(_)", "other()"], SurfaceRowTail::Closed);
+    let target = fragment(&mut store, &["render(_)", "flush()"], SurfaceRowTail::Closed);
+    let TypeData::Surface(row_id) = store.get(target) else { unreachable!() };
+    let mut row = store.surface_row(*row_id).clone();
+    let mut entries = row.entries.to_vec();
+    entries.iter_mut().find(|entry| entry.selector.encode() == "flush()").unwrap().optional = true;
+    row.entries = entries.into_boxed_slice();
+    let target = store.surface(row);
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancel = crate::types::outcome::CancellationToken::new();
+    assert!(super::check_family_fragment_attenuation(&mut store, &hierarchy, source, target, &mut budget, &cancel).is_proven());
+    assert!(!is_subtype(&mut store, &hierarchy, source, target));
+}
+
+#[test]
+fn exact_family_restriction_certifies_only_visible_required_scope() {
+    use crate::types::family::certify_exact_family_restriction;
+    use crate::types::store::TypeData;
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let family_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Family);
+    store.set_parameter_variance(family_decl.clone(), 0, Variance::Covariant);
+    let kind = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+    let form = store.nominal_form(family_decl, kind);
+    let source = fragment(&mut store, &["read()", "read(_)"], SurfaceRowTail::Closed);
+    let requested = fragment(&mut store, &["read()", "flush()"], SurfaceRowTail::Open);
+    let TypeData::Surface(row_id) = store.get(requested) else { unreachable!() };
+    let mut row = store.surface_row(*row_id).clone();
+    let mut entries = row.entries.to_vec();
+    entries.iter_mut().find(|entry| entry.selector.encode() == "flush()").unwrap().optional = true;
+    row.entries = entries.into_boxed_slice();
+    let requested = store.surface(row);
+    let family = applied(&mut store, form, &[source]);
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancel = crate::types::outcome::CancellationToken::new();
+    let proof = certify_exact_family_restriction(&mut store, &hierarchy, family, requested, &mut budget, &cancel).unwrap();
+    assert_eq!(proof.source_fragment(), source);
+    assert_eq!(proof.retained_routes().len(), 1);
+    assert_eq!(proof.retained_routes()[0].selector(), &Selector::try_decode_exact("read()").unwrap());
+    assert_eq!(proof.retained_routes()[0].source_fragment(), source);
+    assert_eq!(proof.scope().single_exact(), Some(&Selector::try_decode_exact("read()").unwrap()));
+    assert!(!proof.scope().contains(&Selector::try_decode_exact("read(_)").unwrap()));
+    assert!(!proof.scope().contains(&Selector::try_decode_exact("flush()").unwrap()));
+    assert!(is_subtype(&mut store, &hierarchy, proof.effective_fragment(), proof.promised_fragment()));
+    let viewed = applied(&mut store, form, &[proof.promised_fragment()]);
+    assert!(certify_exact_family_restriction(&mut store, &hierarchy, viewed, source, &mut budget, &cancel).is_err());
+    assert!(certify_exact_family_restriction(&mut store, &hierarchy, source, requested, &mut budget, &cancel).is_err());
+}

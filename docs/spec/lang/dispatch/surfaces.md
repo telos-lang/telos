@@ -1,6 +1,6 @@
 # Behavioral surfaces and protocols
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-30.
 
 A behavioral surface is a selector-keyed structural row of callable contracts.
 It says what operations a value may receive from a particular viewer. It does
@@ -267,6 +267,8 @@ intrinsic trait Protocol {
   intrinsic type Optional<P: SelectorPattern>: Type
   intrinsic type AllOptional: Type
   intrinsic type Closed: Type
+  intrinsic type Open: Type
+  intrinsic type Requirements: Type
 
   intrinsic type MapResults<F: Type -> Type>: Type
   intrinsic type MapArguments<F: Type -> Type>: Type
@@ -308,6 +310,71 @@ to the whole selector entry, not to individual route arms.
 ### Closed
 
 `Closed` closes the extension tail. It does not strip the root base.
+
+### Open
+
+`Open` replaces the extension tail with an anonymous open tail (`...`),
+including when the original tail was closed or captured. It preserves all
+explicit extension entries, their presence and route contracts, and the
+implicit reserved base. It does not resolve or enumerate an unknown tail.
+
+### Requirements
+
+`Requirements` removes explicitly optional extension entries, exact and
+symbolic rest alike. It preserves required entries unchanged, the existing
+tail (including a captured row variable), and the implicit reserved base.
+It does not promote optional entries, assert absence from an open tail, or
+recursively rewrite protocol types appearing inside argument/result contracts.
+Ordinary exact-then-rest resolution applies to the resulting row; removal of
+an optional exact entry does not suppress a retained required rest domain.
+
+### Projection laws and coverage
+
+For every well-formed protocol `S`, the following are semantic type
+identities (not executable expressions):
+
+| Projection | Normal form |
+|---|---|
+| `S::Open::Open` | `S::Open` |
+| `S::Closed::Closed` | `S::Closed` |
+| `S::Open::Closed` | `S::Closed` |
+| `S::Closed::Open` | `S::Open` |
+| `S::Requirements::Requirements` | `S::Requirements` |
+| `S::Requirements::Open` | `S::Open::Requirements` |
+| `S::Requirements::Closed` | `S::Closed::Requirements` |
+
+`A <: S::Requirements::Open` expresses required-contract coverage using
+ordinary structural subtyping. It checks every retained exact and symbolic
+rest contract by the ordinary route variance/coverage rules. Extra source
+selectors and optional entries of the requested surface impose no additional
+obligation. It does not imply `A <: S::Closed`, nor grant authority or change
+the source value.
+
+- **SURF-OPEN-TAIL.** Open replaces the tail with the anonymous open tail,
+  without changing explicit entries or the reserved base.
+- **SURF-REQUIREMENTS.** Requirements removes optional extension entries;
+  it neither promotes them nor changes the tail or retained contracts.
+- **SURF-PROJECTION-LAWS.** Open, Closed and Requirements obey the identities
+  above on concrete, symbolic and regular recursive protocol forms.
+- **SURF-PROJECTION-SYMBOLIC.** Unresolved projections remain symbolic with
+  their protocol bounds and outstanding obligations. Reduction preserves
+  selector identity, generic binders, rest topology and recursive references;
+  normalization uses canonical finite row graphs, not infinite unfolding.
+  Declaration metadata (including finality and const eligibility) remains
+  separate from row identity. Viewer/authority provenance remains on proofs,
+  not on transparent protocol identity.
+- **SURF-COVERAGE-SUBTYPE.** Required-contract coverage uses ordinary subtype
+  evidence against Requirements::Open. No intrinsic call site or user-defined
+  declaration may reinterpret the meaning of a closed subtype obligation.
+- **SURF-PROJECTION-REIFIED.** Reified and persisted forms preserve the same
+  normalized row identities and symbolic obligations; they cannot substitute
+  Dynamic or fabricate missing proof evidence.
+
+For example, a closed row containing required `read()` and `write(_)`
+is not a subtype of a closed row containing only `read()`, but it is a
+subtype of that reader row's `Open` projection. A requested optional
+`flush()` imposes no obligation under `Requirements::Open`. Missing or
+incompatible required entries still fail the subtype judgment.
 
 ### Uniform mapping
 
@@ -358,6 +425,8 @@ type AssociatedSurfaceOf<T> = T::Associated
 type PickSurface<S, P: SelectorPattern> = S::Pick<P>
 type OmitSurface<S, P: SelectorPattern> = S::Omit<P>
 type ClosedSurface<S> = S::Closed
+type OpenSurface<S> = S::Open
+type RequirementsSurface<S> = S::Requirements
 
 type MapResultsSurface<S, F: Type -> Type> =
   S::MapResults<F>
@@ -379,6 +448,12 @@ type OmitOf<T, P: SelectorPattern> =
 
 type ClosedOf<T> =
   SurfaceOf<T>::Closed
+
+type OpenOf<T> =
+  SurfaceOf<T>::Open
+
+type RequirementsOf<T> =
+  SurfaceOf<T>::Requirements
 
 type TransformedOf<T, FA: Type -> Type, FR: Type -> Type> =
   TransformedSurface<SurfaceOf<T>, FA, FR>
@@ -663,6 +738,12 @@ already type-checked caller.
 | PROT-STRUCTURAL-EQ | normalized equal rows are one type |
 | SURF-WIDTH-SUB | protocol subtyping is structural width + route subtyping |
 | SURF-OPTIONAL-SOUND | optional absence is proof only on an exact/closed subtype |
+| SURF-OPEN-TAIL | Open replaces only the extension tail with an anonymous open tail |
+| SURF-REQUIREMENTS | Requirements removes optional entries while retaining the tail |
+| SURF-PROJECTION-LAWS | Open, Closed and Requirements obey the specified normalization identities |
+| SURF-PROJECTION-SYMBOLIC | unresolved projections retain symbolic bounds and proof obligations |
+| SURF-COVERAGE-SUBTYPE | coverage is ordinary subtyping against Requirements::Open |
+| SURF-PROJECTION-REIFIED | reification and artifacts preserve projection semantics |
 | SURF-CLOSED-SUB | a subtype of a closed surface carries no additional extension selectors |
 | SURF-CONTRACT-NOT-AUTHORITY | structural surface contracts do not grant non-public execution authority |
 | SURF-PRIVATE-PROOF-NO-ESCAPE | private structural proof cannot silently become cross-view authority |

@@ -18,6 +18,33 @@ use telos_semantic::types::store::TypeData;
 use telos_semantic::workspace::SemanticWorkspaceInput;
 
 #[test]
+fn restricted_family_closed_projection_remains_activatable() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+from universe.callable.family import Family
+protocol IntegerTransfer {
+  transfer(_ value: Int) -> Int
+}
+class Channel {
+  init Self() {}
+  transfer(_ value: Int) -> Int { value + 1 }
+  transfer(_ value: String, limit: Int) -> String { value }
+}
+let channel = Channel()
+let broad = &channel.transfer(...)
+let restricted = broad.restrict<IntegerTransfer>()
+let result: Int = restricted(42)
+"#,
+        )
+        .entry("main")
+        .analyze();
+    let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
 fn associated_equality_generic_family_routes_forward_caller_evidence() {
     let client_source = r#"
 from .facade import snapshot
@@ -200,13 +227,13 @@ export square_root
 from .facade import square_root as root
 import .facade as math
 let selective_ok = root(1)
-let qualified_ok = math.square_root(1)
+let qualified_ok = (math.square_root)(1)
 let selective_wrong = root("wrong")
-let qualified_wrong = math.square_root("wrong")
+let qualified_wrong = (math.square_root)("wrong")
 
 class Nested {
   Self.selective_wrong() -> Dynamic { root("wrong") }
-  Self.qualified_wrong() -> Dynamic { math.square_root("wrong") }
+  Self.qualified_wrong() -> Dynamic { (math.square_root)("wrong") }
 }
 "#,
         )
@@ -223,7 +250,14 @@ class Nested {
         .module_static_binding(&math_symbol)
         .expect("canonical exported math binding");
     let math_type = math_fact.state.current.ty().expect("exported Family type");
-    assert!(matches!(fixture.analysis.snapshot.store.get(math_type), TypeData::Family(_)));
+    let store = &fixture.analysis.snapshot.store;
+    let fragment = telos_semantic::types::family::bound_family_fragment(store, math_type).expect("exported canonical Family<P>");
+    let TypeData::Surface(row_id) = store.get(fragment) else {
+        panic!("expected selector-keyed protocol fragment");
+    };
+    let row = store.surface_row(*row_id);
+    assert_eq!(row.entries.len(), 1);
+    assert_eq!(row.entries[0].selector.encode(), "sqrt(_)");
 
     let client_main = CallableId::new(
         DeclarationId::new(fixture.module("client").clone(), "<main>".into()),
@@ -237,7 +271,11 @@ class Nested {
         .find(|binding| binding.name == "root")
         .expect("selective import binding");
     let imported_type = imported.current.ty().expect("imported Family type");
-    assert!(matches!(fixture.analysis.snapshot.store.get(imported_type), TypeData::Family(_)));
+    assert_eq!(
+        telos_semantic::types::family::bound_family_fragment(store, imported_type),
+        Some(fragment),
+        "reexports must preserve the canonical selector-keyed fragment"
+    );
 
     let argument_mismatches = fixture
         .analysis
@@ -284,7 +322,10 @@ class Client {
     };
 
     assert!(has_dependency("used", QueryKey::ModuleStaticBindings(math.clone())));
-    assert!(has_dependency("used", QueryKey::ModuleStaticBindingCatalog(math.clone())));
+    assert!(
+        !has_dependency("used", QueryKey::ModuleStaticBindingCatalog(math.clone())),
+        "exact qualified routes must not depend on unrelated catalog entries"
+    );
     assert!(has_dependency("used", QueryKey::PublicExport(math.clone(), "value".into())));
     for owner in ["unused", "shadowed"] {
         assert!(
@@ -373,11 +414,14 @@ fn missing_qualified_module_value_export_invalidates_when_export_is_added() {
 }
 
 #[test]
-fn qualified_module_calls_distinguish_unknown_exports_from_known_noncallables() {
+fn module_callable_value_imports_and_qualified_methods_remain_distinct() {
     let client_source = r#"
 import .provider as api
-let unresolved = api.transform(1)
-let invalid = api.value(1)
+from .provider import transform, value
+let unresolved = transform(1)
+let invalid = value(1)
+let implicit_closure = api.transform(1)
+let implicit_integer = api.value(1)
 "#;
     let fixture = WorkspaceFixture::new()
         .module(
@@ -442,14 +486,14 @@ export transform, value
             .find(|expression| client_source.get(expression.range.start..expression.range.end) == Some(source_text))
             .unwrap_or_else(|| panic!("missing expression {source_text}"))
     };
-    let unresolved_call = expression_for("api.transform(1)");
+    let unresolved_call = expression_for("transform(1)");
     assert!(
         unresolved_call.knowledge.is_unknown(),
         "unknown exported call must remain unresolved: {unresolved_call:#?}"
     );
     assert!(matches!(unresolved_call.status, telos_semantic::checker::analysis::AnalysisStatus::Ready));
 
-    let known_noncallable_call = expression_for("api.value(1)");
+    let known_noncallable_call = expression_for("value(1)");
     assert!(
         known_noncallable_call.status.is_invalid(),
         "known non-callable export must remain an error: {known_noncallable_call:#?}"
@@ -464,8 +508,18 @@ export transform, value
     assert_eq!(not_callable.len(), 1, "only the known integer export should be rejected: {not_callable:#?}");
     assert_eq!(
         client_source.get(not_callable[0].primary_range.start..not_callable[0].primary_range.end),
-        Some("api.value(1)")
+        Some("value(1)")
     );
+
+    let implicit_getter_calls = fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::CallShapeMismatch)
+        .filter_map(|diagnostic| client_source.get(diagnostic.primary_range.start..diagnostic.primary_range.end))
+        .collect::<Vec<_>>();
+    assert!(implicit_getter_calls.contains(&"api.transform(1)"), "{implicit_getter_calls:?}");
+    assert!(implicit_getter_calls.contains(&"api.value(1)"), "{implicit_getter_calls:?}");
 }
 
 #[test]
@@ -843,7 +897,8 @@ fn behavioral_family_acquisition_rejects_missing_and_inaccessible_exact_operatio
         ("&service.secret", telos_semantic::diagnostic::DiagnosticCode::MemberInaccessible),
         ("&service.absent", telos_semantic::diagnostic::DiagnosticCode::AssociatedMemberMissing),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
 class Service {{
   private secret -> Int = 42
 }}
@@ -852,15 +907,26 @@ class Probe {{
     let captured = {reference}
   }}
 }}
-"#);
+"#
+        );
         let analysis = analyze_source(ModuleId::universe_root(), Arc::from(source));
-        assert!(analysis.snapshot.diagnostics.values().flat_map(|entries| entries.iter()).any(|entry| entry.code == diagnostic), "{reference}: {:?}", analysis.snapshot.diagnostics);
+        assert!(
+            analysis
+                .snapshot
+                .diagnostics
+                .values()
+                .flat_map(|entries| entries.iter())
+                .any(|entry| entry.code == diagnostic),
+            "{reference}: {:?}",
+            analysis.snapshot.diagnostics
+        );
     }
 }
 
 #[test]
 fn behavioral_pattern_family_inventory_excludes_inaccessible_members() {
-    let source: Arc<str> = Arc::from(r#"
+    let source: Arc<str> = Arc::from(
+        r#"
 class Service {
   private select -> Int = 42
   select(_ value: Int) -> Int = value
@@ -870,7 +936,8 @@ class Probe {
     let captured = &service.select...
   }
 }
-"#);
+"#,
+    );
     let module = ModuleId::universe_root();
     let analysis = analyze_source(module.clone(), source.clone());
     assert!(!analysis.snapshot.has_errors(), "diagnostics: {:?}", analysis.snapshot.diagnostics);
@@ -880,7 +947,11 @@ class Probe {
         DispatchSide::Class,
     );
     let callable = analysis.snapshot.callable_analyses.get(&run).unwrap();
-    let capture = callable.expressions.values().find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select...")).unwrap();
+    let capture = callable
+        .expressions
+        .values()
+        .find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select..."))
+        .unwrap();
     let resolution = callable.callable_reference_resolutions.get(&capture.id).unwrap();
     let CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
         panic!("expected behavioral Family acquisition");
@@ -891,7 +962,8 @@ class Probe {
 
 #[test]
 fn behavioral_pattern_family_inventory_matches_kind_and_slots() {
-    let source: Arc<str> = Arc::from(r#"
+    let source: Arc<str> = Arc::from(
+        r#"
 class Service {
   select -> Int = 0
   select() -> Int = 1
@@ -903,7 +975,8 @@ class Probe {
     let captured = &service.select(_, ...)
   }
 }
-"#);
+"#,
+    );
     let module = ModuleId::universe_root();
     let analysis = analyze_source(module.clone(), source.clone());
     assert!(!analysis.snapshot.has_errors(), "diagnostics: {:?}", analysis.snapshot.diagnostics);
@@ -913,7 +986,11 @@ class Probe {
         DispatchSide::Class,
     );
     let callable = analysis.snapshot.callable_analyses.get(&run).unwrap();
-    let capture = callable.expressions.values().find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select(_, ...)")).unwrap();
+    let capture = callable
+        .expressions
+        .values()
+        .find(|expr| source.get(expr.range.start..expr.range.end) == Some("&service.select(_, ...)"))
+        .unwrap();
     let resolution = callable.callable_reference_resolutions.get(&capture.id).unwrap();
     let CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
         panic!("expected behavioral Family acquisition");

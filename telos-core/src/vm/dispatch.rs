@@ -2977,15 +2977,32 @@ impl VM {
         bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
         parent_id: crate::typing::RuntimeTypeEnvironmentId,
     ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
+        crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeRequests, 1);
+        // Even an empty or closed recipe must reject an invalid caller ID.
         let parent = self
             .runtime_type_environments
             .get(parent_id)
-            .cloned()
             .ok_or_else(|| RuntimeError::Internal(format!("missing caller runtime type environment {}", parent_id.0)))?;
+        if bindings.is_empty() {
+            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        }
+        // Closed recipes are returned unchanged by instantiate_type_recipe and
+        // cannot depend on the parent's bindings or dynamic Self. Templates can
+        // yield unresolved projections or erased values, so do not cache them.
+        let closed = bindings.iter().all(|(_, recipe)| matches!(recipe, crate::typing::RuntimeTypeRecipe::Closed(_)));
+        if closed {
+            if let Some(id) = self.runtime_type_environments.closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings) {
+                crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeCacheHits, 1);
+                crate::perf_counter!(telos_observability::PerfCounter::RuntimeClosedEnvironmentReuses, 1);
+                return Ok(id);
+            }
+            crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeCacheMisses, 1);
+        }
         let mut materialized = Vec::with_capacity(bindings.len());
         for (parameter, type_recipe) in bindings.iter().cloned() {
+            crate::perf_counter!(telos_observability::PerfCounter::RuntimeTypeRecipeInstantiations, 1);
             let ty =
-                crate::typing::instantiate_type_recipe(type_recipe, &parent, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(|| {
+                crate::typing::instantiate_type_recipe(type_recipe, parent, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(|| {
                     RuntimeError::Internal(format!(
                         "generic call-entry type recipe could not be instantiated for parameter {parameter:?}, recipe {type_recipe:?}, against parent {:?}",
                         parent.bindings
@@ -2993,7 +3010,11 @@ impl VM {
                 })?;
             materialized.push((parameter, ty));
         }
-        Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized)))
+        let result = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized));
+        if closed {
+            self.runtime_type_environments.cache_closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings, result);
+        }
+        Ok(result)
     }
 
     /// Resolves a trait selection whose `Self` is `receiver`, so an override on
@@ -3865,6 +3886,7 @@ impl VM {
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &[], &dispatch_world)?;
                     self.stack.pop();
                     let family = Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver: recv,
                         spec: family_spec,
                         exact_authority,
@@ -3952,9 +3974,7 @@ impl VM {
                                 .map(|f| f.conformance_environment)
                                 .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
                             let mut trait_dispatch = Vec::with_capacity(
-                                descriptor.trait_invocations.len()
-                                    + descriptor.assumed_invocations.len()
-                                    + descriptor.existential_invocations.len(),
+                                descriptor.trait_invocations.len() + descriptor.assumed_invocations.len() + descriptor.existential_invocations.len(),
                             );
                             for (member, invocation) in descriptor.trait_invocations.iter() {
                                 trait_dispatch.push((
@@ -3995,6 +4015,7 @@ impl VM {
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &entries, &dispatch_world)?;
                     self.stack.pop();
                     let family = Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver: recv,
                         spec: family_spec,
                         exact_authority,
@@ -4005,7 +4026,12 @@ impl VM {
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
-                Bytecode::MakeUnboundFamily { spec, kind, inventory, callable: contextual_callable } => {
+                Bytecode::MakeUnboundFamily {
+                    spec,
+                    kind,
+                    inventory,
+                    callable: contextual_callable,
+                } => {
                     let descriptor = callable
                         .chunk
                         .executable_semantics
@@ -4053,10 +4079,9 @@ impl VM {
                                     self.materialize_conformance_environment_in_world(recipe, &dispatch_world)?,
                                 )
                             } else {
-                                return Err(RuntimeError::Internal(
-                                    "unbound conditional family entry is missing its selected call environment recipe".into(),
-                                )
-                                .into());
+                                return Err(
+                                    RuntimeError::Internal("unbound conditional family entry is missing its selected call environment recipe".into()).into(),
+                                );
                             };
                             Ok(crate::heap::ConditionalFamilyDispatchEntry {
                                 operation: entry.operation.clone(),
@@ -4079,9 +4104,7 @@ impl VM {
                         .map(|frame| frame.conformance_environment)
                         .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
                     let mut trait_dispatch = Vec::with_capacity(
-                        descriptor.trait_invocations.len()
-                            + descriptor.assumed_invocations.len()
-                            + descriptor.existential_invocations.len(),
+                        descriptor.trait_invocations.len() + descriptor.assumed_invocations.len() + descriptor.existential_invocations.len(),
                     );
                     for (member, invocation) in descriptor.trait_invocations.iter() {
                         trait_dispatch.push((
@@ -4118,11 +4141,7 @@ impl VM {
                             let exact_trait_dispatch = trait_dispatch
                                 .into_iter()
                                 .find_map(|(member, dispatch)| (member == 0).then(|| Arc::new(dispatch)));
-                            (
-                                Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
-                                None,
-                                exact_trait_dispatch,
-                            )
+                            (Some(crate::heap::ExactFamilyAuthority { selector, access, origin }), None, exact_trait_dispatch)
                         }
                         crate::heap::FamilySpec::Pattern(pattern_id) => {
                             let pattern = match self.heap.get(pattern_id) {
@@ -4366,7 +4385,7 @@ impl VM {
                             }
                             let val = class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil());
                             self.stack.push(self.surface_absence(val));
-                        } else if let Object::AdtCase(_) = self.heap.get(id) {
+                        } else if matches!(self.heap.get(id), Object::AdtCase(_) | Object::OptionSome(_)) {
                             let val = self.case_payload_at(receiver, slot as usize)?;
                             self.stack.push(self.surface_absence(val));
                         } else {
@@ -4434,7 +4453,7 @@ impl VM {
                             continue;
                         }
                         class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil())
-                    } else if matches!(self.heap.get(id), Object::AdtCase(_)) {
+                    } else if matches!(self.heap.get(id), Object::AdtCase(_) | Object::OptionSome(_)) {
                         self.case_payload_at(receiver, slot as usize)?
                     } else {
                         let mut val_str = receiver.to_string(self);
@@ -4464,7 +4483,7 @@ impl VM {
                         self.guard_foreign_layout_access(receiver, guard)?;
                     }
                     if let Some(id) = receiver.as_obj() {
-                        if let Object::AdtCase(_) = self.heap.get(id) {
+                        if matches!(self.heap.get(id), Object::AdtCase(_) | Object::OptionSome(_)) {
                             return Err(RuntimeError::ImmutableCasePayload.into());
                         }
                         if let Some(instance) = self.heap.as_instance(id) {
@@ -4873,6 +4892,7 @@ impl VM {
                     let method_ref = method_val.as_obj().ok_or("method value is not an object")?;
                     let runtime_var_id = self.adt_registry.variant_by_semantic(&variant_id).ok_or("unregistered variant")?;
                     let case_class_id = self.adt_registry.variant_descriptor(runtime_var_id).unwrap().behavior_class;
+                    self.bind_variant_callable_metadata(&variant_id, method_ref)?;
                     self.install_method_binding(case_class_id, selector_sym, method_ref)?;
                 }
                 Bytecode::FinalizeEnum(spec_idx) => {
@@ -5119,6 +5139,7 @@ impl VM {
                     let selector = self.interner.intern(&invocation.requirement.selector.encode());
                     self.stack.pop();
                     let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
                         exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
@@ -5147,6 +5168,7 @@ impl VM {
                     let selector = self.interner.intern(&spec.requirement.selector.encode());
                     self.stack.pop();
                     let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
                         exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
@@ -5189,6 +5211,7 @@ impl VM {
                     let selector = self.interner.intern(&invocation.requirement.selector.encode());
                     self.stack.pop();
                     let family = Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
                         exact_authority: Some(crate::heap::ExactFamilyAuthority { selector, access, origin }),
@@ -6492,6 +6515,133 @@ impl VM {
                     let matched = crate::typing::membership::value_satisfies_reified(self, subject, &spec, environment)?;
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
+                Bytecode::TypeTestRuntime { index, negated } => {
+                    let carrier = self.pop()?;
+                    let subject = self.pop()?;
+                    let spec = callable
+                        .chunk
+                        .executable_semantics
+                        .runtime_test_carriers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing runtime type-test carrier spec".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("runtime type test has no frame".into()))?
+                        .type_environment;
+                    let matched = crate::typing::membership::value_admits_carrier(self, carrier, subject, &spec, environment)?;
+                    self.stack.push(if matched != negated { TRUE } else { FALSE });
+                }
+                Bytecode::RuntimeTestAsTest { index } => {
+                    let carrier = self.pop()?;
+                    let spec = callable
+                        .chunk
+                        .executable_semantics
+                        .runtime_test_carriers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing asTest carrier spec".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("asTest has no frame".into()))?
+                        .type_environment;
+                    let result = crate::typing::membership::value_as_test_carrier(self, carrier, &spec, environment)?;
+                    self.stack.push(result);
+                }
+                Bytecode::RuntimeTestAdmits { index } => {
+                    let subject = self.pop()?;
+                    let carrier = self.pop()?;
+                    let spec = callable
+                        .chunk
+                        .executable_semantics
+                        .runtime_test_carriers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing admits carrier spec".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("admits has no frame".into()))?
+                        .type_environment;
+                    let matched = crate::typing::membership::value_admits_carrier(self, carrier, subject, &spec, environment)?;
+                    self.stack.push(if matched { TRUE } else { FALSE });
+                }
+                Bytecode::RuntimeTestNarrow { index } => {
+                    let subject = self.pop()?;
+                    let carrier = self.pop()?;
+                    let spec = callable
+                        .chunk
+                        .executable_semantics
+                        .runtime_test_carriers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing narrow carrier spec".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("narrow has no frame".into()))?
+                        .type_environment;
+                    let result = crate::typing::membership::value_narrow_carrier(self, carrier, subject, &spec, environment)?;
+                    self.stack.push(result);
+                }
+                Bytecode::RuntimeTypeOp(operation) => {
+                    let value = match operation {
+                        crate::bytecode::RuntimeTypeOperation::Hash => {
+                            let receiver = self.pop()?;
+                            crate::typing::membership::runtime_type_hash(self, receiver)?
+                        }
+                        crate::bytecode::RuntimeTypeOperation::Subtype
+                        | crate::bytecode::RuntimeTypeOperation::Equivalent
+                        | crate::bytecode::RuntimeTypeOperation::Equal => {
+                            let right = self.pop()?;
+                            let left = self.pop()?;
+                            crate::typing::membership::runtime_type_relation(self, left, right, operation)?
+                        }
+                    };
+                    self.stack.push(value);
+                }
+                Bytecode::RuntimeTypeUnion => {
+                    let right = self.pop()?;
+                    let left = self.pop()?;
+                    let value = crate::typing::membership::runtime_type_union(self, left, right)?;
+                    self.stack.push(value);
+                }
+                Bytecode::RuntimeTypeIntersection => {
+                    let right = self.pop()?;
+                    let left = self.pop()?;
+                    let value = crate::typing::membership::runtime_type_intersection(self, left, right)?;
+                    self.stack.push(value);
+                }
+                Bytecode::ReifyTypeForm(index) => {
+                    let recipe = *callable
+                        .chunk
+                        .executable_semantics
+                        .exact_value_types
+                        .get(index as usize)
+                        .ok_or_else(|| RuntimeError::Internal("missing reified type form recipe".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("ReifyTypeForm has no frame".into()))?
+                        .type_environment;
+                    let env = self
+                        .runtime_type_environments
+                        .get(environment)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing reification frame environment".into()))?;
+                    let ty = crate::typing::environment::instantiate_reified_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
+                        .ok_or_else(|| RuntimeError::Internal("type form has no closed denotation".into()))?;
+                    let class = self
+                        .universe
+                        .typing_classes
+                        .get("TypeDescriptor")
+                        .ok_or_else(|| RuntimeError::Internal("TypeDescriptor is not bootstrapped".into()))?;
+                    let value =
+                        crate::typing::reify::reify_runtime_type_form(&mut self.runtime_typing_context, ty, &self.typing_registry, &mut self.heap, class)?;
+                    self.stack.push(value);
+                }
                 Bytecode::RetainRuntimeType(index) => {
                     let value = *self
                         .stack
@@ -6616,6 +6766,95 @@ mod tests {
     use crate::value::Value;
     use crate::vm::BufferedOutput;
     use std::sync::Arc;
+
+    #[test]
+    fn call_entry_closed_recipes_reuse_environments_and_validate_parents() {
+        use crate::typing::{RuntimeOverlayTypeId, RuntimeOverlayTypeNode, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef};
+        use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
+
+        let mut vm = VM::new_kernel();
+        let module = StableModuleRef {
+            project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() },
+            path: Box::new(["recipes".into()]),
+        };
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Declaration(StableDeclarationRef {
+                module: module.clone(),
+                path: Box::new(["Owner".into()]),
+            }),
+            index: 0,
+        };
+        let first_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("First".into()));
+        let second_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Second".into()));
+        let parent_a = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(first_type)));
+        let parent_b = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(second_type)));
+        let bindings = [(parameter.clone(), RuntimeTypeRecipe::Closed(first_type))];
+
+        #[cfg(feature = "perf-observability")]
+        let (recorder, installed) = {
+            use telos_observability::{ObservabilityLevel, PerfRecorder, PerfRunMetadata};
+            let recorder = PerfRecorder::new(PerfRunMetadata::new("call-entry-closed-recipes", ObservabilityLevel::Summary));
+            let installed = recorder.context().install_current_thread();
+            (recorder, installed)
+        };
+
+        let first = vm.materialize_type_bindings_against(&bindings, parent_a).unwrap();
+        for _ in 0..100 {
+            assert_eq!(vm.materialize_type_bindings_against(&bindings, parent_b).unwrap(), first);
+        }
+        assert_eq!(vm.runtime_type_environments.get(first).unwrap().get(&parameter), Some(first_type));
+        assert_eq!(vm.runtime_type_environments.get(first).unwrap().self_type, None);
+
+        #[cfg(feature = "perf-observability")]
+        {
+            use telos_observability::PerfCounter;
+            drop(installed);
+            let report = recorder.report();
+            let count = |key| report.counters.get(&key).copied().unwrap_or(0);
+            assert_eq!(count(PerfCounter::RuntimeBindingRecipeRequests), 101);
+            assert_eq!(count(PerfCounter::RuntimeBindingRecipeCacheHits), 100);
+            assert_eq!(count(PerfCounter::RuntimeBindingRecipeCacheMisses), 1);
+            assert_eq!(count(PerfCounter::RuntimeTypeRecipeInstantiations), 1);
+            assert_eq!(count(PerfCounter::RuntimeTypeEnvironmentInternRequests), 1);
+            assert_eq!(count(PerfCounter::RuntimeTypeEnvironmentEntriesCreated), 1);
+        }
+
+        assert_eq!(vm.materialize_type_bindings_against(&[], parent_a).unwrap(), RuntimeTypeEnvironmentId::EMPTY);
+        let invalid = RuntimeTypeEnvironmentId(u32::MAX);
+        assert!(vm.materialize_type_bindings_against(&[], invalid).is_err());
+        assert!(vm.materialize_type_bindings_against(&bindings, invalid).is_err());
+
+        let self_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::SelfType(None));
+        let template = [(parameter.clone(), RuntimeTypeRecipe::Template(self_type))];
+        let a = vm.materialize_type_bindings_against(&template, parent_a).unwrap();
+        let b = vm.materialize_type_bindings_against(&template, parent_b).unwrap();
+        assert_eq!(vm.runtime_type_environments.get(a).unwrap().get(&parameter), Some(first_type));
+        assert_eq!(vm.runtime_type_environments.get(b).unwrap().get(&parameter), Some(second_type));
+        let missing = [(parameter, RuntimeTypeRecipe::Template(RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(u32::MAX))))];
+        assert!(vm.materialize_type_bindings_against(&missing, parent_a).is_err());
+        assert!(vm.materialize_type_bindings_against(&missing, parent_a).is_err());
+
+        let runtime_module = telos_modules::ModuleId::universe_root();
+        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), Some(first));
+        vm.typing_registry.register_module_identity(runtime_module, module);
+        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), None);
+        assert_eq!(vm.materialize_type_bindings_against(&bindings, parent_a).unwrap(), first);
+
+        // The bounded cache can evict without invalidating interned IDs.
+        for index in 1..=4096 {
+            let mut other = bindings[0].0.clone();
+            other.index = index;
+            vm.materialize_type_bindings_against(&[(other, RuntimeTypeRecipe::Closed(first_type))], parent_a).unwrap();
+        }
+        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), None);
+        assert_eq!(vm.materialize_type_bindings_against(&bindings, parent_a).unwrap(), first);
+
+        // A replacement arena owns no IDs from its predecessor.
+        vm.runtime_type_environments = crate::typing::RuntimeTypeEnvironmentRegistry::new();
+        let replacement = vm.materialize_type_bindings_against(&bindings, RuntimeTypeEnvironmentId::EMPTY).unwrap();
+        assert_eq!(vm.runtime_type_environments.get(replacement).unwrap().get(&bindings[0].0), Some(first_type));
+    }
 
     #[test]
     fn inherited_direct_alias_keeps_frozen_delegate_after_parent_republication() {

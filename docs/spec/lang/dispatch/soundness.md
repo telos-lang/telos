@@ -1,6 +1,6 @@
 # Dispatch soundness obligations
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-30.
 
 This document consolidates the cross-document soundness obligations of the
 dispatch suite. Individual documents define the objects and operational rules;
@@ -224,8 +224,18 @@ An omitted selector therefore has no path to the hidden target:
 - reflection cannot synthesize a missing executable stub;
 - final target methods do not bypass the absence.
 
-Premises: the target is statically typed (PROXY-TARGET-NOT-DYNAMIC) and no
-language operation recovers it or a wider view (CAP-NO-RECOVER).
+Premises: the target is statically typed (PROXY-TARGET-NOT-DYNAMIC);
+ordinary subtyping proves `T::Surface <: S::Requirements::Open` under the
+creator's viewer (CAP-COVERAGE); certified generated shape is a subtype of
+`S::Closed` (CAP-RESULT-SOUND); and no language operation recovers the target
+or a wider view (CAP-NO-RECOVER). An omitted selector here is outside all
+certified required routable domains, including retained symbolic rest domains.
+
+The analogous restriction property for a bound live Family follows from
+FAM-RESTRICT-COVERAGE, FAM-RESTRICT-CLOSED and FAM-RESTRICT-AUTHORITY:
+the restricted family activates only certified routes inside its original
+acquired scope, even after erasure or reification. The proof is not a
+nominal receiver-to-protocol proof and cannot recover additional authority.
 
 - **SOUND-ATTENUATION-CLOSED.** Capability shape enforces the closed authority
   boundary.

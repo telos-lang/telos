@@ -549,14 +549,8 @@ impl VM {
                 (instantiated, conformances)
             }
             (_, None) => {
-                let types = crate::primitive::route_reflection::route_arm_environment_with_receiver(
-                    self,
-                    &candidates,
-                    arm,
-                    &generics,
-                    Some(target_type),
-                    context,
-                )?;
+                let types =
+                    crate::primitive::route_reflection::route_arm_environment_with_receiver(self, &candidates, arm, &generics, Some(target_type), context)?;
                 let instantiated = crate::primitive::route_reflection::checked_route_arm(self, arm, types, &exact_selector, arguments, context)?
                     .ok_or_else(|| RuntimeError::Message(format!("{context}: target arm does not admit the arguments")))?;
                 let conformances = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(

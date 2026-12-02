@@ -1,6 +1,6 @@
 # Typed callable capabilities
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-30.
 
 Telos exposes behavior as first-class capabilities without erasing the type
 facts that made the capability safe to acquire.
@@ -53,8 +53,10 @@ UnboundFrozenFamily<-S, +P>
 FrozenFamily<+P>
 ```
 
-`P` is covariant because a capability for a richer structural fragment may be
-attenuated to a capability promising a smaller fragment. The unbound receiver
+`P` is covariant under ordinary protocol subtyping, including the closed-tail
+exactness rule SURF-CLOSED-SUB. Extra selectors do not establish a subtype of
+a smaller closed fragment. Explicit bound Family restriction is a separate
+capability-forming operation (§3), not a variance conversion. The unbound receiver
 parameter `S` is contravariant because `bind` consumes an `S`; a capability
 that accepts a wider receiver domain is valid where one accepting a narrower
 domain is expected.
@@ -100,6 +102,12 @@ intrinsic data FamilySpec(
 
 The exact representation may include already-normalized exact/rest facts, but
 its semantics are a selector-pattern capability, not textual lookup.
+For an explicitly restricted Family, the semantic scope also retains its
+certified closed exact/rest fragment. A single acquisition pattern need not
+represent an arbitrary restricted subset; pattern matching alone is therefore
+not sufficient to authorize activation, including erased activation. The
+exposed specification must describe the effective scope, not purport to
+grant the original unrestricted pattern.
 
 For static receiver/surface `S` and pattern `Ptn`:
 
@@ -125,6 +133,10 @@ native primitive class Family<+P> is Function
   where P |= Protocol
 {
   native spec -> FamilySpec
+
+  native restrict<Q>() -> Family<Q::Closed>
+    where Q |= Protocol,
+          P <: Q::Requirements::Open
 }
 ```
 
@@ -161,6 +173,45 @@ For one-arm entries, ordinary `Accepts`/callable typing reduces the same way.
 A broad pattern may be inspectable without being directly callable for every
 possible activation syntax. A concrete activation is legal only when its exact
 selector is admitted by `spec` and its route contract is provable from `P`.
+
+### Explicit Family restriction
+
+`family.restrict<Q>()` forms a bound live Family over the existing acquired
+capability, without reacquiring behavior from its hidden receiver. Coverage
+is proven from its retained fragment `P` by ordinary subtyping against
+`Q::Requirements::Open`, not from the receiver's nominal surface. The
+result promises `Family<Q::Closed>`.
+
+The new effective activation domain is the required extension domain of
+`Q::Closed` intersected with the original acquired scope. The ordinary
+coverage proof and acquired-scope evidence must establish every required
+route of Q, including all shapes of a symbolic rest domain. The reserved
+root base of the protocol is not an additional set of acquired target
+operations. Optional entries are not independently acquired or exposed;
+a retained required rest domain continues to admit its certified exact
+shapes. The effective closed fragment must satisfy `Q::Closed`, including
+optional/rest soundness. Failure to establish these obligations rejects
+restriction; it never widens the source authority.
+
+- **FAM-RESTRICT-COVERAGE.** Restriction proves `P <: Q::Requirements::Open`
+  with ordinary structural subtyping and the acquired scope.
+- **FAM-RESTRICT-CLOSED.** The effective activation scope is closed to
+  certified retained required routes. It cannot expose omitted source
+  selectors through spec, reflection, erased activation or further narrowing.
+- **FAM-RESTRICT-AUTHORITY.** Restriction retains the same opaque receiver,
+  dispatch side, and no more than the original operation authority. No
+  receiver lookup, new acquisition or invocation occurs during restriction.
+- **FAM-RESTRICT-LIVE.** Each activation remains an ordinary live send
+  subject to WORLD-PROOF-STABLE. Retained routes preserve source proof
+  dependencies; no implementation is frozen.
+- **FAM-RESTRICT-RESULT.** The resulting effective fragment must be a subtype
+  of the promised closed fragment; runtime and static materialization must
+  enforce the same scope. No widening via Function erasure is permitted.
+
+Only the bound live Family API is ratified here. This amendment does not
+introduce a restrict member on unbound, associated, frozen or Dynamic
+families. Their existing acquisition, binding and checked-narrowing contracts
+remain unchanged.
 
 ## 4. UnboundFamily
 
@@ -855,6 +906,11 @@ captures.
 | CALLABLE-VARIANCE-RECEIVER | unbound receiver domains are contravariant |
 | CALLABLE-VARIANCE-EXACT-INVARIANT | exact implementation handles are invariant |
 | FAM-FRAGMENT | typed families are indexed by protocol fragments |
+| FAM-RESTRICT-COVERAGE | restriction proves ordinary open required coverage and acquired scope |
+| FAM-RESTRICT-CLOSED | restriction confines all activation and observation to the retained domain |
+| FAM-RESTRICT-AUTHORITY | restriction cannot reacquire receiver authority |
+| FAM-RESTRICT-LIVE | restriction retains live dispatch and proof stability |
+| FAM-RESTRICT-RESULT | the effective fragment satisfies the promised closed result |
 | FAM-VIRTUAL | live Family activation is an ordinary send |
 | FAM-LIVE-WORLD | every live activation captures a fresh current world |
 | FAM-NO-SEARCH | activation does not redo selector-pattern acquisition |

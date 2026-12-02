@@ -74,6 +74,8 @@ where
 ///
 /// Used for collections whose storage order follows arena ids, such as type
 /// unions and map-shaped environments, which renumber across generations.
+const INLINE_UNORDERED_DIGESTS: usize = 256;
+
 pub(crate) fn unordered<I>(digests: I) -> u64
 where
     I: IntoIterator<Item = u64>,
@@ -84,9 +86,26 @@ where
     let mut hasher = StableHasher::new();
     len.hash(&mut hasher);
 
-    // Preserve the exact sorted-multiset byte sequence without allocating a
-    // collection proportional to the input. These semantic sets are small;
-    // repeated minimum selection also preserves duplicate values.
+    // Preserve the exact legacy sorted-multiset byte sequence without heap
+    // allocation. The previous implementation repeatedly rescanned and
+    // recomputed the iterator to select each minimum, making ordinary
+    // conformance fingerprints quadratic in requirement count. Nearly all
+    // semantic sets fit this bounded stack buffer; sort them once instead.
+    if len <= INLINE_UNORDERED_DIGESTS {
+        let mut sorted = [0u64; INLINE_UNORDERED_DIGESTS];
+        for (index, digest) in digests.enumerate() {
+            sorted[index] = digest;
+        }
+        sorted[..len].sort_unstable();
+        for digest in &sorted[..len] {
+            digest.hash(&mut hasher);
+        }
+        return hasher.finish();
+    }
+
+    // Oversized sets retain the allocation-free legacy fallback. They are
+    // deliberately rare and can be given a separately budgeted scratch arena
+    // later without changing the portable fingerprint format.
     let mut emitted = 0;
     let mut previous = None;
     while emitted < len {
@@ -169,9 +188,15 @@ fn scoped_pack_remainder(remainder: &ScopedPackRemainder, digest: impl Fn(Scoped
 ///
 /// Type digests are memoized per [`TypeId`]. Type graphs are acyclic because
 /// every node is interned after its children, so recursion terminates.
+const INLINE_TYPE_DIGEST_CACHE: usize = 64;
+
 pub(crate) struct PortableIdentity<'store> {
     store: &'store TypeStore,
     types: RefCell<HashMap<TypeId, u64>>,
+    /// Allocation-free memo used by artifact-import identity reconstruction.
+    /// A direct-mapped cache is sufficient here: misses only recompute a pure
+    /// digest, while hits avoid repeatedly traversing shared type subgraphs.
+    inline_types: RefCell<[Option<(TypeId, u64)>; INLINE_TYPE_DIGEST_CACHE]>,
     memoize_types: bool,
     /// Whether type parameter names are left out of their digests.
     abstract_parameter_names: bool,
@@ -183,6 +208,7 @@ impl<'store> PortableIdentity<'store> {
         Self {
             store,
             types: RefCell::new(HashMap::new()),
+            inline_types: RefCell::new([None; INLINE_TYPE_DIGEST_CACHE]),
             memoize_types: true,
             abstract_parameter_names: false,
         }
@@ -194,6 +220,7 @@ impl<'store> PortableIdentity<'store> {
         Self {
             store,
             types: RefCell::new(HashMap::new()),
+            inline_types: RefCell::new([None; INLINE_TYPE_DIGEST_CACHE]),
             memoize_types: false,
             abstract_parameter_names: false,
         }
@@ -219,7 +246,14 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests one canonical type by structure.
     pub(crate) fn ty(&self, id: TypeId) -> u64 {
-        let cached = self.memoize_types.then(|| self.types.borrow().get(&id).copied()).flatten();
+        let inline_slot = (id.0 as usize) % INLINE_TYPE_DIGEST_CACHE;
+        let cached = if self.memoize_types {
+            self.types.borrow().get(&id).copied()
+        } else {
+            self.inline_types.borrow()[inline_slot]
+                .filter(|(cached_id, _)| *cached_id == id)
+                .map(|(_, digest)| digest)
+        };
         if let Some(digest) = cached {
             return digest;
         }
@@ -229,6 +263,8 @@ impl<'store> PortableIdentity<'store> {
         };
         if self.memoize_types {
             self.types.borrow_mut().insert(id, digest);
+        } else {
+            self.inline_types.borrow_mut()[inline_slot] = Some((id, digest));
         }
         digest
     }
@@ -264,7 +300,7 @@ impl<'store> PortableIdentity<'store> {
             } => {
                 41u8.hash(&mut hasher);
                 definition.hash(&mut hasher);
-                sequence(arguments.iter().map(|argument| self.ty(*argument))).hash(&mut hasher);
+                self.static_arguments(arguments).hash(&mut hasher);
                 self.kind(*result_kind).hash(&mut hasher);
             }
             TypeData::ExactCase { variant, enum_type } => {
@@ -274,6 +310,10 @@ impl<'store> PortableIdentity<'store> {
             }
             TypeData::Union(members) => {
                 7u8.hash(&mut hasher);
+                unordered(members.iter().map(|member| self.ty(*member))).hash(&mut hasher);
+            }
+            TypeData::Intersection(members) => {
+                46u8.hash(&mut hasher);
                 unordered(members.iter().map(|member| self.ty(*member))).hash(&mut hasher);
             }
             TypeData::Tuple(tuple) => {
@@ -617,6 +657,10 @@ impl<'store> PortableIdentity<'store> {
                 7u8.hash(&mut hasher);
                 self.ty(*ty).hash(&mut hasher);
             }
+            StaticValueData::TestCarrier(ty) => {
+                17u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
             StaticValueData::Tuple(tid) => match self.store.values().get_tuple(*tid) {
                 Ok(elements) => {
                     8u8.hash(&mut hasher);
@@ -655,7 +699,11 @@ impl<'store> PortableIdentity<'store> {
                 }
                 Err(_) => return unresolved("static variant", vid.raw()),
             },
-            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) | StaticValueData::LayoutSlot(_) | StaticValueData::BoundFamily(_) => {
+            StaticValueData::Sequence(_)
+            | StaticValueData::Record(_)
+            | StaticValueData::Pack(_)
+            | StaticValueData::LayoutSlot(_)
+            | StaticValueData::BoundFamily(_) => {
                 return unresolved("static value", id.raw());
             }
         }
@@ -884,7 +932,13 @@ impl<'store> PortableIdentity<'store> {
             } => {
                 20u8.hash(&mut hasher);
                 definition.hash(&mut hasher);
-                sequence(arguments.iter().map(|argument| self.scoped(*argument))).hash(&mut hasher);
+                sequence(arguments.iter().map(|argument| match argument {
+                    crate::types::type_lambda::ScopedStaticArgument::Term(ty) => hashed(&(0u8, self.scoped(*ty))),
+                    crate::types::type_lambda::ScopedStaticArgument::RecordRow(row) => hashed(&(1u8, self.record_row(*row))),
+                    crate::types::type_lambda::ScopedStaticArgument::DynamicType => hashed(&2u8),
+                    crate::types::type_lambda::ScopedStaticArgument::Value(value) => hashed(&(3u8, self.static_value(*value))),
+                }))
+                .hash(&mut hasher);
                 self.kind(*result_kind).hash(&mut hasher);
             }
             ScopedTypeData::Union(members) => {
@@ -1783,6 +1837,10 @@ impl PortableIdentity<'_> {
                 4u8.hash(&mut hasher);
                 unordered(members.iter().map(|member| self.local_type(member))).hash(&mut hasher);
             }
+            LocalType::Intersection(members) => {
+                8u8.hash(&mut hasher);
+                unordered(members.iter().map(|member| self.local_type(member))).hash(&mut hasher);
+            }
             LocalType::Tuple(elements) => {
                 5u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| keyed(&element.label, self.local_type(&element.ty)))).hash(&mut hasher);
@@ -1956,7 +2014,13 @@ fn witness_route_candidate_identity(candidate: &EffectiveWitnessRouteCandidate, 
     candidate.visibility.hash(&mut hasher);
     candidate.owner.hash(&mut hasher);
     candidate.conditional_impl.hash(&mut hasher);
-    optional(candidate.applicability.as_ref().map(|specialization| identity.inherent_specialization(specialization))).hash(&mut hasher);
+    optional(
+        candidate
+            .applicability
+            .as_ref()
+            .map(|specialization| identity.inherent_specialization(specialization)),
+    )
+    .hash(&mut hasher);
     optional(candidate.conditional_domain.as_ref().map(|domain| identity.inherent_domain(domain))).hash(&mut hasher);
     hasher.finish()
 }
@@ -2201,7 +2265,7 @@ pub(crate) fn conformance_evidence_identity_uncached(
     )
 }
 
-fn conformance_evidence_identity_with_identity(
+pub(crate) fn conformance_evidence_identity_with_identity(
     source_plan: ProductFingerprint,
     target: TypeId,
     trait_ref: &TraitRef,
@@ -2257,7 +2321,14 @@ mod tests {
 
     #[test]
     fn streaming_digest_helpers_preserve_the_legacy_hash_sequence() {
-        for values in [vec![], vec![7], vec![5, 1, 5, 9, 1], (0..31).rev().collect()] {
+        for values in [
+            vec![],
+            vec![7],
+            vec![5, 1, 5, 9, 1],
+            (0..31).rev().collect(),
+            (0..256).rev().collect(),
+            (0..257).rev().collect(),
+        ] {
             assert_eq!(sequence(values.iter().copied()), legacy_sequence(&values));
 
             let mut sorted = values.clone();

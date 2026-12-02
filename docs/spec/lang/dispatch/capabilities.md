@@ -1,6 +1,6 @@
 # Attenuated capabilities
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-30.
 
 This document owns runtime capability attenuation and the closed generated
 surface it exposes. General generated proxy rules are in [proxies.md](proxies.md)
@@ -17,7 +17,7 @@ native class Capability {
     _ value: T
   ) -> S::Closed
     where S |= Protocol,
-          T <: S
+          T::Surface <: S::Requirements::Open
 }
 ```
 
@@ -30,7 +30,22 @@ Creation is typed; a target whose static type is `Dynamic` is rejected
 3. otherwise `S` defaults to the target's viewer-relative surface at the
    creator and is then closed.
 
-The target is proven to satisfy the chosen `S` under the creator's viewer.
+The target is proven to cover the required contracts of the chosen `S`
+under the creator's viewer. The projection in this creation obligation
+uses that viewer, not the lexical module declaring Capability. The obligation
+is ordinary structural subtyping against `S::Requirements::Open`
+(SURF-COVERAGE-SUBTYPE), not subtyping against closed `S`. Additional
+target selectors do not invalidate coverage. Optional entries impose no
+coverage obligation. A missing or incompatible required entry rejects creation.
+
+The return promise remains `S::Closed`. The exact generated extension shape
+contains only the required routable entries; optional entries are not
+independently synthesized. The compiler must also establish that the generated
+shape is a subtype of `S::Closed` under ordinary surface rules, including
+optional-entry soundness where exact and symbolic rest domains overlap.
+If that proof or finite symbolic stub formation fails, creation is rejected.
+Omitted selectors are those outside the retained required routable domains,
+not exact shapes still admitted by a retained required rest entry.
 
 The generated exact proxy exposes:
 
@@ -42,6 +57,12 @@ required routable entries of S::Closed
 
 Nothing else.
 
+Creation evidence records the certified required route contracts, authorized
+target routes and the closed generated shape, including symbolic rest
+acceptance. The VM consumes that evidence; it neither rediscovers target
+members nor substitutes a caller-chosen runtime type. Absent, inconsistent
+or unauthorized evidence fails closed.
+
 Each extension stub performs a live ordinary target send under captured creator
 authority.
 
@@ -49,6 +70,13 @@ authority.
   surface `S`, never by Universe's lexical `T::Surface`.
 - **CAP-S-INFERENCE-ORDER.** Attenuation inference is explicit S > directly
   recoverable contextual closed S > target viewer-relative surface.
+- **CAP-COVERAGE.** The creation constraint is ordinary subtyping against
+  `S::Requirements::Open` under the creator's viewer; it never weakens
+  SURF-CLOSED-SUB.
+- **CAP-RESULT-SOUND.** The generated required-only closed shape must satisfy
+  the declared return promise `S::Closed`, including optional/rest overlap.
+- **CAP-CREATION-EVIDENCE.** Stub synthesis requires certified, viewer-bound
+  coverage and generated-shape evidence; erased callers cannot fabricate it.
 - **CAP-CLOSED.** The returned extension surface is closed.
 - **CAP-FORWARD-ONLY.** Capability stubs have no interceptor.
 - **CAP-NO-EXTRA.** Optional/open-tail/hidden target selectors are not copied
