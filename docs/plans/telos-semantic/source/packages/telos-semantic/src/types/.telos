@@ -25,7 +25,7 @@ from .hierarchy import (
 )
 from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
 from .store import TypeStoreMetrics, TypeStore
-from .elaborate import elaborateType(_, _, _, _, _, _)
+from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), elaborateType(_, _, _, _, _, _, _)
 
 export (
   TupleRemainder,
@@ -56,5 +56,7 @@ export (
   equivalent(_, _, _, _),
   TypeStoreMetrics,
   TypeStore,
-  elaborateType(_, _, _, _, _, _),
+  TypeElaborationAuthority,
+  emptyTypeElaborationAuthority(),
+  elaborateType(_, _, _, _, _, _, _),
 )
