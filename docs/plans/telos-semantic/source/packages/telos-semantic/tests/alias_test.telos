@@ -3,6 +3,7 @@ from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
   ModuleId,
+  DeclarationId,
   SemanticModuleKind,
   SemanticModulePath,
   PackageInput,
@@ -173,7 +174,7 @@ fn runGenericAliasTemplate() -> Unit {
     _ => { throw Error("generic alias template") }
   }
   const replacement = store.nominal(
-    telos_semantic.DeclarationId(9999),
+    DeclarationId(9999),
     [],
   )
 
