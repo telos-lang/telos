@@ -260,6 +260,32 @@ impl StaticBoundFamily {
         use crate::types::family::FamilyMemberTypeKind;
         use crate::types::store::TypeData;
         use telos_common::selector::SelectorKind;
+        if types.try_get(self.family_type).is_some()
+            && let Some(fragment) = crate::types::family::bound_family_fragment(types, self.family_type)
+        {
+            use crate::types::row::SurfaceRowTail;
+            let Some(TypeData::Surface(row)) = types.try_get(fragment) else {
+                return Err(StaticValueStoreError::InvalidBoundFamily);
+            };
+            let row = types.surface_row(*row);
+            if types.try_get(self.receiver_type).is_none()
+                || types.kind_of(self.receiver_type) != KindId::TYPE
+                || row.tail != SurfaceRowTail::Closed
+                || !row.rest_entries.is_empty()
+                || row.entries.len() != self.members.len()
+                || row.entries.iter().any(|entry| entry.optional || entry.arms.len() != 1)
+                || row.entries.iter().zip(self.members.iter()).any(|(entry, member)| {
+                    entry.selector != member.selector
+                        || !match &self.spec {
+                            BehavioralFamilySpec::Exact(exact) => exact == &member.selector,
+                            BehavioralFamilySpec::Pattern(pattern) => pattern.matches(&member.selector),
+                        }
+                })
+            {
+                return Err(StaticValueStoreError::InvalidBoundFamily);
+            }
+            return Ok(());
+        }
         let Some(TypeData::Family(id)) = types.try_get(self.family_type) else {
             return Err(StaticValueStoreError::InvalidBoundFamily);
         };
@@ -278,11 +304,12 @@ impl StaticBoundFamily {
                 BehavioralFamilySpec::Exact(exact) => exact == selector,
                 BehavioralFamilySpec::Pattern(pattern) => pattern.matches(selector),
             };
-            let expected_kind = if selector.kind == SelectorKind::Getter { FamilyMemberTypeKind::Value }
-                else { FamilyMemberTypeKind::Callable };
-            if !admitted || entry.operation.kind != selector.kind || entry.operation.slots != selector.slots
-                || entry.member_kind != expected_kind
-            {
+            let expected_kind = if selector.kind == SelectorKind::Getter {
+                FamilyMemberTypeKind::Value
+            } else {
+                FamilyMemberTypeKind::Callable
+            };
+            if !admitted || entry.operation.kind != selector.kind || entry.operation.slots != selector.slots || entry.member_kind != expected_kind {
                 return Err(StaticValueStoreError::InvalidBoundFamily);
             }
         }
@@ -299,11 +326,15 @@ impl StaticBoundFamily {
         if self.members.iter().any(|member| member.side != crate::identity::DispatchSide::Instance) {
             return None;
         }
-        let mut members = self.members.iter().map(|member| CapturedBehavioralMember {
-            operation: FamilyOperationShape::new(member.selector.kind, member.selector.slots.clone()),
-            target: crate::identity::InvocationTargetId::Behavioral(member.clone()),
-            conditional: None,
-        }).collect::<Vec<_>>();
+        let mut members = self
+            .members
+            .iter()
+            .map(|member| CapturedBehavioralMember {
+                operation: FamilyOperationShape::new(member.selector.kind, member.selector.slots.clone()),
+                target: crate::identity::InvocationTargetId::Behavioral(member.clone()),
+                conditional: None,
+            })
+            .collect::<Vec<_>>();
         members.sort();
         Some(SemanticDenotation::BehavioralFamily(Box::new(BehavioralFamilyDenotation {
             receiver_type: self.receiver_type,
@@ -366,6 +397,10 @@ pub enum StaticValueData {
     SelectorPattern(telos_common::selector::SelectorPattern),
     /// Type-level value (proper type or other kinded term).
     Type(TypeId),
+    /// Certified runtime-testable proper type carrier (`TestOf<B>`).
+    /// Shares type denotation and `==` identity with `Type(ty)`, while
+    /// retaining explicit `TestOf` membership and materialization authority.
+    TestCarrier(TypeId),
     /// Ordered immutable tuple value.
     Tuple(StaticTupleId),
     /// Immutable homogeneous `Array` or `Vector` value.
@@ -654,6 +689,121 @@ impl StaticValueStore {
         self.import_value_nested(source, reference, false)
     }
 
+    /// Imports the same shapes as `import_value`, using an iterative traversal.
+    /// `charge` runs before visiting each distinct source node; it may stop the
+    /// import for cancellation or resource exhaustion. No charge is needed
+    /// when the reference already belongs to this store.
+    pub(crate) fn import_value_metered<E>(
+        &mut self,
+        source: &StaticValueStore,
+        reference: StaticValueRef,
+        mut charge: impl FnMut(&StaticValueStore, StaticValueRef) -> Result<(), E>,
+        mut check: impl FnMut() -> Result<(), E>,
+    ) -> Result<StaticValueRef, E>
+    where
+        E: From<StaticValueStoreError>,
+    {
+        check()?;
+        source.get(reference)?;
+        let shared_frozen = match (&self.frozen, &source.frozen) {
+            (None, None) => true,
+            (Some(left), Some(right)) => std::sync::Arc::ptr_eq(left, right),
+            _ => false,
+        };
+        let shared_value = shared_frozen
+            && (self.values.ptr_eq(&source.values)
+                || self.frozen.as_ref().is_some_and(|prefix| (reference.value_id().raw() as usize) < prefix.values.len()));
+        if reference.store == self.id && shared_value {
+            self.get(reference)?;
+            return Ok(reference);
+        }
+        // The stores are persistent snapshots. Stage into the same lineage and
+        // publish only after the whole graph is copied successfully.
+        let mut staging = self.clone();
+        let mut imported = std::collections::HashMap::new();
+        let mut pending = vec![(reference, false, false)];
+        while let Some((current, allow_pack, finish)) = pending.pop() {
+            check()?;
+            let data = source.get(current)?;
+            // Check admissibility even for a node previously visited through a
+            // different path, since packs are allowed only within data values.
+            if matches!(data, StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::LayoutSlot(_))
+                || (!allow_pack && matches!(data, StaticValueData::Pack(_)))
+            {
+                return Err(StaticValueStoreError::NotATypeArgument.into());
+            }
+            if imported.contains_key(&current.value_id()) {
+                continue;
+            }
+            if !finish {
+                charge(source, current)?;
+                pending.push((current, allow_pack, true));
+                let child_pack = allow_pack || matches!(data, StaticValueData::Data(_) | StaticValueData::Variant(_) | StaticValueData::BoundFamily(_));
+                for edge in source.value_edges(current.value_id())? {
+                    if let StaticValueEdgeRef::Value(child) = edge {
+                        pending.push((StaticValueRef::new(source.id, child), child_pack, false));
+                    }
+                }
+                continue;
+            }
+            let child = |value: StaticValueRef| {
+                imported
+                    .get(&value.value_id())
+                    .copied()
+                    .ok_or(StaticValueStoreError::UnknownValue(value.value_id().raw()))
+            };
+            let result = match data {
+                StaticValueData::Tuple(id) => {
+                    let elements = source.get_tuple(*id)?.iter().copied().map(child).collect::<Result<Vec<_>, _>>()?;
+                    staging.intern_tuple(elements)?
+                }
+                StaticValueData::Data(id) => {
+                    let data = source.get_data(*id)?;
+                    let components = data.components.iter().map(|(id, value)| Ok((id.clone(), child(*value)?))).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    staging.intern_data_reconstructed(data.owner.clone(), data.constructor.clone(), data.result_type, components)?
+                }
+                StaticValueData::Variant(id) => {
+                    let data = source.get_variant(*id)?;
+                    let fields = data.fields.iter().map(|(id, value)| Ok((id.clone(), child(*value)?))).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    staging.intern_variant_reconstructed(data.variant.clone(), data.result_type, fields)?
+                }
+                StaticValueData::BoundFamily(family) => {
+                    let mut family = (**family).clone();
+                    family.receiver = child(family.receiver)?;
+                    staging.intern_bound_family(family)?
+                }
+                StaticValueData::Pack(id) => {
+                    let (slice, backing) = source.get_pack(*id)?;
+                    let positionals = backing.positionals.iter().copied().map(child).collect::<Result<Vec<_>, _>>()?;
+                    let labeled = backing.labels.iter().zip(backing.labeled_values.iter()).map(|(label, value)| {
+                        let spelling = source.get_symbol(*label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
+                        Ok((staging.intern_symbol_id(spelling), child(*value)?))
+                    }).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    let pack = staging.intern_pack(positionals, labeled)?;
+                    staging.intern_pack_slice(pack, slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len)?
+                }
+                StaticValueData::Unit => staging.intern_unit(),
+                StaticValueData::Bool(value) => staging.intern_bool(*value),
+                StaticValueData::Char(value) => staging.intern_char(*value),
+                StaticValueData::Int(value) => staging.intern_int(value.to_bigint()),
+                StaticValueData::Float(value) => staging.intern_float(*value),
+                StaticValueData::String(id) => staging.intern_string(source.get_string(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
+                StaticValueData::Symbol(id) => staging.intern_symbol(source.get_symbol(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
+                StaticValueData::SelectorPattern(pattern) => staging.intern_selector_pattern(pattern.clone()),
+                StaticValueData::Type(ty) => staging.intern_type_reconstructed(*ty),
+                StaticValueData::TestCarrier(ty) => staging.intern_test_carrier_reconstructed(*ty),
+                StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::LayoutSlot(_) => {
+                    return Err(StaticValueStoreError::NotATypeArgument.into());
+                }
+            };
+            imported.insert(current.value_id(), result);
+        }
+        let result = imported.get(&reference.value_id()).copied().ok_or(StaticValueStoreError::UnknownValue(reference.value_id().raw()))?;
+        check()?;
+        *self = staging;
+        Ok(result)
+    }
+
     fn import_value_nested(&mut self, source: &StaticValueStore, reference: StaticValueRef, allow_pack: bool) -> Result<StaticValueRef, StaticValueStoreError> {
         if reference.store == self.id {
             self.get(reference)?;
@@ -669,6 +819,7 @@ impl StaticValueStore {
             StaticValueData::Symbol(id) => self.intern_symbol(source.get_symbol(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::SelectorPattern(pattern) => self.intern_selector_pattern(pattern),
             StaticValueData::Type(ty) => self.intern(StaticValueData::Type(ty)),
+            StaticValueData::TestCarrier(ty) => self.intern(StaticValueData::TestCarrier(ty)),
             StaticValueData::BoundFamily(family) => {
                 let mut family = *family;
                 family.receiver = self.import_value_nested(source, family.receiver, true)?;
@@ -1462,15 +1613,7 @@ impl StaticValueStore {
             _ => false,
         };
         let nominal_origin = types.nominal_origin_declaration(result_type);
-        self.intern_variant_with_checked_result(
-            info,
-            owner_capability,
-            result_type,
-            fields,
-            result_kind,
-            exact_variant_matches,
-            nominal_origin,
-        )
+        self.intern_variant_with_checked_result(info, owner_capability, result_type, fields, result_kind, exact_variant_matches, nominal_origin)
     }
 
     pub(crate) fn intern_variant_with_checked_result(
@@ -1536,7 +1679,7 @@ impl StaticValueStore {
             | StaticValueData::String(_)
             | StaticValueData::Symbol(_)
             | StaticValueData::SelectorPattern(_) => Vec::new(),
-            StaticValueData::Type(ty) => vec![StaticValueEdgeRef::Type(*ty)],
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => vec![StaticValueEdgeRef::Type(*ty)],
             StaticValueData::BoundFamily(family) => vec![
                 StaticValueEdgeRef::Value(family.receiver.value_id()),
                 StaticValueEdgeRef::Type(family.receiver_type),
@@ -1583,10 +1726,13 @@ impl StaticValueStore {
             let prefix = self.frozen.as_ref()?;
             // BoundFamily sorts first by allocation in the existing frozen
             // index. Search that prefix key without allocating another table.
-            let index = prefix.value_to_id.binary_search_by(|id| match &prefix.values[id.0 as usize] {
-                StaticValueData::BoundFamily(other) => other.allocation.cmp(&allocation),
-                other => other.cmp(&node),
-            }).ok()?;
+            let index = prefix
+                .value_to_id
+                .binary_search_by(|id| match &prefix.values[id.0 as usize] {
+                    StaticValueData::BoundFamily(other) => other.allocation.cmp(&allocation),
+                    other => other.cmp(&node),
+                })
+                .ok()?;
             Some(prefix.value_to_id[index])
         });
         if let Some(id) = existing {
@@ -1606,6 +1752,35 @@ impl StaticValueStore {
     /// [`TypeStore::validate_paired_values`] checks the type reference once the store is complete.
     pub(crate) fn intern_type_reconstructed(&mut self, ty: TypeId) -> StaticValueRef {
         self.intern(StaticValueData::Type(ty))
+    }
+
+    /// Interns a certified runtime-testable carrier value from a witness minted
+    /// by [`crate::static_value::testability::StaticTestability`].
+    pub(crate) fn intern_test_carrier(
+        &mut self,
+        witness: crate::static_value::testability::CertifiedTestCarrier,
+        types: &TypeStore,
+    ) -> Result<StaticValueRef, StaticValueStoreError> {
+        let ty = witness.ty();
+        let kind = self.checked_kind(ty, types)?;
+        if kind != KindId::TYPE {
+            return Err(StaticValueStoreError::NonProperType { ty, kind });
+        }
+        Ok(self.intern(StaticValueData::TestCarrier(ty)))
+    }
+
+    /// Interns a `TestCarrier` decoded from a validated artifact before/during
+    /// semantic import certification (`StaticTestability::for_import`).
+    pub(crate) fn intern_test_carrier_imported(&mut self, ty: TypeId, types: &TypeStore) -> Result<StaticValueRef, StaticValueStoreError> {
+        let kind = self.checked_kind(ty, types)?;
+        if kind != KindId::TYPE {
+            return Err(StaticValueStoreError::NonProperType { ty, kind });
+        }
+        Ok(self.intern(StaticValueData::TestCarrier(ty)))
+    }
+
+    pub(crate) fn intern_test_carrier_reconstructed(&mut self, ty: TypeId) -> StaticValueRef {
+        self.intern(StaticValueData::TestCarrier(ty))
     }
 
     /// Interns a sequence reconstructed from a type graph without consulting its result type.
@@ -1783,6 +1958,20 @@ impl StaticValueStore {
             StaticValueData::Type(ty) => {
                 self.checked_kind(ty, types)?;
                 ty
+            }
+            StaticValueData::TestCarrier(ty) => {
+                let kind = self.checked_kind(ty, types)?;
+                if kind != KindId::TYPE {
+                    return Err(StaticValueStoreError::NonProperType { ty, kind });
+                }
+                let test_of = crate::typing_builtins::TypingBuiltins::shared()
+                    .map(|builtins| builtins.test_of.clone())
+                    .ok_or(StaticValueStoreError::StructuralValueNeedsSemanticProducts)?;
+                let form_kind = types.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+                let origin = types.nominal_form(test_of, form_kind);
+                types
+                    .apply_type_form(origin, &[ty])
+                    .map_err(|_| StaticValueStoreError::StructuralValueNeedsSemanticProducts)?
             }
             StaticValueData::Tuple(id) => {
                 let children = self.get_tuple(id)?.to_vec();
@@ -1965,10 +2154,8 @@ impl StaticValueStore {
             StaticValueData::Float(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Float)?),
             StaticValueData::String(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::String)?),
             StaticValueData::Symbol(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?),
-            StaticValueData::SelectorPattern(_) => {
-                StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?)
-            }
-            StaticValueData::Type(ty) => StaticValueDomain::Kind(self.checked_kind(*ty, types)?),
+            StaticValueData::SelectorPattern(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?),
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => StaticValueDomain::Kind(self.checked_kind(*ty, types)?),
             StaticValueData::Tuple(_)
             | StaticValueData::Sequence(_)
             | StaticValueData::Record(_)
@@ -1996,7 +2183,7 @@ impl StaticValueStore {
             (StaticValueData::String(a), StaticValueData::String(b)) => self.get_string(*a) == self.get_string(*b),
             (StaticValueData::Symbol(a), StaticValueData::Symbol(b)) => self.get_symbol(*a) == self.get_symbol(*b),
             (StaticValueData::SelectorPattern(a), StaticValueData::SelectorPattern(b)) => a == b,
-            (StaticValueData::Type(a), StaticValueData::Type(b)) => a == b,
+            (StaticValueData::Type(a) | StaticValueData::TestCarrier(a), StaticValueData::Type(b) | StaticValueData::TestCarrier(b)) => a == b,
             (StaticValueData::Tuple(a), StaticValueData::Tuple(b)) => {
                 let left = self.get_tuple(*a)?;
                 let right = self.get_tuple(*b)?;
@@ -2115,6 +2302,10 @@ impl StaticValueStore {
             }
             StaticValueData::Type(ty) => {
                 hash.byte(6);
+                hash.u32(ty.0);
+            }
+            StaticValueData::TestCarrier(ty) => {
+                hash.byte(17);
                 hash.u32(ty.0);
             }
             StaticValueData::Tuple(id) => {
@@ -2236,7 +2427,7 @@ impl StaticValueStore {
                 hash.byte(16);
                 hash.bytes(pattern.encode().as_bytes());
             }
-            StaticValueData::Type(ty) => {
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => {
                 hash.byte(6);
                 hash.u32(ty.0);
             }
@@ -2452,7 +2643,7 @@ impl Hasher for StableFnv64 {
 
 #[cfg(test)]
 mod persistent_root_tests {
-    use super::StaticValueStore;
+    use super::{StaticValueData, StaticValueStore, StaticValueStoreError};
     use std::ptr;
 
     #[test]
@@ -2481,5 +2672,89 @@ mod persistent_root_tests {
         assert!(committed.string_ids.ptr_eq(&candidate.string_ids));
         assert!(candidate.get(candidate_value).is_ok());
         assert!(committed.get(candidate_value).is_err());
+    }
+
+    #[test]
+    fn metered_import_distinguishes_forks_and_reuses_shared_roots() {
+        let base = StaticValueStore::new();
+        let mut source = base.clone();
+        let mut destination = base;
+        let expected = source.intern_int(11);
+        let other = destination.intern_int(12);
+        assert_eq!(expected, other);
+        let mut charged = 0;
+        let imported = destination.import_value_metered(&source, expected, |_, _| {
+            charged += 1;
+            Ok::<_, StaticValueStoreError>(())
+        }, || Ok(())).unwrap();
+        assert_eq!(charged, 1);
+        assert_ne!(imported, other);
+        assert_eq!(destination.get(imported).unwrap(), source.get(expected).unwrap());
+
+        let shared = destination.clone();
+        charged = 0;
+        let reused = destination.import_value_metered(&shared, imported, |_, _| {
+            charged += 1;
+            Ok::<_, StaticValueStoreError>(())
+        }, || Ok(())).unwrap();
+        assert_eq!(reused, imported);
+        assert_eq!(charged, 0);
+    }
+
+    #[test]
+    fn metered_import_is_iterative_and_failure_is_transactional() {
+        let mut source = StaticValueStore::new();
+        let mut root = source.intern_int(7);
+        let leaf = root;
+        for _ in 0..512 {
+            root = source.intern_tuple(vec![root]).unwrap();
+        }
+        let mut destination = StaticValueStore::new();
+        let before = destination.len();
+        let second = source.intern_int(8);
+        let failure_root = source.intern_tuple(vec![leaf, second]).unwrap();
+        let mut visits = 0;
+        let failed = destination.import_value_metered(&source, failure_root, |_, _| {
+            visits += 1;
+            if visits == 3 { Err(StaticValueStoreError::NotATypeArgument) } else { Ok(()) }
+        }, || Ok(()));
+        assert!(matches!(failed, Err(StaticValueStoreError::NotATypeArgument)));
+        assert_eq!(destination.len(), before);
+
+        let mut imported = destination.import_value_metered(&source, root, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(())).unwrap();
+        for _ in 0..512 {
+            let StaticValueData::Tuple(id) = destination.get(imported).unwrap() else { panic!("expected tuple") };
+            imported = destination.get_tuple(*id).unwrap()[0];
+        }
+        assert_eq!(destination.get(imported).unwrap(), source.get(leaf).unwrap());
+    }
+
+    #[test]
+    fn metered_import_preserves_nested_pack_views_and_variant_identity() {
+        use crate::identity::{DeclarationId, ModuleId, VariantFieldId, VariantId};
+        let mut source = StaticValueStore::new();
+        let first = source.intern_int(1);
+        let second = source.intern_int(2);
+        let label = source.intern_symbol_id("tag");
+        let root = source.intern_pack(vec![first, second], vec![(label, first)]).unwrap();
+        let view = source.intern_pack_slice(root, 1, 1, 0, 1).unwrap();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Choice".into());
+        let selector = telos_common::selector::Selector::try_decode_exact("Box(_)").unwrap();
+        let variant = VariantId::new(owner, selector);
+        let result_type = crate::types::TypeStore::new().any();
+        let value = source.intern_variant_reconstructed(variant.clone(), result_type, vec![(VariantFieldId::new(variant.clone(), 0), view)]).unwrap();
+        let mut destination = StaticValueStore::new();
+        let imported = destination.import_value_metered(&source, value, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(())).unwrap();
+        let StaticValueData::Variant(id) = destination.get(imported).unwrap() else { panic!("expected variant") };
+        let data = destination.get_variant(*id).unwrap();
+        assert_eq!(data.variant, variant);
+        assert_eq!(data.result_type, result_type);
+        let StaticValueData::Pack(id) = destination.get(data.fields[0].1).unwrap() else { panic!("expected pack") };
+        let (slice, backing) = destination.get_pack(*id).unwrap();
+        assert_eq!((slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len), (1, 1, 0, 1));
+        assert_eq!(destination.get(backing.positionals[1]).unwrap(), source.get(second).unwrap());
+        assert_eq!(destination.get_symbol(backing.labels[0]), Some("tag"));
+        let rejected = destination.import_value_metered(&source, view, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(()));
+        assert!(matches!(rejected, Err(StaticValueStoreError::NotATypeArgument)));
     }
 }

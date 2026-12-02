@@ -318,6 +318,58 @@ fn same_project_nested_packages_allow_unannotated_static_helper_inference() {
 }
 
 #[test]
+fn static_type_test_constant_initializers_retain_checked_authority() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            "const hit: Bool = 41 is Int\nconst miss: Bool = 41 is String\nconst negated: Bool = 41 is not String\n",
+        )
+        .analyze();
+    let module = fixture.module("main");
+    for (name, expected) in [("hit", "true"), ("miss", "false"), ("negated", "true")] {
+        let id = StaticConstantId::new(module.clone(), name);
+        let product = fixture.analysis.snapshot.static_constant(&id).expect("static membership constant");
+        let StaticEvalOutcome::Reduced(value) = &product.outcome else {
+            panic!("{name} did not reduce: {:?}", product.outcome);
+        };
+        assert_eq!(render(&fixture.analysis.snapshot.static_values, *value), expected);
+        assert_eq!(product.checked.as_ref().expect("checked initializer").type_tests.len(), 1);
+    }
+}
+
+#[test]
+fn static_type_membership_inside_checked_callable_bodies() {
+    let fixture = Fixture::new(
+        r#"
+class Kernel {
+    const Self.member(_ value: Int | String) -> Bool { value is Int }
+    const Self.nonmember(_ value: Int | String) -> Bool { value is not Int }
+    const Self.once(_ value: Int) -> Bool {
+        let mut counter = value
+        let member = { counter = counter + 1
+            counter } is Int
+        member and counter == 42
+    }
+}
+const hit = Kernel.member(41)
+const miss = Kernel.member("text")
+const negatedHit = Kernel.nonmember(41)
+const negatedMiss = Kernel.nonmember("text")
+const once = Kernel.once(41)
+"#,
+    );
+    for (name, expected) in [
+        ("hit", "true"),
+        ("miss", "false"),
+        ("negatedHit", "false"),
+        ("negatedMiss", "true"),
+        ("once", "true"),
+    ] {
+        assert_eq!(reduced(&fixture, name), expected, "{name}");
+    }
+}
+
+#[test]
 fn foreign_project_const_native_equality_reduces_by_exact_registry_target() {
     let fixture = WorkspaceFixture::new().module("main", "const equal: Bool = 1 == 1\n").analyze();
     let module = fixture.module("main");
@@ -504,9 +556,7 @@ const wide = 123456789012345678901234567890 * 123456789012345678901234567890
 
 #[test]
 fn float_comparison_reduces_through_the_number_operator() {
-    let fixture = Fixture::new(
-        "const ordered = (1.5 <=> 2.5) === Ordering::Less\nconst equal = (2.5 <=> 2.5) === Ordering::Equal\n",
-    );
+    let fixture = Fixture::new("const ordered = (1.5 <=> 2.5) === Ordering::Less\nconst equal = (2.5 <=> 2.5) === Ordering::Equal\n");
     assert_eq!(reduced(&fixture, "ordered"), "true");
     assert_eq!(reduced(&fixture, "equal"), "true");
 }
@@ -576,6 +626,91 @@ impl Probe {
         diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic),
         ["`const` callable `reflect(_)` is not static: a Dynamic send is not static"]
     );
+}
+
+#[test]
+fn applied_static_value_data_construction_lowers_as_checked_construction() {
+    let fixture = Fixture::new(
+        r#"
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ value: Int)
+
+const fn usd(_ value: Int) -> Amount<Currency::USD> {
+  Amount<Currency::USD>(value)
+}
+
+const amount = usd(7)
+const direct = Amount<Currency::USD>(8)
+"#,
+    );
+
+    assert_eq!(diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic), Vec::<String>::new());
+    assert_eq!(reduced(&fixture, "amount"), "Amount(7)");
+    assert_eq!(reduced(&fixture, "direct"), "Amount(8)");
+}
+
+#[test]
+fn reflected_bilateral_const_call_uses_right_receiver_and_left_argument() {
+    let fixture = Fixture::new(
+        r#"
+const data Left(_ value: Int)
+const data Right(_ value: Int)
+
+impl Right {
+  const +(from left: Left) -> Int {
+    left.value + value
+  }
+}
+
+const result = Left(2) + Right(3)
+"#,
+    );
+
+    assert_eq!(diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic), Vec::<String>::new());
+    assert_eq!(reduced(&fixture, "result"), "5");
+}
+
+#[test]
+fn reflected_bilateral_operator_inside_const_callable_uses_checked_receiver() {
+    let fixture = Fixture::new(
+        r#"
+const data Left(_ value: Int)
+const data Right(_ value: Int)
+
+impl Right {
+  const +(from left: Left) -> Int { left.value + value }
+}
+
+const fn combine(_ left: Left, _ right: Right) -> Int { left + right }
+const result = combine(Left(2), Right(3))
+"#,
+    );
+
+    assert_eq!(diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic), Vec::<String>::new());
+    assert_eq!(reduced(&fixture, "result"), "5");
+}
+
+#[test]
+fn const_generic_enum_value_sameness_selects_matching_branch() {
+    let fixture = Fixture::new(
+        r#"
+const data Jurisdiction { Domestic Export }
+const data Policy<J: Jurisdiction>()
+
+impl<J: Jurisdiction> Policy<J> {
+  const rate -> Int {
+    if J === Jurisdiction::Export { 1 } else { 2 }
+  }
+}
+
+const domestic = Policy<Jurisdiction::Domestic>().rate
+const exported = Policy<Jurisdiction::Export>().rate
+"#,
+    );
+
+    assert_eq!(diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic), Vec::<String>::new());
+    assert_eq!(reduced(&fixture, "domestic"), "2");
+    assert_eq!(reduced(&fixture, "exported"), "1");
 }
 
 #[test]
@@ -859,10 +994,17 @@ const badRuntimeBound = (&pv.major).value
     );
     assert!(
         matches!(&product.outcome, StaticEvalOutcome::Invalid(telos_semantic::static_eval::StaticEvalError::RuntimeOnlyData(owner)) if owner.name.as_ref() == "PlainVersion"),
-        "runtime-only receiver must retain the actual dependency rejection: {:?}", product.outcome
+        "runtime-only receiver must retain the actual dependency rejection: {:?}",
+        product.outcome
     );
-    assert!(product.diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::ConstBodyNotStatic),
-        "`const badRuntimeBound` should emit a static error diagnostic: {:?}", product.outcome);
+    assert!(
+        product
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::ConstBodyNotStatic),
+        "`const badRuntimeBound` should emit a static error diagnostic: {:?}",
+        product.outcome
+    );
 }
 
 #[test]
@@ -993,10 +1135,7 @@ const bound = &counter.count
     let mut types = snapshot.store.as_ref().clone();
     let data = snapshot.data_semantics.as_ref();
     let enums = snapshot.enum_semantics.as_ref();
-    assert_eq!(
-        values.static_value_type(value, &mut types, data, enums).unwrap(),
-        family.family_type
-    );
+    assert_eq!(values.static_value_type(value, &mut types, data, enums).unwrap(), family.family_type);
 
     let mut wrong_type = (**family).clone();
     wrong_type.allocation.ordinal = u64::MAX;
@@ -1070,4 +1209,298 @@ class Probe {
 
     let missing = diagnostics(&fixture, DiagnosticCode::AssociatedFamilyMissing);
     assert_eq!(missing.len(), 2, "both associated forms must reject data components: {missing:#?}");
+}
+
+#[test]
+fn exact_case_owned_slots_execute_statically() {
+    let fixture = Fixture::new(
+        r#"
+const data Secret {
+    Item(_ value: Int, _secret: Int)
+}
+impl Secret::Item(_, secret: _) {
+    reveal -> Int = _secret
+    visible -> Int = _value
+}
+const item = Secret::Item(7, secret: 1000)
+const hidden = item.reveal
+const visible = item.visible
+"#,
+    );
+    assert_eq!(reduced(&fixture, "hidden"), "1000");
+    assert_eq!(reduced(&fixture, "visible"), "7");
+}
+
+#[test]
+fn static_variant_match_observes_canonical_fields_after_hidden_state() {
+    let fixture = Fixture::new(
+        r#"
+const data Event {
+    Item { _secret: Int, value: Int }
+}
+impl Event {
+    Self.read(_ item: Event) -> Int {
+        match item {
+            Event::Item(value: value) => value
+        }
+    }
+}
+const result = Event.read(Event::Item(secret: 1000, value: 7))
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "result"), "7");
+}
+
+#[test]
+fn contextual_nominal_product_patterns_execute_statically() {
+    let fixture = Fixture::new(
+        r#"
+const data Account { _credential: Int, id: Int, tag: Char }
+impl Account {
+    Self.read(_ account: Account) -> Int {
+        match account {
+            {tag: 'x', id} => id
+            {tag: _, id} => 0
+        }
+    }
+}
+const account = Account(credential: 1000, id: 7, tag: 'x')
+const result = Account.read(account)
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "result"), "7");
+}
+
+#[test]
+fn explicit_applied_product_patterns_distinguish_static_specializations() {
+    let fixture = Fixture::new(
+        r#"
+const data Pair<T>(_ first: T, _ second: Int)
+const data Reader(_ marker: Int)
+impl Reader {
+    Self.read(_ pair: Pair<Int> | Pair<Char>) -> Int {
+        match pair {
+            Pair<Int>(first, second) => first + second
+            Pair<Char>(_, second) => second
+        }
+    }
+}
+const ints: Pair<Int> = Pair(2, 5)
+const chars: Pair<Char> = Pair('x', 11)
+const integer = Reader.read(ints)
+const character = Reader.read(chars)
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(reduced(&fixture, "integer"), "7");
+    assert_eq!(reduced(&fixture, "character"), "11");
+}
+
+#[test]
+fn const_native_test_carriers_evaluate_statically_and_distinguish_certified_types() {
+    use telos_modules::{ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation};
+    use telos_semantic::canonical_image::canonical_universe_formal_image;
+    use telos_semantic::diagnostic::DiagnosticSeverity;
+    use telos_semantic::session::SemanticWorkspaceSession;
+
+    let image = canonical_universe_formal_image().expect("canonical Universe image");
+    let mut ids = SyntheticProjectIdAllocator;
+    let module = ModuleId::synthetic(ids.allocate(), ModulePath::root());
+    let source_loc = SourceLocation {
+        source_id: SourceId("static-carriers.telos".into()),
+        display_path: "/tmp/static-carriers.telos".into(),
+    };
+    let snap = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(2), image.clone())
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlayForModule {
+            module,
+            source: source_loc,
+            text: Arc::from(
+                r#"
+from universe.type import Type, SubtypeOf, TestOf
+from universe.type.boundary import Dynamic
+
+class Box<T> {
+    _value: T
+    init Self(_ value: T) { _value = value }
+}
+
+const pairSub: SubtypeOf<Int | String> = Int | String
+const pairTestOpt: Option<TestOf<Int | String>> = pairSub.asTest
+const dynamicBoxSub: SubtypeOf<Any> = Box<Dynamic>
+const dynamicBoxOpt: Option<TestOf<Any>> = dynamicBoxSub.asTest
+const uncertifiedSub: SubtypeOf<Any> = Box<Int>
+const uncertifiedOpt: Option<TestOf<Any>> = uncertifiedSub.asTest
+
+const admitsStr = match pairTestOpt {
+    Some(tt) => tt.admits("ok")
+    None => false
+}
+const admitsBool = match pairTestOpt {
+    Some(tt) => tt.admits(true)
+    None => true
+}
+const narrowedInt = match pairTestOpt {
+    Some(tt) => match tt.narrow(42) {
+        Some(v) => v
+        None => 0
+    }
+    None => -1
+}
+const narrowedMiss = match pairTestOpt {
+    Some(tt) => match tt.narrow(true) {
+        Some(_) => 1
+        None => 0
+    }
+    None => -1
+}
+const carrierIsTestOf = match pairTestOpt {
+    Some(tt) => tt is TestOf<Any>
+    None => false
+}
+const intDirectAdmits = Int.admits(7)
+const intDirectMiss = Int.admits("no")
+const intDirectNarrow = match Int.narrow(9) {
+    Some(n) => n
+    None => 0
+}
+const boxCertified = match dynamicBoxOpt {
+    Some(_) => true
+    None => false
+}
+const concreteRefused = match uncertifiedOpt {
+    Some(_) => true
+    None => false
+}
+
+// Cold field formation forces the transitive constant dependency before
+// ordinary constant evaluation, including union construction and admission.
+const CarrierKey: Symbol = if admitsStr { #accepted } else { #rejected }
+class CarrierKeyRecord {
+    _computed: { [CarrierKey]: Int }
+    _direct: { [if Int.admits(7) { #direct } else { #wrong }]: Int }
+}
+
+// The later constant-annotation projection uses the same evaluator authority.
+const LateRecord: { [if Int.admits(7) { #late } else { #wrong }]: Int } = { [#late]: 9 }
+"#,
+            ),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .unwrap()
+        .snapshot;
+
+    let errors = snap.all_diagnostics().filter(|d| d.severity == DiagnosticSeverity::Error).collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+
+    let main_module = snap
+        .static_constants
+        .iter()
+        .find(|(id, _)| id.name() == "admitsStr")
+        .map(|(id, _)| id.module().clone())
+        .expect("static constants published");
+    let reduced_ws = |name: &str| {
+        let id = StaticConstantId::new(main_module.clone(), name);
+        let product = snap.static_constant(&id).unwrap_or_else(|| panic!("missing constant `{name}`"));
+        let StaticEvalOutcome::Reduced(value) = product.outcome else {
+            panic!("`const {name}` did not reduce: {:?}\ndiagnostics: {:#?}", product.outcome, product.diagnostics);
+        };
+        render(&snap.static_values, value)
+    };
+    assert_eq!(reduced_ws("admitsStr"), "true");
+    assert_eq!(reduced_ws("admitsBool"), "false");
+    assert_eq!(reduced_ws("narrowedInt"), "42");
+    assert_eq!(reduced_ws("narrowedMiss"), "0");
+    assert_eq!(reduced_ws("carrierIsTestOf"), "true");
+    assert_eq!(reduced_ws("intDirectAdmits"), "true");
+    assert_eq!(reduced_ws("intDirectMiss"), "false");
+    assert_eq!(reduced_ws("intDirectNarrow"), "9");
+    assert_eq!(reduced_ws("boxCertified"), "true");
+    assert_eq!(reduced_ws("concreteRefused"), "false");
+    use telos_semantic::identity::{DeclarationId, DispatchSide, FieldId};
+    use telos_semantic::types::store::TypeData;
+    let owner = DeclarationId::new(main_module.clone(), "CarrierKeyRecord".into());
+    for (field, key) in [("_computed", "accepted"), ("_direct", "direct")] {
+        let id = FieldId::new(owner.clone(), field, DispatchSide::Instance);
+        let signature = snap.field_signatures.get(&id).expect("checked field signature");
+        let ty = signature.declared_type.to_knowledge().ty().expect("computed-key field type");
+        let TypeData::Record(row) = snap.store.get(ty) else {
+            panic!("expected Record");
+        };
+        assert_eq!(snap.store.record_row(*row).fields[0].key, telos_semantic::field_key::FieldKey::symbol(key));
+    }
+    let late = snap
+        .static_constant(&StaticConstantId::new(main_module, "LateRecord"))
+        .expect("late computed-key constant");
+    assert!(late.is_successful(), "{late:#?}");
+}
+
+#[test]
+fn bare_trait_constant_rejection_observes_trait_header_not_nominal_shell() {
+    use telos_modules::{ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation};
+    use telos_semantic::canonical_image::canonical_universe_formal_image;
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::identity::{DeclarationId, WorkspaceId};
+    use telos_semantic::session::SemanticWorkspaceSession;
+
+    let image = canonical_universe_formal_image().expect("canonical Universe image");
+    let module = ModuleId::synthetic(SyntheticProjectIdAllocator.allocate(), ModulePath::root());
+    let source = SourceLocation {
+        source_id: SourceId("trait-value-rejection.telos".into()),
+        display_path: "/tmp/trait-value-rejection.telos".into(),
+    };
+    let mut session = SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(29), image.clone());
+    let publication = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlayForModule {
+            module: module.clone(),
+            source: source.clone(),
+            text: Arc::from("trait Marker { id -> Int }\nconst bad = Marker\nconst good = 7\n"),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("invalid trait value must publish diagnostics rather than block the workspace");
+    let marker = DeclarationId::new(module.clone(), "Marker".into());
+    let bad = StaticConstantId::new(module.clone(), "bad");
+    assert!(publication.snapshot.trait_headers.contains(&marker));
+    assert!(publication.snapshot.declarations.get(&marker).is_none());
+    let product = publication.snapshot.static_constant(&bad).expect("rejected constant product");
+    assert!(product.value().is_none());
+    assert!(
+        product
+            .diagnostics
+            .iter()
+            .any(|d| d.code == DiagnosticCode::AnnotationUnsupported && d.message.contains("not a proper type value")),
+        "{:#?}",
+        product.diagnostics
+    );
+    let dependencies = session
+        .db()
+        .index()
+        .dependencies_of(&QueryKey::StaticConstant(bad))
+        .expect("recorded dependencies");
+    assert!(dependencies.iter().any(|edge| edge.dependency == QueryKey::TraitHeader(marker.clone())));
+    assert!(!dependencies.iter().any(|edge| edge.dependency == QueryKey::DeclarationShell(marker.clone())));
+    let good = publication
+        .snapshot
+        .static_constant(&StaticConstantId::new(module.clone(), "good"))
+        .expect("unrelated constant");
+    assert_eq!(render(&publication.snapshot.static_values, good.value().unwrap()), "7");
+
+    let repaired = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlayForModule {
+            module: module.clone(),
+            source,
+            text: Arc::from("trait Marker { id -> Int }\nconst bad = 42\nconst good = 7\n"),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        }])
+        .expect("repair after invalid trait value");
+    assert!(!repaired.snapshot.has_errors(), "{:#?}", repaired.snapshot.diagnostics);
+    let product = repaired
+        .snapshot
+        .static_constant(&StaticConstantId::new(module, "bad"))
+        .expect("repaired constant");
+    assert_eq!(render(&repaired.snapshot.static_values, product.value().unwrap()), "42");
 }

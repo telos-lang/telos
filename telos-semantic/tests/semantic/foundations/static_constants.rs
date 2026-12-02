@@ -1351,11 +1351,7 @@ fn test_static_constant_update_cancellation() {
     let mut session = SemanticWorkspaceSession::new();
     let cancel = CancellationToken::new();
     cancel.cancel();
-    let res = session.update_with_budget_and_cancel(
-        single_module_input(module, "const A: Int = 42\n", 1),
-        QueryBudget::default(),
-        &cancel,
-    );
+    let res = session.update_with_budget_and_cancel(single_module_input(module, "const A: Int = 42\n", 1), QueryBudget::default(), &cancel);
     assert!(matches!(res, Err(QueryOutcome::Cancelled)));
 }
 

@@ -76,7 +76,7 @@ pub use associated::AssociatedFamilyObject;
 pub use bag::BagObject;
 pub use bijection::BijectionObject;
 pub use block::BlockObject;
-pub use buffer::{BufferMutationError, BufferObject};
+pub use buffer::{BufferCopyError, BufferMutationError, BufferObject, BufferThawError};
 pub use bytes::BytesObject;
 pub use class::{ClassObject, InstanceStratum, is_strict_subclass, lookup_method_in_hierarchy, lookup_method_with_definer};
 pub use closure::ClosureObject;
@@ -95,7 +95,7 @@ pub use mutable_bag::MutableBagObject;
 pub(crate) use object::UnboundPatternFamilyAuthority;
 pub use object::{
     BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object,
-    UnboundFamilyObject,
+    OptionSomeObject, UnboundFamilyObject,
 };
 pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
 pub use ordered_set::OrderedSetObject;
@@ -173,6 +173,9 @@ pub struct Heap {
     objects: SlotMap<ObjRef, Object>,
     /// Exact specialization attachments share the arena's generational lifetime.
     runtime_types: SecondaryMap<ObjRef, RetainedRuntimeType>,
+    /// Complete, viewer-independent membership evidence attached to an existing
+    /// reified type value. Its lifetime is that object's heap generation.
+    runtime_test_evidence: SecondaryMap<ObjRef, crate::typing::membership::RuntimeTestEvidence>,
     /// Captured route-selection inputs owned by a live observational MethodTable.
     /// No global method root or guest-visible executable handle is created.
     method_table_arms: SecondaryMap<ObjRef, MethodTableMetadata>,
@@ -199,9 +202,17 @@ fn estimated_object_bytes(object: &Object) -> u64 {
         Object::Bytes(b) => b.len(),
         Object::List(l) => l.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::Array(a) => a.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
-        Object::Vector(v) => v.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
-        Object::Buffer(b) => b.capacity().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Vector(v) | Object::FrozenStorage(v) => v.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Buffer(b) | Object::BoundedStorage(b) => b.capacity().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::MutMap(m) | Object::MutSet(m) => m.len().saturating_mul(std::mem::size_of::<crate::value::Value>() * 2 + 16),
+        Object::PersistentHashNode(node) => {
+            let payload = match node.as_ref() {
+                PersistentHashNode::Leaf { .. } => 0,
+                PersistentHashNode::Collision { entries, .. } => std::mem::size_of_val(entries.as_ref()),
+                PersistentHashNode::Branch { children, .. } => std::mem::size_of_val(children.as_ref()),
+            };
+            std::mem::size_of::<PersistentHashNode>().saturating_add(payload)
+        }
         _ => 0,
     };
     base.saturating_add(extra as u64)
@@ -254,6 +265,7 @@ impl Heap {
         Self {
             objects: SlotMap::with_key(),
             runtime_types: SecondaryMap::new(),
+            runtime_test_evidence: SecondaryMap::new(),
             method_table_arms: SecondaryMap::new(),
             next_gc: INITIAL_GC_THRESHOLD,
             gc_pending: false,
@@ -278,6 +290,19 @@ impl Heap {
 
     pub(crate) fn method_table_behavior(&self, table: ObjRef) -> Option<ClassId> {
         self.method_table_arms.get(table).map(|meta| meta.behavior)
+    }
+
+    pub(crate) fn runtime_test_evidence(&self, object: ObjRef) -> Option<&crate::typing::membership::RuntimeTestEvidence> {
+        self.objects.contains_key(object).then(|| self.runtime_test_evidence.get(object)).flatten()
+    }
+
+    pub(crate) fn retain_runtime_test_evidence(&mut self, object: ObjRef, evidence: crate::typing::membership::RuntimeTestEvidence) {
+        assert!(self.objects.contains_key(object), "test evidence requires a live type value");
+        if let Some(previous) = self.runtime_test_evidence.get(object) {
+            assert_eq!(previous.target(), evidence.target(), "a type value cannot change its certified denotation");
+        } else {
+            self.runtime_test_evidence.insert(object, evidence);
+        }
     }
 
     pub(crate) fn retained_runtime_type(&self, object: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
@@ -397,6 +422,30 @@ impl Heap {
     /// Allocates a bounded [`BufferObject`] and returns its [`ObjRef`].
     pub fn alloc_buffer(&mut self, buffer: BufferObject) -> ObjRef {
         self.insert(Object::Buffer(buffer))
+    }
+
+    /// Publishes private immutable dense backing without changing its nominal
+    /// Array class. Not a source-level FrozenStorage constructor.
+    pub(crate) fn alloc_frozen_array(&mut self, elements: Vec<crate::value::Value>) -> ObjRef {
+        self.insert(Object::Array(ArrayObject::from_vec_frozen(elements)))
+    }
+
+    /// Copies an initialized Buffer range into independent frozen backing.
+    /// The source remains valid; no Slice alias is shifted or invalidated.
+    pub fn freeze_buffer_range(&mut self, source: ObjRef, start: usize, end: usize) -> Result<ObjRef, BufferCopyError> {
+        let elements = self.buffer(source).try_copy_range(start, end)?;
+        Ok(self.alloc_frozen_array(elements))
+    }
+
+    /// Creates independent bounded storage from a frozen Array. This is a host
+    /// substrate operation and does not promise source-level Value exactness.
+    pub fn thaw_frozen_array(&mut self, source: ObjRef, capacity: usize) -> Result<ObjRef, BufferThawError> {
+        let array = self.array(source);
+        if !array.is_frozen() {
+            return Err(BufferThawError::NotFrozen);
+        }
+        let buffer = BufferObject::try_from_slice(array.elements(), capacity)?;
+        Ok(self.alloc_buffer(buffer))
     }
 
     /// Allocates a normalized Slice over an Array, Vector, Buffer, or Slice.
@@ -635,6 +684,11 @@ impl Heap {
         ))))
     }
 
+    /// Allocates a fresh [`Object::OptionSome`] retaining an independent per-layer specialization.
+    pub fn alloc_option_some(&mut self, payload: crate::value::Value, specialization: Option<crate::adt::RuntimeSumSpecializationId>) -> ObjRef {
+        self.insert(Object::OptionSome(OptionSomeObject { payload, specialization }))
+    }
+
     /// Allocates a fresh [`Object::AssociatedFamily`] and returns its [`ObjRef`].
     pub fn alloc_associated_family(
         &mut self,
@@ -697,6 +751,8 @@ impl Heap {
             Some(Object::Array(_)) => "Array",
             Some(Object::Vector(_)) => "Vector",
             Some(Object::Buffer(_)) => "Buffer",
+            Some(Object::BoundedStorage(_)) => "BoundedStorage",
+            Some(Object::FrozenStorage(_)) => "FrozenStorage",
             Some(Object::Slice(_)) => "Slice",
             Some(Object::ArrayLiteralBuilder(_)) => "ArrayLiteralBuilder",
             Some(Object::Fiber(_)) => "Fiber",
@@ -738,6 +794,7 @@ impl Heap {
             Some(Object::AttributeLayoutSlot(_)) => "AttributeLayoutSlot",
             Some(Object::StorageCell(_)) => "StorageCell",
             Some(Object::AdtCase(_)) => "AdtCase",
+            Some(Object::OptionSome(_)) => "OptionSome",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",
             Some(Object::Existential(_)) => "Existential",
@@ -824,6 +881,13 @@ impl Heap {
                     }
                 }
             }
+            if let Some(evidence) = self.runtime_test_evidence.get(id) {
+                for &class in evidence.class_roots() {
+                    if objects.contains_key(class) && marked.insert(class, ()).is_none() {
+                        gray.push(class);
+                    }
+                }
+            }
             if let Some(meta) = self.method_table_arms.get(id) {
                 if objects.contains_key(meta.behavior) && marked.insert(meta.behavior, ()).is_none() {
                     gray.push(meta.behavior);
@@ -844,6 +908,7 @@ impl Heap {
         let before = self.objects.len();
         self.objects.retain(|id, _| marked.contains_key(id));
         self.runtime_types.retain(|id, _| marked.contains_key(id));
+        self.runtime_test_evidence.retain(|id, _| marked.contains_key(id));
         self.method_table_arms.retain(|id, _| marked.contains_key(id));
         let live = self.objects.len();
         self.live_estimated_bytes = self.objects.values().map(estimated_object_bytes).sum();

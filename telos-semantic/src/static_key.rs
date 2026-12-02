@@ -398,6 +398,48 @@ pub fn project_checked_static_key(
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
 ) -> QueryOutcome<StaticKeyProjection> {
+    project_static_key_using(checked, constants, values, |values| {
+        StaticEvaluator::for_checked_expression(checked, values, budget, cancellation)
+            .with_static_constants(constants)
+            .with_static_definitions(definitions)
+            .with_semantic_tables(types, data_semantics, enum_semantics)
+            .evaluate()
+    })
+}
+
+/// Session-owned projection with the authority required to reify type values
+/// and construct certified carrier results. The immutable projection entry
+/// point remains available for callers that do not own the canonical store.
+pub(crate) fn project_checked_static_key_with_authority(
+    checked: &CheckedStaticExpression,
+    constants: &StaticConstantTable,
+    definitions: &StaticDefinitionTable,
+    types: &mut TypeStore,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    declarations: &crate::declarations::DeclarationTypeTable,
+    data_semantics: &crate::data_semantics::DataSemanticTable,
+    enum_semantics: &crate::enum_semantics::EnumSemanticTable,
+    values: &mut StaticValueStore,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> QueryOutcome<StaticKeyProjection> {
+    project_static_key_using(checked, constants, values, |values| {
+        StaticEvaluator::for_checked_expression(checked, values, budget, cancellation)
+            .with_static_constants(constants)
+            .with_static_definitions(definitions)
+            .with_hierarchy(hierarchy)
+            .with_declarations(declarations)
+            .with_semantic_tables_mut(types, data_semantics, enum_semantics)
+            .evaluate()
+    })
+}
+
+fn project_static_key_using(
+    checked: &CheckedStaticExpression,
+    constants: &StaticConstantTable,
+    values: &mut StaticValueStore,
+    evaluate: impl FnOnce(&mut StaticValueStore) -> StaticEvalOutcome,
+) -> QueryOutcome<StaticKeyProjection> {
     if !checked.diagnostics.is_empty() {
         return QueryOutcome::Ready(StaticKeyProjection::Invalid(StaticKeyProjectionError::CheckerDiagnostics));
     }
@@ -412,14 +454,7 @@ pub fn project_checked_static_key(
         }
     }
 
-    let outcome = {
-        let mut evaluator = StaticEvaluator::for_checked_expression(checked, values, budget, cancellation)
-            .with_static_constants(constants)
-            .with_static_definitions(definitions)
-            .with_type_store(types)
-            .with_semantic_tables(types, data_semantics, enum_semantics);
-        evaluator.evaluate()
-    };
+    let outcome = evaluate(values);
 
     match outcome {
         StaticEvalOutcome::Reduced(value) => match values.field_key_of(value) {

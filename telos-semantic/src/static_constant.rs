@@ -72,6 +72,8 @@ pub struct CheckedStaticExpression {
     /// Exact checked activation products for first-class Family values.
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
+    /// Certified membership decisions for expression type tests.
+    pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
     pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,
     /// Owner-local definitions for every frozen rigid referenced by these proofs.
@@ -219,9 +221,7 @@ impl StaticConstantProduct {
     /// Whether this product carries a reduced, source-independent constant leaf
     /// authenticated for `expected_id`.
     pub fn is_authoritative_reduced_leaf(&self, expected_id: &StaticConstantId) -> bool {
-        &self.id == expected_id
-            && self.authority.is_some()
-            && matches!(self.outcome, StaticEvalOutcome::Reduced(value) if self.value == Some(value))
+        &self.id == expected_id && self.authority.is_some() && matches!(self.outcome, StaticEvalOutcome::Reduced(value) if self.value == Some(value))
     }
 
     pub fn value(&self) -> Option<StaticValueRef> {

@@ -66,6 +66,11 @@ pub enum StaticBinaryOp {
     And,
     Or,
     Same,
+    TypeSubtype,
+    TypeEquivalent,
+    TypeUnion,
+    TypeIntersection,
+    TypeFormEqual,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -73,6 +78,7 @@ pub enum StaticUnaryOp {
     Neg,
     Not,
     BitNot,
+    TypeFormHash,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -90,6 +96,26 @@ pub enum OperationalNode {
     ReadStaticConstant(telos_modules::linker::SymbolId),
     WriteLocal(u32, Box<OperationalNode>),
     TypeForm(crate::types::id::TypeId),
+    /// A first-class descriptor value, not a kinded result register write.
+    TypeValue(crate::types::id::TypeId),
+    /// Explicitly adapts a checked kinded-result operational computation into
+    /// a first-class descriptor value via `evaluate_reified_type_value`.
+    ReifyKindedResult(Box<OperationalNode>),
+    /// Explicitly adapts a checked first-class TypeForm value back into the
+    /// kinded-result lane. This is the inverse operational boundary of
+    /// `ReifyKindedResult`; the evaluator validates that the produced value
+    /// actually denotes a type-level entity before publishing the kinded term.
+    DenoteTypeValue {
+        inner: Box<OperationalNode>,
+        expected_kind: crate::types::id::KindId,
+    },
+    /// Checked proper-type membership. Re-evaluate the canonical relation
+    /// after specialization rather than trusting a serialized Boolean proof.
+    Membership {
+        subject: Box<OperationalNode>,
+        target: crate::types::id::TypeId,
+        negated: bool,
+    },
     /// A checked compiler-owned proof predicate. It carries only the canonical
     /// symbolic goal; evaluation-time proof evidence is captured separately.
     ProofPredicate {
@@ -176,6 +202,8 @@ pub enum OperationalNode {
         operation: crate::types::family::FamilyOperationShape,
         arguments: Vec<OperationalNode>,
     },
+    /// Direct immutable slot read on the current exact-case receiver.
+    VariantSlotRead(crate::identity::VariantFieldId),
     /// Projection of the declared data component at `index`.
     ComponentProjection {
         target: Box<OperationalNode>,
@@ -226,6 +254,17 @@ pub enum CanonicalStaticApplicationArgument {
     Value { parameter_index: u32 },
 }
 
+/// One row of a canonical static definition program's owned pattern table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CanonicalStaticPattern {
+    /// The checker's frozen pattern resolution.
+    pub pattern: crate::types::proof::FrozenPatternResolution,
+    /// Source-ordered arm index within the owning `match`.
+    pub arm_index: u32,
+    /// Local slots receiving the pattern's bindings.
+    pub bindings: Box<[(BindingId, u32)]>,
+}
+
 /// Source-independent executable owner derived from one checked static body.
 /// The body-local application rows remain the authority for target and checked
 /// signature; operational nodes carry only their ordinal within this owner.
@@ -236,6 +275,8 @@ pub struct CanonicalStaticProgram {
     pub local_count: u32,
     pub root: OperationalNode,
     pub applications: Arc<[CanonicalCheckedStaticApplication]>,
+    pub patterns: Arc<[CanonicalStaticPattern]>,
+    pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub kinded_parameters: Arc<[u32]>,
     pub static_constant_reads: Arc<[telos_modules::linker::SymbolId]>,
     pub dependencies: Arc<[crate::checker::analysis::SemanticDependency]>,
@@ -374,6 +415,8 @@ pub type CheckedStaticMemberProjectionIndex = BTreeMap<ExpressionId, MemberProje
 #[derive(Clone, Debug)]
 pub struct CheckedStaticBody {
     pub owner: StaticBodyId,
+    /// Source ranges proven unreachable by the checker, not missing analysis.
+    pub unreachable_statements: Arc<std::collections::BTreeSet<SourceRange>>,
     pub root: StaticDefinitionBodyRepr,
     pub expressions: Arc<crate::checker::analysis::ExpressionAnalysisIndex>,
     pub bindings: Arc<crate::checker::analysis::BindingAnalysisIndex>,
@@ -393,6 +436,8 @@ pub struct CheckedStaticBody {
     /// Exact checked activation products for first-class Family values.
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
+    /// Certified membership decisions for expression type tests.
+    pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
     pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,
     /// Owner-local definitions for every frozen rigid referenced by these proofs.

@@ -10,8 +10,7 @@ use crate::enum_semantics::{EnumSemanticTable, VariantInfo};
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, VariantId};
 use crate::metadata::stable_identity::{
-    StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context,
-    to_stable_variant_with_context,
+    StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context, to_stable_variant_with_context,
 };
 use crate::static_value::store::{
     FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
@@ -44,6 +43,12 @@ pub struct StaticRelocation {
 /// semantic identities and must not synthesize contracts from names or wire
 /// shapes.
 pub trait StaticValueContractLookup {
+    /// Exact authenticated runtime-class authority for TestCarrier import.
+    /// A missing or type-only owner cannot authorize a test witness.
+    fn runtime_test_nominal(&self, _owner: &DeclarationId) -> bool {
+        false
+    }
+
     /// Returns the authenticated contract for an exact data declaration.
     fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo>;
 
@@ -237,7 +242,7 @@ impl StaticExportContext {
             let mut children = Vec::new();
             let mut type_roots = [None, None];
             match data {
-                StaticValueData::Type(ty) => type_roots[0] = Some(*ty),
+                StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => type_roots[0] = Some(*ty),
                 StaticValueData::Tuple(id) => {
                     children.extend(store.get_tuple(*id).map_err(store_error)?.iter().copied());
                 }
@@ -376,7 +381,7 @@ impl StaticExportContext {
                         }
                     }
                     StaticValueData::SelectorPattern(_) => {}
-                    StaticValueData::Type(ty) => {
+                    StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => {
                         self.type_export.export_type(*ty)?;
                     }
                     StaticValueData::Tuple(tid) => {
@@ -705,6 +710,9 @@ impl StaticExportContext {
                     StaticValueData::Type(ty) => StaticValueV1::Type {
                         ty: type_export.export_type(*ty)?,
                     },
+                    StaticValueData::TestCarrier(ty) => StaticValueV1::TestCarrier {
+                        ty: type_export.export_type(*ty)?,
+                    },
                     StaticValueData::Tuple(tid) => StaticValueV1::Tuple {
                         id: *self.tuple_ids.get(tid).ok_or_else(|| referential("missing tuple id"))?,
                     },
@@ -746,11 +754,7 @@ impl StaticExportContext {
                                 }
                             },
                             viewer: to_stable_module_with_context(&family.viewer, &identity),
-                            members: family
-                                .members
-                                .iter()
-                                .map(|member| to_stable_callable_with_context(member, &identity))
-                                .collect(),
+                            members: family.members.iter().map(|member| to_stable_callable_with_context(member, &identity)).collect(),
                         }
                     }
                     StaticValueData::LayoutSlot(_) => {
@@ -851,6 +855,37 @@ pub fn import_static_value_graph_with_allocation_budget(
 /// dependency contracts available for static values owned by authenticated
 /// upstream artifacts.
 pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
+    graph: &StaticValueGraphV1,
+    types: &crate::types::store::TypeStore,
+    type_relocation: &TypeRelocation,
+    data: &DataSemanticTable,
+    enums: &EnumSemanticTable,
+    upstream: &dyn StaticValueContractLookup,
+    resolve_declaration: BudgetedDeclarationResolver<'_>,
+    resolve_variant: BudgetedVariantResolver<'_>,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<(StaticValueStore, StaticRelocation), ArtifactError> {
+    if graph.uses_test_carrier() {
+        return Err(referential("static TestCarrier requires semantic-world declaration authority"));
+    }
+    relocate_static_value_graph_for_semantic_world(
+        graph,
+        types,
+        type_relocation,
+        data,
+        enums,
+        upstream,
+        resolve_declaration,
+        resolve_variant,
+        limits,
+        allocations,
+    )
+}
+
+/// Internal reconstruction after the semantic-world carrier certification gate.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn relocate_static_value_graph_for_semantic_world(
     graph: &StaticValueGraphV1,
     types: &crate::types::store::TypeStore,
     type_relocation: &TypeRelocation,
@@ -1180,11 +1215,12 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
             StaticValueV1::String { id } => StaticValueData::String(StaticStringId(id.0)),
             StaticValueV1::Symbol { id } => StaticValueData::Symbol(StaticSymbolId(id.0)),
             StaticValueV1::SelectorPattern { encoded } => {
-                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
-                    .map_err(|_| referential("invalid static selector pattern"))?;
+                let pattern =
+                    telos_common::selector::SelectorPattern::try_decode_pattern(encoded).map_err(|_| referential("invalid static selector pattern"))?;
                 StaticValueData::SelectorPattern(pattern)
             }
             StaticValueV1::Type { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
+            StaticValueV1::TestCarrier { ty } => StaticValueData::TestCarrier(type_relocation.ty(*ty)?),
             // Legacy: imported StaticTerm values are now unified into Type.
             StaticValueV1::StaticTerm { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
             StaticValueV1::Tuple { id } => StaticValueData::Tuple(StaticTupleId(id.0)),
@@ -1347,6 +1383,39 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<StaticRelocation, ArtifactError> {
+    if graph.uses_test_carrier() {
+        return Err(referential("static TestCarrier requires semantic-world declaration authority"));
+    }
+    relocate_static_value_graph_into_store_for_semantic_world(
+        receiver,
+        graph,
+        types,
+        type_relocation,
+        data,
+        enums,
+        upstream,
+        resolve_declaration,
+        resolve_variant,
+        limits,
+        allocations,
+    )
+}
+
+/// Internal reconstruction after the semantic-world carrier certification gate.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn relocate_static_value_graph_into_store_for_semantic_world(
+    receiver: &mut StaticValueStore,
+    graph: &StaticValueGraphV1,
+    types: &crate::types::store::TypeStore,
+    type_relocation: &TypeRelocation,
+    data: &DataSemanticTable,
+    enums: &EnumSemanticTable,
+    upstream: &dyn StaticValueContractLookup,
+    resolve_declaration: BudgetedDeclarationResolver<'_>,
+    resolve_variant: BudgetedVariantResolver<'_>,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<StaticRelocation, ArtifactError> {
     type_relocation.verify_store(types).map_err(|error| referential(error.to_string()))?;
     let order = graph.validate_with_allocation_budget(limits, allocations)?;
     let mut candidate = receiver.clone();
@@ -1397,11 +1466,12 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                 candidate.intern_symbol(spelling)
             }
             StaticValueV1::SelectorPattern { encoded } => {
-                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
-                    .map_err(|_| referential("invalid static selector pattern"))?;
+                let pattern =
+                    telos_common::selector::SelectorPattern::try_decode_pattern(encoded).map_err(|_| referential("invalid static selector pattern"))?;
                 candidate.intern_selector_pattern(pattern)
             }
             StaticValueV1::Type { ty } => candidate.intern_type(type_relocation.ty(*ty)?, types).map_err(store_error)?,
+            StaticValueV1::TestCarrier { ty } => candidate.intern_test_carrier_imported(type_relocation.ty(*ty)?, types).map_err(store_error)?,
             StaticValueV1::StaticTerm { ty } => candidate.intern_static_term(type_relocation.ty(*ty)?, types).map_err(store_error)?,
             StaticValueV1::Tuple { id } => {
                 let wire = graph
@@ -1691,13 +1761,16 @@ pub(crate) fn reconstruct_paired_value(
             source.paired_store().intern_symbol(spelling)
         }
         StaticValueV1::SelectorPattern { encoded } => {
-            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
-                .map_err(|_| referential("invalid static selector pattern"))?;
+            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded).map_err(|_| referential("invalid static selector pattern"))?;
             source.paired_store().intern_selector_pattern(pattern)
         }
         StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } => {
             let ty = source.paired_type(*ty)?;
             source.paired_store().intern_type_reconstructed(ty)
+        }
+        StaticValueV1::TestCarrier { ty } => {
+            let ty = source.paired_type(*ty)?;
+            source.paired_store().intern_test_carrier_reconstructed(ty)
         }
         StaticValueV1::Tuple { id } => {
             let elements = children(source, row(&graph.tuples, id.0, "tuple")?.iter().copied())?;
@@ -1814,10 +1887,7 @@ pub(crate) fn reconstruct_paired_value(
             for member in members {
                 relocated_members.push(source.paired_callable(member)?);
             }
-            let members = source
-                .paired_budget()
-                .boxed_slice(relocated_members)
-                .map_err(ArtifactError::Allocation)?;
+            let members = source.paired_budget().boxed_slice(relocated_members).map_err(ArtifactError::Allocation)?;
             source
                 .paired_store()
                 .intern_bound_family(crate::static_value::StaticBoundFamily {
@@ -1925,7 +1995,15 @@ mod shared_static_store_tests {
             visibility: VariantVisibility::default(),
             source: None,
         };
-        let value = values.intern_variant(&info, crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_case, Vec::new(), types).unwrap();
+        let value = values
+            .intern_variant(
+                &info,
+                crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+                exact_case,
+                Vec::new(),
+                types,
+            )
+            .unwrap();
         (info, value)
     }
 
@@ -2135,9 +2213,7 @@ mod shared_static_store_tests {
         }
 
         fn enum_static_capability(&self, owner: &DeclarationId) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
-            self.variant
-                .filter(|(variant, _)| &variant.owner == owner)
-                .map(|_| self.variant_capability)
+            self.variant.filter(|(variant, _)| &variant.owner == owner).map(|_| self.variant_capability)
         }
     }
 
@@ -2188,7 +2264,15 @@ mod shared_static_store_tests {
         };
         let mut values = StaticValueStore::new();
         let data_value = values.intern_data(&data_info, data_type, Vec::new(), &types).unwrap();
-        let variant_value = values.intern_variant(&variant_info, crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst, exact_case, Vec::new(), &types).unwrap();
+        let variant_value = values
+            .intern_variant(
+                &variant_info,
+                crate::algebraic_semantics::AlgebraicStaticCapability::DeclaredConst,
+                exact_case,
+                Vec::new(),
+                &types,
+            )
+            .unwrap();
 
         let projects = telos_modules::ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);
@@ -2237,18 +2321,26 @@ mod shared_static_store_tests {
     #[test]
     fn bound_family_graph_round_trip_preserves_allocations_and_aliases() {
         let module = ModuleId::universe_root();
-        let source: std::sync::Arc<str> = std::sync::Arc::from(r#"
+        let source: std::sync::Arc<str> = std::sync::Arc::from(
+            r#"
 const data Counter(_ count: Int)
 const counter = Counter(42)
 const first = &counter.count
 const second = &counter.count
 const alias = first
-"#);
+"#,
+        );
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
-        let snapshot = crate::analyze_single_module(module.clone(), source, std::sync::Arc::new(parsed)).unwrap().snapshot;
+        let snapshot = crate::analyze_single_module(module.clone(), source, std::sync::Arc::new(parsed))
+            .unwrap()
+            .snapshot;
         assert!(!snapshot.has_errors());
-        let root = |name| snapshot.static_constant(&crate::static_constant::StaticConstantId::new(module.clone(), name))
-            .and_then(|product| product.value).expect("reduced Family");
+        let root = |name| {
+            snapshot
+                .static_constant(&crate::static_constant::StaticConstantId::new(module.clone(), name))
+                .and_then(|product| product.value)
+                .expect("reduced Family")
+        };
         let roots = [root("first"), root("second"), root("alias")];
         let limits = ValidationLimits::default();
         let projects = telos_modules::ProjectUniverse::new();
@@ -2258,13 +2350,20 @@ const alias = first
         let mut type_export = TypeExportContext::new(types, identity);
         let mut static_export = StaticExportContext::new(values);
         let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
-            &DeclarationId::new(module.clone(), "Counter".into()), &identity));
+            &DeclarationId::new(module.clone(), "Counter".into()),
+            &identity,
+        ));
         for (index, value) in roots.iter().enumerate() {
-            static_export.register_root(CanonicalTypeRootKey {
-                family_tag: CanonicalRootFamilyTag::StaticValue,
-                owner: owner.clone(),
-                product_subkey: index as u32,
-            }, *value).unwrap();
+            static_export
+                .register_root(
+                    CanonicalTypeRootKey {
+                        family_tag: CanonicalRootFamilyTag::StaticValue,
+                        owner: owner.clone(),
+                        product_subkey: index as u32,
+                    },
+                    *value,
+                )
+                .unwrap();
         }
         static_export.register_type_roots(values, &mut type_export, &limits).unwrap();
         type_export.close_graph(types, &limits).unwrap();
@@ -2278,22 +2377,36 @@ const alias = first
         let graph = StaticValueGraphV1::decode(&bytes, &limits).unwrap();
         let mut budget = AllocationBudget::new(16 * 1024 * 1024);
         let mut receiving_types = types.clone();
-        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiving_types, &type_graph, None, &limits, &mut budget).unwrap();
+        let relocation =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiving_types, &type_graph, None, &limits, &mut budget)
+                .unwrap();
         let mut receiving_values = StaticValueStore::new();
         let import = |receiver: &mut StaticValueStore, budget: &mut AllocationBudget| {
             import_static_value_graph_into_store_with_allocation_budget(
-                receiver, &graph, &receiving_types, &relocation,
-                &snapshot.data_semantics, &snapshot.enum_semantics,
-                &no_declaration, &no_variant, &limits, budget).unwrap()
+                receiver,
+                &graph,
+                &receiving_types,
+                &relocation,
+                &snapshot.data_semantics,
+                &snapshot.enum_semantics,
+                &no_declaration,
+                &no_variant,
+                &limits,
+                budget,
+            )
+            .unwrap()
         };
         let map = import(&mut receiving_values, &mut budget);
         let relocated = ids.map(|id| map.value(id).unwrap());
         assert_eq!(relocated[0], relocated[2]);
         assert_ne!(relocated[0], relocated[1]);
         for (original, imported) in roots.iter().zip(relocated) {
-            let StaticValueData::BoundFamily(expected) = values.get(*original).unwrap() else { unreachable!() };
-            let StaticValueData::BoundFamily(actual) = receiving_values.get(imported).unwrap() else { unreachable!() };
+            let StaticValueData::BoundFamily(expected) = values.get(*original).unwrap() else {
+                unreachable!()
+            };
+            let StaticValueData::BoundFamily(actual) = receiving_values.get(imported).unwrap() else {
+                unreachable!()
+            };
             assert_eq!(actual.allocation, expected.allocation);
             assert_eq!(actual.viewer, expected.viewer);
             assert_eq!(actual.spec, expected.spec);
@@ -2304,16 +2417,50 @@ const alias = first
         let map = import(&mut receiving_values, &mut budget);
         assert_eq!(ids.map(|id| map.value(id).unwrap()), relocated);
 
+        // A conflicting allocation must not publish even the receiver copied
+        // before the conflict is discovered.
+        let StaticValueData::BoundFamily(original) = values.get(roots[0]).unwrap() else {
+            panic!("expected Family")
+        };
+        let mut conflicting_values = StaticValueStore::new();
+        let mut conflicting_family = (**original).clone();
+        conflicting_family.receiver = conflicting_values.intern_unit();
+        let conflicting = conflicting_values.intern_bound_family(conflicting_family).unwrap();
+        let before = receiving_values.len();
+        let retained = receiving_values.get(relocated[0]).unwrap().clone();
+        let result = receiving_values.import_value_metered(
+            &conflicting_values,
+            conflicting,
+            |_, _| Ok::<_, crate::static_value::StaticValueStoreError>(()),
+            || Ok(()),
+        );
+        assert_eq!(result, Err(crate::static_value::StaticValueStoreError::ConflictingAllocation));
+        assert_eq!(receiving_values.len(), before);
+        assert_eq!(receiving_values.get(relocated[0]).unwrap(), &retained);
+
         let (frozen, frozen_map) = import_static_value_graph_with_allocation_budget(
-            &graph, &receiving_types, &relocation, &snapshot.data_semantics, &snapshot.enum_semantics,
-            &no_declaration, &no_variant, &limits, &mut budget,
-        ).unwrap();
+            &graph,
+            &receiving_types,
+            &relocation,
+            &snapshot.data_semantics,
+            &snapshot.enum_semantics,
+            &no_declaration,
+            &no_variant,
+            &limits,
+            &mut budget,
+        )
+        .unwrap();
         for (mut store, id) in [(receiving_values, relocated[0]), (frozen, frozen_map.value(ids[0]).unwrap())] {
-            let StaticValueData::BoundFamily(node) = store.get(id).unwrap() else { panic!("expected Family") };
+            let StaticValueData::BoundFamily(node) = store.get(id).unwrap() else {
+                panic!("expected Family")
+            };
             let mut family = (**node).clone();
             assert_eq!(store.intern_bound_family(family.clone()).unwrap(), id);
             family.receiver = store.intern_unit();
-            assert_eq!(store.intern_bound_family(family), Err(crate::static_value::StaticValueStoreError::ConflictingAllocation));
+            assert_eq!(
+                store.intern_bound_family(family),
+                Err(crate::static_value::StaticValueStoreError::ConflictingAllocation)
+            );
         }
     }
 

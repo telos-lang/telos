@@ -6,10 +6,10 @@ use crate::modules::linkage::RuntimeStaticConstantRef;
 use crate::modules::semantic_lowering::{StaticConstantLoweringSpec, StaticConstantRuntimeDescriptor};
 use crate::value::Value;
 use crate::vm::VM;
-use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
-use telos_semantic::static_value::StaticInt;
-use telos_semantic::static_eval::StaticAllocationId;
 use std::collections::HashMap;
+use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
+use telos_semantic::static_eval::StaticAllocationId;
+use telos_semantic::static_value::StaticInt;
 
 impl VM {
     pub(crate) fn static_constant_spec(&self, module: &telos_modules::ModuleId, name: &str) -> Option<StaticConstantLoweringSpec> {
@@ -38,7 +38,10 @@ impl VM {
         let value = result?;
         // Represented data construction can re-enter the VM. Never replace an
         // identity that another successful materialization published meanwhile.
-        if pending.iter().any(|(id, (module, _))| self.heap.module(*module).static_family_allocations.contains_key(*id)) {
+        if pending
+            .iter()
+            .any(|(id, (module, _))| self.heap.module(*module).static_family_allocations.contains_key(*id))
+        {
             return Err(RuntimeError::NotAllowed("reentrant static Family allocation".into()).into());
         }
         for (id, (module, family)) in pending {
@@ -129,7 +132,14 @@ impl VM {
                     .get(&allocation.root.owner_module)
                     .ok_or_else(|| RuntimeError::Internal(format!("static Family {owner} has no allocation owner module")))?
                     .object;
-                if let Some(value) = self.heap.module(module).static_family_allocations.get(allocation).copied().or_else(|| pending.get(allocation).map(|(_, value)| *value)) {
+                if let Some(value) = self
+                    .heap
+                    .module(module)
+                    .static_family_allocations
+                    .get(allocation)
+                    .copied()
+                    .or_else(|| pending.get(allocation).map(|(_, value)| *value))
+                {
                     value
                 } else {
                     let receiver = self.materialize_descriptor_in_transaction(receiver, owner, pending)?;
@@ -153,6 +163,7 @@ impl VM {
                     // No ambient materializer authority is retained. A public
                     // operation needs neither lexical class nor module access.
                     let value = Value::obj(self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                        restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
                         exact_authority: Some(crate::heap::ExactFamilyAuthority {
@@ -173,6 +184,7 @@ impl VM {
                 key,
                 dynamic_type,
             } => self.materialize_attribute_layout_slot(application, key, *dynamic_type)?,
+            D::TypeValue { recipe, certify_test } => self.materialize_type_value_descriptor(*recipe, *certify_test)?,
         };
         self.push_temp_root(value);
         Ok(value)
@@ -213,7 +225,30 @@ impl VM {
                         })
             }
             D::LayoutSlot { dynamic_type, .. } => self.attribute_layout_slot_class_ready(dynamic_type.is_some()),
+            D::TypeValue { .. } => self.universe.typing_classes.get("TypeDescriptor").is_some(),
         }
+    }
+
+    pub(crate) fn materialize_type_value_descriptor(&mut self, recipe: crate::typing::RuntimeTypeRecipe, certify_test: bool) -> PhResult<Value> {
+        let env = crate::typing::environment::RuntimeTypeEnvironment::new(Vec::new());
+        let runtime_ty = crate::typing::environment::instantiate_reified_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| RuntimeError::Internal("static TypeValue has no ground runtime witness".into()))?;
+        let descriptor_class = self
+            .universe
+            .typing_classes
+            .get("TypeDescriptor")
+            .ok_or_else(|| RuntimeError::Internal("typing class `TypeDescriptor` is not bootstrapped".into()))?;
+        let value = crate::typing::reify::reify_runtime_type_form(
+            &mut self.runtime_typing_context,
+            runtime_ty,
+            &self.typing_registry,
+            &mut self.heap,
+            descriptor_class,
+        )?;
+        if certify_test {
+            crate::typing::membership::certify_runtime_descriptor_as_test(self, value)?;
+        }
+        Ok(value)
     }
 
     pub(crate) fn materialize_descriptor(&mut self, descriptor: &MaterializationDescriptor, owner: &dyn std::fmt::Display) -> PhResult<Value> {
@@ -610,14 +645,15 @@ mod tests {
     fn static_family_allocations_publish_only_after_the_enclosing_value_succeeds() {
         use StaticConstantRuntimeDescriptor as D;
 
-        let (mut vm, entry) = VM::run_inline_for_test(
-            "const data Counter(_ count: Int)\nconst counter = Counter(42)\nconst first = &counter.count\nlet live: Dynamic = first",
-        );
+        let (mut vm, entry) =
+            VM::run_inline_for_test("const data Counter(_ count: Int)\nconst counter = Counter(42)\nconst first = &counter.count\nlet live: Dynamic = first");
         let module = entry.expect("initialize Counter and its getter");
         let owner = vm.heap.module(module).id.clone();
         let first = vm.static_constant_spec(&owner, "first").unwrap();
         let mut fresh = first.runtime_descriptor.as_deref().unwrap().clone();
-        let D::BoundFamily { allocation, .. } = &mut fresh else { panic!("expected a static getter") };
+        let D::BoundFamily { allocation, .. } = &mut fresh else {
+            panic!("expected a static getter")
+        };
         allocation.ordinal += 1;
         let id = allocation.clone();
         let depth = vm.temp_root_depth();

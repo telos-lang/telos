@@ -178,7 +178,8 @@ fn static_definition_kinded_capture_domain_agrees_with_generic_parameter() {
             &env.module,
             Box::new([]),
             &mut diagnostics,
-        ).expect("static definition");
+        )
+        .expect("static definition");
         assert!(diagnostics.is_empty(), "{name}: {diagnostics:?}");
         let signature = &product.definition.signature;
         let parameter = &signature.parameters[0];

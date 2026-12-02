@@ -104,6 +104,228 @@ fn evaluate_with_static_limits(
 }
 
 #[test]
+fn static_type_pattern_membership_reduces_value_domain_parameters() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Classify<V: Int | String>: Int {
+    match V {
+        n is Int => n + 1
+        s is String => 0
+    }
+}
+type Hit: Int = Classify<41>
+type Miss: Int = Classify<"text">
+"#,
+        )
+        .analyze();
+    let mut types = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut values = StaticValueStore::new();
+    for (name, expected) in [("Hit", 42), ("Miss", 0)] {
+        let outcome = evaluate(&fixture, name, &mut QueryBudget::default(), &mut values, Arc::make_mut(&mut types));
+        let StaticEvalOutcome::Reduced(value) = outcome else {
+            panic!("{name} must reduce: {outcome:?}");
+        };
+        assert_eq!(value, values.intern_int(expected), "{name}");
+    }
+}
+
+#[test]
+fn static_type_expression_and_pattern_membership_agree() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Expression<V: Int | String>: Bool { V is Int }
+type Negative<V: Int | String>: Bool { V is not Int }
+type Pattern<V: Int | String>: Bool {
+    match V {
+        n is Int => true
+        s is String => false
+    }
+}
+type ExpressionHit: Bool = Expression<41>
+type ExpressionMiss: Bool = Expression<"text">
+type NegativeHit: Bool = Negative<41>
+type NegativeMiss: Bool = Negative<"text">
+type PatternHit: Bool = Pattern<41>
+type PatternMiss: Bool = Pattern<"text">
+type Once: Bool {
+    let mut counter = 0
+    let member = { counter = counter + 1
+        counter } is Int
+    member and counter == 1
+}
+"#,
+        )
+        .analyze();
+    let mut types = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut values = StaticValueStore::new();
+    for (name, expected) in [
+        ("ExpressionHit", true),
+        ("ExpressionMiss", false),
+        ("NegativeHit", false),
+        ("NegativeMiss", true),
+        ("PatternHit", true),
+        ("PatternMiss", false),
+        ("Once", true),
+    ] {
+        let outcome = evaluate(&fixture, name, &mut QueryBudget::default(), &mut values, Arc::make_mut(&mut types));
+        let StaticEvalOutcome::Reduced(value) = outcome else {
+            panic!("{name} must reduce: {outcome:?}");
+        };
+        assert_eq!(value, values.intern_bool(expected), "{name}");
+    }
+}
+
+#[test]
+fn canonical_static_membership_agrees_with_checked_source() {
+    use telos_semantic::static_definition::CanonicalStaticProgram;
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Positive<V: Int | String>: Bool { V is Int }
+type Negative<V: Int | String>: Bool { V is not Int }
+type Once: Int {
+    let mut counter = 0
+    if { counter = counter + 1
+        counter } is Int { counter } else { 99 }
+}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    for (name, input, expected) in [
+        ("Positive", Some(true), true),
+        ("Positive", Some(false), false),
+        ("Negative", Some(true), false),
+        ("Negative", Some(false), true),
+        ("Once", None, true),
+    ] {
+        let product = snapshot.static_definition(&fixture.decl("main", name)).expect("static definition");
+        let body = product.checked_body.as_ref().expect("checked source");
+        let mut values = (**snapshot.static_values()).clone();
+        let program = CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store()).expect("portable membership program");
+        let arguments = input
+            .map(|integer| StaticArgument::Value(if integer { values.intern_int(41) } else { values.intern_string("text") }))
+            .into_iter()
+            .collect::<Vec<_>>();
+        let expected = if input.is_some() {
+            values.intern_bool(expected)
+        } else {
+            values.intern_int(1)
+        };
+        let mut types = Arc::clone(&snapshot.store);
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_canonical_definition(&product.definition, &program, &mut values, &mut budget, &cancellation, &arguments)
+            .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(snapshot.hierarchy().as_ref())
+            .with_conformance(
+                &snapshot.conformance_index,
+                &snapshot.conformance_witness_plans,
+                &snapshot.trait_surfaces,
+                &snapshot.declarations,
+            );
+        let result = evaluator.evaluate();
+        assert!(
+            matches!(result, StaticEvalOutcome::Reduced(value) if value == expected),
+            "{name}({input:?}) must reduce to the expected value: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn canonical_static_membership_specializes_generic_targets() {
+    use telos_semantic::static_definition::CanonicalStaticProgram;
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Generic<T: Type, V: Int | String>: Bool { V is T }
+type Negative<T: Type, V: Int | String>: Bool { V is not T }
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let core = CoreDeclarationIds::default();
+    let int = snapshot.declarations.form(&core.int).expect("Int type");
+    let string = snapshot.declarations.form(&core.string).expect("String type");
+
+    for (name, target, integer, expected) in [
+        ("Generic", int, true, true),
+        ("Generic", int, false, false),
+        ("Generic", string, true, false),
+        ("Generic", string, false, true),
+        ("Negative", int, true, false),
+        ("Negative", string, true, true),
+    ] {
+        let product = snapshot.static_definition(&fixture.decl("main", name)).expect("static definition");
+        let body = product.checked_body.as_ref().expect("checked source");
+        let mut values = (**snapshot.static_values()).clone();
+        let program = CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store()).expect("portable generic membership program");
+        let argument = if integer { values.intern_int(41) } else { values.intern_string("text") };
+        let arguments = [StaticArgument::Kinded(target), StaticArgument::Value(argument)];
+        let expected = values.intern_bool(expected);
+        for canonical in [false, true] {
+            let mut types = Arc::clone(&snapshot.store);
+            let mut budget = QueryBudget::default();
+            let cancellation = CancellationToken::new();
+            let evaluator = if canonical {
+                StaticEvaluator::for_canonical_definition(&product.definition, &program, &mut values, &mut budget, &cancellation, &arguments)
+            } else {
+                StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &arguments)
+            };
+            let mut evaluator = evaluator
+                .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+                .with_hierarchy(snapshot.hierarchy().as_ref())
+                .with_conformance(
+                    &snapshot.conformance_index,
+                    &snapshot.conformance_witness_plans,
+                    &snapshot.trait_surfaces,
+                    &snapshot.declarations,
+                );
+            let result = evaluator.evaluate();
+            assert!(
+                matches!(result, StaticEvalOutcome::Reduced(value) if value == expected),
+                "{name}, target {target:?}, integer {integer}, canonical {canonical}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn canonical_static_membership_propagates_exhausted_relation_budget() {
+    use telos_semantic::static_definition::CanonicalStaticProgram;
+    use telos_semantic::types::outcome::BudgetKind;
+
+    let fixture = WorkspaceFixture::new().module("main", "type Probe: Bool { 41 is Int }").analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let product = snapshot.static_definition(&fixture.decl("main", "Probe")).expect("static definition");
+    let body = product.checked_body.as_ref().expect("checked source");
+    let mut values = (**snapshot.static_values()).clone();
+    let program = CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store()).expect("portable membership program");
+    let mut types = Arc::clone(&snapshot.store);
+    let mut budget = QueryBudget {
+        max_relation_pairs: 0,
+        ..QueryBudget::default()
+    };
+    let cancellation = CancellationToken::new();
+    let outcome = StaticEvaluator::for_canonical_definition(&product.definition, &program, &mut values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref())
+        .evaluate();
+    assert!(
+        matches!(outcome, StaticEvalOutcome::BudgetExceeded(report) if report.kind == BudgetKind::RelationPairs),
+        "operational membership must retain the caller's exhausted relation budget"
+    );
+}
+
+#[test]
 fn changing_composite_arguments_reach_static_call_depth_without_mutating_prior_snapshot() {
     let fixture = fixture();
     let prior_store = Arc::clone(&fixture.analysis.snapshot.store);

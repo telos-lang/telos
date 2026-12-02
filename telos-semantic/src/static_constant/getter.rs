@@ -115,8 +115,10 @@ pub fn certified_static_getter_constants(module: &ModuleId, snapshot: &SemanticS
                 let TypeData::Callable(contract) = snapshot.store.get(member.callable_type) else {
                     return Err("missing static getter call contract");
                 };
-                if !contract.parameters.is_empty() || member.operation != crate::types::family::FamilyOperationShape::getter()
-                    || member.member_kind != crate::types::family::FamilyMemberTypeKind::Value {
+                if !contract.parameters.is_empty()
+                    || member.operation != crate::types::family::FamilyOperationShape::getter()
+                    || member.member_kind != crate::types::family::FamilyMemberTypeKind::Value
+                {
                     return Err("invalid static getter operation");
                 }
                 validate_component_getter(snapshot, family, callable, contract.return_type)?;
@@ -186,10 +188,37 @@ fn validate_component_getter(
     family
         .validate_shape(&snapshot.store)
         .map_err(|_| "invalid static getter structural contract")?;
-    let TypeData::Family(id) = snapshot.store.get(family.family_type) else {
-        return Err("missing structural Family type");
+    // Current acquisitions use the canonical nominal Family<P> type. Its
+    // closed selector fragment retains the full getter signature; legacy
+    // structural Family entries retain the value type directly.
+    let store = snapshot.store.as_ref();
+    let result = if let Some(fragment) = crate::types::family::bound_family_fragment(store, family.family_type) {
+        let TypeData::Surface(row) = store.get(fragment) else {
+            return Err("missing canonical Family selector fragment");
+        };
+        let [entry] = store.surface_row(*row).entries.as_ref() else {
+            return Err("static getter requires one exact selector entry");
+        };
+        let [arm] = entry.arms.as_ref() else {
+            return Err("static getter requires one exact callable contract");
+        };
+        let TypeData::Callable(contract) = store.get(arm.signature) else {
+            return Err("missing static getter fragment call contract");
+        };
+        if entry.selector != callable.selector || !contract.parameters.is_empty() {
+            return Err("invalid static getter fragment operation");
+        }
+        contract.return_type
+    } else {
+        let TypeData::Family(id) = store.get(family.family_type) else {
+            return Err("missing structural Family type");
+        };
+        let [member] = store.get_family(*id).members.as_ref() else {
+            return Err("static getter requires one structural member");
+        };
+        member.ty
     };
-    if snapshot.store.get_family(*id).members[0].ty != checked_result {
+    if result != checked_result {
         return Err("incorrect static getter result type");
     }
     if data.components.len() != info.components.len() || data.components.iter().zip(info.components.iter()).any(|((id, value), field)| {

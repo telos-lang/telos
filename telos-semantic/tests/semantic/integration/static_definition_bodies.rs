@@ -13,9 +13,49 @@ use telos_semantic::{
     SemanticWorkspaceSession,
     db::{CancellationToken, QueryBudget},
     identity::DeclarationId,
+    static_definition::{OperationalNode, StaticBinaryOp},
     static_eval::{StaticEvalError, StaticEvalOutcome, StaticEvaluator},
     static_value::{StaticValueData, StaticValueStore},
 };
+
+#[test]
+fn type_member_projection_accepts_value_domain_static_parameter_and_lowers_parameter_read() {
+    let fixture = WorkspaceFixture::new()
+        .module("main", "type PickSurface<T: Type, P: SelectorPattern>: Type = T::Surface::Pick<P>\n")
+        .analyze();
+    let definition = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "PickSurface"))
+        .expect("resolved static definition");
+    let checked = definition.checked_body.as_ref().expect("checked PickSurface body");
+    let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(
+        !diagnostics.iter().any(|diagnostic| {
+            matches!(
+                diagnostic.code,
+                telos_semantic::DiagnosticCode::TypeMismatch | telos_semantic::DiagnosticCode::KindExpectedType
+            )
+        }),
+        "value-domain type-member projection must remain a type form:\nproduct={:#?}\nchecked={:#?}\nall={diagnostics:#?}",
+        definition.diagnostics,
+        checked.diagnostics,
+    );
+    assert_eq!(
+        checked.type_member_projections.len(),
+        1,
+        "checked body should retain one operational type-member projection"
+    );
+    let projection = checked.type_member_projections.values().next().expect("projection");
+    assert!(
+        matches!(
+            projection,
+            telos_semantic::static_definition::OperationalNode::TypeMemberProjection { arguments, .. }
+                if matches!(arguments.as_slice(), [telos_semantic::static_definition::OperationalNode::ReadParameter(1)])
+        ),
+        "projection must read the value-domain parameter at evaluation time: {projection:#?}"
+    );
+}
 
 #[test]
 fn session_publishes_checked_static_body_with_stable_const_reads() {
@@ -839,8 +879,23 @@ type BreakCaller: Int { BreakCallee<> }
     }
 
     let mut bounded_values = StaticValueStore::new();
-    let bounded = evaluate("ReturnEarly", &mut bounded_values, &mut QueryBudget::new(0), &CancellationToken::new());
-    assert!(matches!(bounded, StaticEvalOutcome::BudgetExceeded(_)));
+    let checked = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "ReturnEarly"))
+        .and_then(|definition| definition.checked_body.as_ref())
+        .expect("checked return body");
+    // Guest execution fuel, unlike semantic query work, is consumed by
+    // evaluation of the return expression itself.
+    let bounded = StaticEvaluator::new(checked, &mut bounded_values, &mut QueryBudget::default(), &CancellationToken::new(), &[])
+        .with_type_store(fixture.analysis.snapshot.store())
+        .with_static_definitions(fixture.analysis.snapshot.static_definitions())
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+            max_fuel: 0,
+            ..Default::default()
+        })
+        .evaluate();
+    assert!(matches!(bounded, StaticEvalOutcome::BudgetExceeded(_)), "{bounded:?}");
     let cancellation = CancellationToken::new();
     cancellation.cancel();
     let cancelled = evaluate("ReturnEarly", &mut StaticValueStore::new(), &mut QueryBudget::default(), &cancellation);
@@ -1473,7 +1528,7 @@ fn static_for_visits_fixed_record_fields_without_enumerating_an_open_tail() {
 #[test]
 fn static_evaluator_executes_match_for_and_proof_predicates() {
     let source = r#"
-data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }
+const data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }
 
 trait MarkerTrait {}
 impl MarkerTrait for Int {}
@@ -1647,29 +1702,1029 @@ type ConformsMarkerFalse: Bool = Conforms<String, MarkerTrait>
 
     // Proof predicate tests
     assert!(evaluate_bool("EquivTrue"));
-    let equiv_false = fixture
-        .analysis
-        .snapshot
-        .static_definition(&fixture.decl("main", "EquivFalse"))
-        .and_then(|definition| definition.checked_body.as_ref())
-        .expect("checked non-equivalent proof predicate");
-    let equiv_false_outcome = StaticEvaluator::new(
-        equiv_false,
-        &mut StaticValueStore::new(),
-        &mut QueryBudget::default(),
-        &CancellationToken::new(),
-        &[],
-    )
-    .with_type_store(fixture.analysis.snapshot.store())
-    .with_hierarchy(fixture.analysis.snapshot.hierarchy().as_ref())
-    .with_static_definitions(fixture.analysis.snapshot.static_definitions())
-    .evaluate();
-    assert!(
-        matches!(equiv_false_outcome, StaticEvalOutcome::Symbolic(_)),
-        "failure to prove type equivalence must remain symbolic, got {equiv_false_outcome:?}"
-    );
+    // Closed distinct nominal forms are refuted, not merely unresolved.
+    // Static Evaluation §7 distinguishes this from an open symbolic goal.
+    assert!(!evaluate_bool("EquivFalse"));
     assert!(evaluate_bool("SubtypeTrue"));
     assert!(!evaluate_bool("SubtypeFalse"));
     assert!(evaluate_bool("ConformsMarkerTrue"));
     assert!(!evaluate_bool("ConformsMarkerFalse"));
+}
+
+#[test]
+fn static_for_visits_only_projected_data_values_and_types() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+const data Secret(_ first: Int, last: Int, _hidden: Int)
+const data SecretRecord { _hidden: Int, visible: Int }
+type VisibleSum: Int {
+    let mut total = 0
+    for x in Secret(2, last: 3, hidden: 1000) { total = total + x }
+    total
+}
+type VisibleCount: Int {
+    let mut count = 0
+    for _ in Secret { count = count + 1 }
+    count
+}
+type RecordSum: Int {
+    let mut total = 0
+    let record = SecretRecord { hidden: 1000, visible: 7 }
+    for x in record { total = total + x }
+    total
+}
+"#,
+        )
+        .analyze();
+    for (name, expected) in [("VisibleSum", 5), ("VisibleCount", 2), ("RecordSum", 7)] {
+        let checked = fixture
+            .analysis
+            .snapshot
+            .static_definition(&fixture.decl("main", name))
+            .and_then(|definition| definition.checked_body.as_ref())
+            .expect("checked body");
+        assert!(checked.diagnostics.is_empty(), "{name}: {:?}", checked.diagnostics);
+        let mut values = StaticValueStore::new();
+        let outcome = StaticEvaluator::new(checked, &mut values, &mut QueryBudget::default(), &CancellationToken::new(), &[])
+            .with_semantic_tables(
+                fixture.analysis.snapshot.store(),
+                &fixture.analysis.snapshot.data_semantics,
+                &fixture.analysis.snapshot.enum_semantics,
+            )
+            .evaluate();
+        let StaticEvalOutcome::Reduced(value) = outcome else {
+            panic!("{name}: {outcome:?}");
+        };
+        assert_eq!(
+            values.get(value).unwrap(),
+            &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(expected))
+        );
+    }
+}
+
+#[test]
+fn static_kinded_join_requires_every_normal_branch_to_produce_a_term() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Good<B: Bool>: Type { if B { Int } else { String } }
+type Mixed<B: Bool>: Type { if B { Int } else { 7 } }
+type Missing<B: Bool>: Type { if B { Int } }
+type BadReturn<B: Bool>: Type { return if B { Int } else { 7 } }
+type Abrupt<B: Bool>: Type { if B { return Int } else { String } }
+"#,
+        )
+        .analyze();
+    for name in ["Good", "Mixed", "Missing", "BadReturn", "Abrupt"] {
+        let body = fixture
+            .analysis
+            .snapshot
+            .static_definition(&fixture.decl("main", name))
+            .and_then(|definition| definition.checked_body.as_ref())
+            .expect("checked body");
+        let mismatch = body.diagnostics.iter().any(|d| d.code == telos_semantic::DiagnosticCode::TypeMismatch);
+        assert_eq!(mismatch, matches!(name, "Mixed" | "Missing" | "BadReturn"), "{name}: {:?}", body.diagnostics);
+    }
+}
+
+#[test]
+fn static_kinded_match_join_requires_every_normal_arm_to_produce_a_term() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+const data Flag {
+    On
+    Off
+}
+type GoodMatch<F: Flag>: Type {
+    match F {
+        Flag::On => Int
+        Flag::Off => String
+    }
+}
+type MixedMatch<F: Flag>: Type {
+    match F {
+        Flag::On => Int
+        Flag::Off => 7
+    }
+}
+type NonExhaustiveMatch<F: Flag>: Type {
+    match F {
+        Flag::On => Int
+    }
+}
+type AbruptMatch<F: Flag>: Type {
+    match F {
+        Flag::On => { return Int }
+        Flag::Off => String
+    }
+}
+"#,
+        )
+        .analyze();
+    for name in ["GoodMatch", "MixedMatch", "NonExhaustiveMatch", "AbruptMatch"] {
+        let body = fixture
+            .analysis
+            .snapshot
+            .static_definition(&fixture.decl("main", name))
+            .and_then(|definition| definition.checked_body.as_ref())
+            .expect("checked body");
+        let mismatch = body.diagnostics.iter().any(|d| d.code == telos_semantic::DiagnosticCode::TypeMismatch);
+        let non_exhaustive = body.diagnostics.iter().any(|d| d.code == telos_semantic::DiagnosticCode::MatchNonExhaustive);
+        assert_eq!(mismatch, matches!(name, "MixedMatch" | "NonExhaustiveMatch"), "{name}: {:?}", body.diagnostics);
+        assert_eq!(non_exhaustive, name == "NonExhaustiveMatch", "{name}: {:?}", body.diagnostics);
+    }
+}
+
+#[test]
+fn static_value_domain_annotations_and_computed_applications_behave_canonically() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Twice<N: Int>: Int { N + N }
+type Forward<N: Int>: Int { Twice<N + 1> }
+
+type Select<B: Bool>: Type {
+    if B { Int } else { String }
+}
+
+type Descriptor<B: Bool>: Type {
+    Select<B>
+}
+
+type ForValue<V: Int | String>: Type {
+    if V is Int { Int } else { String }
+}
+
+type WithValueLaneInKinded<B: Bool>: Type {
+    let d = Int
+    if B {
+        if d is Type { Int } else { String }
+    } else {
+        String
+    }
+}
+
+const FLAG: Bool = true
+const number: Select<true> = 42
+const text: Select<false> = "hello"
+const fromFlag: Select<FLAG> = 99
+const memInt: ForValue<7> = 11
+const memStr: ForValue<"x"> = "ok"
+const fwd = Forward<5>
+const descTrue = Descriptor<true>
+const laneInt: WithValueLaneInKinded<true> = 7
+const laneStr: WithValueLaneInKinded<false> = "s"
+"#,
+        )
+        .analyze();
+
+    let errors: Vec<_> = fixture
+        .analysis
+        .snapshot
+        .diagnostics()
+        .values()
+        .flat_map(|ds| ds.iter())
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect();
+    assert!(errors.is_empty(), "expected clean analysis, got: {errors:?}");
+
+    let main_module = fixture.module("main");
+    for name in ["number", "text", "fromFlag", "memInt", "memStr", "fwd", "descTrue", "laneInt", "laneStr"] {
+        let id = telos_semantic::static_constant::StaticConstantId::new(main_module.clone(), name);
+        let product = fixture
+            .analysis
+            .snapshot
+            .static_constant(&id)
+            .unwrap_or_else(|| panic!("missing static constant {name}"));
+        assert!(
+            matches!(product.outcome, telos_semantic::static_eval::StaticEvalOutcome::Reduced(_)),
+            "expected {name} to reduce, got {:?}",
+            product.outcome
+        );
+    }
+}
+
+#[test]
+fn static_value_domain_annotations_reject_mismatched_values_and_types() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Select<B: Bool>: Type {
+    if B { Int } else { String }
+}
+
+const wrongVal: Select<true> = "not an int"
+const badArg: Select<42> = 1
+const badUnbound: Select<missing_const> = 1
+"#,
+        )
+        .analyze();
+
+    let errors: Vec<_> = fixture
+        .analysis
+        .snapshot
+        .diagnostics()
+        .values()
+        .flat_map(|ds| ds.iter())
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect();
+    assert!(
+        errors.iter().any(|d| d.code == telos_semantic::DiagnosticCode::BindingInitializerMismatch),
+        "expected BindingInitializerMismatch for wrongVal, got: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|d| d.code == telos_semantic::DiagnosticCode::ApplicationArgumentKindMismatch),
+        "expected ApplicationArgumentKindMismatch for badArg/badUnbound, got: {errors:?}"
+    );
+}
+
+#[test]
+fn static_higher_kinded_joins_and_unreachable_braceless_branches_lower_cleanly() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+class Box<T> {
+    _value: T
+}
+class Wrap<T> {
+    _value: T
+}
+
+const data Flag {
+    On
+    Off
+}
+
+type PickCtor<B: Bool>: Type -> Type {
+    if B { Box } else { Wrap }
+}
+
+type PickCtorMatch<F: Flag>: Type -> Type {
+    match F {
+        Flag::On => Box
+        Flag::Off => Wrap
+    }
+}
+
+type BracelessDead<B: Bool>: Int {
+    if true {
+        7
+    } else if B {
+        1
+    } else {
+        2
+    }
+}
+"#,
+        )
+        .analyze();
+
+    let mut values = fixture.analysis.snapshot.static_values().as_ref().clone();
+    for name in ["PickCtor", "PickCtorMatch", "BracelessDead"] {
+        let def = fixture
+            .analysis
+            .snapshot
+            .static_definition(&fixture.decl("main", name))
+            .unwrap_or_else(|| panic!("missing static definition {name}"));
+        let body = def.checked_body.as_ref().expect("checked body");
+        let errors: Vec<_> = body
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+            .collect();
+        assert!(errors.is_empty(), "{name} diagnostics: {errors:?}");
+        telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, fixture.analysis.snapshot.store())
+            .unwrap_or_else(|err| panic!("{name} should lower to a canonical program: {err}"));
+    }
+}
+
+#[test]
+fn static_value_domain_annotation_invalidates_when_provider_const_changes() {
+    let mut session = SemanticWorkspaceSession::new();
+    let consumer_src =
+        "from provider import base as imported\ntype Select<B: Bool>: Type {\n    if B { Int } else { String }\n}\nconst x: Select<imported> = 42\n";
+    let (first_input, _) = imported_const_expr_input("const base: Bool = true\nexport base\n", consumer_src, 1);
+    let initial = session.update(first_input).expect("initial update").snapshot;
+    let initial_errors: Vec<_> = initial
+        .diagnostics()
+        .values()
+        .flat_map(|ds| ds.iter())
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect();
+    assert!(initial_errors.is_empty(), "initial errors: {initial_errors:?}");
+
+    let (second_input, _) = imported_const_expr_input("const base: Bool = false\nexport base\n", consumer_src, 2);
+    let updated = session.update(second_input).expect("second update").snapshot;
+    let updated_errors: Vec<_> = updated
+        .diagnostics()
+        .values()
+        .flat_map(|ds| ds.iter())
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect();
+    assert!(
+        updated_errors
+            .iter()
+            .any(|d| d.code == telos_semantic::DiagnosticCode::BindingInitializerMismatch),
+        "changing base to false must invalidate consumer annotation and produce BindingInitializerMismatch, got: {updated_errors:?}"
+    );
+}
+
+#[test]
+fn static_native_proper_type_relations_reduce_to_boolean_values() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+from universe.type import Type, Any, Never
+
+base class Animal {}
+class Dog is Animal {}
+class Cat is Animal {}
+
+const dogSub: Bool = Dog.isSubtype(of: Animal)
+const animalSub: Bool = Animal.isSubtype(of: Dog)
+const unrelated: Bool = Dog.isSubtype(of: Cat)
+const bottom: Bool = Never.isSubtype(of: Dog)
+const top: Bool = Dog.isSubtype(of: Any)
+const same: Bool = List<Int>.isEquivalent(to: List<Int>)
+const different: Bool = List<Int>.isEquivalent(to: List<String>)
+
+type IsSub<A: Type, B: Type>: Bool { A.isSubtype(of: B) }
+type IsEq<A: Type, B: Type>: Bool { A.isEquivalent(to: B) }
+const forwarded: Bool = IsSub<Dog, Animal>
+const unionEqual: Bool = IsEq<Dog | Cat, Cat | Dog>
+const unionAbsorbed: Bool = IsEq<Dog | Animal, Animal>
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+    use telos_semantic::const_native::{ConstNativeOperation, ConstNativeRegistry};
+    for (name, operation) in [("IsSub", ConstNativeOperation::TypeSubtype), ("IsEq", ConstNativeOperation::TypeEquivalent)] {
+        let product = snapshot.static_definition(&fixture.decl("main", name)).expect("checked static definition");
+        let body = product.checked_body.as_ref().expect("checked body");
+        let mut values = (**snapshot.static_values()).clone();
+        let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+            .unwrap_or_else(|error| panic!("{name} must lower to a portable relation: {error}"));
+        let dog = snapshot.declarations.form(&fixture.decl("main", "Dog")).unwrap();
+        let animal = snapshot.declarations.form(&fixture.decl("main", "Animal")).unwrap();
+        let cat = snapshot.declarations.form(&fixture.decl("main", "Cat")).unwrap();
+        let cases = match operation {
+            ConstNativeOperation::TypeSubtype => [(dog, animal, true), (animal, dog, false), (dog, cat, false)],
+            ConstNativeOperation::TypeEquivalent => [(dog, dog, true), (animal, dog, false), (dog, cat, false)],
+            _ => unreachable!(),
+        };
+        for (left, right, expected) in cases {
+            use telos_semantic::static_eval::StaticArgument;
+            let mut types = Arc::clone(&snapshot.store);
+            let mut budget = QueryBudget::default();
+            let cancellation = CancellationToken::new();
+            let mut evaluator = StaticEvaluator::for_canonical_definition(
+                &product.definition,
+                &program,
+                &mut values,
+                &mut budget,
+                &cancellation,
+                &[StaticArgument::Kinded(left), StaticArgument::Kinded(right)],
+            )
+            .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(snapshot.hierarchy().as_ref());
+            let result = evaluator.evaluate();
+            assert!(evaluator.static_metrics().const_native_fuel > 0, "{name} must charge native cost");
+            let StaticEvalOutcome::Reduced(value) = result else {
+                panic!("{name} canonical execution failed: {result:?}");
+            };
+            assert_eq!(values.get(value).unwrap(), &StaticValueData::Bool(expected));
+        }
+        assert!(
+            body.expressions.values().any(|expression| expression
+                .callable
+                .as_ref()
+                .is_some_and(|callable| ConstNativeRegistry::canonical().operation(callable) == Some(operation))),
+            "{name} must select the exact canonical native operation",
+        );
+    }
+    for (name, expected) in [
+        ("dogSub", true),
+        ("animalSub", false),
+        ("unrelated", false),
+        ("bottom", true),
+        ("top", true),
+        ("same", true),
+        ("different", false),
+        ("forwarded", true),
+        ("unionEqual", true),
+        ("unionAbsorbed", true),
+    ] {
+        let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), name);
+        let product = snapshot.static_constant(&id).expect("static constant product");
+        let value = product.value().unwrap_or_else(|| panic!("{name} failed to reduce: {:?}", product.outcome));
+        assert_eq!(snapshot.static_values().get(value).unwrap(), &StaticValueData::Bool(expected), "{name}");
+    }
+}
+
+#[test]
+fn static_native_general_type_form_equality_and_hash_are_semantic() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+from universe.type import Type
+
+base class Animal {}
+class Dog is Animal {}
+
+type Absorbed = Dog | Animal
+type NestedLeft = List<Dog | Animal>
+type NestedRight = List<Animal>
+
+const reflexive: Bool = Dog == Dog
+const distinct: Bool = Dog == Animal
+const absorbed: Bool = Absorbed == Animal
+const absorbedHash: Bool = Absorbed.hash == Animal.hash
+const nested: Bool = NestedLeft == NestedRight
+const nestedHash: Bool = NestedLeft.hash == NestedRight.hash
+const constructorReflexive: Bool = List == List
+const constructorDistinct: Bool = List == Option
+const constructorHash: Bool = List.hash == List.hash
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    for (name, expected) in [
+        ("reflexive", true),
+        ("distinct", false),
+        ("absorbed", true),
+        ("absorbedHash", true),
+        ("nested", true),
+        ("nestedHash", true),
+        ("constructorReflexive", true),
+        ("constructorDistinct", false),
+        ("constructorHash", true),
+    ] {
+        let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), name);
+        let product = snapshot.static_constant(&id).expect("static constant product");
+        let value = product.value().unwrap_or_else(|| panic!("{name} failed to reduce: {:?}", product.outcome));
+        assert_eq!(snapshot.static_values().get(value).unwrap(), &StaticValueData::Bool(expected), "{name}");
+    }
+
+    use telos_semantic::const_native::{ConstNativeOperation, ConstNativeRegistry};
+    use telos_semantic::identity::{CallableId, DispatchSide};
+    let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
+    for (selector, operation) in [("==(_)", ConstNativeOperation::TypeFormEqual), ("hash", ConstNativeOperation::TypeFormHash)] {
+        let callable = CallableId::method(
+            builtins.type_form.clone(),
+            telos_common::selector::Selector::try_decode_exact(selector).unwrap(),
+            DispatchSide::Instance,
+        );
+        assert_eq!(ConstNativeRegistry::canonical().operation(&callable), Some(operation));
+    }
+}
+
+#[test]
+fn type_form_identity_static_definitions_lower_and_execute_portably() {
+    use telos_semantic::static_definition::{OperationalNode, StaticBinaryOp, StaticUnaryOp};
+
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+from universe.type import Type
+
+base class Animal {}
+class Dog is Animal {}
+
+type FormEqual<A: Type, B: Type>: Bool { A == B }
+type FormHash<A: Type>: Int { A.hash }
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    let dog = snapshot.declarations.form(&fixture.decl("main", "Dog")).unwrap();
+    let animal = snapshot.declarations.form(&fixture.decl("main", "Animal")).unwrap();
+
+    let equal_product = snapshot.static_definition(&fixture.decl("main", "FormEqual")).expect("FormEqual definition");
+    let equal_body = equal_product.checked_body.as_ref().expect("FormEqual checked body");
+    let mut equal_values = (**snapshot.static_values()).clone();
+    let equal_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(equal_body, &mut equal_values, snapshot.store())
+        .expect("FormEqual portable program");
+    assert!(
+        matches!(
+            &equal_program.root,
+            OperationalNode::Block {
+                result: Some(result),
+                ..
+            } if matches!(
+                result.as_ref(),
+                OperationalNode::Binary {
+                    op: StaticBinaryOp::TypeFormEqual,
+                    ..
+                }
+            )
+        ),
+        "FormEqual must lower to the dedicated portable TypeForm equality operation: {:#?}",
+        equal_program.root
+    );
+
+    for (left, right, expected) in [(dog, dog, true), (dog, animal, false)] {
+        use telos_semantic::static_eval::StaticArgument;
+        let mut types = Arc::clone(&snapshot.store);
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_canonical_definition(
+            &equal_product.definition,
+            &equal_program,
+            &mut equal_values,
+            &mut budget,
+            &cancellation,
+            &[StaticArgument::Kinded(left), StaticArgument::Kinded(right)],
+        )
+        .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+        let result = evaluator.evaluate();
+        let native_fuel = evaluator.static_metrics().const_native_fuel;
+        let StaticEvalOutcome::Reduced(value) = result else {
+            panic!("FormEqual portable execution failed: {result:?}");
+        };
+        drop(evaluator);
+        assert_eq!(equal_values.get(value).unwrap(), &StaticValueData::Bool(expected));
+        assert!(native_fuel > 0);
+    }
+
+    let hash_product = snapshot.static_definition(&fixture.decl("main", "FormHash")).expect("FormHash definition");
+    let hash_body = hash_product.checked_body.as_ref().expect("FormHash checked body");
+    let mut hash_values = (**snapshot.static_values()).clone();
+    let hash_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(hash_body, &mut hash_values, snapshot.store())
+        .expect("FormHash portable program");
+    assert!(
+        matches!(
+            &hash_program.root,
+            OperationalNode::Block {
+                result: Some(result),
+                ..
+            } if matches!(
+                result.as_ref(),
+                OperationalNode::Unary {
+                    op: StaticUnaryOp::TypeFormHash,
+                    ..
+                }
+            )
+        ),
+        "FormHash must lower to the dedicated portable TypeForm hash operation: {:#?}",
+        hash_program.root
+    );
+
+    let mut hashes = Vec::new();
+    for argument in [dog, dog, animal] {
+        use telos_semantic::static_eval::StaticArgument;
+        let mut types = Arc::clone(&snapshot.store);
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_canonical_definition(
+            &hash_product.definition,
+            &hash_program,
+            &mut hash_values,
+            &mut budget,
+            &cancellation,
+            &[StaticArgument::Kinded(argument)],
+        )
+        .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+        let result = evaluator.evaluate();
+        let native_fuel = evaluator.static_metrics().const_native_fuel;
+        let StaticEvalOutcome::Reduced(value) = result else {
+            panic!("FormHash portable execution failed: {result:?}");
+        };
+        drop(evaluator);
+        hashes.push(hash_values.get(value).unwrap().clone());
+        assert!(native_fuel > 0);
+    }
+    assert_eq!(hashes[0], hashes[1], "equal type forms must hash identically");
+}
+
+#[test]
+fn static_type_union_lowers_and_preserves_lub_semantics() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+base class Animal {}
+class Dog is Animal {}
+base class Vehicle {}
+
+type Join<A: Type, B: Type>: Type { A | B }
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    let product = snapshot.static_definition(&fixture.decl("main", "Join")).expect("Join definition");
+    let body = product.checked_body.as_ref().expect("Join checked body");
+    let mut values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+        .expect("Join must lower to a portable union operation");
+    assert!(
+        matches!(
+            &program.root,
+            OperationalNode::Block {
+                result: Some(result),
+                ..
+            } if matches!(
+                result.as_ref(),
+                OperationalNode::DenoteTypeValue {
+                    expected_kind: telos_semantic::types::id::KindId::TYPE,
+                    inner,
+                } if matches!(
+                    inner.as_ref(),
+                    OperationalNode::Binary {
+                        op: StaticBinaryOp::TypeUnion,
+                        ..
+                    }
+                )
+            )
+        ),
+        "Join must lower to the dedicated portable TypeUnion op: {:#?}",
+        program.root
+    );
+
+    let dog = snapshot.declarations.form(&fixture.decl("main", "Dog")).unwrap();
+    let animal = snapshot.declarations.form(&fixture.decl("main", "Animal")).unwrap();
+    let vehicle = snapshot.declarations.form(&fixture.decl("main", "Vehicle")).unwrap();
+    let any = snapshot.store.any();
+    let never = snapshot.store.never();
+    let mut types = Arc::clone(&snapshot.store);
+    let nested = Arc::make_mut(&mut types).union(&[dog, vehicle]);
+
+    let mut evaluate = |left: telos_semantic::types::id::TypeId, right: telos_semantic::types::id::TypeId| {
+        use telos_semantic::static_eval::StaticArgument;
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_canonical_definition(
+            &product.definition,
+            &program,
+            &mut values,
+            &mut budget,
+            &cancellation,
+            &[StaticArgument::Kinded(left), StaticArgument::Kinded(right)],
+        )
+        .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+        let result = evaluator.evaluate();
+        let native_fuel = evaluator.static_metrics().const_native_fuel;
+        drop(evaluator);
+        assert!(native_fuel > 0, "union execution must be metered");
+        match result {
+            StaticEvalOutcome::ReducedKinded(ty) => ty,
+            StaticEvalOutcome::Reduced(value) => match values.get(value).unwrap() {
+                StaticValueData::Type(ty) => *ty,
+                other => panic!("Join must return a type value, got {other:?}"),
+            },
+            other => panic!("Join portable execution failed: {other:?}"),
+        }
+    };
+
+    assert_eq!(evaluate(dog, animal), animal, "subtype absorption");
+    assert_eq!(evaluate(animal, dog), animal, "commutative subtype absorption");
+    assert_eq!(evaluate(dog, never), dog, "Never is the union identity");
+    assert_eq!(evaluate(dog, any), any, "Any is union-absorbing");
+
+    let mixed = evaluate(nested, animal);
+    assert!(
+        matches!(types.get(mixed), telos_semantic::types::TypeData::Union(members)
+            if members.len() == 2 && members.contains(&animal) && members.contains(&vehicle) && !members.contains(&dog)),
+        "flattened semantic union must remove redundant Dog: {}",
+        types.format_type(mixed)
+    );
+}
+
+#[test]
+fn static_type_intersection_lowers_and_preserves_glb_semantics() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+base class Animal {}
+class Dog is Animal {}
+class Cat is Animal {}
+
+type Meet<A: Type, B: Type>: Type { A & B }
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    let product = snapshot.static_definition(&fixture.decl("main", "Meet")).expect("Meet definition");
+    let body = product.checked_body.as_ref().expect("Meet checked body");
+    let mut values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+        .expect("Meet must lower to a portable intersection operation");
+    assert!(
+        matches!(
+            &program.root,
+            OperationalNode::Block {
+                result: Some(result),
+                ..
+            } if matches!(
+                result.as_ref(),
+                OperationalNode::DenoteTypeValue {
+                    expected_kind: telos_semantic::types::id::KindId::TYPE,
+                    inner,
+                } if matches!(
+                    inner.as_ref(),
+                    OperationalNode::Binary {
+                        op: StaticBinaryOp::TypeIntersection,
+                        ..
+                    }
+                )
+            )
+        ),
+        "Meet must lower to the dedicated portable TypeIntersection op: {:#?}",
+        program.root
+    );
+
+    let dog = snapshot.declarations.form(&fixture.decl("main", "Dog")).unwrap();
+    let animal = snapshot.declarations.form(&fixture.decl("main", "Animal")).unwrap();
+    let cat = snapshot.declarations.form(&fixture.decl("main", "Cat")).unwrap();
+    let any = snapshot.store.any();
+    let never = snapshot.store.never();
+    let mut types = Arc::clone(&snapshot.store);
+
+    let mut evaluate = |left: telos_semantic::types::id::TypeId, right: telos_semantic::types::id::TypeId| {
+        use telos_semantic::static_eval::StaticArgument;
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_canonical_definition(
+            &product.definition,
+            &program,
+            &mut values,
+            &mut budget,
+            &cancellation,
+            &[StaticArgument::Kinded(left), StaticArgument::Kinded(right)],
+        )
+        .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+        let result = evaluator.evaluate();
+        let native_fuel = evaluator.static_metrics().const_native_fuel;
+        drop(evaluator);
+        assert!(native_fuel > 0, "intersection execution must be metered");
+        match result {
+            StaticEvalOutcome::ReducedKinded(ty) => ty,
+            StaticEvalOutcome::Reduced(value) => match values.get(value).unwrap() {
+                StaticValueData::Type(ty) => *ty,
+                other => panic!("Meet must return a type value, got {other:?}"),
+            },
+            other => panic!("Meet portable execution failed: {other:?}"),
+        }
+    };
+
+    assert_eq!(evaluate(dog, animal), dog, "subtype absorption");
+    assert_eq!(evaluate(animal, dog), dog, "commutative subtype absorption");
+    assert_eq!(evaluate(dog, any), dog, "Any is the intersection identity");
+    assert_eq!(evaluate(dog, never), never, "Never is intersection-absorbing");
+
+    let siblings = evaluate(dog, cat);
+    assert!(
+        matches!(types.get(siblings), telos_semantic::types::TypeData::Intersection(members)
+            if members.len() == 2 && members.contains(&dog) && members.contains(&cat)),
+        "unproved sibling overlap must remain an explicit intersection: {}",
+        types.format_type(siblings)
+    );
+}
+
+#[test]
+fn static_type_value_local_flows_back_to_kinded_result() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+base class Animal {}
+class Dog is Animal {}
+
+type Select<A: Type, B: Type>: Type {
+    let mut selected = A
+    selected = B
+    selected
+}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    let product = snapshot.static_definition(&fixture.decl("main", "Select")).expect("Select definition");
+    let body = product.checked_body.as_ref().expect("Select checked body");
+    let mut values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+        .expect("Select must lower to a portable kinded result");
+    assert!(
+        matches!(
+            &program.root,
+            OperationalNode::Block {
+                result: Some(result),
+                ..
+            } if matches!(
+                result.as_ref(),
+                OperationalNode::DenoteTypeValue {
+                    expected_kind: telos_semantic::types::id::KindId::TYPE,
+                    inner,
+                } if matches!(inner.as_ref(), OperationalNode::ReadLocal(_))
+            )
+        ),
+        "a Type-valued local must cross the explicit value-to-kinded adapter: {:#?}",
+        program.root
+    );
+
+    let dog = snapshot.declarations.form(&fixture.decl("main", "Dog")).unwrap();
+    let animal = snapshot.declarations.form(&fixture.decl("main", "Animal")).unwrap();
+    let mut types = Arc::clone(&snapshot.store);
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut evaluator = StaticEvaluator::for_canonical_definition(
+        &product.definition,
+        &program,
+        &mut values,
+        &mut budget,
+        &cancellation,
+        &[
+            telos_semantic::static_eval::StaticArgument::Kinded(dog),
+            telos_semantic::static_eval::StaticArgument::Kinded(animal),
+        ],
+    )
+    .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+    .with_hierarchy(snapshot.hierarchy().as_ref());
+
+    assert_eq!(evaluator.evaluate(), StaticEvalOutcome::ReducedKinded(animal));
+}
+
+#[test]
+fn user_defined_equality_is_not_intercepted_as_type_form_identity() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+class Flag {
+    ==(_ other: Any) -> Bool { self === other }
+}
+data Mask(_ bits: Int)
+
+impl Mask {
+    &(_ other: Mask) -> Mask { self }
+    |(_ other: Mask) -> Mask { self }
+}
+
+class Probe {
+    Self.equal(_ left: Flag, _ right: Any) -> Bool { left == right }
+    Self.and(_ left: Mask, _ right: Mask) -> Mask { left & right }
+    Self.or(_ left: Mask, _ right: Mask) -> Mask { left | right }
+}
+
+class Kernel {
+    Self.formEqual(_ left: Type, _ right: Type) -> Bool { left == right }
+    Self.formHash(_ value: Type) -> Int { value.hash }
+}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+
+    let equal_calls = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.try_declaration().is_some_and(|owner| owner.name.as_ref() == "Probe"))
+        .flat_map(|(_, analysis)| analysis.expressions.values())
+        .filter_map(|expression| expression.callable.as_ref())
+        .filter(|callable| callable.selector.to_string() == "==(_)")
+        .collect::<Vec<_>>();
+    assert!(!equal_calls.is_empty(), "expected checked user equality call");
+    for callable in equal_calls {
+        assert_ne!(
+            telos_semantic::const_native::ConstNativeRegistry::canonical().operation(callable),
+            Some(telos_semantic::const_native::ConstNativeOperation::TypeFormEqual),
+            "user/trait equality must not be intercepted as TypeForm equality: {callable:#?}"
+        );
+    }
+
+    let bitwise_calls = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.try_declaration().is_some_and(|owner| owner.name.as_ref() == "Probe"))
+        .flat_map(|(_, analysis)| analysis.expressions.values())
+        .filter_map(|expression| expression.callable.as_ref())
+        .filter(|callable| matches!(callable.selector.to_string().as_str(), "&(_)" | "|(_)"))
+        .collect::<Vec<_>>();
+    assert_eq!(bitwise_calls.len(), 2, "expected checked user bitwise calls");
+    for callable in bitwise_calls {
+        let operation = telos_semantic::const_native::ConstNativeRegistry::canonical().operation(callable);
+        assert!(
+            !matches!(
+                operation,
+                Some(telos_semantic::const_native::ConstNativeOperation::TypeIntersection | telos_semantic::const_native::ConstNativeOperation::TypeUnion)
+            ),
+            "user bitwise dispatch must not be intercepted as TypeForm algebra: {callable:#?}"
+        );
+    }
+
+    let kernel_operations = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.try_declaration().is_some_and(|owner| owner.name.as_ref() == "Kernel"))
+        .flat_map(|(_, analysis)| analysis.expressions.values())
+        .filter_map(|expression| expression.callable.as_ref())
+        .filter_map(|callable| telos_semantic::const_native::ConstNativeRegistry::canonical().operation(callable))
+        .collect::<Vec<_>>();
+    assert!(
+        kernel_operations.contains(&telos_semantic::const_native::ConstNativeOperation::TypeFormEqual),
+        "first-class Type parameters must select canonical TypeForm equality"
+    );
+    assert!(
+        kernel_operations.contains(&telos_semantic::const_native::ConstNativeOperation::TypeFormHash),
+        "first-class Type parameters must select canonical TypeForm hashing"
+    );
+}
+
+#[test]
+fn canonical_baseline_publishes_proper_type_native_members() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+base class Animal {}
+class Dog is Animal {}
+class Cat is Animal {}
+
+const dogSub: Bool = Dog.isSubtype(of: Animal)
+const animalSub: Bool = Animal.isSubtype(of: Dog)
+const unrelated: Bool = Dog.isSubtype(of: Cat)
+const same: Bool = List<Int>.isEquivalent(to: List<Int>)
+const different: Bool = List<Int>.isEquivalent(to: List<String>)
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
+    let target = telos_semantic::impls::InherentImplTarget::Declaration(builtins.type_form.clone());
+    let members = snapshot.dispatch().get_conditional_members(&target).expect("TypeForm conditional members");
+    for selector in ["isSubtype(of)", "isEquivalent(to)", "|(_)", "&(_)"] {
+        assert!(
+            members.members.iter().any(|member| member.callable.selector.to_string() == selector),
+            "missing specialized TypeForm member: {selector}"
+        );
+    }
+    let errors = snapshot
+        .all_diagnostics()
+        .filter(|d| d.severity == telos_semantic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "unexpected diagnostics: {errors:#?}");
+    for (name, expected) in [
+        ("dogSub", true),
+        ("animalSub", false),
+        ("unrelated", false),
+        ("same", true),
+        ("different", false),
+    ] {
+        let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), name);
+        let product = snapshot.static_constant(&id).expect("static constant product");
+        let value = product.value().unwrap_or_else(|| panic!("{name} failed to reduce: {:?}", product.outcome));
+        assert_eq!(snapshot.static_values().get(value).unwrap(), &StaticValueData::Bool(expected), "{name}");
+    }
 }

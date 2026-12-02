@@ -20,12 +20,7 @@ impl StaticEvaluationRoot {
     /// Constructs a durable root for one named semantic evaluation owner.
     /// The owning module is retained separately for authenticated relocation;
     /// the owner digest is therefore intentionally module-relative.
-    pub fn named(
-        owner_module: crate::identity::ModuleId,
-        domain: &str,
-        owner_name: &str,
-        revision: crate::db::InputFingerprint,
-    ) -> Self {
+    pub fn named(owner_module: crate::identity::ModuleId, domain: &str, owner_name: &str, revision: crate::db::InputFingerprint) -> Self {
         let mut owner = FingerprintBuilder::new();
         owner.write_str("telos.static-evaluation-root");
         owner.write_str(domain);
@@ -51,7 +46,12 @@ impl StaticEvaluationRoot {
     }
 
     pub fn canonical_definition(program: &crate::static_definition::CanonicalStaticProgram) -> Self {
-        Self::named(program.owner.0.module.clone(), "definition", program.owner.0.name.as_ref(), program.input_fingerprint)
+        Self::named(
+            program.owner.0.module.clone(),
+            "definition",
+            program.owner.0.name.as_ref(),
+            program.input_fingerprint,
+        )
     }
 }
 
@@ -79,7 +79,10 @@ impl StaticAllocationState {
     pub fn allocate(&mut self) -> Option<StaticAllocationId> {
         let ordinal = self.next_ordinal;
         self.next_ordinal = ordinal.checked_add(1)?;
-        Some(StaticAllocationId { root: self.root.clone(), ordinal })
+        Some(StaticAllocationId {
+            root: self.root.clone(),
+            ordinal,
+        })
     }
 
     /// A memoized call may be replayed only when no generative allocation
@@ -94,7 +97,11 @@ mod tests {
     use super::*;
 
     fn root(owner: u128, revision: u128) -> StaticEvaluationRoot {
-        StaticEvaluationRoot { owner_module: crate::identity::ModuleId::universe_root(), owner: Fingerprint128::from_u128(owner), revision: Fingerprint128::from_u128(revision) }
+        StaticEvaluationRoot {
+            owner_module: crate::identity::ModuleId::universe_root(),
+            owner: Fingerprint128::from_u128(owner),
+            revision: Fingerprint128::from_u128(revision),
+        }
     }
 
     #[test]

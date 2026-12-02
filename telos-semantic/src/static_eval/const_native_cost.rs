@@ -70,7 +70,10 @@ pub(crate) fn cost(
         Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare => {
             let right = argument(arguments, 0)?;
             if operation == Op::NumberCompare
-                && matches!((data(values, receiver)?, data(values, right)?), (StaticValueData::Float(_), StaticValueData::Float(_)))
+                && matches!(
+                    (data(values, receiver)?, data(values, right)?),
+                    (StaticValueData::Float(_), StaticValueData::Float(_))
+                )
             {
                 return Ok(make_cost(4, variant_bytes(0)?));
             }
@@ -157,6 +160,49 @@ pub(crate) fn cost(
             StaticValueData::Bool(_) => Ok(make_cost(1, NODE_BYTES)),
             _ => Err(ConstNativeCostError::UnsupportedOperands),
         },
+        Op::TypeUnion | Op::TypeIntersection | Op::TypeSubtype | Op::TypeEquivalent | Op::TypeFormEqual => {
+            if arguments.len() != 1
+                || !matches!(data(values, receiver)?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_))
+                || !matches!(data(values, arguments[0])?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_))
+            {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            let result_bytes = if matches!(operation, Op::TypeUnion | Op::TypeIntersection) {
+                add(NODE_BYTES, TYPE_REFERENCE_BYTES)?
+            } else {
+                NODE_BYTES
+            };
+            Ok(make_cost(1, result_bytes))
+        }
+        Op::TypeFormHash => {
+            if !arguments.is_empty() || !matches!(data(values, receiver)?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_)) {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            // Runtime hash codes are masked to 53 bits so they stay exactly
+            // representable by the numeric bridge. Traversal work is charged
+            // separately by the type-form hash kernel.
+            Ok(make_cost(1, int_bytes(53)?))
+        }
+        Op::SubtypeOfAsTest => {
+            if !arguments.is_empty() || !matches!(data(values, receiver)?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_)) {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            Ok(make_cost(4, add(variant_bytes(1)?, add(NODE_BYTES, TYPE_REFERENCE_BYTES)?)?))
+        }
+        Op::TestOfAdmits => {
+            let _ = argument(arguments, 0)?;
+            if !matches!(data(values, receiver)?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_)) {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            Ok(make_cost(4, NODE_BYTES))
+        }
+        Op::TestOfNarrow => {
+            let _ = argument(arguments, 0)?;
+            if !matches!(data(values, receiver)?, StaticValueData::Type(_) | StaticValueData::TestCarrier(_)) {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            Ok(make_cost(4, variant_bytes(1)?))
+        }
     }
 }
 

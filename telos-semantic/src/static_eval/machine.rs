@@ -26,11 +26,14 @@ use crate::static_eval::application::{
     StaticCycleFrame, StaticMemoResult, StaticSpecializationArgument, StaticSpecializationEnvironmentKey, StaticTrustedBranchContext,
 };
 use crate::static_eval::budget::{StaticEvalBudget, StaticEvalCost, StaticEvalLimits, StaticEvalUsage};
-use crate::static_eval::pattern::{StaticPatternMatchOutcome, match_pattern_against_value};
+use crate::static_eval::pattern::{
+    StaticPatternMatchOutcome, StaticPatternMembershipContext, match_pattern_against_value, match_pattern_against_value_with_membership,
+};
 use crate::static_eval::residual::{
     StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef, StaticResidualStore,
 };
 use crate::static_intrinsic::{StaticIntrinsicOperation, StaticOperationResolutionIndex};
+use crate::static_value::testability::{StaticTestability, TestabilityError, static_declaration_is_type_only};
 use crate::static_value::{
     StaticDataValueId, StaticPackId, StaticRecordId, StaticSequenceId, StaticTupleId, StaticValueData, StaticValueRef, StaticValueStore,
 };
@@ -443,6 +446,7 @@ pub struct StaticEvaluator<'a> {
     predicate_observations: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
     condition_proof_scopes: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
     hierarchy: Option<&'a dyn TypeHierarchy>,
+    declarations: Option<&'a crate::declarations::DeclarationTypeTable>,
     conformance: Option<(
         &'a crate::impls::ConformanceIndex,
         &'a crate::impls::ConformanceWitnessPlans,
@@ -466,6 +470,7 @@ pub struct StaticEvaluator<'a> {
     active_calls: BTreeSet<StaticCallKey>,
     call_memo: BTreeMap<StaticCallKey, StaticMemoEntry<StaticValueRef>>,
     current_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
+    source_eval_lane: SourceEvalLane,
     // Staged attribute context effects (attribute_context.rs). When present,
     // call memoization is disabled so every effect is issued exactly once
     // per executed call.
@@ -568,6 +573,72 @@ fn evaluator_type_store_ref<'s>(store: &'s Option<EvaluatorTypeStore<'_>>) -> Op
 
 fn evaluator_type_store_mut<'s>(store: &'s mut Option<EvaluatorTypeStore<'_>>) -> Option<&'s mut crate::types::store::TypeStore> {
     store.as_mut().and_then(EvaluatorTypeStore::as_mut)
+}
+
+fn pattern_type_substitution(
+    body: &EvaluatorBody<'_>,
+    kinded_arguments: &BTreeMap<u32, TypeId>,
+    callable_environment: Option<&StaticSpecializationEnvironmentKey>,
+) -> TypeSubstitution {
+    let mut substitution = TypeSubstitution::new();
+    if let Some(environment) = callable_environment {
+        for &(parameter, ty) in environment.type_bindings() {
+            substitution.bind(parameter, ty);
+        }
+        return substitution;
+    }
+    match body {
+        EvaluatorBody::Definition(definition) => {
+            for (&index, &parameter) in definition.kinded_parameters.iter() {
+                if let Some(&argument) = kinded_arguments.get(&index) {
+                    substitution.bind(parameter, argument);
+                }
+            }
+        }
+        EvaluatorBody::CanonicalDefinition { definition, .. } => {
+            for parameter in definition.signature.parameters.iter() {
+                if let (Some(id), Some(&argument)) = (parameter.type_parameter_id, kinded_arguments.get(&parameter.index)) {
+                    substitution.bind(id, argument);
+                }
+            }
+        }
+        EvaluatorBody::Constant(_) | EvaluatorBody::Expression(_) => {}
+    }
+    substitution
+}
+
+#[allow(clippy::too_many_arguments)]
+fn match_static_pattern<R, S, K>(
+    body: &EvaluatorBody<'_>,
+    pattern: &crate::match_semantics::PatternResolution<R, S, K>,
+    value: StaticValueRef,
+    values: &mut StaticValueStore,
+    canonical_types: &Option<EvaluatorTypeStore<'_>>,
+    semantic_tables: Option<(&crate::data_semantics::DataSemanticTable, &crate::enum_semantics::EnumSemanticTable)>,
+    hierarchy: Option<&dyn TypeHierarchy>,
+    kinded_arguments: &BTreeMap<u32, TypeId>,
+    callable_environment: Option<&StaticSpecializationEnvironmentKey>,
+    budget: &mut StaticEvalBudget,
+    query_budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> StaticPatternMatchOutcome {
+    let (Some(types), Some((data, enums)), Some(hierarchy)) = (evaluator_type_store_ref(canonical_types), semantic_tables, hierarchy) else {
+        return match_pattern_against_value(pattern, value, values, budget, cancellation);
+    };
+    // Static membership may intern derived classifier forms. Keep that work in
+    // an evaluator-local scratch store so source-backed and artifact-backed
+    // evaluation use identical membership semantics without mutating the
+    // canonical snapshot.
+    let mut scratch_types = types.clone();
+    let substitution = pattern_type_substitution(body, kinded_arguments, callable_environment);
+    let mut membership = Some(StaticPatternMembershipContext {
+        types: &mut scratch_types,
+        hierarchy,
+        tables: crate::static_value::membership::StaticMembershipTables { data, enums },
+        substitution: &substitution,
+        query_budget,
+    });
+    match_pattern_against_value_with_membership(pattern, value, values, &mut membership, budget, cancellation)
 }
 
 /// Whether `ty` is a closed form whose canonical identity is its meaning:
@@ -719,6 +790,13 @@ struct SavedFrame<'a> {
     inherited_trusted_branch_context: StaticTrustedBranchContext,
     callable_frame: Option<CallableFrame<'a>>,
     current_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
+    source_eval_lane: SourceEvalLane,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SourceEvalLane {
+    Value,
+    Kinded,
 }
 
 #[derive(Clone, Copy)]
@@ -760,7 +838,7 @@ pub enum StaticIterationCursor {
     },
     Data {
         data_id: StaticDataValueId,
-        len: usize,
+        projected_indices: Box<[usize]>,
         current_index: usize,
     },
     TypeTuple {
@@ -792,10 +870,14 @@ impl StaticIterationCursor {
             Self::Tuple { len, current_index, .. }
             | Self::Sequence { len, current_index, .. }
             | Self::Record { len, current_index, .. }
-            | Self::Data { len, current_index, .. }
             | Self::TypeTuple { len, current_index, .. }
             | Self::TypePack { len, current_index, .. }
             | Self::TypePackTerms { len, current_index, .. } => *current_index >= *len,
+            Self::Data {
+                projected_indices,
+                current_index,
+                ..
+            } => *current_index >= projected_indices.len(),
             Self::TypeElements { elements, current_index } => *current_index >= elements.len(),
         }
     }
@@ -831,13 +913,35 @@ impl StaticIterationCursor {
     }
 }
 
+/// Static data is stored in declaration order. Validate the canonical component
+/// mapping before constructing a cursor; never use projected ordinals as slots.
+fn projected_static_data_indices(info: &crate::data_semantics::DataInfo, value: &crate::static_value::StaticDataValue) -> Option<Box<[usize]>> {
+    if info.owner != value.owner || info.constructor.constructor != value.constructor || info.components.len() != value.components.len() {
+        return None;
+    }
+    let mut indices = Vec::new();
+    for (index, (declared, (stored, _))) in info.components.iter().zip(value.components.iter()).enumerate() {
+        if &declared.id != stored {
+            return None;
+        }
+        if declared.is_projectable() {
+            indices.push(index);
+        }
+    }
+    Some(indices.into_boxed_slice())
+}
+
 enum Work<'a> {
     Evaluate(&'a Expr),
+    EvaluateInLane(&'a Expr, SourceEvalLane),
     EvaluateTypeForm(&'a telos_ast::ast::TypeAnnotation),
+    EvaluateTypeFormInLane(&'a telos_ast::ast::TypeAnnotation, SourceEvalLane),
+    RestoreSourceEvalLane(SourceEvalLane),
     EvaluateBlock(&'a LexicalBlock),
     EvaluateOperational(&'a crate::static_definition::OperationalNode),
     ApplyOperationalBinary(crate::static_definition::StaticBinaryOp),
     ApplyOperationalUnary(crate::static_definition::StaticUnaryOp),
+    ApplyOperationalMembership(TypeId, bool),
     AfterOperationalLogicalLeft(
         crate::static_definition::StaticBinaryOp,
         &'a crate::static_definition::OperationalNode,
@@ -886,6 +990,7 @@ enum Work<'a> {
     PopConditionProofs,
     AfterWhileCondition(&'a telos_ast::ast::WhileExpr),
     AfterWhileBody(&'a telos_ast::ast::WhileExpr),
+    AfterTypeTest(ExpressionId),
     AfterMatchScrutinee(&'a MatchExpr, ExpressionId),
     TryMatchArm(&'a MatchExpr, ExpressionId, StaticValueRef, usize),
     FinishMatchArm(Vec<(usize, Option<StaticValueRef>)>),
@@ -937,10 +1042,16 @@ enum Work<'a> {
     FinishOr,
     StartStaticApplication(&'a CheckedStaticApplication, &'a [GenericArgumentSyntax]),
     EvaluateBinding(ExpressionId),
+    EvaluateStaticValueReference(ExpressionId),
     StoreStaticArgument(StaticApplicationId, u32),
     StoreStaticKindedArgument(StaticApplicationId, u32),
     EnterStaticApplication(&'a CheckedStaticApplication),
     FinishStaticApplication(StaticApplicationId, StaticApplicationMemoKey, usize),
+    FinishReifyKindedResult,
+    FinishDenoteTypeValue {
+        stack_base: usize,
+        expected_kind: KindId,
+    },
     AbortStaticApplication(StaticApplicationId),
     /// Receiver (when present) and arguments are on the stack; enter the call.
     EnterStaticCall(std::borrow::Cow<'a, crate::static_callable::StaticCallSite>, bool, usize),
@@ -1111,6 +1222,7 @@ impl<'a> StaticEvaluator<'a> {
             predicate_observations: Vec::new(),
             condition_proof_scopes: Vec::new(),
             hierarchy: None,
+            declarations: None,
             conformance: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
@@ -1126,6 +1238,11 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            source_eval_lane: if EvaluatorBody::Definition(body).is_value_result() {
+                SourceEvalLane::Value
+            } else {
+                SourceEvalLane::Kinded
+            },
             effect_host: None,
             root_call: None,
         }
@@ -1206,6 +1323,7 @@ impl<'a> StaticEvaluator<'a> {
             predicate_observations: Vec::new(),
             condition_proof_scopes: Vec::new(),
             hierarchy: None,
+            declarations: None,
             conformance: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
@@ -1221,6 +1339,11 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            source_eval_lane: if definition.signature.result_domain.is_kind() {
+                SourceEvalLane::Kinded
+            } else {
+                SourceEvalLane::Value
+            },
             effect_host: None,
             root_call: None,
         }
@@ -1278,6 +1401,7 @@ impl<'a> StaticEvaluator<'a> {
             predicate_observations: Vec::new(),
             condition_proof_scopes: Vec::new(),
             hierarchy: None,
+            declarations: None,
             conformance: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
@@ -1293,6 +1417,7 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            source_eval_lane: SourceEvalLane::Value,
             effect_host: None,
             root_call: None,
         }
@@ -1349,6 +1474,7 @@ impl<'a> StaticEvaluator<'a> {
             predicate_observations: Vec::new(),
             condition_proof_scopes: Vec::new(),
             hierarchy: None,
+            declarations: None,
             conformance: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
@@ -1364,6 +1490,7 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            source_eval_lane: SourceEvalLane::Value,
             effect_host: None,
             root_call: None,
         }
@@ -1538,6 +1665,14 @@ impl<'a> StaticEvaluator<'a> {
         self
     }
 
+    /// Supplies declaration authority independently of conformance solving.
+    /// Early static formation may use canonical type values before the
+    /// workspace has published its conformance indexes.
+    pub fn with_declarations(mut self, declarations: &'a crate::declarations::DeclarationTypeTable) -> Self {
+        self.declarations = Some(declarations);
+        self
+    }
+
     /// Supplies conformance indexes and trait declarations for user-defined Conforms proof predicates.
     pub fn with_conformance(
         mut self,
@@ -1546,6 +1681,7 @@ impl<'a> StaticEvaluator<'a> {
         trait_surfaces: &'a crate::traits::TraitSurfaceTable,
         declarations: &'a crate::declarations::DeclarationTypeTable,
     ) -> Self {
+        self.declarations = Some(declarations);
         self.conformance = Some((conformance_index, witness_plans, trait_surfaces, declarations));
         self
     }
@@ -2100,6 +2236,79 @@ impl<'a> StaticEvaluator<'a> {
             .map_err(Stop::from)
     }
 
+    /// Produce a first-class, closed descriptor, independently of the
+    /// enclosing definition's result category.
+    fn evaluate_reified_type_value(&mut self, ty: TypeId, range: SourceRange) -> Result<StaticValueRef, Stop> {
+        // A value-classified generic parameter is represented by a parameter
+        // form until specialization. Its exact argument is the value itself,
+        // whereas an ordinary type parameter still reifies to a descriptor.
+        let value_parameter = {
+            let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+            matches!(types.get(ty), crate::types::store::TypeData::Parameter(parameter) if types.type_parameter(*parameter).value_classifier.is_some())
+        };
+        let specialized = self.specialize_active_kinded_term(ty, range)?;
+        let specialized = self.specialize_active_family_type(specialized)?;
+        let specialized = self.normalize_condition_type(specialized)?;
+        if value_parameter {
+            let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+            let crate::types::store::TypeData::Exact(value) = types.get(specialized) else {
+                return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable));
+            };
+            let source = types.values();
+            let reference = StaticValueRef::new(source.id(), *value);
+            let budget = &mut self.static_budget;
+            let cancellation = self.cancellation;
+            return self.values.import_value_metered(source, reference, |source, value| {
+                use crate::static_eval::value_cost::{StaticValueCostError, semantic_shallow_bytes, semantic_shallow_scan_fuel};
+                let limit = budget.limits().max_semantic_bytes;
+                let map_error = |error| match error {
+                    StaticValueCostError::Cancelled => Stop::Cancelled,
+                    StaticValueCostError::Store(error) => Stop::from(error),
+                    StaticValueCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
+                        crate::types::outcome::BudgetKind::StaticSemanticBytes,
+                        limit,
+                        u64::MAX,
+                    )),
+                };
+                let scan = semantic_shallow_scan_fuel(source, value).map_err(&map_error)?;
+                let children = match source.get(value).map_err(Stop::from)? {
+                    StaticValueData::Tuple(id) => source.get_tuple(*id).map_err(Stop::from)?.len(),
+                    StaticValueData::Data(id) => source.get_data(*id).map_err(Stop::from)?.components.len(),
+                    StaticValueData::Variant(id) => source.get_variant(*id).map_err(Stop::from)?.fields.len(),
+                    StaticValueData::Pack(id) => {
+                        let (_, backing) = source.get_pack(*id).map_err(Stop::from)?;
+                        backing.positionals.len().saturating_add(backing.labeled_values.len())
+                    }
+                    StaticValueData::BoundFamily(_) => 1,
+                    _ => 0,
+                };
+                let work = u64::try_from(children).unwrap_or(u64::MAX).saturating_add(scan).saturating_add(1);
+                budget.charge_fuel(work).map_err(Stop::Budget)?;
+                let bytes = semantic_shallow_bytes(source, value, cancellation).map_err(&map_error)?;
+                budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)
+            }, || if cancellation.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) });
+        }
+        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        match crate::static_value::membership::mentions_open_structure(types, specialized, self.budget, self.cancellation) {
+            Ok(false) => {}
+            Ok(true) => return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
+            Err(crate::static_value::membership::StaticMembership::Cancelled) => return Err(Stop::Cancelled),
+            Err(crate::static_value::membership::StaticMembership::BudgetExceeded(report)) => return Err(Stop::Budget(report)),
+            Err(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+        self.intern_kinded_static_value(specialized)
+    }
+
+    fn evaluate_source_type_value(&mut self, ty: TypeId, range: SourceRange) -> Result<StaticValueRef, Stop> {
+        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        if matches!(types.get(ty), crate::types::store::TypeData::Parameter(parameter) if types.type_parameter(*parameter).value_classifier.is_some()) {
+            return self.evaluate_reified_type_value(ty, range);
+        }
+        let specialized = self.specialize_active_kinded_term(ty, range)?;
+        let specialized = self.normalize_condition_type(specialized)?;
+        self.intern_kinded_static_value(specialized)
+    }
+
     pub(crate) fn intern_kinded_static_value(&mut self, ty: TypeId) -> Result<StaticValueRef, Stop> {
         self.charge_value_size(crate::static_eval::value_cost::type_shallow_bytes())?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -2149,7 +2358,9 @@ impl<'a> StaticEvaluator<'a> {
             .variant_info(variant)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        self.values.intern_variant(info, enum_info.static_capability, result_type, fields, types).map_err(Stop::from)
+        self.values
+            .intern_variant(info, enum_info.static_capability, result_type, fields, types)
+            .map_err(Stop::from)
     }
 
     pub(crate) fn intern_structural_residual_node(&mut self, data: StaticResidualData) -> Result<StaticResidualRef, Stop> {
@@ -2593,6 +2804,9 @@ impl<'a> StaticEvaluator<'a> {
         }
         if let Some(h) = self.hierarchy {
             sub_evaluator = sub_evaluator.with_hierarchy(h);
+        }
+        if let Some(declarations) = self.declarations {
+            sub_evaluator = sub_evaluator.with_declarations(declarations);
         }
         if let Some((ci, wp, ts, d)) = self.conformance {
             sub_evaluator = sub_evaluator.with_conformance(ci, wp, ts, d);
@@ -3269,6 +3483,7 @@ impl<'a> StaticEvaluator<'a> {
                         | Work::AfterWhileBody(_)
                         | Work::FinishMatchArm(_)
                         | Work::PopConditionProofs
+                        | Work::RestoreSourceEvalLane(_)
                         | Work::AfterForBody(..)
                 )
             {
@@ -3283,6 +3498,19 @@ impl<'a> StaticEvaluator<'a> {
                 self.static_budget.charge_fuel(1).map_err(Stop::Budget)?;
             }
             match item {
+                Work::EvaluateInLane(expression, lane) => {
+                    work.push(Work::RestoreSourceEvalLane(self.source_eval_lane));
+                    self.source_eval_lane = lane;
+                    work.push(Work::Evaluate(expression));
+                }
+                Work::EvaluateTypeFormInLane(annotation, lane) => {
+                    work.push(Work::RestoreSourceEvalLane(self.source_eval_lane));
+                    self.source_eval_lane = lane;
+                    work.push(Work::EvaluateTypeForm(annotation));
+                }
+                Work::RestoreSourceEvalLane(lane) => {
+                    self.source_eval_lane = lane;
+                }
                 Work::Evaluate(expression) => {
                     self.push_trace(StaticEvalTraceFrame::Expression(expression.range()))?;
                     work.push(Work::PopTrace);
@@ -3318,13 +3546,10 @@ impl<'a> StaticEvaluator<'a> {
                             let expects_selector_pattern = self
                                 .find_expression_analysis(id)
                                 .and_then(|analysis| analysis.knowledge.ty())
-                                .is_some_and(|ty| {
-                                    evaluator_type_store_ref(&self.canonical_types)
-                                        .is_some_and(|types| types.is_selector_pattern_type(ty))
-                                });
+                                .is_some_and(|ty| evaluator_type_store_ref(&self.canonical_types).is_some_and(|types| types.is_selector_pattern_type(ty)));
                             if expects_selector_pattern {
-                                let pattern = selector_pattern_from_symbol_kind(&symbol.kind)
-                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                let pattern =
+                                    selector_pattern_from_symbol_kind(&symbol.kind).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                                 let encoded_len = pattern.encode().len();
                                 self.charge_variable_work(encoded_len)?;
                                 self.charge_value_size(crate::static_eval::value_cost::symbol_shallow_bytes(encoded_len))?;
@@ -3348,8 +3573,9 @@ impl<'a> StaticEvaluator<'a> {
                             let CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } = &resolution.kind else {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             };
-                            let Some(crate::types::denotation::SemanticDenotation::BehavioralFamily(denotation)) = self
-                                .find_expression_analysis(id).and_then(|analysis| analysis.denotation.as_ref()) else {
+                            let Some(crate::types::denotation::SemanticDenotation::BehavioralFamily(denotation)) =
+                                self.find_expression_analysis(id).and_then(|analysis| analysis.denotation.as_ref())
+                            else {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             };
                             let mut callables = Vec::with_capacity(members.len());
@@ -3362,7 +3588,10 @@ impl<'a> StaticEvaluator<'a> {
                                 };
                                 callables.push(callable.clone());
                             }
-                            let viewer = self.body.source_module().or_else(|| self.static_call_authority.map(|(module, _)| module.clone()))
+                            let viewer = self
+                                .body
+                                .source_module()
+                                .or_else(|| self.static_call_authority.map(|(module, _)| module.clone()))
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             work.push(Work::FinishBoundFamily {
                                 receiver_type: denotation.receiver_type,
@@ -3386,6 +3615,21 @@ impl<'a> StaticEvaluator<'a> {
                                 Some(
                                     crate::types::denotation::SemanticDenotation::TypeForm(form)
                                     | crate::types::denotation::SemanticDenotation::StaticTerm(form),
+                                ) if self
+                                    .body
+                                    .static_iteration_lanes()
+                                    .is_some_and(|lanes| lanes.get(&id).is_some_and(|lane| matches!(lane.mode, StaticIterationMode::TypePackTerms))) =>
+                                {
+                                    // A type pack is a kinded representation, not a first-class
+                                    // static value. Hand the term directly to the checked cursor.
+                                    let term = self.specialize_active_kinded_term(*form, expression.range())?;
+                                    if self.completed_kinded_result.replace(term).is_some() || self.completed_residual_result.is_some() {
+                                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                    }
+                                }
+                                Some(
+                                    crate::types::denotation::SemanticDenotation::TypeForm(form)
+                                    | crate::types::denotation::SemanticDenotation::StaticTerm(form),
                                 ) if self.body.static_iteration_lanes().is_some_and(|lanes| lanes.contains_key(&id)) => {
                                     let term = self.specialize_active_kinded_term(*form, expression.range())?;
                                     let types =
@@ -3396,6 +3640,18 @@ impl<'a> StaticEvaluator<'a> {
                                         self.values.intern_static_term(term, types).map_err(Stop::from)?
                                     };
                                     stack.push(value);
+                                }
+                                Some(crate::types::denotation::SemanticDenotation::TypeForm(form))
+                                    if (self.body.is_value_result() || self.source_eval_lane == SourceEvalLane::Value)
+                                        && self.find_expression_analysis(id).is_some_and(|analysis| analysis.binding_read.is_none()) =>
+                                {
+                                    // A checked type-form name becomes a first-class
+                                    // descriptor whenever the enclosing operation
+                                    // explicitly evaluates it in the value lane.
+                                    // Requiring the whole body to return a value made
+                                    // nested operands such as `Dog == Animal` fall
+                                    // through to ordinary binding lookup instead.
+                                    stack.push(self.evaluate_source_type_value(*form, expression.range())?);
                                 }
                                 _ => match self.read_binding_value(id)? {
                                     StaticEvalTerm::Value(value) => stack.push(value),
@@ -3445,6 +3701,9 @@ impl<'a> StaticEvaluator<'a> {
                                 let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else {
                                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                 };
+                                if application.signature.result_domain.is_kind() && self.source_eval_lane == SourceEvalLane::Value {
+                                    work.push(Work::FinishReifyKindedResult);
+                                }
                                 work.push(Work::StartStaticApplication(application, arguments));
                             } else {
                                 self.complete_checked_type_form(id, &mut stack)?;
@@ -3452,28 +3711,28 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         Expr::Binary(binary) if matches!(&binary.op, BinaryOp::And | BinaryOp::Or) => {
                             work.push(Work::AfterLogicalLeft(binary));
-                            work.push(Work::Evaluate(&binary.left));
+                            work.push(Work::EvaluateInLane(&binary.left, SourceEvalLane::Value));
                         }
                         Expr::Binary(binary) if matches!(binary.op, BinaryOp::Same) => {
                             work.push(Work::ApplyOperationalBinary(StaticBinaryOp::Same));
-                            work.push(Work::Evaluate(&binary.right));
-                            work.push(Work::Evaluate(&binary.left));
+                            work.push(Work::EvaluateInLane(&binary.right, SourceEvalLane::Value));
+                            work.push(Work::EvaluateInLane(&binary.left, SourceEvalLane::Value));
                         }
                         Expr::Binary(binary) => {
                             let id = self.expression_id(binary.range)?;
                             work.push(Work::ApplyBinary(id));
-                            work.push(Work::Evaluate(&binary.right));
-                            work.push(Work::Evaluate(&binary.left));
+                            work.push(Work::EvaluateInLane(&binary.right, SourceEvalLane::Value));
+                            work.push(Work::EvaluateInLane(&binary.left, SourceEvalLane::Value));
                         }
                         Expr::If(if_expression) => {
                             self.predicate_observations.push(BTreeMap::new());
                             work.push(Work::AfterIf(if_expression));
-                            work.push(Work::Evaluate(&if_expression.condition));
+                            work.push(Work::EvaluateInLane(&if_expression.condition, SourceEvalLane::Value));
                         }
                         Expr::While(while_expression) => {
                             self.predicate_observations.push(BTreeMap::new());
                             work.push(Work::AfterWhileCondition(while_expression));
-                            work.push(Work::Evaluate(&while_expression.condition));
+                            work.push(Work::EvaluateInLane(&while_expression.condition, SourceEvalLane::Value));
                         }
                         // Lexical block expressions share the statement-container
                         // evaluator with every other block body.
@@ -3481,7 +3740,7 @@ impl<'a> StaticEvaluator<'a> {
                         Expr::Let(let_expression) => {
                             let binding = self.local_binding_for_pattern(&let_expression.pattern)?;
                             work.push(Work::StoreLetBody(binding, &let_expression.body));
-                            work.push(Work::Evaluate(&let_expression.initializer));
+                            work.push(Work::EvaluateInLane(&let_expression.initializer, SourceEvalLane::Value));
                         }
                         Expr::Assignment(assignment) => {
                             let id = self.expression_id(assignment.range)?;
@@ -3495,7 +3754,7 @@ impl<'a> StaticEvaluator<'a> {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             }
                             work.push(Work::StoreAssignment(binding));
-                            work.push(Work::Evaluate(&assignment.value));
+                            work.push(Work::EvaluateInLane(&assignment.value, SourceEvalLane::Value));
                         }
                         Expr::TupleLiteral(tuple) => {
                             for entry in &tuple.entries {
@@ -3622,6 +3881,48 @@ impl<'a> StaticEvaluator<'a> {
                             }
                             work.push(Work::ConstructionNext(id, expressions, 0, Vec::new()));
                         }
+                        Expr::MethodCall(call) => {
+                            let id = self.expression_id(expression.range())?;
+                            let Some(construction) = self.body.static_constructions().get(&id) else {
+                                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                                    eprintln!(
+                                        "static method-shaped construction has no checked construction: id={id:?} range={:?} call={call:?}",
+                                        expression.range()
+                                    );
+                                }
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            if !matches!(&construction.target, crate::identity::InvocationTargetId::DataConstructor(_))
+                                || construction.arguments.len() != call.args.len()
+                            {
+                                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                                    eprintln!("static method-shaped construction authority mismatch: id={id:?} construction={construction:?} call={call:?}");
+                                }
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            self.charge_variable_work(construction.arguments.len())?;
+                            let mut expressions = Vec::with_capacity(construction.arguments.len());
+                            for argument in construction.arguments.iter() {
+                                let value = call
+                                    .args
+                                    .iter()
+                                    .find_map(|item| {
+                                        let value = match item {
+                                            telos_ast::ast::PackItem::Positional { expr, .. }
+                                            | telos_ast::ast::PackItem::Labeled { value: expr, .. }
+                                            | telos_ast::ast::PackItem::Expand { expr, .. } => expr,
+                                        };
+                                        self.body
+                                            .expressions()
+                                            .get(&argument.expression)
+                                            .is_some_and(|analysis| analysis.range == value.range())
+                                            .then_some(value)
+                                    })
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                expressions.push(value);
+                            }
+                            work.push(Work::ConstructionNext(id, expressions, 0, Vec::new()));
+                        }
                         Expr::UnqualifiedCall(call) => {
                             let id = self.expression_id(expression.range())?;
                             if self.body.expressions().get(&id).and_then(|analysis| analysis.bottom_intrinsic).is_some() {
@@ -3721,15 +4022,28 @@ impl<'a> StaticEvaluator<'a> {
                             let variant = variant.clone();
                             stack.push(self.intern_variant_static_value(&variant, result_type, Vec::new())?);
                         }
+                        Expr::TypeTest(test) => {
+                            let id = self.expression_id(test.range)?;
+                            if self.find_type_test(id).is_none() {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            work.push(Work::AfterTypeTest(id));
+                            work.push(Work::EvaluateInLane(&test.subject, SourceEvalLane::Value));
+                        }
                         Expr::Match(match_expr) => {
                             let expression_id = self.expression_id(match_expr.range)?;
                             if !self.body.match_resolutions().contains_key(&expression_id) {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             }
                             work.push(Work::AfterMatchScrutinee(match_expr, expression_id));
-                            work.push(Work::Evaluate(&match_expr.value));
+                            work.push(Work::EvaluateInLane(&match_expr.value, SourceEvalLane::Value));
                         }
-                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                        other => {
+                            if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                                eprintln!("static evaluator unsupported expression: {other:?}");
+                            }
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
                     }
                 }
                 Work::EvaluateTypeForm(annotation) => {
@@ -3741,6 +4055,9 @@ impl<'a> StaticEvaluator<'a> {
                         let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else {
                             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                         };
+                        if application.signature.result_domain.is_kind() && self.source_eval_lane == SourceEvalLane::Value {
+                            work.push(Work::FinishReifyKindedResult);
+                        }
                         work.push(Work::StartStaticApplication(application, arguments));
                     } else {
                         self.complete_checked_type_form(expression, &mut stack)?;
@@ -3763,14 +4080,19 @@ impl<'a> StaticEvaluator<'a> {
                 }
                 Work::StatementNext(container, index, last) => match container.statements().get(index) {
                     Some(Statement::Expr { expr, .. }) => {
+                        let is_tail = index + 1 == container.statements().len();
                         work.push(Work::StatementAfter(container, index + 1));
-                        work.push(Work::Evaluate(expr));
+                        if is_tail {
+                            work.push(Work::Evaluate(expr));
+                        } else {
+                            work.push(Work::EvaluateInLane(expr, SourceEvalLane::Value));
+                        }
                     }
                     Some(Statement::Let(binding)) => {
                         let binding_id = self.local_binding(binding)?;
                         if let Some(initializer) = &binding.value {
                             work.push(Work::StoreLocal(binding_id, container, index + 1));
-                            work.push(Work::Evaluate(initializer));
+                            work.push(Work::EvaluateInLane(initializer, SourceEvalLane::Value));
                         } else {
                             let slot = self.local_slot(binding_id)?;
                             self.locals[slot] = None;
@@ -3779,8 +4101,13 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     Some(Statement::Return(statement)) => {
                         if let Some(expression) = &statement.value {
+                            let return_lane = if self.body.is_value_result() {
+                                SourceEvalLane::Value
+                            } else {
+                                SourceEvalLane::Kinded
+                            };
                             work.push(Work::FinishReturn);
-                            work.push(Work::Evaluate(expression));
+                            work.push(Work::EvaluateInLane(expression, return_lane));
                         } else {
                             pending_control = Some(EvalControl::Return(StaticEvalResult::Value(self.values.intern_unit())));
                         }
@@ -3801,7 +4128,7 @@ impl<'a> StaticEvaluator<'a> {
                             }
                         }
                         work.push(Work::AfterForSource(container, index, for_stmt));
-                        work.push(Work::Evaluate(&lane.iter));
+                        work.push(Work::EvaluateInLane(&lane.iter, SourceEvalLane::Value));
                     }
                     Some(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     None => {
@@ -3816,6 +4143,13 @@ impl<'a> StaticEvaluator<'a> {
                             return Err(Stop::Symbolic(residual));
                         }
                         self.complete_residual_result(residual)?;
+                        work.push(Work::StatementNext(container, next, None));
+                        continue;
+                    }
+                    if self.completed_kinded_result.is_some() {
+                        if container.statements().get(next).is_some() {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
                         work.push(Work::StatementNext(container, next, None));
                         continue;
                     }
@@ -3835,6 +4169,60 @@ impl<'a> StaticEvaluator<'a> {
                     let slot = self.local_slot(binding)?;
                     self.locals[slot] = Some(value);
                     work.push(Work::Evaluate(body));
+                }
+                Work::AfterTypeTest(id) => {
+                    use crate::checker::type_test::TypeTestClassification;
+                    use crate::static_value::membership::{StaticMembership, StaticMembershipTables};
+                    let test = self.find_type_test(id).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    // Even a statically decided test evaluates its subject once.
+                    if self.completed_residual_result.take().is_some() {
+                        return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                    }
+                    let value = if let Some(term) = self.completed_kinded_result.take() {
+                        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if types.kind_of(term) == KindId::TYPE {
+                            self.values.intern_type(term, types).map_err(Stop::from)?
+                        } else {
+                            self.values.intern_static_term(term, types).map_err(Stop::from)?
+                        }
+                    } else {
+                        stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    };
+                    let member = match &test.classification {
+                        TypeTestClassification::ProvenTrue => true,
+                        TypeTestClassification::ProvenFalse => false,
+                        TypeTestClassification::Runtime(_) => {
+                            let Some(target_type) = test.static_target_type() else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let (Some(types), Some((data, enums)), Some(hierarchy)) =
+                                (evaluator_type_store_ref(&self.canonical_types), self.semantic_tables, self.hierarchy)
+                            else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let mut scratch = types.clone();
+                            let substitution =
+                                pattern_type_substitution(&self.body, &self.kinded_arguments, self.callable_frame.as_ref().map(|frame| &frame.environment));
+                            let mut context = StaticPatternMembershipContext {
+                                types: &mut scratch,
+                                hierarchy,
+                                tables: StaticMembershipTables { data, enums },
+                                substitution: &substitution,
+                                query_budget: self.budget,
+                            };
+                            match super::pattern::checked_static_membership(self.values, value, target_type, &mut context, self.cancellation) {
+                                StaticMembership::Member => true,
+                                StaticMembership::NotMember => false,
+                                StaticMembership::Unknown => return Err(Stop::Symbolic(self.make_symbolic_residual()?)),
+                                StaticMembership::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                                StaticMembership::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                                StaticMembership::Cancelled => return Err(Stop::Cancelled),
+                                StaticMembership::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                                StaticMembership::InternalFailure(message) => return Err(Stop::invalid(StaticEvalError::MembershipInternalFailure(message))),
+                            }
+                        }
+                    };
+                    stack.push(self.values.intern_bool(member != test.negated));
                 }
                 Work::AfterMatchScrutinee(match_expr, expression_id) => {
                     if let Some(residual) = self.completed_residual_result.take() {
@@ -3878,7 +4266,20 @@ impl<'a> StaticEvaluator<'a> {
                         .get(arm_index)
                         .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
 
-                    match match_pattern_against_value(&arm_res.pattern, scrutinee, self.values, &mut self.static_budget, self.cancellation) {
+                    match match_static_pattern(
+                        &self.body,
+                        &arm_res.pattern,
+                        scrutinee,
+                        self.values,
+                        &self.canonical_types,
+                        self.semantic_tables,
+                        self.hierarchy,
+                        &self.kinded_arguments,
+                        self.callable_frame.as_ref().map(|frame| &frame.environment),
+                        &mut self.static_budget,
+                        self.budget,
+                        self.cancellation,
+                    ) {
                         StaticPatternMatchOutcome::Matched(bindings) => {
                             let mut saved_locals = Vec::new();
                             for (binding, value) in bindings {
@@ -3905,6 +4306,8 @@ impl<'a> StaticEvaluator<'a> {
                             return Err(Stop::Symbolic(r));
                         }
                         StaticPatternMatchOutcome::Invalid(err) => return Err(Stop::invalid(err)),
+                        StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                        StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
                         StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
                         StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
                     }
@@ -3945,6 +4348,26 @@ impl<'a> StaticEvaluator<'a> {
                         // Iteration cannot inspect an open source's extent. Preserve
                         // the enclosing checked application until it becomes exact.
                         return Err(Stop::Symbolic(residual));
+                    }
+                    if matches!(mode, StaticIterationMode::TypePackTerms) {
+                        let term = self
+                            .completed_kinded_result
+                            .take()
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if types.kind_of(term) != KindId::TYPE_PACK {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        let crate::types::store::TypeData::TypePack(elements) = types.get(term) else {
+                            return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                        };
+                        let cursor = StaticIterationCursor::TypePackTerms {
+                            ty: term,
+                            len: elements.len(),
+                            current_index: 0,
+                        };
+                        work.push(Work::ForNext(container, statement_index, for_stmt, cursor));
+                        continue;
                     }
                     let source_val = if let Some(term) = self.completed_kinded_result.take() {
                         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -4015,30 +4438,31 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         StaticValueData::Data(data_id) => {
                             let data = self.values.get_data(*data_id).map_err(Stop::from)?;
-                            if matches!(mode, StaticIterationMode::UnorderedProductValues) {
-                                if let [(_, fields), (_, tail)] = data.components.as_ref()
-                                    && let (Ok(StaticValueData::Record(rec_id)), Ok(StaticValueData::Variant(_))) =
-                                        (self.values.get(*fields), self.values.get(*tail))
-                                {
-                                    // The Record payload holds the finite fixed fields;
-                                    // the anonymous tail describes possible additional fields.
-                                    let rec = self.values.get_record(*rec_id).map_err(Stop::from)?;
-                                    StaticIterationCursor::Record {
-                                        rec_id: *rec_id,
-                                        len: rec.len(),
-                                        current_index: 0,
-                                    }
-                                } else {
-                                    StaticIterationCursor::Data {
-                                        data_id: *data_id,
-                                        len: data.components.len(),
-                                        current_index: 0,
-                                    }
+                            // Only the canonical Record facade may expose its fixed-field
+                            // record representation. An arbitrary two-component data value
+                            // must never be mistaken for that facade.
+                            if matches!(mode, StaticIterationMode::UnorderedProductValues)
+                                && data.owner == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Record)
+                                && let [(_, fields), (_, tail)] = data.components.as_ref()
+                                && let (Ok(StaticValueData::Record(rec_id)), Ok(StaticValueData::Variant(_))) =
+                                    (self.values.get(*fields), self.values.get(*tail))
+                            {
+                                let rec = self.values.get_record(*rec_id).map_err(Stop::from)?;
+                                StaticIterationCursor::Record {
+                                    rec_id: *rec_id,
+                                    len: rec.len(),
+                                    current_index: 0,
                                 }
                             } else {
+                                let (table, _) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                let info = table
+                                    .data_info(&data.owner)
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                charge_variable_work(&mut self.static_budget, self.cancellation, info.components.len())?;
+                                let indices = projected_static_data_indices(info, data).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                                 StaticIterationCursor::Data {
                                     data_id: *data_id,
-                                    len: data.components.len(),
+                                    projected_indices: indices,
                                     current_index: 0,
                                 }
                             }
@@ -4138,7 +4562,20 @@ impl<'a> StaticEvaluator<'a> {
                             .pattern_site_resolutions()
                             .get(&key)
                             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        match match_pattern_against_value(&site_res.pattern, current_item, self.values, &mut self.static_budget, self.cancellation) {
+                        match match_static_pattern(
+                            &self.body,
+                            &site_res.pattern,
+                            current_item,
+                            self.values,
+                            &self.canonical_types,
+                            self.semantic_tables,
+                            self.hierarchy,
+                            &self.kinded_arguments,
+                            self.callable_frame.as_ref().map(|frame| &frame.environment),
+                            &mut self.static_budget,
+                            self.budget,
+                            self.cancellation,
+                        ) {
                             StaticPatternMatchOutcome::Matched(bindings) => {
                                 let mut saved_locals = Vec::new();
                                 for (binding, value) in bindings {
@@ -4181,6 +4618,8 @@ impl<'a> StaticEvaluator<'a> {
                                 return Err(Stop::Symbolic(r));
                             }
                             StaticPatternMatchOutcome::Invalid(err) => return Err(Stop::invalid(err)),
+                            StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                            StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
                             StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
                             StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
                         }
@@ -4631,12 +5070,12 @@ impl<'a> StaticEvaluator<'a> {
                             crate::static_definition::CheckedStaticApplicationArgument::Value { parameter_index, expression } => {
                                 work.push(Work::StoreStaticArgument(application.id.clone(), *parameter_index));
                                 match syntax {
-                                    GenericArgumentSyntax::Value(expression) => work.push(Work::Evaluate(expression)),
+                                    GenericArgumentSyntax::Value(expression) => work.push(Work::EvaluateInLane(expression, SourceEvalLane::Value)),
                                     GenericArgumentSyntax::Single(annotation) => match &annotation.expr {
                                         TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => {
-                                            work.push(Work::EvaluateBinding(*expression));
+                                            work.push(Work::EvaluateStaticValueReference(*expression));
                                         }
-                                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                                        _ => work.push(Work::EvaluateTypeFormInLane(annotation, SourceEvalLane::Value)),
                                     },
                                     GenericArgumentSyntax::Labeled { .. }
                                     | GenericArgumentSyntax::Expansion(_)
@@ -4675,6 +5114,21 @@ impl<'a> StaticEvaluator<'a> {
                         }
                     }
                 }
+                Work::EvaluateStaticValueReference(expression) => {
+                    let analysis = self
+                        .find_expression_analysis(expression)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    if analysis.binding_read.is_some() {
+                        work.push(Work::EvaluateBinding(expression));
+                    } else if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty)) = analysis.denotation.as_ref() {
+                        let (ty, range) = (*ty, analysis.range);
+                        self.static_budget.charge_fuel(1).map_err(Stop::Budget)?;
+                        let value = self.evaluate_reified_type_value(ty, range)?;
+                        stack.push(value);
+                    } else {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                }
                 Work::EvaluateBinding(expression) => match self.read_binding_value(expression)? {
                     StaticEvalTerm::Value(value) => stack.push(value),
                     StaticEvalTerm::Residual(residual) => self.complete_residual_result(residual)?,
@@ -4683,6 +5137,9 @@ impl<'a> StaticEvaluator<'a> {
                 Work::StoreStaticArgument(application, index) => {
                     let argument = if let Some(residual) = self.completed_residual_result.take() {
                         StaticArgument::Residual(residual)
+                    } else if let Some(ty) = self.completed_kinded_result.take() {
+                        let value = self.evaluate_reified_type_value(ty, SourceRange::default())?;
+                        StaticArgument::Value(value)
                     } else {
                         let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                         StaticArgument::Value(value)
@@ -4929,6 +5386,40 @@ impl<'a> StaticEvaluator<'a> {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     }
                 }
+                Work::FinishReifyKindedResult => {
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        self.complete_residual_result(residual)?;
+                    } else if let Some(ty) = self.completed_kinded_result.take() {
+                        let value = self.evaluate_reified_type_value(ty, SourceRange::default())?;
+                        stack.push(value);
+                    } else {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                }
+                Work::FinishDenoteTypeValue { stack_base, expected_kind } => {
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        if stack.len() != stack_base {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        self.complete_residual_result(residual)?;
+                        continue;
+                    }
+                    if self.completed_kinded_result.is_some() || stack.len() != stack_base.saturating_add(1) {
+                        return Err(Stop::invalid(StaticEvalError::InvalidResultDomain));
+                    }
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::InvalidResultDomain))?;
+                    let ty = match self.values.get(value).map_err(Stop::from)? {
+                        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => *ty,
+                        _ => return Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
+                    };
+                    let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    if types.kind_of(ty) != expected_kind {
+                        return Err(Stop::invalid(StaticEvalError::InvalidResultDomain));
+                    }
+                    if self.completed_kinded_result.replace(ty).is_some() || self.completed_residual_result.is_some() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                }
                 Work::AbortStaticApplication(application) => {
                     if pending_control.is_some() {
                         self.pending_application_arguments.remove(&application);
@@ -5026,7 +5517,30 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     OperationalNode::TypeForm(type_id) => {
                         let specialized = self.specialize_active_kinded_term(*type_id, telos_common::range::SourceRange::default())?;
+                        let specialized = self.specialize_active_family_type(specialized)?;
                         self.completed_kinded_result = Some(self.normalize_condition_type(specialized)?);
+                    }
+                    OperationalNode::TypeValue(type_id) => {
+                        let value = self.evaluate_reified_type_value(*type_id, SourceRange::default())?;
+                        stack.push(value);
+                    }
+                    OperationalNode::ReifyKindedResult(inner) => {
+                        work.push(Work::FinishReifyKindedResult);
+                        work.push(Work::EvaluateOperational(inner));
+                    }
+                    OperationalNode::DenoteTypeValue { inner, expected_kind } => {
+                        if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        work.push(Work::FinishDenoteTypeValue {
+                            stack_base: stack.len(),
+                            expected_kind: *expected_kind,
+                        });
+                        work.push(Work::EvaluateOperational(inner));
+                    }
+                    OperationalNode::Membership { subject, target, negated } => {
+                        work.push(Work::ApplyOperationalMembership(*target, *negated));
+                        work.push(Work::EvaluateOperational(subject));
                     }
                     OperationalNode::ProofPredicate { goal, result_type } => {
                         let result = self.evaluate_proof_predicate(goal, *result_type)?;
@@ -5166,7 +5680,15 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::EvaluateOperational(receiver));
                         }
                     }
-                    OperationalNode::BoundFamily { receiver, receiver_type, family_type, spec, viewer, members, .. } => {
+                    OperationalNode::BoundFamily {
+                        receiver,
+                        receiver_type,
+                        family_type,
+                        spec,
+                        viewer,
+                        members,
+                        ..
+                    } => {
                         self.charge_variable_work(members.len())?;
                         work.push(Work::FinishBoundFamily {
                             receiver_type: *receiver_type,
@@ -5177,9 +5699,18 @@ impl<'a> StaticEvaluator<'a> {
                         });
                         work.push(Work::EvaluateOperational(receiver));
                     }
-                    OperationalNode::FamilyCall { site, family, family_type, operation, arguments, .. } => {
+                    OperationalNode::FamilyCall {
+                        site,
+                        family,
+                        family_type,
+                        operation,
+                        arguments,
+                        ..
+                    } => {
                         self.charge_variable_work(arguments.len())?;
-                        let call_site = self.callable_frame.as_ref()
+                        let call_site = self
+                            .callable_frame
+                            .as_ref()
                             .and_then(|frame| frame.program.calls.get(*site as usize))
                             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                         work.push(Work::EnterBoundFamilyCall {
@@ -5193,6 +5724,38 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::EvaluateOperational(argument));
                         }
                         work.push(Work::EvaluateOperational(family));
+                    }
+                    OperationalNode::VariantSlotRead(field) => {
+                        let frame = self
+                            .callable_frame
+                            .as_ref()
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if frame.program.callable.side != crate::identity::DispatchSide::Instance
+                            || frame.program.callable.owner != crate::identity::CallableOwnerId::Variant(field.variant.clone())
+                        {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        let receiver = frame.receiver.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        let StaticValueData::Variant(id) = *self.values.get(receiver).map_err(Stop::from)? else {
+                            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                        };
+                        let variant = self.values.get_variant(id).map_err(Stop::from)?;
+                        let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        let info = enums
+                            .enum_info(&field.variant.owner)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if !info.is_static_capable() {
+                            return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(field.variant.owner.clone())));
+                        }
+                        let declared = enums.variant_info(&field.variant).and_then(|info| info.fields.get(field.index as usize));
+                        let (actual, value) = variant
+                            .fields
+                            .get(field.index as usize)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+                        if variant.variant != field.variant || actual != field || declared.is_none_or(|entry| entry.id != *field) {
+                            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                        }
+                        stack.push(*value);
                     }
                     OperationalNode::ComponentProjection { target, index } => {
                         work.push(Work::FinishComponentProjection(*index));
@@ -5226,7 +5789,13 @@ impl<'a> StaticEvaluator<'a> {
                     let receiver = if has_receiver { Some(arguments.remove(0)) } else { None };
                     self.enter_static_call(&site, receiver, arguments, &mut work, &mut stack)?;
                 }
-                Work::EnterBoundFamilyCall { site, family_type, operation, target, argc } => {
+                Work::EnterBoundFamilyCall {
+                    site,
+                    family_type,
+                    operation,
+                    target,
+                    argc,
+                } => {
                     if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     }
@@ -5282,19 +5851,32 @@ impl<'a> StaticEvaluator<'a> {
                     let component = self.project_component(value, index, None)?;
                     stack.push(component);
                 }
-                Work::FinishBoundFamily { receiver_type, family_type, spec, viewer, members } => {
+                Work::FinishBoundFamily {
+                    receiver_type,
+                    family_type,
+                    spec,
+                    viewer,
+                    members,
+                } => {
                     let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let receiver_type = self.specialize_active_family_type(receiver_type)?;
                     let family_type = self.specialize_active_family_type(family_type)?;
-                    let allocation = self.allocation_state.as_mut()
+                    let allocation = self
+                        .allocation_state
+                        .as_mut()
                         .and_then(|state| state.allocate())
                         .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     self.charge_value_size(crate::static_eval::value_cost::tuple_shallow_bytes(members.len().saturating_add(1)))?;
                     let family = crate::static_value::StaticBoundFamily {
-                        allocation, receiver, receiver_type, family_type, spec, viewer, members,
+                        allocation,
+                        receiver,
+                        receiver_type,
+                        family_type,
+                        spec,
+                        viewer,
+                        members,
                     };
-                    let types = evaluator_type_store_ref(&self.canonical_types)
-                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     family.validate_shape(types).map_err(Stop::from)?;
                     stack.push(self.values.intern_bound_family(family).map_err(Stop::from)?);
                 }
@@ -5338,20 +5920,42 @@ impl<'a> StaticEvaluator<'a> {
                 },
                 Work::AfterOperationalMatchScrutinee(arms) => {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                    let program = self
-                        .callable_frame
-                        .as_ref()
-                        .map(|frame| frame.program)
-                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let mut selected = None;
                     for arm in arms {
-                        let pattern = program
-                            .patterns
-                            .get(arm.pattern as usize)
-                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        match match_pattern_against_value(&pattern.pattern, value, self.values, &mut self.static_budget, self.cancellation) {
+                        self.charge_variable_work(1)?;
+                        let (pattern_res, pattern_bindings): (&crate::types::proof::FrozenPatternResolution, &[(BindingId, u32)]) =
+                            if let Some(frame) = self.callable_frame.as_ref() {
+                                let row = frame
+                                    .program
+                                    .patterns
+                                    .get(arm.pattern as usize)
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                (&row.pattern, row.bindings.as_ref())
+                            } else if let EvaluatorBody::CanonicalDefinition { program, .. } = self.body {
+                                let row = program
+                                    .patterns
+                                    .get(arm.pattern as usize)
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                (&row.pattern, row.bindings.as_ref())
+                            } else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                        match match_static_pattern(
+                            &self.body,
+                            pattern_res,
+                            value,
+                            self.values,
+                            &self.canonical_types,
+                            self.semantic_tables,
+                            self.hierarchy,
+                            &self.kinded_arguments,
+                            self.callable_frame.as_ref().map(|frame| &frame.environment),
+                            &mut self.static_budget,
+                            self.budget,
+                            self.cancellation,
+                        ) {
                             StaticPatternMatchOutcome::Matched(bindings) => {
-                                for (binding, slot) in pattern.bindings.iter() {
+                                for (binding, slot) in pattern_bindings.iter() {
                                     let bound = bindings
                                         .get(binding)
                                         .copied()
@@ -5366,8 +5970,10 @@ impl<'a> StaticEvaluator<'a> {
                                 break;
                             }
                             StaticPatternMatchOutcome::NoMatch => {}
-                            StaticPatternMatchOutcome::Symbolic => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                            StaticPatternMatchOutcome::Symbolic => return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UncheckedExpression)),
                             StaticPatternMatchOutcome::Invalid(error) => return Err(Stop::invalid(error)),
+                            StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                            StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
                             StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
                             StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
                         }
@@ -5378,6 +5984,33 @@ impl<'a> StaticEvaluator<'a> {
                 Work::ApplyOperationalBinary(op) => {
                     let right = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let left = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let native = match op {
+                        StaticBinaryOp::TypeSubtype => Some(crate::const_native::ConstNativeOperation::TypeSubtype),
+                        StaticBinaryOp::TypeEquivalent => Some(crate::const_native::ConstNativeOperation::TypeEquivalent),
+                        StaticBinaryOp::TypeFormEqual => Some(crate::const_native::ConstNativeOperation::TypeFormEqual),
+                        _ => None,
+                    };
+                    if let Some(operation) = native {
+                        self.charge_const_native_operation(operation, left, &[right])?;
+                        let result = self.eval_const_native_type_relation(operation, left, &[right])?;
+                        stack.push(result);
+                        continue;
+                    }
+                    if matches!(op, StaticBinaryOp::TypeUnion | StaticBinaryOp::TypeIntersection) {
+                        let operation = match op {
+                            StaticBinaryOp::TypeUnion => crate::const_native::ConstNativeOperation::TypeUnion,
+                            StaticBinaryOp::TypeIntersection => crate::const_native::ConstNativeOperation::TypeIntersection,
+                            _ => unreachable!(),
+                        };
+                        self.charge_const_native_operation(operation, left, &[right])?;
+                        let result = match op {
+                            StaticBinaryOp::TypeUnion => self.eval_const_native_type_union(left, &[right])?,
+                            StaticBinaryOp::TypeIntersection => self.eval_const_native_type_intersection(left, &[right])?,
+                            _ => unreachable!(),
+                        };
+                        stack.push(result);
+                        continue;
+                    }
                     self.charge_binary_operation(op, left, right)?;
                     let l_data = self.values.get(left).map_err(Stop::from)?.clone();
                     let r_data = self.values.get(right).map_err(Stop::from)?.clone();
@@ -5495,12 +6128,70 @@ impl<'a> StaticEvaluator<'a> {
                             (StaticValueData::Float(l), StaticValueData::Float(r)) => self.values.intern_bool(l.to_f64() >= r.to_f64()),
                             _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
                         },
-                        StaticBinaryOp::And | StaticBinaryOp::Or => unreachable!("short-circuit handled separately"),
+                        StaticBinaryOp::And
+                        | StaticBinaryOp::Or
+                        | StaticBinaryOp::TypeSubtype
+                        | StaticBinaryOp::TypeEquivalent
+                        | StaticBinaryOp::TypeUnion
+                        | StaticBinaryOp::TypeIntersection
+                        | StaticBinaryOp::TypeFormEqual => {
+                            unreachable!("handled separately")
+                        }
                     };
                     stack.push(result);
                 }
+                Work::ApplyOperationalMembership(target, negated) => {
+                    use crate::static_value::membership::{StaticMembership, StaticMembershipTables};
+                    if self.completed_residual_result.take().is_some() {
+                        return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                    }
+                    let value = if let Some(term) = self.completed_kinded_result.take() {
+                        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if types.kind_of(term) == KindId::TYPE {
+                            self.values.intern_type(term, types).map_err(Stop::from)?
+                        } else {
+                            self.values.intern_static_term(term, types).map_err(Stop::from)?
+                        }
+                    } else {
+                        stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    };
+                    let target = self.specialize_active_kinded_term(target, SourceRange::default())?;
+                    let target = self.specialize_active_family_type(target)?;
+                    let (Some(types), Some((data, enums)), Some(hierarchy)) =
+                        (evaluator_type_store_ref(&self.canonical_types), self.semantic_tables, self.hierarchy)
+                    else {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    };
+                    let mut scratch = types.clone();
+                    let substitution = crate::types::substitution::TypeSubstitution::new();
+                    let mut context = StaticPatternMembershipContext {
+                        types: &mut scratch,
+                        hierarchy,
+                        tables: StaticMembershipTables { data, enums },
+                        substitution: &substitution,
+                        query_budget: self.budget,
+                    };
+                    let member = match super::pattern::checked_static_membership(self.values, value, target, &mut context, self.cancellation) {
+                        StaticMembership::Member => true,
+                        StaticMembership::NotMember => false,
+                        StaticMembership::Unknown => return Err(Stop::Symbolic(self.make_symbolic_residual()?)),
+                        StaticMembership::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                        StaticMembership::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                        StaticMembership::Cancelled => return Err(Stop::Cancelled),
+                        StaticMembership::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                        StaticMembership::InternalFailure(message) => return Err(Stop::invalid(StaticEvalError::MembershipInternalFailure(message))),
+                    };
+                    stack.push(self.values.intern_bool(member != negated));
+                }
                 Work::ApplyOperationalUnary(op) => {
                     let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    if op == StaticUnaryOp::TypeFormHash {
+                        let operation = crate::const_native::ConstNativeOperation::TypeFormHash;
+                        self.charge_const_native_operation(operation, val, &[])?;
+                        let result = self.eval_const_native_type_form_hash(val, &[])?;
+                        stack.push(result);
+                        continue;
+                    }
                     if let StaticValueData::Int(number) = self.values.get(val).map_err(Stop::from)? {
                         let bits = integer_bits(number) as u64;
                         self.static_budget
@@ -5526,6 +6217,7 @@ impl<'a> StaticEvaluator<'a> {
                             StaticValueData::Int(n) => self.values.intern_int(!n.to_bigint()),
                             _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
                         },
+                        StaticUnaryOp::TypeFormHash => unreachable!("handled before ordinary unary evaluation"),
                     };
                     stack.push(result);
                 }
@@ -5601,6 +6293,7 @@ impl<'a> StaticEvaluator<'a> {
                     let Some(start) = stack.len().checked_sub(count) else {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     };
+                    let result_type = self.specialize_active_family_type(result_type)?;
                     let elements = stack.split_off(start);
                     let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     stack.push(self.values.intern_sequence(result_type, elements, types).map_err(Stop::from)?);
@@ -5649,7 +6342,9 @@ impl<'a> StaticEvaluator<'a> {
                                 .variant_info(&variant_id)
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             let fields = info.fields.iter().zip(values).map(|(f, v)| (f.id.clone(), v)).collect();
-                            self.values.intern_variant(info, enum_info.static_capability, result_type, fields, types).map_err(Stop::from)?
+                            self.values
+                                .intern_variant(info, enum_info.static_capability, result_type, fields, types)
+                                .map_err(Stop::from)?
                         }
                         OperationalTarget::Declaration(decl) => {
                             if let Some(info) = data.get(&decl) {
@@ -5782,13 +6477,30 @@ impl<'a> StaticEvaluator<'a> {
                     }
                 }
                 Work::CollectOperationalArgument(application, arguments, index, mut args) => {
-                    let arg = if let Some(ty) = self.completed_kinded_result.take() {
-                        StaticArgument::Kinded(ty)
-                    } else if let Some(res) = self.completed_residual_result.take() {
+                    let expected = application
+                        .arguments
+                        .get(index)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let arg = if let Some(res) = self.completed_residual_result.take() {
                         StaticArgument::Residual(res)
                     } else {
-                        let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        StaticArgument::Value(val)
+                        match expected {
+                            crate::static_definition::CanonicalStaticApplicationArgument::KindedTerm { .. }
+                            | crate::static_definition::CanonicalStaticApplicationArgument::KindedExpression { .. } => {
+                                let ty = self
+                                    .completed_kinded_result
+                                    .take()
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidArgumentKind { index: index as u32 }))?;
+                                StaticArgument::Kinded(ty)
+                            }
+                            crate::static_definition::CanonicalStaticApplicationArgument::Value { .. } => {
+                                if self.completed_kinded_result.is_some() {
+                                    return Err(Stop::invalid(StaticEvalError::InvalidArgumentKind { index: index as u32 }));
+                                }
+                                let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                StaticArgument::Value(val)
+                            }
+                        }
                     };
                     args.push(arg);
                     if index + 1 < arguments.len() {
@@ -5852,7 +6564,7 @@ impl<'a> StaticEvaluator<'a> {
                 .collect()
         }
         let range = expression.range();
-        let (object, arguments): (Option<Operand<'a>>, Vec<&'a Expr>) = match expression {
+        let (mut object, mut arguments): (Option<Operand<'a>>, Vec<&'a Expr>) = match expression {
             Expr::MethodCall(call) => (
                 Some(Operand::Expression(&call.object)),
                 pack(&call.args).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?,
@@ -5883,6 +6595,24 @@ impl<'a> StaticEvaluator<'a> {
         let Some(analysis) = body.expressions().get(&id) else {
             return Ok(false);
         };
+        if let Expr::Binary(binary) = expression
+            && !matches!(binary.op, BinaryOp::And | BinaryOp::Or)
+            && let (Some(selected), Some(plan)) = (analysis.callable.as_ref(), analysis.bilateral_dispatch.as_deref())
+        {
+            let reflected_matches = match &plan.reflected {
+                crate::bilateral::OrientationPlan::Admitted { binding, .. } => binding.callable() == selected,
+                _ => false,
+            };
+            let direct_matches = match &plan.direct {
+                crate::bilateral::OrientationPlan::Admitted { binding, .. } => binding.callable() == selected,
+                _ => false,
+            };
+            let reflected_selected = reflected_matches && (!direct_matches || matches!(plan.preference, crate::bilateral::CandidatePreference::ReflectedFirst));
+            if reflected_selected {
+                object = Some(Operand::Expression(&binary.right));
+                arguments = vec![&binary.left];
+            }
+        }
         if matches!(expression, Expr::Binary(binary) if !matches!(binary.op, BinaryOp::And | BinaryOp::Or))
             && let Some(resolution) = body.static_operations().get(&id)
             && resolution.expression == id
@@ -5920,7 +6650,8 @@ impl<'a> StaticEvaluator<'a> {
                     range,
                     reason,
                 })))
-            })? else {
+            })?
+            else {
                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
             };
             if site.target != *target {
@@ -6059,7 +6790,10 @@ impl<'a> StaticEvaluator<'a> {
     /// Acquisition and activation both consume the executing frame's exact
     /// specialization, not the template TypeIds captured during lowering.
     fn specialize_active_family_type(&mut self, ty: TypeId) -> Result<TypeId, Stop> {
-        let environment = self.callable_frame.as_ref().map(|frame| frame.environment.clone())
+        let environment = self
+            .callable_frame
+            .as_ref()
+            .map(|frame| frame.environment.clone())
             .unwrap_or_else(|| self.inherited_specialization_environment.clone());
         if environment.type_bindings().is_empty() && environment.argument_bindings().is_empty() {
             return Ok(ty);
@@ -6209,11 +6943,11 @@ impl<'a> StaticEvaluator<'a> {
         if !info.is_static_capable() {
             return Err(Stop::invalid(StaticEvalError::RuntimeOnlyData(data.owner.clone())));
         }
-        let (component_id, component) = data.components
+        let (component_id, component) = data
+            .components
             .get(index as usize)
             .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
-        if expected.is_some_and(|expected| expected != component_id)
-            || info.components.get(index as usize).is_none_or(|declared| &declared.id != component_id)
+        if expected.is_some_and(|expected| expected != component_id) || info.components.get(index as usize).is_none_or(|declared| &declared.id != component_id)
         {
             return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
         }
@@ -6347,33 +7081,44 @@ impl<'a> StaticEvaluator<'a> {
 
         if let Some(operation) = crate::const_native::ConstNativeRegistry::canonical().operation(&callable) {
             let receiver = receiver.ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
-            let cost = crate::static_eval::const_native_cost::cost(operation, receiver, &arguments, self.values).map_err(|error| match error {
-                crate::static_eval::const_native_cost::ConstNativeCostError::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
-                crate::static_eval::const_native_cost::ConstNativeCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
-                    crate::types::outcome::BudgetKind::StaticFuel,
-                    self.static_budget.limits().max_fuel,
-                    u64::MAX,
-                )),
-            })?;
-            self.static_budget
-                .charge_cost(StaticEvalCost {
-                    fuel: cost.fuel,
-                    semantic_bytes: cost.semantic_bytes,
-                    ..Default::default()
-                })
-                .map_err(Stop::Budget)?;
-            self.const_native_fuel = self.const_native_fuel.saturating_add(cost.fuel);
+            self.charge_const_native_operation(operation, receiver, &arguments)?;
             let result_type = match site.result_type {
                 Some(ty) => Some(self.substitute_specialization_type(ty, &caller_environment)?),
                 None => None,
             };
-            let value = crate::const_native::apply_with_variant_admission(
+            if matches!(
                 operation,
-                receiver,
-                &arguments,
-                result_type,
-                self.values,
-                |values, variant, ty, fields| {
+                crate::const_native::ConstNativeOperation::TypeSubtype
+                    | crate::const_native::ConstNativeOperation::TypeEquivalent
+                    | crate::const_native::ConstNativeOperation::TypeFormEqual
+            ) {
+                stack.push(self.eval_const_native_type_relation(operation, receiver, &arguments)?);
+                return Ok(());
+            }
+            if operation == crate::const_native::ConstNativeOperation::TypeFormHash {
+                stack.push(self.eval_const_native_type_form_hash(receiver, &arguments)?);
+                return Ok(());
+            }
+            if operation == crate::const_native::ConstNativeOperation::TypeUnion {
+                stack.push(self.eval_const_native_type_union(receiver, &arguments)?);
+                return Ok(());
+            }
+            if operation == crate::const_native::ConstNativeOperation::TypeIntersection {
+                stack.push(self.eval_const_native_type_intersection(receiver, &arguments)?);
+                return Ok(());
+            }
+            if matches!(
+                operation,
+                crate::const_native::ConstNativeOperation::SubtypeOfAsTest
+                    | crate::const_native::ConstNativeOperation::TestOfAdmits
+                    | crate::const_native::ConstNativeOperation::TestOfNarrow
+            ) {
+                let value = self.eval_const_native_carrier(operation, receiver, &arguments, result_type, &callable)?;
+                stack.push(value);
+                return Ok(());
+            }
+            let value =
+                crate::const_native::apply_with_variant_admission(operation, receiver, &arguments, result_type, self.values, |values, variant, ty, fields| {
                     let unsupported = || crate::const_native::ConstNativeFailure::UnsupportedOperands;
                     let (_, enums) = self.semantic_tables.ok_or_else(unsupported)?;
                     let capability = enums.enum_info(&variant.owner).ok_or_else(unsupported)?.static_capability;
@@ -6381,14 +7126,13 @@ impl<'a> StaticEvaluator<'a> {
                     let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(unsupported)?;
                     let exact_case = types.exact_case_type(&variant, ty).map_err(|_| unsupported())?;
                     values.intern_variant(info, capability, exact_case, fields, types).map_err(|_| unsupported())
-                },
-            )
-            .map_err(|failure| match failure {
-                crate::const_native::ConstNativeFailure::Raise(_) => Stop::invalid(StaticEvalError::StaticRaise {
-                    callable: Some(callable.clone()),
-                }),
-                crate::const_native::ConstNativeFailure::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
-            })?;
+                })
+                .map_err(|failure| match failure {
+                    crate::const_native::ConstNativeFailure::Raise(_) => Stop::invalid(StaticEvalError::StaticRaise {
+                        callable: Some(callable.clone()),
+                    }),
+                    crate::const_native::ConstNativeFailure::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
+                })?;
             stack.push(value);
             return Ok(());
         }
@@ -6515,6 +7259,8 @@ impl<'a> StaticEvaluator<'a> {
         self.begin_memo_scope()?;
         let stack_base = stack.len();
         self.save_current_frame();
+        self.inherited_specialization_environment = StaticSpecializationEnvironmentKey::default();
+        self.inherited_trusted_branch_context = StaticTrustedBranchContext::default();
         self.locals = vec![None; program.local_count as usize];
         self.canonical_arguments = arguments.into_iter().map(StaticArgument::Value).collect();
         self.callable_frame = Some(CallableFrame {
@@ -6528,6 +7274,300 @@ impl<'a> StaticEvaluator<'a> {
         work.push(Work::FinishStaticCall(key, stack_base));
         work.push(Work::EvaluateOperational(&program.root));
         Ok(())
+    }
+
+    /// The checked TypeForm union computes a conservative least-upper bound.
+    ///
+    /// Representation-exact identities and hierarchy-aware subtype absorption
+    /// are both delegated to the shared bounded TypeForm kernel so static and
+    /// runtime construction agree on the same semantic antichain.
+    fn eval_const_native_type_union(&mut self, receiver: StaticValueRef, arguments: &[StaticValueRef]) -> Result<StaticValueRef, Stop> {
+        let [right] = arguments else {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        };
+        let target = |value| match self.values.get(value).map_err(Stop::from)? {
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => Ok(*ty),
+            _ => Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+        };
+        let left = target(receiver)?;
+        let right = target(*right)?;
+        let hierarchy = self.hierarchy.ok_or(Stop::Blocked(crate::types::outcome::BlockReason::SuppressedDependency))?;
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let result = decide_const_native_type_union(types, hierarchy, left, right, self.budget, self.cancellation)?;
+        self.values.intern_type(result, types).map_err(Stop::from)
+    }
+
+    /// The checked TypeForm intersection computes a conservative greatest-lower
+    /// bound. Representation-exact identities are applied first; hierarchy-aware
+    /// subtype absorption is decided through the bounded relation kernel. An
+    /// undecided relation never collapses the intersection to `Never`.
+    fn eval_const_native_type_intersection(&mut self, receiver: StaticValueRef, arguments: &[StaticValueRef]) -> Result<StaticValueRef, Stop> {
+        let [right] = arguments else {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        };
+        let target = |value| match self.values.get(value).map_err(Stop::from)? {
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => Ok(*ty),
+            _ => Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+        };
+        let left = target(receiver)?;
+        let right = target(*right)?;
+        let hierarchy = self.hierarchy.ok_or(Stop::Blocked(crate::types::outcome::BlockReason::SuppressedDependency))?;
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let result = decide_const_native_type_intersection(types, hierarchy, left, right, self.budget, self.cancellation)?;
+        self.values.intern_type(result, types).map_err(Stop::from)
+    }
+
+    /// Shared native metering for checked source calls and portable operations.
+    fn charge_const_native_operation(
+        &mut self,
+        operation: crate::const_native::ConstNativeOperation,
+        receiver: StaticValueRef,
+        arguments: &[StaticValueRef],
+    ) -> Result<(), Stop> {
+        if std::env::var_os("TELOS_DEBUG_TYPEFORM").is_some()
+            && matches!(
+                operation,
+                crate::const_native::ConstNativeOperation::TypeFormEqual | crate::const_native::ConstNativeOperation::TypeFormHash
+            )
+        {
+            eprintln!(
+                "type-form native preflight {operation:?}: receiver={:#?}, arguments={:#?}",
+                self.values.get(receiver),
+                arguments.iter().map(|argument| self.values.get(*argument)).collect::<Vec<_>>()
+            );
+        }
+        let cost = crate::static_eval::const_native_cost::cost(operation, receiver, arguments, self.values).map_err(|error| match error {
+            crate::static_eval::const_native_cost::ConstNativeCostError::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
+            crate::static_eval::const_native_cost::ConstNativeCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
+                crate::types::outcome::BudgetKind::StaticFuel,
+                self.static_budget.limits().max_fuel,
+                u64::MAX,
+            )),
+        })?;
+        self.static_budget
+            .charge_cost(StaticEvalCost {
+                fuel: cost.fuel,
+                semantic_bytes: cost.semantic_bytes,
+                ..Default::default()
+            })
+            .map_err(Stop::Budget)?;
+        self.const_native_fuel = self.const_native_fuel.saturating_add(cost.fuel);
+        Ok(())
+    }
+
+    /// Compare checked type-form denotations through the bounded canonical
+    /// relation/identity kernels, rather than descriptor object identity.
+    fn eval_const_native_type_relation(
+        &mut self,
+        operation: crate::const_native::ConstNativeOperation,
+        receiver: StaticValueRef,
+        arguments: &[StaticValueRef],
+    ) -> Result<StaticValueRef, Stop> {
+        let [right] = arguments else {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        };
+        let denotation = |value| match self.values.get(value).map_err(Stop::from)? {
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => Ok(*ty),
+            _ => Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+        };
+        let (left, right) = (denotation(receiver)?, denotation(*right)?);
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let hierarchy = self.hierarchy.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let initial_steps = self.budget.steps_taken;
+        let decision = if operation == crate::const_native::ConstNativeOperation::TypeFormEqual {
+            use crate::types::type_form_identity::TypeFormIdentityOutcome as Outcome;
+            match crate::types::type_form_identity::equal_bounded(types, hierarchy, left, right, self.budget, self.cancellation) {
+                Outcome::Decided(value) => Ok(value),
+                Outcome::Symbolic(reason) => Err(Stop::Unknown(reason)),
+                Outcome::Blocked(reason) => Err(Stop::Blocked(reason)),
+                Outcome::Dynamic(obligation) => Err(Stop::Dynamic(obligation)),
+                Outcome::Cancelled => Err(Stop::Cancelled),
+                Outcome::BudgetExceeded(report) => Err(Stop::Budget(report)),
+                Outcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+            }
+        } else {
+            decide_const_native_type_relation(operation, types, hierarchy, left, right, self.budget, self.cancellation)
+        };
+        // Meter graph and relation work as well as the native dispatch itself.
+        // Preserve cancellation and proof-budget terminal outcomes.
+        let work = self.budget.steps_taken.saturating_sub(initial_steps);
+        let fuel = self.static_budget.charge_fuel(work).map_err(Stop::Budget);
+        let decision = decision?;
+        fuel?;
+        Ok(self.values.intern_bool(decision))
+    }
+
+    fn eval_const_native_type_form_hash(&mut self, receiver: StaticValueRef, arguments: &[StaticValueRef]) -> Result<StaticValueRef, Stop> {
+        if !arguments.is_empty() {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        }
+        let ty = match self.values.get(receiver).map_err(Stop::from)? {
+            StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => *ty,
+            _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+        };
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let hierarchy = self.hierarchy.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let initial_steps = self.budget.steps_taken;
+        use crate::types::type_form_identity::TypeFormIdentityOutcome as Outcome;
+        let hash = match crate::types::type_form_identity::hash_bounded(types, hierarchy, ty, self.budget, self.cancellation) {
+            Outcome::Decided(hash) => hash,
+            Outcome::Symbolic(reason) => return Err(Stop::Unknown(reason)),
+            Outcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+            Outcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+            Outcome::Cancelled => return Err(Stop::Cancelled),
+            Outcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+            Outcome::InternalFailure(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        };
+        let work = self.budget.steps_taken.saturating_sub(initial_steps);
+        self.static_budget.charge_fuel(work).map_err(Stop::Budget)?;
+        // Match the runtime hash contract: hash values stay within the exact
+        // 53-bit integer range used by primitive hash implementations.
+        Ok(self.values.intern_int(BigInt::from(hash & 0x1F_FFFF_FFFF_FFFF)))
+    }
+
+    fn eval_const_native_carrier(
+        &mut self,
+        operation: crate::const_native::ConstNativeOperation,
+        receiver: StaticValueRef,
+        arguments: &[StaticValueRef],
+        result_type: Option<TypeId>,
+        callable: &crate::identity::CallableId,
+    ) -> Result<StaticValueRef, Stop> {
+        use crate::checker::type_test::is_runtime_class;
+        use crate::const_native::ConstNativeOperation as Op;
+        use crate::static_value::membership::{StaticMembership, StaticMembershipTables};
+        use crate::types::TypeStore;
+        use crate::types::store::TypeData;
+
+        let receiver_data = self.values.get(receiver).map_err(Stop::from)?.clone();
+        let (Some(types), Some((data, enums)), Some(hierarchy)) = (evaluator_type_store_mut(&mut self.canonical_types), self.semantic_tables, self.hierarchy)
+        else {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        };
+        let declarations = self.declarations;
+
+        let admit_option = |values: &mut StaticValueStore,
+                            types: &mut TypeStore,
+                            selector: &str,
+                            fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
+                            result_type: Option<TypeId>|
+         -> Result<StaticValueRef, Stop> {
+            let ty = result_type.ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            let selector =
+                telos_common::selector::Selector::try_decode_exact(selector).map_err(|_| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            let variant = crate::identity::VariantId::new(crate::core_surface::CoreDeclarationIds::default().option, selector);
+            let capability = enums
+                .enum_info(&variant.owner)
+                .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?
+                .static_capability;
+            let info = enums
+                .variant_info(&variant)
+                .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            let exact_case = types
+                .exact_case_type(&variant, ty)
+                .map_err(|_| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            values
+                .intern_variant(info, capability, exact_case, fields, types)
+                .map_err(|_| Stop::invalid(StaticEvalError::InvalidOperationOperands))
+        };
+
+        match operation {
+            Op::SubtypeOfAsTest => {
+                if !arguments.is_empty() {
+                    return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                }
+                let target_ty = match receiver_data {
+                    StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => ty,
+                    _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+                };
+                // Unknown denotation is not a refusal of testability. Preserve the
+                // enclosing evaluation's terminal states before attempting admission.
+                match crate::static_value::membership::mentions_open_structure(types, target_ty, self.budget, self.cancellation) {
+                    Ok(false) => {}
+                    Ok(true) => return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
+                    Err(StaticMembership::Cancelled) => return Err(Stop::Cancelled),
+                    Err(StaticMembership::BudgetExceeded(report)) => return Err(Stop::Budget(report)),
+                    Err(StaticMembership::InternalFailure(message)) => return Err(Stop::invalid(StaticEvalError::MembershipInternalFailure(message))),
+                    Err(_) => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+                }
+                if !types.is_proper_type(target_ty) {
+                    return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                }
+                let mut admission = StaticTestability::new(types, hierarchy, declarations, enums, self.budget, self.cancellation);
+                let Some(witness) = admission.certify_type(target_ty, 0)? else {
+                    return admit_option(self.values, types, "None", Vec::new(), result_type);
+                };
+                let carrier = self.values.intern_test_carrier(witness, types).map_err(Stop::from)?;
+                let option_decl = crate::core_surface::CoreDeclarationIds::default().option;
+                let some_selector =
+                    telos_common::selector::Selector::try_decode_exact("Some(_)").map_err(|_| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+                let some_variant = crate::identity::VariantId::new(option_decl, some_selector);
+                let field_id = crate::identity::VariantFieldId::new(some_variant, 0);
+                admit_option(self.values, types, "Some(_)", vec![(field_id, carrier)], result_type)
+            }
+            Op::TestOfAdmits | Op::TestOfNarrow => {
+                let [subject] = arguments else {
+                    return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                };
+                let target_ty = match receiver_data {
+                    StaticValueData::TestCarrier(ty) => ty,
+                    StaticValueData::Type(ty) => {
+                        let is_implicit_class_object = types.is_proper_type(ty)
+                            && matches!(types.get(ty), TypeData::Nominal { declaration } if is_runtime_class(hierarchy, declaration))
+                            && declarations.is_none_or(|d| {
+                                !static_declaration_is_type_only(
+                                    types,
+                                    d,
+                                    match types.get(ty) {
+                                        TypeData::Nominal { declaration } => declaration,
+                                        _ => unreachable!(),
+                                    },
+                                )
+                            });
+                        if !is_implicit_class_object {
+                            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+                        }
+                        ty
+                    }
+                    _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+                };
+                let mut scratch = types.clone();
+                let substitution = crate::types::substitution::TypeSubstitution::new();
+                let mut context = super::pattern::StaticPatternMembershipContext {
+                    types: &mut scratch,
+                    hierarchy,
+                    tables: StaticMembershipTables { data, enums },
+                    substitution: &substitution,
+                    query_budget: self.budget,
+                };
+                let matched = match super::pattern::checked_static_membership(self.values, *subject, target_ty, &mut context, self.cancellation) {
+                    StaticMembership::Member => true,
+                    StaticMembership::NotMember => false,
+                    StaticMembership::Cancelled => return Err(Stop::Cancelled),
+                    StaticMembership::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                    StaticMembership::Unknown => return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
+                    StaticMembership::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                    StaticMembership::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                    StaticMembership::InternalFailure(message) => return Err(Stop::invalid(StaticEvalError::MembershipInternalFailure(message))),
+                };
+                if operation == Op::TestOfAdmits {
+                    Ok(self.values.intern_bool(matched))
+                } else if matched {
+                    let option_decl = crate::core_surface::CoreDeclarationIds::default().option;
+                    let some_selector =
+                        telos_common::selector::Selector::try_decode_exact("Some(_)").map_err(|_| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+                    let some_variant = crate::identity::VariantId::new(option_decl, some_selector);
+                    let field_id = crate::identity::VariantFieldId::new(some_variant, 0);
+                    admit_option(self.values, types, "Some(_)", vec![(field_id, *subject)], result_type)
+                } else {
+                    admit_option(self.values, types, "None", Vec::new(), result_type)
+                }
+            }
+            _ => {
+                let _ = callable;
+                Err(Stop::invalid(StaticEvalError::InvalidOperationOperands))
+            }
+        }
     }
 
     /// Enters a compiler-issued root call. The compiler, not a source module,
@@ -6567,6 +7607,8 @@ impl<'a> StaticEvaluator<'a> {
         self.begin_memo_scope()?;
         let stack_base = stack.len();
         self.save_current_frame();
+        self.inherited_specialization_environment = StaticSpecializationEnvironmentKey::default();
+        self.inherited_trusted_branch_context = StaticTrustedBranchContext::default();
         self.locals = vec![None; program.local_count as usize];
         self.canonical_arguments = call.arguments.into_iter().map(StaticArgument::Value).collect();
         self.callable_frame = Some(CallableFrame {
@@ -7070,6 +8112,13 @@ impl<'a> StaticEvaluator<'a> {
             self.complete_member_projection_outcome(projection, outcome, stack)?;
             return Ok(());
         }
+        // A checked type form can be a first-class static value, not only
+        // the kinded result of a static definition. Preserve that distinction:
+        // constants and value-lane expressions push a value onto the operand stack.
+        if self.source_eval_lane == SourceEvalLane::Value {
+            stack.push(self.evaluate_source_type_value(form, analysis.range)?);
+            return Ok(());
+        }
         let expected_kind = self
             .body
             .result_as_kind()
@@ -7166,15 +8215,15 @@ impl<'a> StaticEvaluator<'a> {
         collected: Vec<crate::types::type_member::TypeMemberArgument>,
     ) -> Result<(), Stop> {
         use crate::types::type_member::{
-            IntrinsicTypeOperation, ProjectionSubject, TypeLevelProjection, TypeMemberApplicationError, derived_surface_operation,
-            intrinsic_owner_for_type, lookup_intrinsic_type_operation, resolve_intrinsic_projection_operation,
+            IntrinsicTypeOperation, ProjectionSubject, TypeLevelProjection, TypeMemberApplicationError, derived_surface_operation, intrinsic_owner_for_type,
+            lookup_intrinsic_type_operation, resolve_intrinsic_projection_operation,
         };
         let is_behavioral = matches!(
             derived_surface_operation(&selector),
             Some(IntrinsicTypeOperation::BehavioralSurface | IntrinsicTypeOperation::BehavioralAssociated)
         );
         let viewer = if is_behavioral { self.body.source_module() } else { None };
-        let declarations_opt = self.conformance.map(|(_, _, _, declarations)| declarations);
+        let declarations_opt = self.declarations;
         let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let projection_subject = ProjectionSubject::Type(subject_ty);
         let derived_or_intrinsic = intrinsic_owner_for_type(types, declarations_opt, subject_ty)
@@ -7354,6 +8403,9 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn specialize_active_kinded_term(&mut self, form: TypeId, source_range: SourceRange) -> Result<TypeId, Stop> {
+        if self.callable_frame.is_some() {
+            return Ok(form);
+        }
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let expected_kind = types.kind_of(form);
         if let crate::types::store::TypeData::Parameter(parameter) = types.get(form) {
@@ -7692,6 +8744,31 @@ impl<'a> StaticEvaluator<'a> {
         self.body.expressions().get(&expression)
     }
 
+    fn find_type_test(&self, expression: ExpressionId) -> Option<&'a crate::checker::type_test::TypeTestAnalysis> {
+        if let Some(products_map) = self.body.static_iteration_products() {
+            let mut path = &self.current_iteration_path[..];
+            while !path.is_empty() {
+                if let Some(products) = products_map.get(path) {
+                    if products.expressions.contains_key(&expression) {
+                        // A checked iteration lane without a membership product
+                        // must not borrow authority from a different iteration.
+                        return products.type_tests.get(&expression);
+                    }
+                    if let Some(test) = products.type_tests.get(&expression) {
+                        return Some(test);
+                    }
+                }
+                path = &path[..path.len() - 1];
+            }
+        }
+        match self.body {
+            EvaluatorBody::Definition(body) => body.type_tests.get(&expression),
+            EvaluatorBody::Constant(body) => body.type_tests.get(&expression),
+            EvaluatorBody::Expression(body) => body.type_tests.get(&expression),
+            EvaluatorBody::CanonicalDefinition { .. } => None,
+        }
+    }
+
     fn find_proof_predicate(&self, expression: ExpressionId) -> Option<&'a crate::checker::proof_predicate::ProofPredicateResolution> {
         if let Some(products_map) = self.body.static_iteration_products() {
             let mut path = &self.current_iteration_path[..];
@@ -7711,7 +8788,8 @@ impl<'a> StaticEvaluator<'a> {
     /// Preserve the dependency's invalid outcome rather than disguising it
     /// as an unbound local; never use a last-known-good value for execution.
     fn read_static_constant_value(&self, symbol: &telos_modules::linker::SymbolId) -> Result<StaticValueRef, Stop> {
-        let constant = self.constants
+        let constant = self
+            .constants
             .and_then(|constants| constants.get_by_symbol(symbol))
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if let StaticEvalOutcome::Reduced(value) = &constant.outcome
@@ -7776,6 +8854,7 @@ impl<'a> StaticEvaluator<'a> {
             inherited_trusted_branch_context: self.inherited_trusted_branch_context.clone(),
             callable_frame: self.callable_frame.take(),
             current_iteration_path: std::mem::take(&mut self.current_iteration_path),
+            source_eval_lane: self.source_eval_lane,
         });
     }
 
@@ -7834,6 +8913,7 @@ impl<'a> StaticEvaluator<'a> {
             }
         }
         self.body = EvaluatorBody::Definition(body);
+        self.callable_frame = None;
         self.locals = vec![None; body.local_slots.len()];
         self.canonical_arguments = arguments.to_vec();
         self.parameter_values = parameter_values;
@@ -7843,6 +8923,11 @@ impl<'a> StaticEvaluator<'a> {
         self.expression_sites = expression_sites;
         self.active_branch_proofs = Vec::new();
         self.current_iteration_path = Vec::new();
+        self.source_eval_lane = if self.body.is_value_result() {
+            SourceEvalLane::Value
+        } else {
+            SourceEvalLane::Kinded
+        };
         Ok(())
     }
 
@@ -7872,6 +8957,7 @@ impl<'a> StaticEvaluator<'a> {
             }
         }
         self.body = EvaluatorBody::CanonicalDefinition { definition, program };
+        self.callable_frame = None;
         self.locals = locals;
         self.canonical_arguments = arguments.to_vec();
         self.parameter_values.clear();
@@ -7882,6 +8968,11 @@ impl<'a> StaticEvaluator<'a> {
         self.expression_sites.clear();
         self.active_branch_proofs.clear();
         self.current_iteration_path = Vec::new();
+        self.source_eval_lane = if definition.signature.result_domain.is_kind() {
+            SourceEvalLane::Kinded
+        } else {
+            SourceEvalLane::Value
+        };
         Ok(())
     }
 
@@ -7904,6 +8995,7 @@ impl<'a> StaticEvaluator<'a> {
         self.inherited_trusted_branch_context = frame.inherited_trusted_branch_context;
         self.callable_frame = frame.callable_frame;
         self.current_iteration_path = frame.current_iteration_path;
+        self.source_eval_lane = frame.source_eval_lane;
         if let Some(def) = frame.definition {
             if let EvaluatorBody::Definition(current_def) = self.body {
                 debug_assert_eq!(current_def.owner.0, def);
@@ -8216,7 +9308,12 @@ impl<'a> StaticEvaluator<'a> {
 
     fn active_generic_evidence(&self, types: &mut crate::types::store::TypeStore) -> crate::generic_evidence::GenericEvidenceEnvironment {
         let mut constraints = BTreeSet::new();
-        for (parameter, ty) in self.inherited_specialization_environment.type_bindings() {
+        let active_bindings = self
+            .callable_frame
+            .as_ref()
+            .map(|frame| frame.environment.type_bindings())
+            .unwrap_or_else(|| self.inherited_specialization_environment.type_bindings());
+        for (parameter, ty) in active_bindings {
             if types.type_parameter(*parameter).kind == KindId::TYPE {
                 let parameter_type = types.parameter_form(*parameter);
                 constraints.insert(GenericConstraint::Equivalent {
@@ -8292,24 +9389,32 @@ impl<'a> StaticEvaluator<'a> {
         }
 
         if let crate::types::store::TypeData::Parameter(param) = types.get(ty) {
-            if let Some(idx) = self.body.kinded_parameter_index(*param) {
-                if let Some(&arg_ty) = self.kinded_arguments.get(&idx) {
-                    return self.resolve_type_term_bounded(arg_ty, types, depth + 1);
+            if let Some(frame) = self.callable_frame.as_ref() {
+                for (bound_param, resolved) in frame.environment.type_bindings() {
+                    if bound_param == param {
+                        return self.resolve_type_term_bounded(*resolved, types, depth + 1);
+                    }
                 }
-            }
-            for proof in self.active_branch_proofs.iter().rev() {
-                if let Some(&resolved) = proof.bindings.get(param) {
-                    return self.resolve_type_term_bounded(resolved, types, depth + 1);
+            } else {
+                if let Some(idx) = self.body.kinded_parameter_index(*param) {
+                    if let Some(&arg_ty) = self.kinded_arguments.get(&idx) {
+                        return self.resolve_type_term_bounded(arg_ty, types, depth + 1);
+                    }
                 }
-            }
-            for (inherited_param, resolved) in self.inherited_trusted_branch_context.type_bindings() {
-                if inherited_param == param {
-                    return self.resolve_type_term_bounded(*resolved, types, depth + 1);
+                for proof in self.active_branch_proofs.iter().rev() {
+                    if let Some(&resolved) = proof.bindings.get(param) {
+                        return self.resolve_type_term_bounded(resolved, types, depth + 1);
+                    }
                 }
-            }
-            for (inherited_param, resolved) in self.inherited_specialization_environment.type_bindings() {
-                if inherited_param == param {
-                    return self.resolve_type_term_bounded(*resolved, types, depth + 1);
+                for (inherited_param, resolved) in self.inherited_trusted_branch_context.type_bindings() {
+                    if inherited_param == param {
+                        return self.resolve_type_term_bounded(*resolved, types, depth + 1);
+                    }
+                }
+                for (inherited_param, resolved) in self.inherited_specialization_environment.type_bindings() {
+                    if inherited_param == param {
+                        return self.resolve_type_term_bounded(*resolved, types, depth + 1);
+                    }
                 }
             }
         }
@@ -8515,9 +9620,13 @@ impl<'a> StaticEvaluator<'a> {
                 let rec = self.values.get_record(*rec_id).map_err(Stop::from)?;
                 Ok(rec[*current_index].value)
             }
-            StaticIterationCursor::Data { data_id, current_index, .. } => {
+            StaticIterationCursor::Data {
+                data_id,
+                projected_indices,
+                current_index,
+            } => {
                 let data = self.values.get_data(*data_id).map_err(Stop::from)?;
-                Ok(data.components[*current_index].1)
+                Ok(data.components[projected_indices[*current_index]].1)
             }
             StaticIterationCursor::TypeTuple { ty, current_index, .. } => {
                 let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -8591,20 +9700,12 @@ pub(crate) fn selector_pattern_from_symbol_kind(kind: &SymbolLiteralKind) -> Opt
         SymbolLiteralKind::Pattern(pattern) => pattern.normalize().ok(),
         SymbolLiteralKind::Name(text) => Selector::try_decode_exact(text).ok().map(|selector| SelectorPattern::exact(&selector)),
         SymbolLiteralKind::Selector { name, labels } => {
-            let slots = labels
-                .iter()
-                .map(|label| label.as_deref().unwrap_or("_"))
-                .collect::<Vec<_>>()
-                .join(",");
+            let slots = labels.iter().map(|label| label.as_deref().unwrap_or("_")).collect::<Vec<_>>().join(",");
             let spelling = format!("{name}({slots})");
             Selector::try_decode_exact(&spelling).ok().map(|selector| SelectorPattern::exact(&selector))
         }
         SymbolLiteralKind::Subscript { labels, setter } => {
-            let slots = labels
-                .iter()
-                .map(|label| label.as_deref().unwrap_or("_"))
-                .collect::<Vec<_>>()
-                .join(",");
+            let slots = labels.iter().map(|label| label.as_deref().unwrap_or("_")).collect::<Vec<_>>().join(",");
             let spelling = if *setter { format!("[{slots}]=(_)") } else { format!("[{slots}]") };
             Selector::try_decode_exact(&spelling).ok().map(|selector| SelectorPattern::exact(&selector))
         }
@@ -8740,6 +9841,17 @@ impl Stop {
     }
 }
 
+impl From<TestabilityError> for Stop {
+    fn from(error: TestabilityError) -> Self {
+        match error {
+            TestabilityError::Cancelled => Self::Cancelled,
+            TestabilityError::Budget(report) => Self::Budget(report),
+            TestabilityError::Store(error) => Self::from(error),
+            TestabilityError::MissingType => Self::invalid(StaticEvalError::MembershipInternalFailure("test carrier references an unavailable type".into())),
+        }
+    }
+}
+
 impl From<crate::static_value::StaticValueStoreError> for Stop {
     fn from(error: crate::static_value::StaticValueStoreError) -> Self {
         Self::invalid(StaticEvalError::ValueStore(error.to_string()))
@@ -8765,9 +9877,220 @@ impl From<crate::static_eval::application::StaticSpecializationEnvironmentError>
     }
 }
 
+/// Compute the checked union of two closed proper types without converting
+/// incomplete relation evidence into a false negative subtype conclusion.
+fn decide_const_native_type_union(
+    types: &mut crate::types::TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    left: TypeId,
+    right: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> Result<TypeId, Stop> {
+    use crate::types::type_form_identity::{TypeFormIdentityOutcome as Outcome, union_bounded};
+
+    match union_bounded(types, hierarchy, left, right, budget, cancellation) {
+        Outcome::Decided(ty) => Ok(ty),
+        Outcome::Symbolic(reason) => Err(Stop::Unknown(reason)),
+        Outcome::Blocked(reason) => Err(Stop::Blocked(reason)),
+        Outcome::Dynamic(obligation) => Err(Stop::Dynamic(obligation)),
+        Outcome::Cancelled => Err(Stop::Cancelled),
+        Outcome::BudgetExceeded(report) => Err(Stop::Budget(report)),
+        Outcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+    }
+}
+
+/// Compute the checked intersection of two closed proper types without
+/// converting incomplete relation evidence into a false disjointness claim.
+fn decide_const_native_type_intersection(
+    types: &mut crate::types::TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    left: TypeId,
+    right: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> Result<TypeId, Stop> {
+    use crate::types::type_form_identity::{TypeFormIdentityOutcome as Outcome, intersection_bounded};
+
+    match intersection_bounded(types, hierarchy, left, right, budget, cancellation) {
+        Outcome::Decided(ty) => Ok(ty),
+        Outcome::Symbolic(reason) => Err(Stop::Unknown(reason)),
+        Outcome::Blocked(reason) => Err(Stop::Blocked(reason)),
+        Outcome::Dynamic(obligation) => Err(Stop::Dynamic(obligation)),
+        Outcome::Cancelled => Err(Stop::Cancelled),
+        Outcome::BudgetExceeded(report) => Err(Stop::Budget(report)),
+        Outcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
+    }
+}
+
+/// Decide a checked proper-type comparison without conflating incomplete
+/// relation evidence with a definitive negative answer.
+fn decide_const_native_type_relation(
+    operation: crate::const_native::ConstNativeOperation,
+    types: &mut crate::types::TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    left: TypeId,
+    right: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> Result<bool, Stop> {
+    use crate::const_native::ConstNativeOperation as Op;
+    use crate::static_value::membership::{StaticMembership, mentions_open_structure};
+    use crate::types::outcome::RelationFailure;
+
+    for ty in [left, right] {
+        if types.try_get(ty).is_none() || !types.is_proper_type(ty) {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        }
+        match mentions_open_structure(types, ty, budget, cancellation) {
+            Ok(false) => {}
+            Ok(true) => return Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
+            Err(StaticMembership::Cancelled) => return Err(Stop::Cancelled),
+            Err(StaticMembership::BudgetExceeded(report)) => return Err(Stop::Budget(report)),
+            Err(StaticMembership::Blocked(reason)) => return Err(Stop::Blocked(reason)),
+            Err(StaticMembership::Dynamic(obligation)) => return Err(Stop::Dynamic(obligation)),
+            Err(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+    let mut subtype = |sub, sup| match check_subtype_bounded(types, hierarchy, sub, sup, budget, cancellation) {
+        RelationOutcome::Proven { .. } => Ok(true),
+        RelationOutcome::Refuted(
+            RelationFailure::TypeMismatch { .. } | RelationFailure::IncompatibleNominal { .. } | RelationFailure::UnionMemberMismatch { .. },
+        ) => Ok(false),
+        RelationOutcome::Refuted(_) => Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
+        RelationOutcome::Blocked(crate::types::outcome::BlockReason::BudgetExceeded(report)) | RelationOutcome::BudgetExceeded(report) => {
+            Err(Stop::Budget(report))
+        }
+        RelationOutcome::Blocked(reason) => Err(Stop::Blocked(reason)),
+        RelationOutcome::DynamicBoundary(obligation) => Err(Stop::Dynamic(obligation)),
+        RelationOutcome::Cancelled => Err(Stop::Cancelled),
+        RelationOutcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+    };
+    match operation {
+        Op::TypeSubtype => subtype(left, right),
+        Op::TypeEquivalent => {
+            if !subtype(left, right)? {
+                return Ok(false);
+            }
+            subtype(right, left)
+        }
+        _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+    }
+}
+
 #[cfg(test)]
 mod terminal_outcome_tests {
     use super::*;
+
+    #[test]
+    fn value_and_type_parameters_reify_distinctly_with_the_same_exact_binding() {
+        use crate::identity::{DeclarationId, ModuleId};
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use std::sync::Arc;
+
+        let mut types = crate::types::TypeStore::new();
+        let mut original_values = StaticValueStore::new();
+        let original = original_values.intern_int(42);
+        let exact = types.exact(&original_values, original).unwrap();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(ModuleId::universe_root(), "Policy".into()));
+        let ordinary = types.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let classifier = types.any();
+        let value_parameter = types.intern_type_parameter(TypeParameterData::new(owner, 1, "V", KindId::TYPE).with_value_classifier(classifier));
+        let ordinary_form = types.parameter_form(ordinary);
+        let value_form = types.parameter_form(value_parameter);
+        let environment = StaticSpecializationEnvironmentKey::normalized([], [(ordinary, exact), (value_parameter, exact)], []).unwrap();
+        let body = CheckedStaticExpression {
+            root: Expr::Boolean { value: true, range: SourceRange::default() },
+            expressions: Default::default(), bindings: Default::default(), static_operations: Default::default(),
+            static_applications: Arc::from([]), static_constructions: Default::default(), associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(), family_applications: Default::default(), sequence_literals: Default::default(),
+            type_tests: Default::default(), match_resolutions: Default::default(), pattern_site_resolutions: Default::default(),
+            local_proof_graph: Default::default(), proof_predicates: Default::default(), local_slots: Default::default(),
+            static_constant_bindings: Default::default(), static_constant_reads: Arc::from([]), dependencies: Arc::from([]),
+            result_type: None, diagnostics: Arc::from([]),
+        };
+        let mut values = StaticValueStore::new();
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::for_checked_expression(&body, &mut values, &mut budget, &cancellation)
+            .with_type_store_mut(&mut types)
+            .with_specialization_environment(environment);
+        let Ok(type_descriptor) = evaluator.evaluate_reified_type_value(ordinary_form, SourceRange::default()) else { panic!("type parameter reification failed") };
+        let Ok(value) = evaluator.evaluate_reified_type_value(value_form, SourceRange::default()) else { panic!("value parameter reification failed") };
+        assert!(matches!(evaluator.values.get(type_descriptor), Ok(StaticValueData::Type(ty)) if *ty == exact));
+        assert_eq!(evaluator.values.get(value).unwrap(), original_values.get(original).unwrap());
+
+        // The source value lane historically retains an open ordinary form.
+        let Ok(source_descriptor) = evaluator.evaluate_source_type_value(ordinary_form, SourceRange::default()) else { panic!("source type form failed") };
+        assert!(matches!(evaluator.values.get(source_descriptor), Ok(StaticValueData::Type(ty)) if *ty == ordinary_form));
+    }
+
+    #[test]
+    fn native_proper_type_relation_preserves_direction_and_terminal_outcomes() {
+        use crate::const_native::ConstNativeOperation as Op;
+        use crate::types::relation::MapTypeHierarchy;
+
+        let mut types = crate::types::TypeStore::new();
+        let any = types.any();
+        let never = types.never();
+        let cancellation = CancellationToken::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let mut budget = QueryBudget::default();
+
+        for (operation, left, right, expected) in [
+            (Op::TypeSubtype, never, any, true),
+            (Op::TypeSubtype, any, never, false),
+            (Op::TypeEquivalent, any, any, true),
+            (Op::TypeEquivalent, never, any, false),
+        ] {
+            assert!(matches!(
+                decide_const_native_type_relation(operation, &mut types, &hierarchy, left, right, &mut budget, &cancellation),
+                Ok(result) if result == expected
+            ));
+        }
+        assert!(budget.steps_taken > 0);
+        let mut exhausted = QueryBudget::new(0);
+        assert!(matches!(
+            decide_const_native_type_relation(Op::TypeSubtype, &mut types, &hierarchy, never, any, &mut exhausted, &cancellation),
+            Err(Stop::Budget(_))
+        ));
+        cancellation.cancel();
+        assert!(matches!(
+            decide_const_native_type_relation(Op::TypeEquivalent, &mut types, &hierarchy, any, any, &mut budget, &cancellation),
+            Err(Stop::Cancelled)
+        ));
+    }
+
+    #[test]
+    fn static_testability_uses_paired_exact_values_and_shared_budget() {
+        use crate::types::outcome::BudgetKind;
+        use crate::types::relation::MapTypeHierarchy;
+        let mut types = crate::types::TypeStore::new();
+        let mut evaluator_values = StaticValueStore::new();
+        let value = evaluator_values.intern_int(42);
+        let exact = types.exact(&evaluator_values, value).unwrap();
+        let hierarchy = MapTypeHierarchy::default();
+        let enums = crate::enum_semantics::EnumSemanticTable::default();
+        let cancellation = CancellationToken::new();
+        let mut budget = QueryBudget::new(2);
+        let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
+        assert!(matches!(admission.check_type(exact, 0), Ok(true)));
+        assert_eq!(budget.steps_taken, 2);
+
+        let mut budget = QueryBudget::new(1);
+        let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
+        assert!(matches!(admission.check_type(exact, 0), Err(TestabilityError::Budget(report)) if report.kind() == BudgetKind::Steps));
+
+        let mut budget = QueryBudget::default();
+        budget.max_type_depth = 0;
+        let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
+        assert!(matches!(admission.check_type(exact, 0), Err(TestabilityError::Budget(report)) if report.kind() == BudgetKind::TypeDepth));
+
+        cancellation.cancel();
+        let mut budget = QueryBudget::default();
+        let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
+        assert!(matches!(admission.check_type(exact, 0), Err(TestabilityError::Cancelled)));
+    }
 
     #[test]
     fn selector_slot_copy_is_charged_only_for_a_view() {

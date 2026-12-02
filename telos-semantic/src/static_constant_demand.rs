@@ -14,7 +14,7 @@ use crate::source::ParsedModuleUnit;
 use crate::static_constant::{CheckedStaticExpression, StaticConstantId, StaticConstantProduct, StaticConstantTable};
 use crate::static_definition::StaticDefinitionTable;
 use crate::static_intrinsic::StaticIntrinsicRegistry;
-use crate::static_key::{ProjectedRecordKeySet, project_checked_static_key, type_record_key_expressions};
+use crate::static_key::{ProjectedRecordKeySet, project_checked_static_key_with_authority, type_record_key_expressions};
 use crate::static_value::StaticValueStore;
 use crate::type_alias::TypeAliasTable;
 use crate::types::annotation::{ProjectedRecordKeyResolver, TypeFormationSite, TypeResolver, resolve_type_annotation};
@@ -220,11 +220,13 @@ impl StaticConstantDemandDriver<'_> {
                 }
             };
             let mut budget = self.budget;
-            let projection = match project_checked_static_key(
+            let projection = match project_checked_static_key_with_authority(
                 &checked,
                 self.constants,
                 self.definitions,
                 self.store,
+                self.hierarchy,
+                self.declarations,
                 self.data_semantics,
                 self.enum_semantics,
                 self.values,
@@ -508,8 +510,9 @@ impl StaticConstantDemandDriver<'_> {
             let mut evaluator = crate::static_eval::StaticEvaluator::for_constant(&checked, self.values, &mut budget, self.cancel)
                 .with_static_constants(self.constants)
                 .with_static_definitions(self.definitions)
-                .with_type_store(self.store)
-                .with_semantic_tables(self.store, self.data_semantics, self.enum_semantics);
+                .with_hierarchy(self.hierarchy)
+                .with_declarations(self.declarations)
+                .with_semantic_tables_mut(self.store, self.data_semantics, self.enum_semantics);
             let outcome = evaluator.evaluate();
             let residuals = if matches!(outcome, crate::static_eval::StaticEvalOutcome::Symbolic(_)) {
                 evaluator.take_residuals().map(Arc::new)

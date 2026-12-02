@@ -65,6 +65,24 @@ pub enum ConstNativeOperation {
     StringIdentity,
     /// `Bool.not`.
     BoolNot,
+    /// Canonical normalized union of proper type values.
+    TypeUnion,
+    /// Canonical normalized intersection of proper type values.
+    TypeIntersection,
+    /// Canonical bounded subtype judgment over proper type values.
+    TypeSubtype,
+    /// Semantic equivalence of proper type values (mutual subtyping).
+    TypeEquivalent,
+    /// Kind-aware semantic equality of first-class `TypeForm<K>` values.
+    TypeFormEqual,
+    /// Stable semantic hash of a first-class `TypeForm<K>` value.
+    TypeFormHash,
+    /// `SubtypeOf<B>.asTest -> Option<TestOf<B>>`.
+    SubtypeOfAsTest,
+    /// `TestOf<B>.admits(_ value: Any) -> Bool`.
+    TestOfAdmits,
+    /// `TestOf<B>.narrow(_ value: Any) -> Option<B>`.
+    TestOfNarrow,
 }
 
 /// Fail-closed reasons a registered static implementation did not produce a value.
@@ -151,6 +169,23 @@ impl ConstNativeRegistry {
                 };
                 operations.insert(CallableId::method(universe_declaration(*owner), selector, DispatchSide::Instance), *operation);
             }
+            if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
+                for (owner, selector, operation) in [
+                    (&builtins.type_form, "|(_)", ConstNativeOperation::TypeUnion),
+                    (&builtins.type_form, "&(_)", ConstNativeOperation::TypeIntersection),
+                    (&builtins.type_form, "isSubtype(of)", ConstNativeOperation::TypeSubtype),
+                    (&builtins.type_form, "isEquivalent(to)", ConstNativeOperation::TypeEquivalent),
+                    (&builtins.type_form, "==(_)", ConstNativeOperation::TypeFormEqual),
+                    (&builtins.type_form, "hash", ConstNativeOperation::TypeFormHash),
+                    (&builtins.subtype_of, "asTest", ConstNativeOperation::SubtypeOfAsTest),
+                    (&builtins.test_of, "admits(_)", ConstNativeOperation::TestOfAdmits),
+                    (&builtins.test_of, "narrow(_)", ConstNativeOperation::TestOfNarrow),
+                ] {
+                    if let Ok(selector) = Selector::try_decode_exact(selector) {
+                        operations.insert(CallableId::method(owner.clone(), selector, DispatchSide::Instance), operation);
+                    }
+                }
+            }
             Self { operations, typed_entries }
         })
     }
@@ -220,13 +255,18 @@ pub(crate) fn value_identified_same(
     left: StaticValueRef,
     right: StaticValueRef,
 ) -> Option<bool> {
-    if let (StaticValueData::BoundFamily(left), StaticValueData::BoundFamily(right)) =
-        (values.get(left).ok()?, values.get(right).ok()?)
-    {
+    if let (StaticValueData::BoundFamily(left), StaticValueData::BoundFamily(right)) = (values.get(left).ok()?, values.get(right).ok()?) {
         return Some(left.allocation == right.allocation);
     }
     let immediate = |value: StaticValueRef| match values.get(value).ok() {
-        Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_) | StaticValueData::SelectorPattern(_)) => true,
+        Some(
+            StaticValueData::Unit
+            | StaticValueData::Bool(_)
+            | StaticValueData::Char(_)
+            | StaticValueData::Int(_)
+            | StaticValueData::Symbol(_)
+            | StaticValueData::SelectorPattern(_),
+        ) => true,
         Some(StaticValueData::Variant(id)) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
         _ => false,
     };
@@ -269,12 +309,7 @@ pub(crate) fn apply_with_variant_admission(
     arguments: &[StaticValueRef],
     result_type: Option<TypeId>,
     values: &mut StaticValueStore,
-    admit_variant: impl FnOnce(
-        &mut StaticValueStore,
-        VariantId,
-        TypeId,
-        Vec<(VariantFieldId, StaticValueRef)>,
-    ) -> Result<StaticValueRef, ConstNativeFailure>,
+    admit_variant: impl FnOnce(&mut StaticValueStore, VariantId, TypeId, Vec<(VariantFieldId, StaticValueRef)>) -> Result<StaticValueRef, ConstNativeFailure>,
 ) -> Result<StaticValueRef, ConstNativeFailure> {
     use ConstNativeOperation as Op;
     let unsupported = || ConstNativeFailure::UnsupportedOperands;
@@ -404,6 +439,15 @@ pub(crate) fn apply_with_variant_admission(
             }
             _ => Err(unsupported()),
         },
+        Op::TypeUnion
+        | Op::TypeIntersection
+        | Op::TypeSubtype
+        | Op::TypeEquivalent
+        | Op::TypeFormEqual
+        | Op::TypeFormHash
+        | Op::SubtypeOfAsTest
+        | Op::TestOfAdmits
+        | Op::TestOfNarrow => Err(unsupported()),
     }
 }
 
@@ -417,6 +461,8 @@ pub(crate) fn apply(
     values: &mut StaticValueStore,
 ) -> Result<StaticValueRef, ConstNativeFailure> {
     apply_with_variant_admission(operation, receiver, arguments, result_type, values, |values, variant, ty, fields| {
-        values.intern_variant_reconstructed(variant, ty, fields).map_err(|_| ConstNativeFailure::UnsupportedOperands)
+        values
+            .intern_variant_reconstructed(variant, ty, fields)
+            .map_err(|_| ConstNativeFailure::UnsupportedOperands)
     })
 }

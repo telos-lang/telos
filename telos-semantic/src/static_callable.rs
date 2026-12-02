@@ -452,7 +452,8 @@ impl<'a> Lowerer<'a> {
                     if existing.callable == candidate.callable
                         && existing.call_specialization == candidate.call_specialization
                         && existing.trait_dispatch == candidate.trait_dispatch
-                        && existing.conditional_capability == candidate.conditional_capability => {}
+                        && existing.conditional_capability == candidate.conditional_capability
+                        && existing.bilateral_dispatch == candidate.bilateral_dispatch => {}
                 Some(_) => return Err((range, StaticBlockReason::AmbiguousAuthority)),
             }
         }
@@ -470,13 +471,18 @@ impl<'a> Lowerer<'a> {
     }
 
     fn family_application_at(&self, range: SourceRange) -> Option<(ExpressionId, &'a crate::checker::associated::FamilyApplicationResolution)> {
-        self.analyses_at(range)
-            .iter()
-            .find_map(|candidate| self.analysis.family_applications.get(&candidate.id).map(|application| (candidate.id, application)))
+        self.analyses_at(range).iter().find_map(|candidate| {
+            self.analysis
+                .family_applications
+                .get(&candidate.id)
+                .map(|application| (candidate.id, application))
+        })
     }
 
     fn family_provenance(&self, expression: ExpressionId, range: SourceRange) -> Result<u32, (SourceRange, StaticBlockReason)> {
-        self.expression_ordinals.get(&expression).and_then(|ordinal| u32::try_from(*ordinal).ok())
+        self.expression_ordinals
+            .get(&expression)
+            .and_then(|ordinal| u32::try_from(*ordinal).ok())
             .ok_or((range, StaticBlockReason::MissingAuthority))
     }
 
@@ -588,20 +594,32 @@ impl<'a> Lowerer<'a> {
             Expr::SelfClass { range } => Err((*range, StaticBlockReason::Construct("`Self`"))),
             Expr::Var { range, .. } => self.lower_name(*range),
             Expr::Field { range, .. } => {
-                if let Some((_, AssociatedResolutionKind::ExactValue { member: AssociatedMemberId::DataComponent(component), .. })) = self.associated_at(*range) {
+                if let Some((
+                    _,
+                    AssociatedResolutionKind::ExactValue {
+                        member: AssociatedMemberId::DataComponent(component),
+                        ..
+                    },
+                )) = self.associated_at(*range)
+                {
                     self.lower_component(*range, component, OperationalNode::ReadReceiver)
+                } else if let Some((_, AssociatedResolutionKind::VariantSlotRead { field, .. })) = self.associated_at(*range) {
+                    if !(self.is_static_algebraic)(&field.variant.owner) {
+                        return Err((*range, StaticBlockReason::Construct("a runtime-only variant slot")));
+                    }
+                    Ok(OperationalNode::VariantSlotRead(field.clone()))
                 } else {
                     Err((*range, StaticBlockReason::Construct("a class field")))
                 }
             }
             Expr::TypeForm(_) => {
-                let Some(predicate) = self.proof_predicate_at(expr.range())? else {
-                    return Err((expr.range(), StaticBlockReason::Construct("a type form")));
-                };
-                Ok(OperationalNode::ProofPredicate {
-                    goal: predicate.goal.clone(),
-                    result_type: predicate.result_type,
-                })
+                if let Some(predicate) = self.proof_predicate_at(expr.range())? {
+                    return Ok(OperationalNode::ProofPredicate {
+                        goal: predicate.goal.clone(),
+                        result_type: predicate.result_type,
+                    });
+                }
+                self.type_value_at(expr.range())?.ok_or((expr.range(), StaticBlockReason::MissingAuthority))
             }
             Expr::Assignment(assignment) => {
                 let target = assignment.name.range();
@@ -619,6 +637,25 @@ impl<'a> Lowerer<'a> {
                 let value = self.lower_expr(&assignment.value)?;
                 let slot = self.slot(binding);
                 Ok(OperationalNode::WriteLocal(slot, Box::new(value)))
+            }
+            Expr::TypeTest(test) => {
+                let mut checked = self
+                    .analyses_at(test.range)
+                    .iter()
+                    .filter_map(|expression| self.analysis.type_tests.get(&expression.id));
+                let authority = checked.next().ok_or((test.range, StaticBlockReason::MissingAuthority))?;
+                if checked.next().is_some() || authority.source_range != test.range || authority.negated != test.negated {
+                    return Err((test.range, StaticBlockReason::AmbiguousAuthority));
+                }
+                let Some(target) = authority.static_target_type() else {
+                    return Err((test.range, StaticBlockReason::Construct("a runtime-selected type test")));
+                };
+                let subject = self.lower_expr(&test.subject)?;
+                Ok(OperationalNode::Membership {
+                    subject: Box::new(subject),
+                    target,
+                    negated: test.negated,
+                })
             }
             Expr::Binary(binary) => self.lower_binary(binary),
             Expr::Unary(unary) => {
@@ -675,13 +712,19 @@ impl<'a> Lowerer<'a> {
                 let arguments = pack_expressions(&call.args, call.range)?;
                 if self.family_application_at(call.range).is_some() {
                     let family = self.lower_expr(&call.object)?;
-                    let lowered_arguments = arguments
-                        .iter()
-                        .map(|argument| self.lower_expr(argument))
-                        .collect::<Result<Vec<_>, _>>()?;
+                    let lowered_arguments = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
                     if let Some(lowered) = self.lower_family_activation(call.range, family, lowered_arguments) {
                         return lowered;
                     }
+                }
+                // Applied data constructors are method-shaped calls on a type
+                // form. The checker already recorded their exact associated
+                // construction authority; consume it here rather than
+                // treating the site as an ordinary dynamic send.
+                if let Some((_, kind)) = self.associated_at(call.range)
+                    && matches!(kind, AssociatedResolutionKind::StaticInvoke { .. })
+                {
+                    return self.lower_construction(call.range, kind, &arguments);
                 }
                 self.lower_send(call.range, None, &call.object, &arguments)
             }
@@ -698,9 +741,13 @@ impl<'a> Lowerer<'a> {
                     None => None,
                 };
                 let arguments = arguments.into_iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
-                if self.family_application_at(call.range).is_some_and(|(_, application)| application.kind == crate::checker::associated::FamilyApplicationKind::Behavioral) {
+                if self
+                    .family_application_at(call.range)
+                    .is_some_and(|(_, application)| application.kind == crate::checker::associated::FamilyApplicationKind::Behavioral)
+                {
                     let family = receiver.ok_or((call.range, StaticBlockReason::MissingAuthority))?;
-                    return self.lower_family_activation(call.range, family, arguments)
+                    return self
+                        .lower_family_activation(call.range, family, arguments)
                         .unwrap_or_else(|| Err((call.range, StaticBlockReason::MissingAuthority)));
                 }
                 let implicit = receiver.is_none();
@@ -749,9 +796,44 @@ impl<'a> Lowerer<'a> {
                 right: Box::new(right),
             });
         }
+        let authority = self.call_authority(binary.range, None)?.ok_or((binary.range, StaticBlockReason::DynamicSend))?;
+        let reflected = match (authority.callable.as_ref(), authority.bilateral_dispatch.as_deref()) {
+            (Some(selected), Some(plan)) => {
+                let matches = |orientation: &crate::bilateral::OrientationPlan| {
+                    matches!(orientation, crate::bilateral::OrientationPlan::Admitted { binding, .. } if binding.callable() == selected)
+                };
+                matches(&plan.reflected)
+                    && (!matches(&plan.direct) || matches!(plan.preference, crate::bilateral::CandidatePreference::ReflectedFirst))
+            }
+            _ => false,
+        };
         let left = self.lower_expr(&binary.left)?;
         let right = self.lower_expr(&binary.right)?;
-        self.lower_call_at(binary.range, None, Some(left), vec![right])
+        if !reflected {
+            return self.lower_call_at(binary.range, None, Some(left), vec![right]);
+        }
+
+        // Evaluate operands in source order before sending to the right-hand
+        // receiver. Swapping the expressions in the call would reverse their
+        // evaluation order as well as their roles.
+        let left_slot = self.local_count;
+        let right_slot = left_slot.checked_add(1).ok_or((binary.range, StaticBlockReason::Construct("this body")))?;
+        self.local_count = right_slot.checked_add(1).ok_or((binary.range, StaticBlockReason::Construct("this body")))?;
+        let call = self.lower_call_with(
+            binary.range,
+            authority,
+            (authority.callable.as_ref().is_none_or(|callable| callable.side != DispatchSide::Class))
+                .then_some(OperationalNode::ReadLocal(right_slot)),
+            vec![OperationalNode::ReadLocal(left_slot)],
+        )?;
+        Ok(OperationalNode::Block {
+            local_count: 0,
+            statements: vec![
+                OperationalNode::WriteLocal(left_slot, Box::new(left)),
+                OperationalNode::WriteLocal(right_slot, Box::new(right)),
+            ],
+            result: Some(Box::new(call)),
+        })
     }
 
     fn lower_match(&mut self, match_expr: &telos_ast::ast::MatchExpr) -> Lowered {
@@ -790,6 +872,26 @@ impl<'a> Lowerer<'a> {
         })
     }
 
+    /// Select an exact checker-denoted type form, never guess from source names.
+    fn type_value_at(&self, range: SourceRange) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
+        let mut selected = None;
+        for expression in self.analyses_at(range) {
+            if expression.binding_read.is_some() || expression.callable.is_some() {
+                continue;
+            }
+            let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
+                expression.denotation.as_ref()
+            else {
+                continue;
+            };
+            if selected.is_some_and(|existing| existing != *ty) {
+                return Err((range, StaticBlockReason::AmbiguousAuthority));
+            }
+            selected = Some(*ty);
+        }
+        Ok(selected.map(OperationalNode::TypeValue))
+    }
+
     /// A name read: a local or parameter, a module `const`, or an implicit
     /// receiver getter.
     fn lower_name(&mut self, range: SourceRange) -> Lowered {
@@ -807,6 +909,9 @@ impl<'a> Lowerer<'a> {
             if let Some(node) = self.lower_associated_value(range, kind)? {
                 return Ok(node);
             }
+        }
+        if let Some(node) = self.type_value_at(range)? {
+            return Ok(node);
         }
         self.lower_call_at(range, None, Some(OperationalNode::ReadReceiver), Vec::new())
     }
@@ -920,7 +1025,21 @@ impl<'a> Lowerer<'a> {
 
     /// A receiver send: method call, getter, or operator-shaped call.
     fn lower_send(&mut self, range: SourceRange, site: Option<telos_ast::ast::InterpolationSiteId>, object: &Expr, arguments: &[&Expr]) -> Lowered {
-        let authority = self.call_authority(range, site)?.ok_or((range, StaticBlockReason::DynamicSend))?;
+        let authority = match self.call_authority(range, site)? {
+            Some(authority) => authority,
+            None => {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!(
+                        "static call authority missing at {range:?}; candidates={:?}",
+                        self.analyses_at(range)
+                            .iter()
+                            .map(|analysis| (&analysis.callable, &analysis.knowledge, &analysis.status))
+                            .collect::<Vec<_>>()
+                    );
+                }
+                return Err((range, StaticBlockReason::DynamicSend));
+            }
+        };
         let target_side = authority.callable.as_ref().map(|callable| callable.side);
         let receiver = if target_side == Some(DispatchSide::Class) {
             if !is_type_reference(object) {
@@ -941,7 +1060,21 @@ impl<'a> Lowerer<'a> {
         receiver: Option<OperationalNode>,
         arguments: Vec<OperationalNode>,
     ) -> Lowered {
-        let authority = self.call_authority(range, site)?.ok_or((range, StaticBlockReason::DynamicSend))?;
+        let authority = match self.call_authority(range, site)? {
+            Some(authority) => authority,
+            None => {
+                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                    eprintln!(
+                        "static call authority missing at {range:?}; candidates={:?}",
+                        self.analyses_at(range)
+                            .iter()
+                            .map(|analysis| (&analysis.callable, &analysis.knowledge, &analysis.status))
+                            .collect::<Vec<_>>()
+                    );
+                }
+                return Err((range, StaticBlockReason::DynamicSend));
+            }
+        };
         let receiver = if authority.callable.as_ref().is_some_and(|callable| callable.side == DispatchSide::Class) {
             None
         } else {
@@ -1008,9 +1141,7 @@ impl<'a> Lowerer<'a> {
                         }
                         OperationalTarget::VariantConstructor(constructor.variant.clone())
                     }
-                    InvocationTargetId::Behavioral(_) | InvocationTargetId::DataComponent(_) => {
-                        return Err((range, StaticBlockReason::MissingAuthority))
-                    }
+                    InvocationTargetId::Behavioral(_) | InvocationTargetId::DataComponent(_) => return Err((range, StaticBlockReason::MissingAuthority)),
                 };
                 let mut lowered = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
                 if let Some(mapping) = argument_mapping {
@@ -1236,11 +1367,17 @@ pub fn static_ineligibility(
     }
 }
 
-fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Vec<BindingId>) {
+pub(crate) fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Vec<BindingId>) {
     use crate::match_semantics::PatternResolution;
     match pattern {
-        PatternResolution::Wildcard | PatternResolution::Char(_) | PatternResolution::Map(_) => {}
+        PatternResolution::Wildcard | PatternResolution::Char(_) => {}
+        PatternResolution::Map(entries) => {
+            for entry in entries.iter() {
+                collect_pattern_bindings(&entry.child, bindings);
+            }
+        }
         PatternResolution::Binding { binding, .. } => bindings.push(*binding),
+        PatternResolution::TypeTest(pattern) => bindings.push(pattern.binding),
         PatternResolution::Variant(variant) => {
             for candidate in variant.candidates.iter() {
                 for field in candidate.fields.iter() {
@@ -1251,6 +1388,11 @@ fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Ve
         PatternResolution::Or(or) => {
             for alternative in or.alternatives.iter() {
                 collect_pattern_bindings(alternative, bindings);
+            }
+        }
+        PatternResolution::Product(product) => {
+            for field in product.fields.iter() {
+                collect_pattern_bindings(&field.child, bindings);
             }
         }
         PatternResolution::Tuple(elements) => {

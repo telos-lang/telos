@@ -87,6 +87,10 @@ pub enum Object {
     Vector(super::VectorObject),
     /// Native owned bounded storage with an initialized prefix.
     Buffer(BufferObject),
+    /// Bounded builder without public Buffer positional aliases.
+    BoundedStorage(BufferObject),
+    /// Runtime-sized immutable storage, distinct from Vector<T,N>.
+    FrozenStorage(super::VectorObject),
     /// Read-only view retaining its Array, Vector, or Buffer owner.
     Slice(SliceObject),
     /// A compiler-owned dynamic Array literal builder. Boxed to preserve arena slot size.
@@ -234,6 +238,9 @@ pub enum Object {
     StorageCell(Box<super::StorageCellObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
+    /// Heap-boxed `Option::Some` retaining an exact per-layer specialization
+    /// when nested `Some` wrappers carry distinct or widened specializations.
+    OptionSome(OptionSomeObject),
     /// Materialized positive-arity data instance.
     Data(Box<super::data::DataObject>),
     /// Reified first-class associated family capability object.
@@ -256,6 +263,10 @@ pub struct FamilyObject {
     /// Exact selectors remain compact interned symbols; patterns are heap
     /// objects so their structural predicate can be shared by all calls.
     pub spec: FamilySpec,
+    /// Additional closed selector-domain restriction. The original spec and
+    /// acquired witness inventory remain routing evidence, not the effective
+    /// authority of a restricted value.
+    pub(crate) restricted_scope: Option<Arc<telos_common::selector::SelectorScope>>,
     /// Authority checked at acquisition for an exact selector.
     pub(crate) exact_authority: Option<ExactFamilyAuthority>,
     /// Closed pattern inventory and its acquiring viewer.
@@ -346,6 +357,9 @@ pub(crate) struct PatternFamilyPublicationLease {
     pub pattern: telos_common::selector::SelectorPattern,
     pub members: Arc<[crate::modules::semantic_lowering::ExecutableAcquiredFamilyMember]>,
     pub trait_dispatch: Box<[(u16, TraitFamilyDispatch)]>,
+    /// Only selectors still admitted by the restricted capability retain
+    /// world-publication dependencies. None is the original acquisition.
+    pub restricted_scope: Option<Arc<telos_common::selector::SelectorScope>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -456,4 +470,13 @@ impl BoundMethodObject {
 pub struct ExistentialCarrierObject {
     pub underlying: Value,
     pub evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceId,
+}
+
+/// Heap-allocated `Option::Some` wrapper used when nested `Some` values need
+/// to preserve independent per-layer specializations without overwriting the
+/// compressed immediate specialization slot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OptionSomeObject {
+    pub payload: Value,
+    pub specialization: Option<crate::adt::RuntimeSumSpecializationId>,
 }

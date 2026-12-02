@@ -33,6 +33,7 @@ pub enum DeferredStructuralKind {
     Data,
     Variant,
     Pack,
+    Type,
 }
 
 /// Runtime representation chosen from the canonical checked sequence family.
@@ -193,6 +194,7 @@ impl MaterializationDescriptor {
                 }
             }
             StaticValueData::Type(ty) => Self::Unsupported(format!("type value {ty:?} cannot be materialized at runtime in P2")),
+            StaticValueData::TestCarrier(_) => Self::DeferredStructural(DeferredStructuralKind::Type),
             StaticValueData::BoundFamily(_) => Self::Unsupported("bound Family requires identity-aware graph materialization".into()),
             StaticValueData::LayoutSlot(_) => Self::Unsupported("layout slot handle requires descriptor lowering".into()),
             StaticValueData::SelectorPattern(_) => Self::Unsupported("selector pattern static value cannot be materialized as a P2 constant".into()),
