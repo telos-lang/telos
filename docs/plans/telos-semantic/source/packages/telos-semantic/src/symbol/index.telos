@@ -8,7 +8,7 @@ from telos_parser import (
   GenericParameter,
   VarianceSyntax,
   ConstraintRelation,
-  TypeSyntax,
+  TypeId,
   TokenKind,
   ModulePath,
   ModuleDirective,
