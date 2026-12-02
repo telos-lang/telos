@@ -1,0 +1,399 @@
+//! Required trait-member witness validation for implementation candidates.
+//!
+//! Candidate discovery and witness validation are separate authorities. This
+//! first slice validates non-generic trait contracts whose required members
+//! have canonical behavior-member signatures.
+
+from ..identity import DeclarationId
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationName,
+  DeclarationRequirement,
+  DeclarationHead,
+)
+from ..workspace_graph import WorkspaceIndex
+from ..types.store import TypeStore
+from ..signature.authority import SignatureAuthority
+from ..signature.member import MemberSignature
+from .implementation import (
+  ImplementationConformance,
+  ImplementationConformanceAuthority,
+)
+from .trait_ref import TraitRequirementRef
+
+export data MemberWitness(
+  _ requirement: DeclarationId,
+  _ implementation: DeclarationId,
+)
+
+export data ImplementationWitnessValidation {
+  Validated(_ witnesses: List<MemberWitness>)
+  MissingRequired(_ requirements: List<DeclarationId>)
+  Incompatible(_ requirements: List<DeclarationId>)
+  Ambiguous(_ requirements: List<DeclarationId>)
+}
+
+export data ImplementationWitnessEntry(
+  _ implementation: DeclarationId,
+  _ result: Analysis<ImplementationWitnessValidation>,
+)
+
+export data ImplementationWitnessMetrics(
+  _ totalCount: Int,
+  _ validatedCount: Int,
+  _ missingCount: Int,
+  _ incompatibleCount: Int,
+  _ ambiguousCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ witnessCount: Int,
+)
+
+export data ImplementationWitnessAuthority(
+  _ entries: List<ImplementationWitnessEntry>,
+)
+
+impl ImplementationWitnessAuthority {
+  validation(
+    _ implementation: DeclarationId,
+  ) -> Analysis<ImplementationWitnessValidation> {
+    let mut index = 0
+    while index < self.entries.size {
+      const entry = self.entries.at(index)
+      if entry.implementation.raw == implementation.raw {
+        return entry.result
+      }
+      index = index + 1
+    }
+
+    Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "implementation witness validation",
+    ))
+  }
+
+  metrics -> ImplementationWitnessMetrics {
+    let mut validated = 0
+    let mut missing = 0
+    let mut incompatible = 0
+    let mut ambiguous = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut witnesses = 0
+    let mut index = 0
+
+    while index < self.entries.size {
+      match self.entries.at(index).result {
+        Analysis::Ready(
+          ImplementationWitnessValidation::Validated(values),
+        ) => {
+          validated = validated + 1
+          witnesses = witnesses + values.size
+        }
+        Analysis::Ready(
+          ImplementationWitnessValidation::MissingRequired(_),
+        ) => missing = missing + 1
+        Analysis::Ready(
+          ImplementationWitnessValidation::Incompatible(_),
+        ) => incompatible = incompatible + 1
+        Analysis::Ready(
+          ImplementationWitnessValidation::Ambiguous(_),
+        ) => ambiguous = ambiguous + 1
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+      index = index + 1
+    }
+
+    ImplementationWitnessMetrics(
+      self.entries.size,
+      validated,
+      missing,
+      incompatible,
+      ambiguous,
+      blocked,
+      invalid,
+      witnesses,
+    )
+  }
+}
+
+fn declarationFor(
+  _ workspace: WorkspaceIndex,
+  _ declarationId: DeclarationId,
+) -> Option<DeclarationHead> {
+  const declarations = workspace.allDeclarations
+  let mut index = 0
+  while index < declarations.size {
+    const declaration = declarations.at(index)
+    if declaration.id.raw == declarationId.raw {
+      return Some(declaration)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn sameName(
+  _ left: DeclarationName,
+  _ right: DeclarationName,
+) -> Bool {
+  match (left, right) {
+    (DeclarationName::Named(a), DeclarationName::Named(b)) =>
+      a == b
+    (DeclarationName::Anonymous, DeclarationName::Anonymous) =>
+      true
+    _ => false
+  }
+}
+
+fn ownedMembers(
+  _ workspace: WorkspaceIndex,
+  _ owner: DeclarationId,
+) -> List<DeclarationHead> {
+  const result = List<DeclarationHead>()
+  const declarations = workspace.allDeclarations
+  let mut index = 0
+
+  while index < declarations.size {
+    const declaration = declarations.at(index)
+    match declaration.owner {
+      Some(candidate) => {
+        if candidate.raw == owner.raw {
+          result.append(declaration)
+        }
+      }
+      None => {}
+    }
+    index = index + 1
+  }
+
+  result
+}
+
+fn signature(
+  _ signatures: SignatureAuthority,
+  _ declaration: DeclarationId,
+) -> Analysis<MemberSignature> {
+  signatures.members.signature(declaration)
+}
+
+fn exactCallable(
+  _ store: TypeStore,
+  _ left: MemberSignature,
+  _ right: MemberSignature,
+) -> Bool {
+  store.canonicalKey(left.callable) ==
+    store.canonicalKey(right.callable)
+}
+
+fn validateRequirementMembers(
+  _ workspace: WorkspaceIndex,
+  _ store: TypeStore,
+  _ signatures: SignatureAuthority,
+  _ implementation: ImplementationConformance,
+  _ requirement: TraitRequirementRef,
+  _ witnesses: List<MemberWitness>,
+  _ missing: List<DeclarationId>,
+  _ incompatible: List<DeclarationId>,
+  _ ambiguous: List<DeclarationId>,
+) -> Analysis<Unit> {
+  const traitDeclaration = match declarationFor(
+    workspace,
+    requirement.declaration,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "trait declaration for witness validation",
+      ))
+    }
+  }
+
+  if traitDeclaration.typeParameters.size != 0 or
+    requirement.arguments.size != 0 {
+    return Analysis::Blocked(AnalysisBlock::Unsupported(
+      "generic trait member witness substitution",
+    ))
+  }
+
+  const traitMembers = ownedMembers(
+    workspace,
+    traitDeclaration.id,
+  )
+  const implementationMembers = ownedMembers(
+    workspace,
+    implementation.declaration,
+  )
+
+  let mut requirementIndex = 0
+  while requirementIndex < traitMembers.size {
+    const requiredMember = traitMembers.at(requirementIndex)
+
+    if requiredMember.requirement === DeclarationRequirement::Required {
+      const requiredSignature = match signature(
+        signatures,
+        requiredMember.id,
+      ) {
+        Analysis::Ready(value) => value
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) =>
+          return Analysis::Invalid(diagnostics)
+      }
+
+      const exact = List<DeclarationId>()
+      let mut sameNameCount = 0
+      let mut blockedSameName = false
+      let mut implementationIndex = 0
+
+      while implementationIndex < implementationMembers.size {
+        const candidate = implementationMembers.at(implementationIndex)
+
+        if sameName(
+          requiredMember.declarationName,
+          candidate.declarationName,
+        ) {
+          sameNameCount = sameNameCount + 1
+
+          match signature(signatures, candidate.id) {
+            Analysis::Ready(candidateSignature) => {
+              if exactCallable(
+                store,
+                requiredSignature,
+                candidateSignature,
+              ) {
+                exact.append(candidate.id)
+              }
+            }
+            Analysis::Blocked(_) => blockedSameName = true
+            Analysis::Invalid(diagnostics) =>
+              return Analysis::Invalid(diagnostics)
+          }
+        }
+
+        implementationIndex = implementationIndex + 1
+      }
+
+      if exact.size == 1 {
+        witnesses.append(MemberWitness(
+          requiredMember.id,
+          exact.at(0),
+        ))
+      } else if exact.size > 1 {
+        ambiguous.append(requiredMember.id)
+      } else if blockedSameName {
+        return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+          "implementation member signature",
+        ))
+      } else if sameNameCount == 0 {
+        missing.append(requiredMember.id)
+      } else {
+        incompatible.append(requiredMember.id)
+      }
+    }
+
+    requirementIndex = requirementIndex + 1
+  }
+
+  Analysis::Ready(Unit)
+}
+
+fn validateCandidate(
+  _ workspace: WorkspaceIndex,
+  _ store: TypeStore,
+  _ signatures: SignatureAuthority,
+  _ candidate: ImplementationConformance,
+) -> Analysis<ImplementationWitnessValidation> {
+  const witnesses = List<MemberWitness>()
+  const missing = List<DeclarationId>()
+  const incompatible = List<DeclarationId>()
+  const ambiguous = List<DeclarationId>()
+
+  let mut requirementIndex = 0
+  while requirementIndex < candidate.requirements.size {
+    match validateRequirementMembers(
+      workspace,
+      store,
+      signatures,
+      candidate,
+      candidate.requirements.at(requirementIndex),
+      witnesses,
+      missing,
+      incompatible,
+      ambiguous,
+    ) {
+      Analysis::Ready(_) => {}
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    requirementIndex = requirementIndex + 1
+  }
+
+  if ambiguous.size != 0 {
+    return Analysis::Ready(
+      ImplementationWitnessValidation::Ambiguous(ambiguous),
+    )
+  }
+  if missing.size != 0 {
+    return Analysis::Ready(
+      ImplementationWitnessValidation::MissingRequired(missing),
+    )
+  }
+  if incompatible.size != 0 {
+    return Analysis::Ready(
+      ImplementationWitnessValidation::Incompatible(incompatible),
+    )
+  }
+
+  Analysis::Ready(
+    ImplementationWitnessValidation::Validated(witnesses),
+  )
+}
+
+/// Validates required behavior-member witnesses for every formed
+/// implementation candidate.
+export fn buildImplementationWitnessAuthority(
+  _ workspace: WorkspaceIndex,
+  _ store: TypeStore,
+  _ signatures: SignatureAuthority,
+  _ implementations: ImplementationConformanceAuthority,
+) -> ImplementationWitnessAuthority {
+  const entries = List<ImplementationWitnessEntry>()
+  let mut index = 0
+
+  while index < implementations.entries.size {
+    const entry = implementations.entries.at(index)
+
+    match entry.result {
+      Analysis::Ready(candidate) => {
+        entries.append(ImplementationWitnessEntry(
+          candidate.declaration,
+          validateCandidate(
+            workspace,
+            store,
+            signatures,
+            candidate,
+          ),
+        ))
+      }
+
+      Analysis::Blocked(reason) => {
+        entries.append(ImplementationWitnessEntry(
+          entry.declaration,
+          Analysis::Blocked(reason),
+        ))
+      }
+
+      Analysis::Invalid(diagnostics) => {
+        entries.append(ImplementationWitnessEntry(
+          entry.declaration,
+          Analysis::Invalid(diagnostics),
+        ))
+      }
+    }
+
+    index = index + 1
+  }
+
+  ImplementationWitnessAuthority(entries)
+}
