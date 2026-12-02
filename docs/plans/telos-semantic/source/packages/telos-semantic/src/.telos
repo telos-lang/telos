@@ -11,6 +11,7 @@ expose .index
 expose .analysis
 expose .workspace
 expose .workspace_graph
+expose .signature
 expose .workspace_authority
 
 from .identity import (
@@ -120,6 +121,14 @@ from .module_link import ModuleSurface
 from .index import PackageDependencyEdge, PackageIndex, indexPackageWithAllocator(_, _), indexPackage(_)
 from .analysis import PackageAnalysis
 from .workspace import SemanticConfig, SemanticWorkspace
+from .signature import (
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  FunctionSignature,
+  FunctionSignatureEntry,
+  FunctionSignatureAuthority,
+  buildFunctionSignatureAuthority(_, _, _),
+)
 from .workspace_graph import (
   WorkspacePackageKind,
   WorkspaceDependency,
@@ -247,6 +256,12 @@ export (
   PackageAnalysis,
   SemanticConfig,
   SemanticWorkspace,
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  FunctionSignature,
+  FunctionSignatureEntry,
+  FunctionSignatureAuthority,
+  buildFunctionSignatureAuthority(_, _, _),
   WorkspacePackageKind,
   WorkspaceDependency,
   WorkspacePackageInput,
