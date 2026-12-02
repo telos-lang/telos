@@ -12,6 +12,8 @@ expose .analysis
 expose .workspace
 expose .workspace_graph
 expose .signature
+expose .constraint
+expose .conformance
 expose .workspace_authority
 
 from .identity import (
@@ -123,6 +125,14 @@ from .module_link import ModuleSurface
 from .index import PackageDependencyEdge, PackageIndexMetrics, PackageIndex, indexPackageWithAllocator(_, _), indexPackage(_)
 from .analysis import PackageAnalysis
 from .workspace import SemanticConfig, SemanticWorkspace
+from .conformance import (
+  ImplementationConformance,
+  ImplementationConformanceEntry,
+  ImplementationConformanceMetrics,
+  ImplementationConformanceAuthority,
+  buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
+  buildImplementationConformanceAuthority(_, _, _),
+)
 from .signature import (
   ConstraintRelationKind,
   ConstraintObligationSource,
@@ -277,6 +287,12 @@ export (
   PackageAnalysis,
   SemanticConfig,
   SemanticWorkspace,
+  ImplementationConformance,
+  ImplementationConformanceEntry,
+  ImplementationConformanceMetrics,
+  ImplementationConformanceAuthority,
+  buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
+  buildImplementationConformanceAuthority(_, _, _),
   ConstraintRelationKind,
   ConstraintObligationSource,
   TraitRequirementRef,
