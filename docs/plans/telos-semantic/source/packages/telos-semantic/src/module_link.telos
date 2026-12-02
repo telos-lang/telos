@@ -270,18 +270,40 @@ fn appendLocalExportSelection(
     None => sourceName
   }
   const root = moduleIndex.scopes.at(0)
+  const namespaces = [
+    SymbolNamespace::Value,
+    SymbolNamespace::Type,
+    SymbolNamespace::Member,
+    SymbolNamespace::Module,
+  ]
 
   let mut matched = false
   let mut index = 0
-  while index < root.bindings.size {
-    const binding = root.bindings.at(index)
-    if binding.name == sourceName {
-      appendUnique(destination, ScopeBinding(
-        publishedName,
-        binding.namespace,
-        binding.target,
-      ))
-      matched = true
+  while index < namespaces.size {
+    const namespace = namespaces.at(index)
+    match resolveLocal(root, sourceName, namespace) {
+      Resolution::Missing => {}
+
+      Resolution::Found(target) => {
+        appendUnique(destination, ScopeBinding(
+          publishedName,
+          namespace,
+          target,
+          BindingOrigin::Declared,
+        ))
+        matched = true
+      }
+
+      Resolution::Ambiguous(_) => {
+        report(
+          diagnostics,
+          reportMissing,
+          moduleIndex,
+          "semantic.export.ambiguous_binding",
+          "cannot export ambiguous binding '" + sourceName + "'",
+        )
+        matched = true
+      }
     }
     index = index + 1
   }
