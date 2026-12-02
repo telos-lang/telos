@@ -21,6 +21,7 @@ from .diagnostic import (
 from .symbol import (
   SymbolNamespace,
   SymbolTarget,
+  BindingOrigin,
   ScopeBinding,
   ModuleDependencyTarget,
   ModuleIndex,
@@ -294,6 +295,7 @@ fn appendSelection(
         localName,
         exported.namespace,
         exported.target,
+        BindingOrigin::Imported,
       ))
       matched = true
     }
@@ -417,6 +419,7 @@ fn externalBindingsForModule(
                           localName,
                           SymbolNamespace::Module,
                           SymbolTarget::Module(targetModule.moduleId),
+                          BindingOrigin::Imported,
                         ))
                       }
 
