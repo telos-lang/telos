@@ -49,3 +49,35 @@ No shared artifact was regenerated in the dirty worktree. Therefore:
 - constructor/API structural audit: **performed**
 - semantic typecheck/link: **blocked externally**
 - staged runtime tests: **not executed**
+
+
+## 2026-12-03 — GitHub workspace-authority continuation
+
+Work continued directly on feat/const-data through the GitHub connector.
+
+Staged inventory after this continuation:
+
+    34 Telos source/test files
+
+Implemented since the last executable local checkpoint:
+
+- fixed reserved package identifiers in workspace_graph;
+- disambiguated SemanticWorkspace.indexGraph from module-level indexWorkspace;
+- explicit BindingOrigin and declared > import > prelude resolution;
+- canonical-target import deduplication;
+- workspace-wide module identity validation;
+- WorkspaceAuthorityInput and canonical Universe locator resolution;
+- canonical prelude/core DeclarationId products;
+- identity-based Any/Never/Dynamic formation;
+- workspace type-elaboration environment and elaborateWorkspaceType;
+- end-to-end authority tests staged in source.
+
+Verification status:
+
+- last executed parser audit: 30 files, 0 syntax diagnostics, before these changes;
+- current 34-file state: structural GitHub review only;
+- latest GitHub commits expose no combined CI statuses;
+- semantic compilation/runtime tests: not executed through the connector;
+- previous local archon check blocker: stale Universe semantic model artifact.
+
+Therefore no claim is made that the current 34-file state parses or typechecks until command execution is available again.
