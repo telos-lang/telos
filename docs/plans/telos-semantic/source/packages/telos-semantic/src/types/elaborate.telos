@@ -29,7 +29,6 @@ from ..symbol import (
   DeclarationHead,
   TypeParameterHead,
   TypeParameterMode,
-  TypeParameterConstraintKind,
   SymbolNamespace,
   SymbolTarget,
   ScopeBinding,
@@ -57,11 +56,17 @@ from .row import (
   RecordRowFormation,
 )
 from .store import TypeStore
+from .parameter_domain import (
+  TypeParameterDomain,
+  TypeParameterDomainAuthority,
+  buildTypeParameterDomainAuthority(_, _),
+)
 
 export data TypeElaborationAuthority(
   _ externalBindings: List<ScopeBinding>,
   _ preludeBindings: List<ScopeBinding>,
   _ core: CoreDeclarationAuthority,
+  _ parameterDomains: TypeParameterDomainAuthority,
 )
 
 export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
@@ -69,6 +74,7 @@ export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
     [],
     [],
     CoreDeclarationAuthority([]),
+    TypeParameterDomainAuthority([]),
   )
 }
 
@@ -84,6 +90,7 @@ export fn workspaceTypeElaborationAuthority(
     workspace.bindingsFor(packageId, moduleId),
     authority.preludeBindings,
     authority.core,
+    buildTypeParameterDomainAuthority(workspace, authority),
   )
 }
 
@@ -361,8 +368,30 @@ class TypeElaborator {
                   if not (parameter.mode === TypeParameterMode::Single) {
                     return self.unsupported("generic pack application")
                   }
-                  if not (parameter.constraintKind === TypeParameterConstraintKind::ProperType) {
-                    return self.unsupported("non-Type generic parameter application")
+                  match _authority.parameterDomains.domain(parameter.id) {
+                    Analysis::Ready(TypeParameterDomain::ProperType) => {}
+
+                    Analysis::Ready(TypeParameterDomain::StaticValue(_)) => {
+                      return self.unsupported(
+                        "static-value generic parameter application",
+                      )
+                    }
+
+                    Analysis::Ready(
+                      TypeParameterDomain::RestrictedProperType(_),
+                    ) => {
+                      return self.unsupported(
+                        "generic constraint checking",
+                      )
+                    }
+
+                    Analysis::Blocked(reason) => {
+                      return Analysis::Blocked(reason)
+                    }
+
+                    Analysis::Invalid(diagnostics) => {
+                      return Analysis::Invalid(diagnostics)
+                    }
                   }
                   parameterIndex = parameterIndex + 1
                 }
