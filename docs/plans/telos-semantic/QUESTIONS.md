@@ -2,54 +2,65 @@
 
 Ordered by architectural leverage.
 
-## Q001 — Package-loading input — partially resolved
+## Q001 — Generic parameter domain authority — highest priority
 
-The semantic boundary is now explicit parsed `ModuleInput` / `PackageInput`. Still open: the production adapter from Archon/compiler package discovery into those values, including dependency identities and module kinds.
+How should generic constraint syntax become a semantic domain product?
 
-## Q002 — External package dependency authority — highest priority
+Current indexing still recognizes T: Type by token spelling. Required direction:
 
-How should a workspace describe dependency edges between indexed packages and resolve absolute module paths without coupling semantic algorithms to Archon internals?
+- declaration heads preserve constraint syntax/provenance;
+- a later query resolves the classifier under the owner's workspace environment;
+- Type is recognized only through CoreDeclarationRole::TypeClassifier;
+- static classifications, subtype/equivalence/conformance restrictions and packs remain distinct;
+- generic application, hierarchy and inference consume the same domain product.
 
-Required properties:
+## Q002 — Production package/compiler adapter
 
-- all dependency declarations share one semantic identity generation;
-- dependency package/module aliases are explicit;
-- missing/ambiguous dependency targets are diagnostics;
-- the mechanism supports a canonical Universe/core package without spelling-based identities.
+Define the adapter from resolved Archon/telos-modules projects into:
 
-## Q003 — Prelude/core surface injection — highest priority
+- PackageInput / ModuleInput;
+- deterministic workspace ModuleId allocation or stable module identity;
+- WorkspaceDependency aliases;
+- canonical Universe designation;
+- PreludeBindingInput;
+- CoreDeclarationInput.
 
-Which canonical Universe declarations form the default semantic prelude, and how are those bindings injected into lexical lookup?
+The adapter must not leak filesystem paths or native metadata into semantic algorithms.
 
-Do not special-case ordinary core types by spelling. The adapter must supply real `DeclarationId` identities.
+## Q003 — Canonical Unit and FieldKey consumption
 
-## Q004 — Stable identity across generations
+Once core roles are resolved:
 
-Current dense IDs are workspace-generation local. Define source-derived stable keys needed by C6 fingerprints/artifacts without making dense IDs themselves persistent.
+- should zero tuple formation canonicalize directly to the source-backed Unit alias, or preserve tuple structure with an equivalence edge?
+- how should the canonical FieldKey domain be represented without hard-coding a closed union in multiple subsystems?
 
-## Q005 — Type alias authority
+## Q004 — External publication completeness
 
-When C2 elaborates a type declaration, should aliases normalize eagerly, remain named semantic definitions with query-time expansion, or use a guarded mixed strategy? Recursive aliases and invalidation must remain bounded.
+Which corpus features require external reexport/expose and selector-qualified selections before packages/telos-parser can be indexed without false diagnostics?
 
-## Q006 — Generic superclass templates
+## Q005 — Stable identity across generations
 
-C3 currently blocks generic subclasses such as `Child<T> is Base<T>`. Define substitution/template representation before enabling these edges.
+Define source-derived package/module/declaration keys for C6 fingerprints and artifacts while keeping dense IDs for generation-local arrays/stores.
 
-## Q007 — Row/default-key authority
+## Q006 — Type alias representation
 
-Open rows require canonical `FieldKey = Symbol | String | Int | Bool`. Resolve this only through the core-surface adapter, not source spelling.
+Choose guarded query-time alias expansion versus named canonical alias nodes. Recursive aliases, diagnostics, editor identity and invalidation must remain bounded.
+
+## Q007 — Reusable substitution
+
+Design one substitution facility for generic aliases, generic superclass templates, conformance and later inference. Do not add subsystem-specific substitution.
 
 ## Q008 — Pack semantics
 
-Tuple/callable/type-parameter pack representations exist, but elaboration and relations remain blocked. Define canonical lane semantics, substitution and inference interaction before enabling them.
+Tuple/callable/type-parameter pack shapes exist, but elaboration and relations remain blocked. Define canonical lane semantics, substitution and inference interaction.
 
 ## Q009 — Conformance and existentials
 
-Determine the first self-hosted trait/protocol conformance authority required for useful package analysis without prematurely porting the entire Rust witness/proof subsystem.
+Determine the smallest self-hosted trait/protocol conformance authority needed for useful package analysis without prematurely porting the full Rust witness/proof subsystem.
 
 ## Q010 — Typed-expression publication
 
-Choose sparse expression analysis products versus a parallel typed arena. Avoid cloning the parser AST only to attach types.
+Choose sparse expression products versus a parallel typed arena. Do not clone the parser AST merely to attach types.
 
 ## Q011 — Incremental explanation evidence
 
@@ -57,4 +68,4 @@ Decide whether relation/inference explanations retain proof evidence eagerly or 
 
 ## Q012 — Self-hosting bootstrap cycle
 
-Define the pinned compiler and artifact sequence before `telos-semantic` participates in compiling/analyzing its own production package.
+Define the pinned compiler/artifact sequence before telos-semantic participates in compiling or analyzing its promoted production package.
