@@ -134,6 +134,9 @@ from .signature import (
   MemberSignatureMetrics,
   MemberSignatureAuthority,
   buildMemberSignatureAuthority(_, _, _),
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthority(_, _, _),
 )
 from .workspace_graph import (
   WorkspacePackageKind,
@@ -276,6 +279,9 @@ export (
   MemberSignatureMetrics,
   MemberSignatureAuthority,
   buildMemberSignatureAuthority(_, _, _),
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthority(_, _, _),
   WorkspacePackageKind,
   WorkspaceDependency,
   WorkspacePackageInput,
