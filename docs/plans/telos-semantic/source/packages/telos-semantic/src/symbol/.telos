@@ -19,6 +19,7 @@ from .scope import (
   Scope,
   Resolution,
   resolveLocal(_, _, _),
+  resolveVisible(_, _, _, _, _),
 )
 from .index import (
   ModuleDirectiveUse,
