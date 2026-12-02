@@ -6,3 +6,4 @@ expose .workspace_test
 expose .authority_test
 expose .substitution_test
 expose .alias_test
+expose .signature_test
